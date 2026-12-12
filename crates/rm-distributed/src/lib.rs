@@ -846,6 +846,7 @@ mod tests {
         std::fs::remove_file(supplied[1].0.join(frame_file_name(4))).unwrap();
         let err = verify_chunks(&p, supplied.clone()).unwrap_err().to_string();
         assert!(err.contains("frame 4 of chunk 1 is missing"), "{err}");
+        let _ = std::fs::remove_dir_all(&root);
 
         // Corrupt frame 1 (same length, different bytes -> hash).
         let (p, supplied, root) = fixture();
