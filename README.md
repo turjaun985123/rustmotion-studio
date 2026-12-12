@@ -9,7 +9,7 @@ deterministic keyframes, and render exact frames headlessly — on a
 local machine or in GitHub Actions CI.
 
 **Status: v0.1.0 released; 10,000-item program Wave 1 (live MCP
-control) in progress — see [PROGRAM_STATUS.md](PROGRAM_STATUS.md).**
+control) CI-green — see [PROGRAM_STATUS.md](PROGRAM_STATUS.md).**
 Phases 1–5 are
 CI-proven on Mesa llvmpipe software Vulkan; Phase 6 adds resource
 governance, golden-image tests, release packaging, and this
@@ -44,7 +44,7 @@ bundle step attached one) are listed on the
 | Distributed rendering: `plan` / `render-chunk` / `assemble`, hash-sealed plans, verified assembly, `render-video.yml` matrix | ✅ Dispatch-proven in CI (proof/preview only) |
 | Resource governance: `--profile standard\|low-resource`, `--workers`, `--memory-budget-mb`, env + `rustmotion.toml`, invalid values exit 2 | 🆕 Phase 6 |
 | Golden-image tests: `frame-stats` statistics vs `tests/golden/stats.json` tolerances | 🆕 Phase 6 |
-| Live MCP control: `rustmotion-mcp` stdio server, session commands, typed edits, preview image blocks, async jobs, workspace scope + audit log ([docs/MCP.md](docs/MCP.md)) | 🆕 Wave 1, conformance-tested in CI |
+| Live MCP control: `rustmotion-mcp` stdio server, session commands, typed edits, preview image blocks, async jobs, workspace scope + audit log ([docs/MCP.md](docs/MCP.md)) | ✅ Wave 1, conformance-tested in CI (run 49003924426) |
 | Real-GPU rendering performance | ❓ Unverified (CI is software Vulkan) |
 | PBR / shadows / transparency / post-processing | ❌ Not yet (alpha-blend/morph/Draco are typed errors) |
 | Multi-scene projects, physics, particles, live 3D viewport | ❌ Not yet |

@@ -33,8 +33,12 @@ Last updated: 2026-12-12 (10,000-item program Wave 1: live MCP control). Program
 
 ## Current
 
-- **10,000-item program Wave 1 (live MCP control): implemented,
-  CI verdict pending.** New crates rm-session (named sessions,
+- **10,000-item program Wave 1 (live MCP control): CI gate
+  GREEN.** Run 49003924426 on c4479e0, both jobs: 98 core Rust
+  tests (6 new rm-session, 3 rm-mcp, 1 MCP conformance driving
+  all three examples incl. MP4 export job) + 17 vitest, MCP
+  release-binary smoke pass, Phase 1-6 renders/export/editor/
+  distributed unchanged. Two fix rounds preceded it. New crates rm-session (named sessions,
   typed command dispatch, async jobs with progress/cancellation,
   workspace-root scope, read/write/export capabilities, audit
   log, structured errors) and rm-mcp (stdio JSON-RPC MCP server,

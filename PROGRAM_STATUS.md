@@ -14,7 +14,7 @@ tested in CI — this ledger never inflates.
 
 | Wave | Scope | Gate | Verdict |
 | --- | --- | --- | --- |
-| 1 | Phase 0 baseline + Phase 1 agent-controlled studio MVP: `rm-session` control plane + `rm-mcp` stdio server | CI green both jobs + MCP conformance test green | _pending CI_ |
+| 1 | Phase 0 baseline + Phase 1 agent-controlled studio MVP: `rm-session` control plane + `rm-mcp` stdio server | CI green both jobs + MCP conformance test green | **GREEN** — CI run 49003924426 on `c4479e0`, both jobs; 98 core Rust tests (6 rm-session + 3 rm-mcp + 1 conformance new) + 17 vitest; MCP smoke step pass. Two fix rounds preceded it (borrow errors, clippy needless-?) |
 
 ## Wave 1 — items closed (41)
 
