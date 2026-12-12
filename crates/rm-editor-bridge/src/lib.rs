@@ -17,7 +17,11 @@
 
 use std::path::{Path, PathBuf};
 
-use rm_character::{InspectReport, Model};
+use rm_character::Model;
+
+/// Re-exported so the Tauri shell needs no direct rm-character
+/// dependency for the inspect command's return type.
+pub use rm_character::InspectReport;
 use rm_compositor::{subtitles, Compositor};
 use rm_core::{
     Camera, Color, Project, ProjectError, SubtitleStyle, Transform, CURRENT_FORMAT_VERSION,
