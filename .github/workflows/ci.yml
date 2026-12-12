@@ -987,15 +987,15 @@ jobs:
           # Debugger: breakpoint inside add(), watch, continue.
           cat > output/wave8/debug-target.rms <<'RMS'
           let total = 0;
-          fn add(n) {
-              total += n;
-              return total;
+          fn add(a, n) {
+              let sum = a + n;
+              return sum;
           }
-          add(2);
-          add(3);
+          total = add(total, 2);
+          total = add(total, 3);
           total;
           RMS
-          printf 'continue\nwatch total + n\nlocals\nstack\nover\ncontinue\ncontinue\nquit\n' \
+          printf 'continue\nwatch a + n\nlocals\nstack\nover\ncontinue\ncontinue\nquit\n' \
             | ./target/release/rustmotion script debug output/wave8/debug-target.rms --break 3 \
             | tee output/wave8/debug.log
           grep -q '"reason":"breakpoint"' output/wave8/debug.log
