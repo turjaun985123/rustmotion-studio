@@ -9,7 +9,7 @@
 //! production in a real browser) is **not yet proven in CI** —
 //! the feature matrix in `rm_core::render_graph` says so, and
 //! docs/RENDERING.md repeats it. Nothing here claims otherwise.
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 
 use rm_core::render_graph::{
     feature_matrix, graph_for_project, select_web_tier, BackendTier, RendererContract,
@@ -20,14 +20,16 @@ use serde::{Deserialize, Serialize};
 /// ABI version of the wasm exports below.
 pub const ABI_VERSION: u32 = 1;
 
-#[no_mangle]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
 pub extern "C" fn rm_web_abi_version() -> u32 {
     ABI_VERSION
 }
 
 /// Tier selection for a browser: 1 = WebGPU, 2 = WebGL2,
 /// 0 = unsupported (typed refusal at the JS boundary).
-#[no_mangle]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
 pub extern "C" fn rm_web_select_tier(webgpu_available: u32, webgl2_available: u32) -> u32 {
     match select_web_tier(webgpu_available != 0, webgl2_available != 0) {
         Some(BackendTier::WebGpu) => 1,

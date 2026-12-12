@@ -985,10 +985,8 @@ pub fn score_adapter(candidate: &AdapterCandidate, pref: &AdapterPreference) -> 
                 score -= 100;
             }
         }
-        Some("fallback") => {
-            if is_cpu {
-                score += 1000;
-            }
+        Some("fallback") if is_cpu => {
+            score += 1000;
         }
         _ => {}
     }
@@ -1383,7 +1381,7 @@ pub fn transparency_diagnostics(items: &[CullCandidate]) -> Vec<String> {
 /// WGSL uniform alignment: structs align to 16 bytes; every
 /// packed block here is a whole number of vec4s.
 pub fn uniform_block_aligned(byte_len: usize) -> bool {
-    byte_len % 16 == 0
+    byte_len.is_multiple_of(16)
 }
 
 /// Pack the camera uniform block (view-projection, view,
@@ -2146,7 +2144,11 @@ mod tests {
         let occluder = cand("wall", Vec3::new(0.0, 0.0, -5.0), 2.0);
         let hidden = cand("crate", Vec3::new(0.0, 0.0, -10.0), 0.5);
         let visible = cand("lamp", Vec3::new(5.0, 0.0, -10.0), 0.5);
-        assert!(coarse_occluded(Vec3::ZERO, &hidden, &[occluder.clone()]));
+        assert!(coarse_occluded(
+            Vec3::ZERO,
+            &hidden,
+            std::slice::from_ref(&occluder)
+        ));
         assert!(!coarse_occluded(Vec3::ZERO, &visible, &[occluder]));
     }
 

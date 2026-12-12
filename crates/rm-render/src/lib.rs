@@ -1119,7 +1119,6 @@ impl Renderer {
                 {
                     continue;
                 }
-                let world = entry.world_transform;
                 let model_matrix = Mat4(entry.world_matrix.0);
                 // Renderable component on a non-mesh node draws
                 // its geometry at the node transform.

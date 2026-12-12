@@ -356,9 +356,10 @@ impl Converter {
                 Ok(())
             }
             "PointLight" => {
+                let id = self.unique_name(node, "point-light");
                 self.lights.point.push(PointLight {
                     uid: String::new(),
-                    id: self.unique_name(node, "point-light"),
+                    id,
                     position: transform.position,
                     color: color(node.get("color"), &format!("{path}.color"))?,
                     intensity: num(node.get("intensity")).unwrap_or(1.0),
@@ -369,9 +370,10 @@ impl Converter {
             "SpotLight" => {
                 let target = vec3(node.get("target"), Vec3::ZERO);
                 let direction = target - transform.position;
+                let id = self.unique_name(node, "spot-light");
                 self.lights.spot.push(SpotLight {
                     uid: String::new(),
-                    id: self.unique_name(node, "spot-light"),
+                    id,
                     position: transform.position,
                     direction,
                     color: color(node.get("color"), &format!("{path}.color"))?,
