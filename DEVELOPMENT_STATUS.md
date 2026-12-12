@@ -1,6 +1,6 @@
 # Development Status
 
-Last updated: 2026-12-12 (Phase 3 implemented; CI gate pending).
+Last updated: 2026-12-12 (Phase 3 CI gate green).
 
 ## Completed
 
@@ -33,7 +33,24 @@ Last updated: 2026-12-12 (Phase 3 implemented; CI gate pending).
 
 ## Current
 
-- **Phase 3 implemented, CI gate pending.** rm-audio (Symphonia
+- **Phase 3 CI gate: GREEN.** Run 48961029935 on commit ece122a
+  (2026-12-12): fmt, clippy -D warnings, 63 unit tests, release
+  build, Phase 1 cube + Phase 2 character renders unchanged,
+  dialogue validate, SRT/VTT/mix export, MP4 export, ffprobe
+  assertions, subtitle still extraction + verification, artifact
+  upload — all passed on llvmpipe (Mesa 25.2.8, Vulkan Cpu).
+  - MP4: 12.000s, 640x360, 30fps, 360 frames, h264 + AAC 48kHz
+    stereo + mov_text soft subtitles, 1,410,140 bytes.
+  - Audio mix: 5 clips, peak 0.325 (no limiting), RMS 0.080.
+  - Stills at 1.5/5/8/10.5s visually inspected: Bangla subtitles
+    correctly shaped with conjuncts (স্কুলে karaoke-highlighted,
+    ক্ষমা, বন্ধু), no tofu, title শিয়ালের গল্প and lower-third
+    present, English line clean, badge image layer visible.
+  - Five fix rounds preceded green (2 clippy, 1 test assertion,
+    1 RON Option, 1 real bug: centered text clipped in sprites,
+    caught by inspecting artifact stills, regression test added).
+    No local build/test was run.
+- rm-audio (Symphonia
   decode, deterministic 48 kHz mixing, soft limiter), rm-compositor
   (overlay layers, subtitle burn-in with bundled OFL Noto fonts and
   real Bangla conjunct shaping, karaoke, transitions, SRT/VTT/JSON),
@@ -88,6 +105,5 @@ Last updated: 2026-12-12 (Phase 3 implemented; CI gate pending).
 
 ## Next exact tasks
 
-1. Phase 3 CI gate verdict, MP4 artifact probe, and visual
-   inspection of Bangla subtitle stills.
+1. Phase 4 planning (visual editor) — on user order only.
 2. Keep CI green on every push; report every verdict.

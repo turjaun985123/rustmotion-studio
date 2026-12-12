@@ -30,7 +30,7 @@ verified artifact).
 - Deferred: morph targets, animation state machines, Rapier
   physics (deterministic fixed-step) — later phases
 
-## Phase 3 — Video production (current)
+## Phase 3 — Video production (complete, CI gate green 2026-12-12)
 
 - Audio tracks, dialogue placement, deterministic mixing
   (Symphonia decode: WAV/MP3/OGG/FLAC; rm-audio)
