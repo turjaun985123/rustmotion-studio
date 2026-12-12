@@ -349,7 +349,9 @@ impl SessionManager {
         self.apply_world(
             session_id,
             args,
-            Edit::AddNode { node },
+            Edit::AddNode {
+                node: Box::new(node),
+            },
             false,
             "node_create",
         )

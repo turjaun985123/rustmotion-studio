@@ -96,7 +96,7 @@ pub(crate) fn apply_world_edit(
     edit: &Edit,
 ) -> Option<Result<(), EditorError>> {
     let result = match edit {
-        Edit::AddNode { node } => add_node(project, node.clone()),
+        Edit::AddNode { node } => add_node(project, (**node).clone()),
         Edit::DeleteNode { uid, cascade } => delete_node(project, uid, *cascade),
         Edit::DuplicateNode { uid } => duplicate_node(project, uid),
         Edit::SetNodeTransform {

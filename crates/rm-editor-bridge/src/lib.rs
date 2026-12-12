@@ -492,7 +492,7 @@ pub enum Edit {
     /// UID or unique name; in multi-scene projects wrap in
     /// `InScene` (prefab add/delete are project-global).
     AddNode {
-        node: SceneNode,
+        node: Box<SceneNode>,
     },
     DeleteNode {
         uid: String,
@@ -4940,14 +4940,20 @@ mod tests {
         };
         session
             .apply(&Edit::AddNode {
-                node: mesh("tower"),
+                node: Box::new(mesh("tower")),
             })
             .expect("add tower");
         session
-            .apply(&Edit::AddNode { node: mesh("orb") })
+            .apply(&Edit::AddNode {
+                node: Box::new(mesh("orb")),
+            })
             .expect("add orb");
         // Duplicate name refused, session untouched.
-        assert!(session.apply(&Edit::AddNode { node: mesh("orb") }).is_err());
+        assert!(session
+            .apply(&Edit::AddNode {
+                node: Box::new(mesh("orb")),
+            })
+            .is_err());
         assert_eq!(session.project().nodes.len(), 2);
         session
             .apply(&Edit::GroupNodes {
@@ -5061,7 +5067,9 @@ mod tests {
         session
             .apply(&Edit::InScene {
                 scene: 1,
-                edit: Box::new(Edit::AddNode { node }),
+                edit: Box::new(Edit::AddNode {
+                    node: Box::new(node),
+                }),
             })
             .expect("add node in scene 1");
         assert_eq!(session.project().scenes[1].nodes.len(), 1);
