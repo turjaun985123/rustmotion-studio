@@ -1118,7 +1118,9 @@ pub fn render_advanced(
                     wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                     &post_uniform(texel),
                 );
-                let bind = post_bind(&uniform, input, &bloom_b_view);
+                // Bloom binding is unused by the blur shader; bind HDR
+                // so the output texture is never also a resource.
+                let bind = post_bind(&uniform, input, &hdr_view);
                 fullscreen(&mut encoder, &pipelines.blur_pipeline, &bind, output);
                 used_buffers.push(uniform);
             }
