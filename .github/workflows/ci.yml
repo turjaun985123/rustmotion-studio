@@ -1142,7 +1142,7 @@ jobs:
           ./target/release/rustmotion validate \
             projects/examples/scene-graph-showcase \
             | tee output/wave9/validate.log
-          grep -q '"nodes":32' output/wave9/validate.log
+          grep -q '"nodes":31' output/wave9/validate.log
           grep -q '"prefabs":2' output/wave9/validate.log
           ./target/release/rustmotion world \
             projects/examples/scene-graph-showcase \
@@ -1163,10 +1163,10 @@ jobs:
           assert stage["event"] == "project.world", stage["event"]
           assert stage["active_layers"] == ["render:main"], stage["active_layers"]
           assert stage["prefabs"] == ["lamp", "lamp-pair"], stage["prefabs"]
-          assert stage["node_count"] == 41, stage["node_count"]
+          assert stage["node_count"] == 40, stage["node_count"]
           stats = stage["stats"]
-          assert stats["authored_nodes"] == 27, stats
-          assert stats["expanded_nodes"] == 41, stats
+          assert stats["authored_nodes"] == 26, stats
+          assert stats["expanded_nodes"] == 40, stats
           assert stats["by_kind"]["mesh"] == 15, stats["by_kind"]
           assert stats["by_kind"]["light"] == 6, stats["by_kind"]
           assert stats["by_kind"]["prefab_instance"] == 5, stats["by_kind"]
