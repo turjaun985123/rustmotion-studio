@@ -44,7 +44,7 @@ verified artifact).
 - Deferred: windowed-sinc resampling, surround downmix,
   multi-scene projects
 
-## Phase 4 — Visual editor (launched 2026-12-12)
+## Phase 4 — Visual editor (complete, CI gate green 2026-12-12)
 
 - rm-editor-bridge: pure-Rust editor backend (open/edit with
   undo/redo/save atomically/preview/export), Tauri-independent

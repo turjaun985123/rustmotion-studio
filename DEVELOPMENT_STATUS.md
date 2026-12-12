@@ -1,6 +1,6 @@
 # Development Status
 
-Last updated: 2026-12-12 (Phase 4 launched; CI gate pending).
+Last updated: 2026-12-12 (Phase 4 CI gate green).
 
 ## Completed
 
@@ -33,17 +33,23 @@ Last updated: 2026-12-12 (Phase 4 launched; CI gate pending).
 
 ## Current
 
-- **Phase 4 launched by the user 2026-12-12 16:22 +06** (Tauri
-  visual editor). Built: rm-editor-bridge backend (open/edit/
-  undo-redo/atomic save/preview/export, roundtrip-tested),
-  editor/ Tauri 2 + React app (hierarchy, rendered-frame
-  viewport, inspector, multi-track timeline with drag/trim/
-  split/duplicate/delete, snapping, zoom, lock/hide; Bangla UI
-  via bundled webfont; browser demo mode), CI editor job
-  (typecheck/vitest/build, Tauri clippy+build, bridge preview
-  render on lavapipe, headless-Chrome screenshot artifact).
-  Gate: CI green + screenshot visually inspected. Real-display
-  Tauri interaction remains the user's verdict on their PC.
+- **Phase 4 CI gate: GREEN.** Run 48965131909 on commit fb78a6d
+  (2026-12-12), both jobs: core (fmt, clippy -D warnings, 73 Rust
+  tests, Phase 1/2 renders + Phase 3 MP4 export unchanged) and
+  editor (npm ci, typecheck, 17 vitest tests, frontend build,
+  bridge tests incl. real preview render on lavapipe — 11 tests,
+  Tauri shell clippy + binary build, headless-Chrome screenshot
+  artifact). Screenshot visually inspected: hierarchy, viewport
+  with Bangla title/subtitle (karaoke highlight), dialogue
+  inspector, timeline tracks (actions/camera/audio/dialogue/
+  layers/transitions) with playhead at frame 50, export bar,
+  DEMO MODE label. Three fix rounds preceded green (bridge
+  lifetime, InspectReport import path x2) plus one layout polish
+  from inspecting the first screenshot. No local build/test was
+  run (only cargo fmt/generate-lockfile + npm lockfile).
+  Real-display Tauri interaction and preview latency remain the
+  user's verdict on their PC; packaging (.deb/AppImage) is
+  configured but not built in CI.
 
 - **Phase 3 CI gate: GREEN.** Run 48961029935 on commit ece122a
   (2026-12-12): fmt, clippy -D warnings, 63 unit tests, release
@@ -117,7 +123,6 @@ Last updated: 2026-12-12 (Phase 4 launched; CI gate pending).
 
 ## Next exact tasks
 
-1. Phase 4 CI gate: editor job green (frontend tests/build,
-   Tauri shell build, bridge preview render, UI screenshot
-   visually inspected), then record the verdict here.
+1. Phase 5 planning (cloud/distributed rendering) — on user
+   order only.
 2. Keep CI green on every push; report every verdict.
