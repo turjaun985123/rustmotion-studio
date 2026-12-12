@@ -1684,6 +1684,7 @@ pub fn shader_diagnostic(pass: &str, shader: &str, backend_message: &str) -> Sha
     let mut line = None;
     let mut column = None;
     for token in backend_message.split(|c: char| !(c.is_ascii_digit() || c == ':')) {
+        let token = token.trim_matches(':');
         if let Some((a, b)) = token.split_once(':') {
             if let (Ok(l), Ok(c)) = (a.parse::<u32>(), b.parse::<u32>()) {
                 if l > 0 && l < 100_000 {
@@ -1756,7 +1757,7 @@ impl FramePacing {
     /// Frames due after `elapsed_ms`; capped at catch-up bound,
     /// excess reported as dropped.
     pub fn frames_due(&self, elapsed_ms: f64) -> (u32, u32) {
-        let due = (elapsed_ms / self.frame_interval_ms()).floor();
+        let due = (elapsed_ms / self.frame_interval_ms() + 1e-9).floor();
         if due <= 0.0 {
             return (0, 0);
         }
