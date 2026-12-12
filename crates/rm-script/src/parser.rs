@@ -64,7 +64,7 @@ pub enum StmtKind {
     Block(Vec<Stmt>),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub enum PathSeg {
     Field(String),
     Index(Expr),
