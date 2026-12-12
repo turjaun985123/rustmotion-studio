@@ -118,7 +118,7 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           find editor/src-tauri/target/release/bundle -name '*.deb' -exec cp {} dist/ \;
-          find editor/src-tauri/target/release/bundle -name '*.AppImage' -exec cp {} dist/ \; || true
+          find editor/src-tauri/target/release/bundle -name 'RustMotion*.AppImage' -exec cp {} dist/ \; || true
           ls -la dist/
           test -n "$(ls dist/*.deb 2>/dev/null)"
 

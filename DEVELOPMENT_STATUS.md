@@ -79,6 +79,16 @@ Last updated: 2026-12-12 (Phase 6 production readiness + v0.1.0 release).
     (binary + README/LICENSE/CHANGELOG/examples/docs), editor
     .deb (AppImage attempted non-blocking, never promised),
     SHA256SUMS, GitHub release published by the workflow.
+  - **v0.1.0 RELEASED 2026-12-12** (tag v0.1.0 at 6e10de6,
+    release workflow run 48999404668 green, confirmatory CI
+    48999137968 green): assets read back from the release page —
+    CLI tarball 7,247,051 B, editor .deb 9,626,992 B, editor
+    AppImage 87,538,168 B (bundle succeeded), SHA256SUMS.
+    Downloaded CLI tarball checksum verified, binary prints
+    `rustmotion 0.1.0` and validates fox-dialogue. Two stray
+    linuxdeploy tool AppImages were initially collected as
+    assets; removed from the release, notes/checksums corrected,
+    workflow glob fixed for future releases.
   - Docs completed: INSTALLATION, GETTING_STARTED,
     SCENE_AUTHORING, PROJECT_FORMAT, CLI_REFERENCE,
     HEADLESS_RENDERING, TROUBLESHOOTING, CONTRIBUTING, CHANGELOG.
