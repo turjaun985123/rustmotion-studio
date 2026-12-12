@@ -83,6 +83,7 @@ enum Command {
     },
 }
 
+#[derive(Debug)]
 struct CliError {
     code: u8,
     message: String,
