@@ -33,8 +33,16 @@ Last updated: 2026-12-12 (Phase 6 production readiness + v0.1.0 release).
 
 ## Current
 
-- **Phase 6 (production readiness + v0.1.0): implemented, gate
-  verdict recorded below once CI + release complete.**
+- **Phase 6 CI gate: GREEN.** Run 48998816196 on commit ecb32d4
+  (2026-12-12), both jobs: 88 core Rust tests (7 new: 6 governance
+  + frame-stats), 17 vitest, Phase 1-5 renders/export/editor/
+  distributed simulation unchanged, golden-image check pass
+  (block-hash hamming 0 on cube/character/subtitle frames),
+  resource-governance smoke pass (limits printed, --workers 0 and
+  low-resource 1920x1080 rejected), cargo audit clean on both
+  lockfiles. Bench (llvmpipe software Vulkan, NOT GPU
+  performance): fox-dialogue 120 frames 640x360 low-resource in
+  0.37s = 324 fps, peak RSS 127 MiB (budget 2048 MiB).
   - Resource governance (rm-core::governance): profiles
     standard/low-resource (2 workers, 1536 MiB budget, 1280x720
     cap for ~6-8 GiB RAM machines), workers bound FFmpeg encoder
