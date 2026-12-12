@@ -1608,9 +1608,11 @@ impl Vm {
         let named = Chunk {
             name: format!("<module {name}>"),
             params: Vec::new(),
-            code: std::mem::take(&mut Rc::get_mut(&mut chunk).expect("fresh chunk").code),
-            spans: std::mem::take(&mut Rc::get_mut(&mut chunk).expect("fresh chunk").spans),
-            functions: std::mem::take(&mut Rc::get_mut(&mut chunk).expect("fresh chunk").functions),
+            code: std::mem::take(&mut Arc::get_mut(&mut chunk).expect("fresh chunk").code),
+            spans: std::mem::take(&mut Arc::get_mut(&mut chunk).expect("fresh chunk").spans),
+            functions: std::mem::take(
+                &mut Arc::get_mut(&mut chunk).expect("fresh chunk").functions,
+            ),
             body: chunk.body.clone(),
             doc: None,
             bytecode_version: BYTECODE_VERSION,
