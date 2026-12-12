@@ -91,7 +91,9 @@ pub struct Node {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum AlphaMode {
     Opaque,
-    Mask { cutoff: f32 },
+    Mask {
+        cutoff: f32,
+    },
     /// Wave 3: alpha-blend transparency, sorted back-to-front.
     Blend,
 }

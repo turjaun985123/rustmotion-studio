@@ -440,8 +440,7 @@ impl Renderer {
             })
         };
         let pipeline = make_pipeline("rustmotion pipeline", Some(wgpu::Face::Back), false);
-        let pipeline_double_sided =
-            make_pipeline("rustmotion pipeline double-sided", None, false);
+        let pipeline_double_sided = make_pipeline("rustmotion pipeline double-sided", None, false);
         let pipeline_blend =
             make_pipeline("rustmotion pipeline blend", Some(wgpu::Face::Back), true);
         let pipeline_blend_double_sided =
@@ -640,25 +639,42 @@ impl Renderer {
                 let material = primitive
                     .material
                     .and_then(|index| model.materials.get(index));
-                let (base_color, alpha_cutoff, double_sided, texture_key, metallic, roughness, emissive, transparent) =
-                    match material {
-                        Some(material) => (
-                            material.base_color,
-                            match material.alpha_mode {
-                                AlphaMode::Opaque | AlphaMode::Blend => -1.0,
-                                AlphaMode::Mask { cutoff } => cutoff,
-                            },
-                            material.double_sided,
-                            material
-                                .base_color_texture
-                                .map(|index| (character.id.clone(), index)),
-                            material.metallic,
-                            material.roughness,
-                            material.emissive,
-                            material.alpha_mode == AlphaMode::Blend,
-                        ),
-                        None => ([1.0, 1.0, 1.0, 1.0], -1.0, false, None, 0.0, 0.85, [0.0; 3], false),
-                    };
+                let (
+                    base_color,
+                    alpha_cutoff,
+                    double_sided,
+                    texture_key,
+                    metallic,
+                    roughness,
+                    emissive,
+                    transparent,
+                ) = match material {
+                    Some(material) => (
+                        material.base_color,
+                        match material.alpha_mode {
+                            AlphaMode::Opaque | AlphaMode::Blend => -1.0,
+                            AlphaMode::Mask { cutoff } => cutoff,
+                        },
+                        material.double_sided,
+                        material
+                            .base_color_texture
+                            .map(|index| (character.id.clone(), index)),
+                        material.metallic,
+                        material.roughness,
+                        material.emissive,
+                        material.alpha_mode == AlphaMode::Blend,
+                    ),
+                    None => (
+                        [1.0, 1.0, 1.0, 1.0],
+                        -1.0,
+                        false,
+                        None,
+                        0.0,
+                        0.85,
+                        [0.0; 3],
+                        false,
+                    ),
+                };
                 items.push(DrawItem {
                     vertices: primitive
                         .vertices
@@ -706,7 +722,11 @@ impl Renderer {
         }
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("rustmotion cached target"),
-            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: samples,
             dimension: wgpu::TextureDimension::D2,
@@ -723,7 +743,9 @@ impl Renderer {
     pub(crate) fn pooled_buffer(&self, usage: wgpu::BufferUsages, data: &[u8]) -> wgpu::Buffer {
         let needed = (data.len() as u64).max(4);
         let mut pool = self.buffer_pool.borrow_mut();
-        let index = pool.iter().position(|b| b.size() >= needed && b.usage() == usage);
+        let index = pool
+            .iter()
+            .position(|b| b.size() >= needed && b.usage() == usage);
         let buffer = match index {
             Some(i) => pool.swap_remove(i),
             None => self.device.create_buffer(&wgpu::BufferDescriptor {
@@ -802,13 +824,21 @@ impl Renderer {
         });
 
         let target = self.cached_target(
-            width, height, TARGET_FORMAT, 1, 1,
+            width,
+            height,
+            TARGET_FORMAT,
+            1,
+            1,
             wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         );
         let target_view = target.create_view(&wgpu::TextureViewDescriptor::default());
 
         let depth = self.cached_target(
-            width, height, DEPTH_FORMAT, 2, 1,
+            width,
+            height,
+            DEPTH_FORMAT,
+            2,
+            1,
             wgpu::TextureUsages::RENDER_ATTACHMENT,
         );
         let depth_view = depth.create_view(&wgpu::TextureViewDescriptor::default());

@@ -17,7 +17,10 @@ use rm_core::{FogMode, Project, ToneMapping, Vec3};
 
 use crate::geometry::Vertex;
 use crate::math::{normalize, Mat4};
-use crate::{dist2, padded_row_bytes, strip_padding, DrawItem, LoadedAssets, RenderError, RenderedFrame, Renderer};
+use crate::{
+    dist2, padded_row_bytes, strip_padding, DrawItem, LoadedAssets, RenderError, RenderedFrame,
+    Renderer,
+};
 
 const HDR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const OUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
@@ -356,10 +359,26 @@ fn vertex_layout() -> wgpu::VertexBufferLayout<'static> {
         array_stride: 48,
         step_mode: wgpu::VertexStepMode::Vertex,
         attributes: &[
-            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 0, shader_location: 0 },
-            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 12, shader_location: 1 },
-            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x2, offset: 24, shader_location: 2 },
-            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: 32, shader_location: 3 },
+            wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x3,
+                offset: 0,
+                shader_location: 0,
+            },
+            wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x3,
+                offset: 12,
+                shader_location: 1,
+            },
+            wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x2,
+                offset: 24,
+                shader_location: 2,
+            },
+            wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x4,
+                offset: 32,
+                shader_location: 3,
+            },
         ],
     }
 }
@@ -481,11 +500,12 @@ impl AdvancedPipelines {
             ],
         });
 
-        let shadow_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("shadow pipeline layout"),
-            bind_group_layouts: &[Some(&shadow_layout)],
-            immediate_size: 0,
-        });
+        let shadow_pipeline_layout =
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("shadow pipeline layout"),
+                bind_group_layouts: &[Some(&shadow_layout)],
+                immediate_size: 0,
+            });
         let shadow_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             cache: None,
             label: Some("shadow pipeline"),
@@ -508,7 +528,11 @@ impl AdvancedPipelines {
                 depth_write_enabled: Some(true),
                 depth_compare: Some(wgpu::CompareFunction::Less),
                 stencil: Default::default(),
-                bias: wgpu::DepthBiasState { constant: 2, slope_scale: 1.0, clamp: 0.0 },
+                bias: wgpu::DepthBiasState {
+                    constant: 2,
+                    slope_scale: 1.0,
+                    clamp: 0.0,
+                },
             }),
             multisample: wgpu::MultisampleState::default(),
             multiview_mask: None,
@@ -589,7 +613,11 @@ impl AdvancedPipelines {
                         primitive: wgpu::PrimitiveState {
                             topology: wgpu::PrimitiveTopology::TriangleList,
                             front_face: wgpu::FrontFace::Ccw,
-                            cull_mode: if double_sided { None } else { Some(wgpu::Face::Back) },
+                            cull_mode: if double_sided {
+                                None
+                            } else {
+                                Some(wgpu::Face::Back)
+                            },
                             ..Default::default()
                         },
                         depth_stencil: Some(wgpu::DepthStencilState {
@@ -723,7 +751,11 @@ pub fn render_advanced(
                 center.y + dir.y * light.shadow_extent * 2.0,
                 center.z + dir.z * light.shadow_extent * 2.0,
             );
-            let up = if dir.y.abs() > 0.95 { Vec3::new(0.0, 0.0, 1.0) } else { Vec3::new(0.0, 1.0, 0.0) };
+            let up = if dir.y.abs() > 0.95 {
+                Vec3::new(0.0, 0.0, 1.0)
+            } else {
+                Vec3::new(0.0, 1.0, 0.0)
+            };
             let e = light.shadow_extent;
             Mat4::orthographic(-e, e, -e, e, 0.1, e * 4.0) * Mat4::look_at(eye, center, up)
         }
@@ -741,20 +773,32 @@ pub fn render_advanced(
 
     // HDR scene target (+ MSAA resolve target for film profile).
     let hdr = renderer.cached_target(
-        inner_w, inner_h, HDR_FORMAT, 11, 1,
+        inner_w,
+        inner_h,
+        HDR_FORMAT,
+        11,
+        1,
         wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
     );
     let hdr_view = hdr.create_view(&wgpu::TextureViewDescriptor::default());
     let msaa = if samples > 1 {
         Some(renderer.cached_target(
-            inner_w, inner_h, HDR_FORMAT, 12, samples,
+            inner_w,
+            inner_h,
+            HDR_FORMAT,
+            12,
+            samples,
             wgpu::TextureUsages::RENDER_ATTACHMENT,
         ))
     } else {
         None
     };
     let depth = renderer.cached_target(
-        inner_w, inner_h, DEPTH_FORMAT, 13, samples,
+        inner_w,
+        inner_h,
+        DEPTH_FORMAT,
+        13,
+        samples,
         wgpu::TextureUsages::RENDER_ATTACHMENT,
     );
     let depth_view = depth.create_view(&wgpu::TextureViewDescriptor::default());
@@ -865,7 +909,15 @@ pub fn render_advanced(
                 .get(&(samples, item.transparent, item.double_sided))
                 .expect("scene pipeline variant");
             pass.set_pipeline(pipeline);
-            let uniforms = pack_uniforms(project, item, view_projection, light_vp, shadow_enabled, shadow_size, camera.position);
+            let uniforms = pack_uniforms(
+                project,
+                item,
+                view_projection,
+                light_vp,
+                shadow_enabled,
+                shadow_size,
+                camera.position,
+            );
             let uniform = renderer.pooled_buffer(
                 wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 &uniforms,
@@ -875,11 +927,26 @@ pub fn render_advanced(
                 label: Some("advanced scene bind group"),
                 layout: &pipelines.scene_layout,
                 entries: &[
-                    wgpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() },
-                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&texture_view) },
-                    wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&renderer.sampler) },
-                    wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&shadow_view) },
-                    wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::Sampler(&pipelines.shadow_sampler) },
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: uniform.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(&texture_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::Sampler(&renderer.sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::TextureView(&shadow_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: wgpu::BindingResource::Sampler(&pipelines.shadow_sampler),
+                    },
                 ],
             });
             let vb = renderer.pooled_buffer(
@@ -905,11 +972,19 @@ pub fn render_advanced(
     let half_w = (inner_w / 2).max(1);
     let half_h = (inner_h / 2).max(1);
     let bloom_a = renderer.cached_target(
-        half_w, half_h, HDR_FORMAT, 14, 1,
+        half_w,
+        half_h,
+        HDR_FORMAT,
+        14,
+        1,
         wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
     );
     let bloom_b = renderer.cached_target(
-        half_w, half_h, HDR_FORMAT, 15, 1,
+        half_w,
+        half_h,
+        HDR_FORMAT,
+        15,
+        1,
         wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
     );
     let bloom_a_view = bloom_a.create_view(&wgpu::TextureViewDescriptor::default());
@@ -930,34 +1005,69 @@ pub fn render_advanced(
             (Vec3::ZERO, Vec3::ONE, Vec3::ONE)
         };
         pack_f32s(&[
-            exposure, saturation, contrast, vignette,
-            lift.x, lift.y, lift.z, 0.0,
-            gamma.x, gamma.y, gamma.z, 0.0,
-            gain.x, gain.y, gain.z, 0.0,
+            exposure,
+            saturation,
+            contrast,
+            vignette,
+            lift.x,
+            lift.y,
+            lift.z,
+            0.0,
+            gamma.x,
+            gamma.y,
+            gamma.z,
+            0.0,
+            gain.x,
+            gain.y,
+            gain.z,
+            0.0,
             look.bloom.intensity,
-            match if post_on { look.tone_mapping } else { ToneMapping::None } {
+            match if post_on {
+                look.tone_mapping
+            } else {
+                ToneMapping::None
+            } {
                 ToneMapping::None => 0.0,
                 ToneMapping::Aces => 1.0,
                 ToneMapping::Reinhard => 2.0,
             },
             if bloom_on { 1.0 } else { 0.0 },
             0.0,
-            texel[0], texel[1], texel[2], texel[3],
-            look.bloom.threshold, look.bloom.radius, 0.0, 0.0,
+            texel[0],
+            texel[1],
+            texel[2],
+            texel[3],
+            look.bloom.threshold,
+            look.bloom.radius,
+            0.0,
+            0.0,
         ])
     };
-    let post_bind = |uniform: &wgpu::Buffer, input: &wgpu::TextureView, bloom: &wgpu::TextureView| {
-        device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("post bind group"),
-            layout: &pipelines.post_layout,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(input) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&pipelines.post_sampler) },
-                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(bloom) },
-            ],
-        })
-    };
+    let post_bind =
+        |uniform: &wgpu::Buffer, input: &wgpu::TextureView, bloom: &wgpu::TextureView| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("post bind group"),
+                layout: &pipelines.post_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: uniform.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(input),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::Sampler(&pipelines.post_sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::TextureView(bloom),
+                    },
+                ],
+            })
+        };
     let fullscreen = |encoder: &mut wgpu::CommandEncoder,
                       pipeline: &wgpu::RenderPipeline,
                       bind_group: &wgpu::BindGroup,
@@ -990,7 +1100,12 @@ pub fn render_advanced(
             &post_uniform(texel),
         );
         let bind = post_bind(&uniform, &hdr_view, &bloom_b_view);
-        fullscreen(&mut encoder, &pipelines.bright_pipeline, &bind, &bloom_a_view);
+        fullscreen(
+            &mut encoder,
+            &pipelines.bright_pipeline,
+            &bind,
+            &bloom_a_view,
+        );
         used_buffers.push(uniform);
         // Two blur iterations (H+V each), ping-pong A<->B, end in A.
         for _ in 0..2 {
@@ -1012,7 +1127,11 @@ pub fn render_advanced(
 
     // Post composite to sRGB output at full requested size.
     let out = renderer.cached_target(
-        width, height, OUT_FORMAT, 16, 1,
+        width,
+        height,
+        OUT_FORMAT,
+        16,
+        1,
         wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
     );
     let out_view = out.create_view(&wgpu::TextureViewDescriptor::default());
@@ -1049,7 +1168,11 @@ pub fn render_advanced(
                 rows_per_image: Some(height),
             },
         },
-        wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+        wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
     );
     renderer.queue.submit(Some(encoder.finish()));
     for buffer in used_buffers {
@@ -1062,7 +1185,10 @@ pub fn render_advanced(
         let _ = tx.send(result);
     });
     device
-        .poll(wgpu::PollType::Wait { submission_index: None, timeout: None })
+        .poll(wgpu::PollType::Wait {
+            submission_index: None,
+            timeout: None,
+        })
         .map_err(|e| RenderError::Readback(format!("device poll: {e}")))?;
     rx.recv()
         .map_err(|_| RenderError::Readback("map channel closed".into()))?
@@ -1074,7 +1200,11 @@ pub fn render_advanced(
     drop(mapped);
     readback.unmap();
 
-    Ok(RenderedFrame { width, height, rgba })
+    Ok(RenderedFrame {
+        width,
+        height,
+        rgba,
+    })
 }
 
 fn pack_uniforms(
@@ -1093,7 +1223,12 @@ fn pack_uniforms(
     v.extend_from_slice(&item.model.0);
     v.extend_from_slice(&light_vp.0);
     v.extend_from_slice(&item.base_color);
-    v.extend_from_slice(&[item.emissive[0], item.emissive[1], item.emissive[2], item.metallic]);
+    v.extend_from_slice(&[
+        item.emissive[0],
+        item.emissive[1],
+        item.emissive[2],
+        item.metallic,
+    ]);
     v.extend_from_slice(&[
         item.roughness,
         item.alpha_cutoff,
@@ -1108,16 +1243,36 @@ fn pack_uniforms(
             light.intensity,
             light.shadow_bias,
         ),
-        None => (Vec3::new(0.0, 1.0, 0.0), rm_core::Color::default(), 0.0, 0.0005),
+        None => (
+            Vec3::new(0.0, 1.0, 0.0),
+            rm_core::Color::default(),
+            0.0,
+            0.0005,
+        ),
     };
     v.extend_from_slice(&[dir.x, dir.y, dir.z, dir_intensity]);
     v.extend_from_slice(&[dir_color.r, dir_color.g, dir_color.b, dir_color.a]);
     let ambient = &project.lights.ambient;
-    v.extend_from_slice(&[ambient.color.r, ambient.color.g, ambient.color.b, ambient.intensity]);
+    v.extend_from_slice(&[
+        ambient.color.r,
+        ambient.color.g,
+        ambient.color.b,
+        ambient.intensity,
+    ]);
     match &project.lights.hemisphere {
         Some(hemi) => {
-            v.extend_from_slice(&[hemi.sky_color.r, hemi.sky_color.g, hemi.sky_color.b, hemi.intensity]);
-            v.extend_from_slice(&[hemi.ground_color.r, hemi.ground_color.g, hemi.ground_color.b, 1.0]);
+            v.extend_from_slice(&[
+                hemi.sky_color.r,
+                hemi.sky_color.g,
+                hemi.sky_color.b,
+                hemi.intensity,
+            ]);
+            v.extend_from_slice(&[
+                hemi.ground_color.r,
+                hemi.ground_color.g,
+                hemi.ground_color.b,
+                1.0,
+            ]);
         }
         None => {
             v.extend_from_slice(&[0.0, 0.0, 0.0, -1.0]);
@@ -1128,7 +1283,10 @@ fn pack_uniforms(
         Some(fog) => {
             v.extend_from_slice(&[fog.color.r, fog.color.g, fog.color.b, fog.color.a]);
             v.extend_from_slice(&[
-                match fog.mode { FogMode::Linear => 0.0, FogMode::Exponential => 1.0 },
+                match fog.mode {
+                    FogMode::Linear => 0.0,
+                    FogMode::Exponential => 1.0,
+                },
                 fog.near,
                 fog.far,
                 fog.density,
@@ -1150,13 +1308,17 @@ fn pack_uniforms(
     v.extend_from_slice(&[point_count as f32, spot_count as f32, 0.0, 0.0]);
     for i in 0..MAX_POINT {
         match project.lights.point.get(i) {
-            Some(light) => v.extend_from_slice(&[light.position.x, light.position.y, light.position.z, 1.0]),
+            Some(light) => {
+                v.extend_from_slice(&[light.position.x, light.position.y, light.position.z, 1.0])
+            }
             None => v.extend_from_slice(&[0.0; 4]),
         }
     }
     for i in 0..MAX_POINT {
         match project.lights.point.get(i) {
-            Some(light) => v.extend_from_slice(&[light.color.r, light.color.g, light.color.b, light.intensity]),
+            Some(light) => {
+                v.extend_from_slice(&[light.color.r, light.color.g, light.color.b, light.intensity])
+            }
             None => v.extend_from_slice(&[0.0; 4]),
         }
     }
@@ -1168,7 +1330,9 @@ fn pack_uniforms(
     }
     for i in 0..MAX_SPOT {
         match project.lights.spot.get(i) {
-            Some(light) => v.extend_from_slice(&[light.position.x, light.position.y, light.position.z, 1.0]),
+            Some(light) => {
+                v.extend_from_slice(&[light.position.x, light.position.y, light.position.z, 1.0])
+            }
             None => v.extend_from_slice(&[0.0; 4]),
         }
     }
@@ -1183,7 +1347,9 @@ fn pack_uniforms(
     }
     for i in 0..MAX_SPOT {
         match project.lights.spot.get(i) {
-            Some(light) => v.extend_from_slice(&[light.color.r, light.color.g, light.color.b, light.intensity]),
+            Some(light) => {
+                v.extend_from_slice(&[light.color.r, light.color.g, light.color.b, light.intensity])
+            }
             None => v.extend_from_slice(&[0.0; 4]),
         }
     }

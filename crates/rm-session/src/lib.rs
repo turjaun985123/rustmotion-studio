@@ -1117,7 +1117,10 @@ impl SessionManager {
 
 /// Optional render_profile arg (preview|standard|film, Wave 3):
 /// applied to a clone, never mutating the session project.
-fn apply_render_profile_arg(args: &Value, project: &mut Project) -> Result<Option<RenderProfile>, StructuredError> {
+fn apply_render_profile_arg(
+    args: &Value,
+    project: &mut Project,
+) -> Result<Option<RenderProfile>, StructuredError> {
     match arg_str_opt(args, "render_profile") {
         Some(text) => {
             let profile = RenderProfile::parse(text)

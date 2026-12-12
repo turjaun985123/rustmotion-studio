@@ -711,8 +711,15 @@ fn cmd_render(
                     for frame in slice_start..=slice_end {
                         let name = format!("frame_{frame:06}.png");
                         render_one_frame(
-                            &renderer, project, file, &assets, &mut compositor,
-                            frame, width, height, &output.join(&name),
+                            &renderer,
+                            project,
+                            file,
+                            &assets,
+                            &mut compositor,
+                            frame,
+                            width,
+                            height,
+                            &output.join(&name),
                         )?;
                         names.push(name);
                     }
@@ -721,7 +728,11 @@ fn cmd_render(
             }
             handles
                 .into_iter()
-                .map(|h| h.join().unwrap_or_else(|_| Err(CliError::render("parallel render worker panicked"))))
+                .map(|h| {
+                    h.join().unwrap_or_else(|_| {
+                        Err(CliError::render("parallel render worker panicked"))
+                    })
+                })
                 .collect()
         });
         for result in results {
@@ -729,7 +740,11 @@ fn cmd_render(
         }
         frame_files.sort();
     }
-    for frame in if parallel > 1 { start..start } else { start..=end } {
+    for frame in if parallel > 1 {
+        start..start
+    } else {
+        start..=end
+    } {
         let name = format!("frame_{frame:06}.png");
         render_one_frame(
             &renderer,
@@ -963,7 +978,8 @@ fn cmd_export(
     governance: &GovernanceArgs,
 ) -> Result<(), CliError> {
     let limits = governance.resolve()?;
-    let codec = rm_encoding::Codec::parse(codec).map_err(|e| CliError::validation(e.to_string()))?;
+    let codec =
+        rm_encoding::Codec::parse(codec).map_err(|e| CliError::validation(e.to_string()))?;
     let (mut project, file) = load_project(project_path)?;
     governance.apply_render_profile(&mut project)?;
     limits
@@ -1096,7 +1112,10 @@ fn export_inner(
         chapters: project
             .chapters()
             .into_iter()
-            .map(|(start_seconds, title)| rm_encoding::Chapter { start_seconds, title })
+            .map(|(start_seconds, title)| rm_encoding::Chapter {
+                start_seconds,
+                title,
+            })
             .collect(),
         threads: limits.workers,
         ..Default::default()
@@ -1341,7 +1360,8 @@ fn cmd_assemble(
     loudnorm: bool,
     governance: &GovernanceArgs,
 ) -> Result<(), CliError> {
-    let codec = rm_encoding::Codec::parse(codec).map_err(|e| CliError::validation(e.to_string()))?;
+    let codec =
+        rm_encoding::Codec::parse(codec).map_err(|e| CliError::validation(e.to_string()))?;
     let limits = governance.resolve()?;
     let (mut project, file) = load_project(project_path)?;
     let render_profile = governance.apply_render_profile(&mut project)?;
@@ -1499,7 +1519,10 @@ fn assemble_inner(
         chapters: project
             .chapters()
             .into_iter()
-            .map(|(start_seconds, title)| rm_encoding::Chapter { start_seconds, title })
+            .map(|(start_seconds, title)| rm_encoding::Chapter {
+                start_seconds,
+                title,
+            })
             .collect(),
         threads: limits.workers,
         ..Default::default()

@@ -515,8 +515,7 @@ fn parse_document(
                 .and_then(|p| as_f32(get(p, "roughnessFactor")))
                 .unwrap_or(1.0)
                 .clamp(0.0, 1.0),
-            emissive: f32_array::<3>(get(material, "emissiveFactor"))
-                .unwrap_or([0.0, 0.0, 0.0]),
+            emissive: f32_array::<3>(get(material, "emissiveFactor")).unwrap_or([0.0, 0.0, 0.0]),
         });
     }
 

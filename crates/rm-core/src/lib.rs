@@ -197,17 +197,33 @@ pub struct DirectionalLight {
     /// pre-Wave-3 projects render byte-identically).
     #[serde(default, skip_serializing_if = "is_false")]
     pub cast_shadow: bool,
-    #[serde(default = "default_shadow_bias", skip_serializing_if = "is_default_shadow_bias")]
+    #[serde(
+        default = "default_shadow_bias",
+        skip_serializing_if = "is_default_shadow_bias"
+    )]
     pub shadow_bias: f32,
     /// Half-extent (world units) of the orthographic shadow camera.
-    #[serde(default = "default_shadow_extent", skip_serializing_if = "is_default_shadow_extent")]
+    #[serde(
+        default = "default_shadow_extent",
+        skip_serializing_if = "is_default_shadow_extent"
+    )]
     pub shadow_extent: f32,
 }
-fn is_false(v: &bool) -> bool { !*v }
-fn default_shadow_bias() -> f32 { 0.0005 }
-fn is_default_shadow_bias(v: &f32) -> bool { *v == default_shadow_bias() }
-fn default_shadow_extent() -> f32 { 8.0 }
-fn is_default_shadow_extent(v: &f32) -> bool { *v == default_shadow_extent() }
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+fn default_shadow_bias() -> f32 {
+    0.0005
+}
+fn is_default_shadow_bias(v: &f32) -> bool {
+    *v == default_shadow_bias()
+}
+fn default_shadow_extent() -> f32 {
+    8.0
+}
+fn is_default_shadow_extent(v: &f32) -> bool {
+    *v == default_shadow_extent()
+}
 
 /// Wave 3 point light: position, color, intensity, range
 /// (distance at which contribution reaches zero; 0 = infinite
@@ -248,8 +264,12 @@ pub struct SpotLight {
     #[serde(default = "default_outer_cone")]
     pub outer_cone_degrees: f32,
 }
-fn default_inner_cone() -> f32 { 20.0 }
-fn default_outer_cone() -> f32 { 35.0 }
+fn default_inner_cone() -> f32 {
+    20.0
+}
+fn default_outer_cone() -> f32 {
+    35.0
+}
 
 /// Wave 3 hemisphere ambient: sky color from above, ground
 /// color from below, blended by the surface normal.
@@ -351,13 +371,19 @@ pub struct Material {
     pub base_color: Color,
     #[serde(default, skip_serializing_if = "is_zero_f32")]
     pub metallic: f32,
-    #[serde(default = "default_roughness", skip_serializing_if = "is_default_roughness")]
+    #[serde(
+        default = "default_roughness",
+        skip_serializing_if = "is_default_roughness"
+    )]
     pub roughness: f32,
     #[serde(default = "black_color", skip_serializing_if = "is_black")]
     pub emissive: Color,
     #[serde(default, skip_serializing_if = "is_opaque")]
     pub alpha_mode: MaterialAlphaMode,
-    #[serde(default = "default_alpha_cutoff", skip_serializing_if = "is_default_alpha_cutoff")]
+    #[serde(
+        default = "default_alpha_cutoff",
+        skip_serializing_if = "is_default_alpha_cutoff"
+    )]
     pub alpha_cutoff: f32,
     #[serde(default, skip_serializing_if = "is_false")]
     pub double_sided: bool,
@@ -366,15 +392,33 @@ pub struct Material {
     #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub receive_shadow: bool,
 }
-fn is_zero_f32(v: &f32) -> bool { *v == 0.0 }
-fn default_roughness() -> f32 { 0.85 }
-fn is_default_roughness(v: &f32) -> bool { *v == default_roughness() }
-fn black_color() -> Color { Color::new(0.0, 0.0, 0.0, 1.0) }
-fn is_black(c: &Color) -> bool { c.r == 0.0 && c.g == 0.0 && c.b == 0.0 }
-fn is_opaque(m: &MaterialAlphaMode) -> bool { *m == MaterialAlphaMode::Opaque }
-fn default_alpha_cutoff() -> f32 { 0.5 }
-fn is_default_alpha_cutoff(v: &f32) -> bool { *v == default_alpha_cutoff() }
-fn is_true(v: &bool) -> bool { *v }
+fn is_zero_f32(v: &f32) -> bool {
+    *v == 0.0
+}
+fn default_roughness() -> f32 {
+    0.85
+}
+fn is_default_roughness(v: &f32) -> bool {
+    *v == default_roughness()
+}
+fn black_color() -> Color {
+    Color::new(0.0, 0.0, 0.0, 1.0)
+}
+fn is_black(c: &Color) -> bool {
+    c.r == 0.0 && c.g == 0.0 && c.b == 0.0
+}
+fn is_opaque(m: &MaterialAlphaMode) -> bool {
+    *m == MaterialAlphaMode::Opaque
+}
+fn default_alpha_cutoff() -> f32 {
+    0.5
+}
+fn is_default_alpha_cutoff(v: &f32) -> bool {
+    *v == default_alpha_cutoff()
+}
+fn is_true(v: &bool) -> bool {
+    *v
+}
 impl Default for Material {
     fn default() -> Self {
         Material {
@@ -412,13 +456,24 @@ pub struct Fog {
     #[serde(default = "default_fog_density")]
     pub density: f32,
 }
-fn default_fog_near() -> f32 { 8.0 }
-fn default_fog_far() -> f32 { 40.0 }
-fn default_fog_density() -> f32 { 0.03 }
+fn default_fog_near() -> f32 {
+    8.0
+}
+fn default_fog_far() -> f32 {
+    40.0
+}
+fn default_fog_density() -> f32 {
+    0.03
+}
 impl Default for Fog {
     fn default() -> Self {
-        Fog { mode: FogMode::Linear, color: Color::new(0.5, 0.6, 0.7, 1.0),
-              near: default_fog_near(), far: default_fog_far(), density: default_fog_density() }
+        Fog {
+            mode: FogMode::Linear,
+            color: Color::new(0.5, 0.6, 0.7, 1.0),
+            near: default_fog_near(),
+            far: default_fog_far(),
+            density: default_fog_density(),
+        }
     }
 }
 
@@ -435,11 +490,17 @@ impl ToneMapping {
             "none" => Ok(ToneMapping::None),
             "aces" => Ok(ToneMapping::Aces),
             "reinhard" => Ok(ToneMapping::Reinhard),
-            other => Err(format!("unknown tone mapping '{other}' (expected none|aces|reinhard)")),
+            other => Err(format!(
+                "unknown tone mapping '{other}' (expected none|aces|reinhard)"
+            )),
         }
     }
     pub fn as_str(&self) -> &'static str {
-        match self { ToneMapping::None => "none", ToneMapping::Aces => "aces", ToneMapping::Reinhard => "reinhard" }
+        match self {
+            ToneMapping::None => "none",
+            ToneMapping::Aces => "aces",
+            ToneMapping::Reinhard => "reinhard",
+        }
     }
 }
 
@@ -459,20 +520,36 @@ impl RenderProfile {
             "preview" => Ok(RenderProfile::Preview),
             "standard" => Ok(RenderProfile::Standard),
             "film" => Ok(RenderProfile::Film),
-            other => Err(format!("unknown render profile '{other}' (expected preview|standard|film)")),
+            other => Err(format!(
+                "unknown render profile '{other}' (expected preview|standard|film)"
+            )),
         }
     }
     pub fn as_str(&self) -> &'static str {
-        match self { RenderProfile::Preview => "preview", RenderProfile::Standard => "standard", RenderProfile::Film => "film" }
+        match self {
+            RenderProfile::Preview => "preview",
+            RenderProfile::Standard => "standard",
+            RenderProfile::Film => "film",
+        }
     }
     pub fn resolution_scale(&self) -> f32 {
-        match self { RenderProfile::Preview => 0.5, _ => 1.0 }
+        match self {
+            RenderProfile::Preview => 0.5,
+            _ => 1.0,
+        }
     }
     pub fn shadow_map_size(&self) -> u32 {
-        match self { RenderProfile::Preview => 512, RenderProfile::Standard => 1024, RenderProfile::Film => 2048 }
+        match self {
+            RenderProfile::Preview => 512,
+            RenderProfile::Standard => 1024,
+            RenderProfile::Film => 2048,
+        }
     }
     pub fn msaa_samples(&self) -> u32 {
-        match self { RenderProfile::Film => 4, _ => 1 }
+        match self {
+            RenderProfile::Film => 4,
+            _ => 1,
+        }
     }
     pub fn post_enabled(&self) -> bool {
         !matches!(self, RenderProfile::Preview)
@@ -491,13 +568,23 @@ pub struct BloomSettings {
     #[serde(default = "default_bloom_radius")]
     pub radius: f32,
 }
-fn default_bloom_threshold() -> f32 { 0.8 }
-fn default_bloom_intensity() -> f32 { 0.6 }
-fn default_bloom_radius() -> f32 { 3.0 }
+fn default_bloom_threshold() -> f32 {
+    0.8
+}
+fn default_bloom_intensity() -> f32 {
+    0.6
+}
+fn default_bloom_radius() -> f32 {
+    3.0
+}
 impl Default for BloomSettings {
     fn default() -> Self {
-        BloomSettings { enabled: false, threshold: default_bloom_threshold(),
-                        intensity: default_bloom_intensity(), radius: default_bloom_radius() }
+        BloomSettings {
+            enabled: false,
+            threshold: default_bloom_threshold(),
+            intensity: default_bloom_intensity(),
+            radius: default_bloom_radius(),
+        }
     }
 }
 
@@ -532,14 +619,24 @@ pub struct LookSettings {
     #[serde(default)]
     pub render_profile: RenderProfile,
 }
-fn default_gamma() -> Vec3 { Vec3::ONE }
+fn default_gamma() -> Vec3 {
+    Vec3::ONE
+}
 impl Default for LookSettings {
     fn default() -> Self {
         LookSettings {
-            pbr_enabled: false, tone_mapping: ToneMapping::None, exposure: 1.0,
-            saturation: 1.0, contrast: 1.0, lift: Vec3::ZERO, gamma: Vec3::ONE,
-            gain: Vec3::ONE, bloom: BloomSettings::default(), vignette: 0.0,
-            fog: None, render_profile: RenderProfile::Standard,
+            pbr_enabled: false,
+            tone_mapping: ToneMapping::None,
+            exposure: 1.0,
+            saturation: 1.0,
+            contrast: 1.0,
+            lift: Vec3::ZERO,
+            gamma: Vec3::ONE,
+            gain: Vec3::ONE,
+            bloom: BloomSettings::default(),
+            vignette: 0.0,
+            fog: None,
+            render_profile: RenderProfile::Standard,
         }
     }
 }
@@ -549,10 +646,17 @@ impl LookSettings {
     pub fn advanced(&self, lights: &Lights) -> bool {
         self.pbr_enabled
             || self.tone_mapping != ToneMapping::None
-            || self.exposure != 1.0 || self.saturation != 1.0 || self.contrast != 1.0
-            || self.lift != Vec3::ZERO || self.gamma != Vec3::ONE || self.gain != Vec3::ONE
-            || self.bloom.enabled || self.vignette != 0.0 || self.fog.is_some()
-            || !lights.point.is_empty() || !lights.spot.is_empty()
+            || self.exposure != 1.0
+            || self.saturation != 1.0
+            || self.contrast != 1.0
+            || self.lift != Vec3::ZERO
+            || self.gamma != Vec3::ONE
+            || self.gain != Vec3::ONE
+            || self.bloom.enabled
+            || self.vignette != 0.0
+            || self.fog.is_some()
+            || !lights.point.is_empty()
+            || !lights.spot.is_empty()
             || lights.hemisphere.is_some()
             || lights.directional.as_ref().is_some_and(|d| d.cast_shadow)
     }
@@ -1785,45 +1889,83 @@ impl Project {
             return bad("ambient light color/intensity invalid".into());
         }
         for light in &self.lights.point {
-            if !light.position.is_finite() || !light.color.is_valid()
-                || !light.intensity.is_finite() || light.intensity < 0.0
-                || !light.range.is_finite() || light.range < 0.0 {
-                return bad(format!("point light '{}' invalid (position/color/intensity/range)", light.id));
+            if !light.position.is_finite()
+                || !light.color.is_valid()
+                || !light.intensity.is_finite()
+                || light.intensity < 0.0
+                || !light.range.is_finite()
+                || light.range < 0.0
+            {
+                return bad(format!(
+                    "point light '{}' invalid (position/color/intensity/range)",
+                    light.id
+                ));
             }
         }
         for light in &self.lights.spot {
-            if !light.position.is_finite() || !light.direction.is_finite()
-                || (light.direction.x == 0.0 && light.direction.y == 0.0 && light.direction.z == 0.0)
-                || !light.color.is_valid() || !light.intensity.is_finite() || light.intensity < 0.0
-                || !light.range.is_finite() || light.range < 0.0
+            if !light.position.is_finite()
+                || !light.direction.is_finite()
+                || (light.direction.x == 0.0
+                    && light.direction.y == 0.0
+                    && light.direction.z == 0.0)
+                || !light.color.is_valid()
+                || !light.intensity.is_finite()
+                || light.intensity < 0.0
+                || !light.range.is_finite()
+                || light.range < 0.0
                 || !(0.0..=90.0).contains(&light.inner_cone_degrees)
                 || !(0.0..=90.0).contains(&light.outer_cone_degrees)
-                || light.inner_cone_degrees > light.outer_cone_degrees {
-                return bad(format!("spot light '{}' invalid (direction/cone/range)", light.id));
+                || light.inner_cone_degrees > light.outer_cone_degrees
+            {
+                return bad(format!(
+                    "spot light '{}' invalid (direction/cone/range)",
+                    light.id
+                ));
             }
         }
         if let Some(dir) = &self.lights.directional {
-            if !dir.shadow_bias.is_finite() || dir.shadow_bias < 0.0
-                || !dir.shadow_extent.is_finite() || dir.shadow_extent <= 0.0 {
+            if !dir.shadow_bias.is_finite()
+                || dir.shadow_bias < 0.0
+                || !dir.shadow_extent.is_finite()
+                || dir.shadow_extent <= 0.0
+            {
                 return bad("directional shadow_bias/shadow_extent invalid".into());
             }
         }
         let look = &self.look;
-        if !look.exposure.is_finite() || look.exposure <= 0.0
-            || !look.saturation.is_finite() || look.saturation < 0.0
-            || !look.contrast.is_finite() || look.contrast < 0.0
-            || !look.lift.is_finite() || !look.gain.is_finite()
-            || !look.gamma.is_finite() || look.gamma.x <= 0.0 || look.gamma.y <= 0.0 || look.gamma.z <= 0.0
+        if !look.exposure.is_finite()
+            || look.exposure <= 0.0
+            || !look.saturation.is_finite()
+            || look.saturation < 0.0
+            || !look.contrast.is_finite()
+            || look.contrast < 0.0
+            || !look.lift.is_finite()
+            || !look.gain.is_finite()
+            || !look.gamma.is_finite()
+            || look.gamma.x <= 0.0
+            || look.gamma.y <= 0.0
+            || look.gamma.z <= 0.0
             || !(0.0..=1.0).contains(&look.vignette)
-            || !look.bloom.threshold.is_finite() || look.bloom.threshold < 0.0
-            || !look.bloom.intensity.is_finite() || look.bloom.intensity < 0.0
-            || !(0.5..=8.0).contains(&look.bloom.radius) {
-            return bad("look settings out of range (exposure/saturation/contrast/gamma/vignette/bloom)".into());
+            || !look.bloom.threshold.is_finite()
+            || look.bloom.threshold < 0.0
+            || !look.bloom.intensity.is_finite()
+            || look.bloom.intensity < 0.0
+            || !(0.5..=8.0).contains(&look.bloom.radius)
+        {
+            return bad(
+                "look settings out of range (exposure/saturation/contrast/gamma/vignette/bloom)"
+                    .into(),
+            );
         }
         if let Some(fog) = &look.fog {
-            if !fog.color.is_valid() || !fog.near.is_finite() || !fog.far.is_finite()
-                || fog.near < 0.0 || fog.far <= fog.near
-                || !fog.density.is_finite() || fog.density < 0.0 {
+            if !fog.color.is_valid()
+                || !fog.near.is_finite()
+                || !fog.far.is_finite()
+                || fog.near < 0.0
+                || fog.far <= fog.near
+                || !fog.density.is_finite()
+                || fog.density < 0.0
+            {
                 return bad("fog settings invalid (need 0 <= near < far, density >= 0)".into());
             }
         }
@@ -1854,9 +1996,13 @@ impl Project {
                 ));
             }
             let m = &object.material;
-            if !(0.0..=1.0).contains(&m.metallic) || !(0.0..=1.0).contains(&m.roughness)
+            if !(0.0..=1.0).contains(&m.metallic)
+                || !(0.0..=1.0).contains(&m.roughness)
                 || !(0.0..=1.0).contains(&m.alpha_cutoff)
-                || ![m.emissive.r, m.emissive.g, m.emissive.b].iter().all(|c| c.is_finite() && *c >= 0.0) {
+                || ![m.emissive.r, m.emissive.g, m.emissive.b]
+                    .iter()
+                    .all(|c| c.is_finite() && *c >= 0.0)
+            {
                 return bad(format!(
                     "object '{}' material metallic/roughness/alpha_cutoff must be in [0, 1] and emissive valid",
                     object.id
@@ -3902,7 +4048,10 @@ mod tests {
         assert!(project.look.advanced(&project.lights));
         assert_eq!(project.look.render_profile.msaa_samples(), 4);
         assert_eq!(project.lights.point.len(), 1);
-        assert_eq!(project.objects[0].material.alpha_mode, MaterialAlphaMode::Blend);
+        assert_eq!(
+            project.objects[0].material.alpha_mode,
+            MaterialAlphaMode::Blend
+        );
         let text = project.to_ron().expect("serialize");
         let reparsed = Project::from_ron(&text).expect("round trip");
         assert_eq!(reparsed.look, project.look);

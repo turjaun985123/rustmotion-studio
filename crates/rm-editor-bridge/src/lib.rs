@@ -25,9 +25,9 @@ pub use rm_character::InspectReport;
 use rm_compositor::{render_global_frame, subtitles, Compositor};
 use rm_core::{
     Camera, Color, CrossTransitionKind, LookSettings, MaterialAlphaMode, Project, ProjectError,
-    Scene, SequenceTransition, SlideDirection, SubtitleStyle, Transform, CURRENT_FORMAT_VERSION,
-    PROJECT_FILE_NAME,
-, RenderProfile};
+    RenderProfile, Scene, SequenceTransition, SlideDirection, SubtitleStyle, Transform,
+    CURRENT_FORMAT_VERSION, PROJECT_FILE_NAME,
+};
 use rm_render::{AdapterInfo, LoadedAssets, Renderer};
 use serde::{Deserialize, Serialize};
 
@@ -804,7 +804,10 @@ impl EditorSession {
                 .project
                 .chapters()
                 .into_iter()
-                .map(|(start_seconds, title)| rm_encoding::Chapter { start_seconds, title })
+                .map(|(start_seconds, title)| rm_encoding::Chapter {
+                    start_seconds,
+                    title,
+                })
                 .collect(),
             threads: 4,
             ..Default::default()
