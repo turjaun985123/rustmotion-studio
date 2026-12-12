@@ -392,6 +392,46 @@ impl EditorSession {
         Ok(self.state())
     }
 
+    /// Apply a batch of edits atomically: all edits land on a
+    /// clone, the result is validated once, and only then is it
+    /// committed as a single undo step. Any failure leaves the
+    /// session untouched.
+    pub fn apply_batch(&mut self, edits: &[Edit]) -> Result<SessionState, EditorError> {
+        if edits.is_empty() {
+            return Err(EditorError::Edit("edit batch is empty".into()));
+        }
+        let mut next = self.project.clone();
+        for edit in edits {
+            apply_edit(&mut next, edit)?;
+        }
+        next.validate()
+            .map_err(|e| EditorError::Edit(e.to_string()))?;
+        self.undo_stack.push(self.project.clone());
+        if self.undo_stack.len() > HISTORY_CAP {
+            self.undo_stack.remove(0);
+        }
+        self.redo_stack.clear();
+        self.project = next;
+        self.after_model_change();
+        Ok(self.state())
+    }
+
+    pub fn undo_depth(&self) -> usize {
+        self.undo_stack.len()
+    }
+
+    pub fn redo_depth(&self) -> usize {
+        self.redo_stack.len()
+    }
+
+    pub fn project_dir(&self) -> &Path {
+        &self.project_dir
+    }
+
+    pub fn project_file(&self) -> &Path {
+        &self.project_file
+    }
+
     pub fn undo(&mut self) -> Result<SessionState, EditorError> {
         let Some(previous) = self.undo_stack.pop() else {
             return Err(EditorError::Edit("nothing to undo".into()));

@@ -11,7 +11,7 @@ Use this skill when working inside a RustMotion Studio repository or project. Th
 
 ## Preflight
 
-1. Find the project root and confirm the control surface available: `rustmotion` MCP tools, a running `rustmotion mcp` server, or documented CLI commands.
+1. Find the project root and confirm the control surface available: the `rustmotion-studio` MCP server (`rustmotion-mcp` binary or `rustmotion mcp --workspace-root <root>`, see docs/MCP.md), or documented CLI commands. The MCP server is real since Wave 1 — 29 tools, resources, async jobs, workspace-root scope, audit log.
 2. If no live control surface is available, do not pretend to edit. Report what is missing and use read-only inspection only.
 3. Confirm the workspace root and whether the task permits edits, rendering, exporting, network access, or paid compute.
 4. Do not run builds, tests, render farms, or the desktop app unless the user explicitly requests them.
@@ -19,7 +19,7 @@ Use this skill when working inside a RustMotion Studio repository or project. Th
 ## Non-Negotiable Rules
 
 - Inspect before editing.
-- Use stable entity IDs returned by the session, never guessed names or indices.
+- Use entity IDs returned by the session (objects/characters/layers/audio have string IDs; actions/dialogue/cues are index-addressed until format v4 stable IDs land — re-read timeline_summary after structural edits instead of caching indices).
 - Apply edits in one atomic batch when possible.
 - Validate after every mutation.
 - Preview affected frames before final export.

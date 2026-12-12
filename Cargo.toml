@@ -11,6 +11,8 @@ members = [
     "crates/rm-cli",
     "crates/rm-editor-bridge",
     "crates/rm-distributed",
+    "crates/rm-session",
+    "crates/rm-mcp",
 ]
 # The Tauri shell is its own workspace: it needs WebKitGTK system
 # libraries, so it must not enter the headless core build/test job.

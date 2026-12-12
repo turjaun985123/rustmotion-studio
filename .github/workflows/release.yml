@@ -34,7 +34,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Build release CLI
-        run: cargo build --release --locked -p rm-cli
+        run: cargo build --release --locked -p rm-cli -p rm-mcp
 
       - name: Package CLI tarball
         run: |
@@ -42,7 +42,7 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           STAGE="rustmotion-${VERSION}-linux-x86_64"
           mkdir -p "dist/${STAGE}"
-          cp target/release/rustmotion "dist/${STAGE}/"
+          cp target/release/rustmotion target/release/rustmotion-mcp "dist/${STAGE}/"
           cp README.md LICENSE CHANGELOG.md "dist/${STAGE}/"
           cp -r projects docs "dist/${STAGE}/"
           ./target/release/rustmotion --version

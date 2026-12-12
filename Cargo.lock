@@ -1133,6 +1133,7 @@ dependencies = [
  "rm-core",
  "rm-distributed",
  "rm-encoding",
+ "rm-mcp",
  "rm-render",
  "serde",
  "serde_json",
@@ -1202,6 +1203,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rm-mcp"
+version = "0.1.0"
+dependencies = [
+ "rm-session",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "rm-render"
 version = "0.1.0"
 dependencies = [
@@ -1212,6 +1222,23 @@ dependencies = [
  "serde",
  "thiserror",
  "wgpu",
+]
+
+[[package]]
+name = "rm-session"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "rm-audio",
+ "rm-compositor",
+ "rm-core",
+ "rm-editor-bridge",
+ "rm-encoding",
+ "rm-render",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
 ]
 
 [[package]]

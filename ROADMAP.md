@@ -88,3 +88,12 @@ verified artifact).
   v* tags; documentation set completed
 - Deliverable: v0.1.0 GitHub release with read-back verified
   assets; downloaded CLI binary verified working
+
+## 10,000-item program (in progress)
+
+The master prompt's six phases are complete. The follow-on
+program (`analysis/`, RM-0001..10000) is tracked in
+[PROGRAM_STATUS.md](PROGRAM_STATUS.md) with an honest item
+ledger. Wave 1 (live MCP control plane: `rm-session` +
+`rm-mcp`) is the current wave; Wave 2 is project format v4 +
+multi-scene.

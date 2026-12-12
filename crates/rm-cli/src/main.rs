@@ -292,6 +292,13 @@ enum Command {
         #[arg(long)]
         height: u32,
     },
+    /// Run the MCP stdio server (live agent control). All
+    /// arguments are forwarded to rustmotion-mcp; see
+    /// `rustmotion mcp --help` and docs/MCP.md.
+    Mcp {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
 }
 
 #[derive(Debug)]
@@ -1604,6 +1611,17 @@ fn run(cli: Cli) -> Result<(), CliError> {
             width,
             height,
         } => cmd_verify_frames(&dir, expect_count, width, height),
+        Command::Mcp { args } => {
+            let code = rm_mcp::run_stdio_from_args(&args);
+            if code == 0 {
+                Ok(())
+            } else {
+                Err(CliError {
+                    code: code as u8,
+                    message: "mcp server exited with an error".into(),
+                })
+            }
+        }
     }
 }
 

@@ -1,6 +1,6 @@
 # Development Status
 
-Last updated: 2026-12-12 (Phase 6 production readiness + v0.1.0 release).
+Last updated: 2026-12-12 (10,000-item program Wave 1: live MCP control). Program ledger: PROGRAM_STATUS.md.
 
 ## Completed
 
@@ -32,6 +32,18 @@ Last updated: 2026-12-12 (Phase 6 production readiness + v0.1.0 release).
   artifacts.
 
 ## Current
+
+- **10,000-item program Wave 1 (live MCP control): implemented,
+  CI verdict pending.** New crates rm-session (named sessions,
+  typed command dispatch, async jobs with progress/cancellation,
+  workspace-root scope, read/write/export capabilities, audit
+  log, structured errors) and rm-mcp (stdio JSON-RPC MCP server,
+  29 tools, resources, notifications; `rustmotion-mcp` binary +
+  `rustmotion mcp`). rm-editor-bridge gained atomic apply_batch
+  + history-depth accessors; editor behavior unchanged.
+  Conformance test spawns the real server in CI and drives
+  fox-dialogue open/edit/preview/undo/save/export plus negative
+  paths. 41 program items claimed in PROGRAM_STATUS.md.
 
 - **Phase 6 CI gate: GREEN.** Run 48998816196 on commit ecb32d4
   (2026-12-12), both jobs: 88 core Rust tests (7 new: 6 governance

@@ -2,7 +2,7 @@
 
 ## ADR-001 — Keep the Rust core, add a session layer
 
-Status: proposed.
+Status: accepted (Wave 1: `rm-session` shipped).
 
 Decision: do not rewrite the engine. Extract a reusable command/event session layer above the existing crates.
 
@@ -10,7 +10,7 @@ Rationale: the core is deterministic and tested; the missing piece is orchestrat
 
 ## ADR-002 — MCP is a first-class surface, not a CLI wrapper
 
-Status: proposed.
+Status: accepted (Wave 1: `rm-mcp` drives `rm-session` commands).
 
 Decision: `rm-mcp` calls the same session commands as the editor, not subprocess CLI commands.
 
@@ -26,7 +26,7 @@ Rationale: index-based edits and single-scene projects block real productions an
 
 ## ADR-004 — Local stdio MCP first, remote transport later
 
-Status: proposed.
+Status: accepted (Wave 1: stdio only).
 
 Decision: ship stdio MCP before HTTP/WebSocket.
 

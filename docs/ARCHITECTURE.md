@@ -7,7 +7,7 @@ Everything controllable through code, editable through visual tools
 authors a project by writing `project.ron`; the CLI validates and
 renders it; frames are verified before anything consumes them.
 
-## Crates (nine, no placeholders)
+## Crates (twelve, no placeholders)
 
 - **rm-core** — the versioned project/scene model. Serde + RON,
   typed validation errors with useful messages (bad fps/resolution/
@@ -45,9 +45,22 @@ renders it; frames are verified before anything consumes them.
   progress. The Tauri shell in `editor/` is thin command wrappers;
   the React frontend mirrors the same edit operations in browser
   demo mode.
+- **rm-distributed** (Phase 5) — chunk planning, hash-sealed
+  render plans, per-frame SHA-256 chunk manifests, assembly
+  verification that refuses missing/duplicate/mixed chunks.
+- **rm-session** (Wave 1) — the live control plane above the
+  editor bridge: named sessions, typed command dispatch,
+  asynchronous jobs with progress/cancellation, workspace-root
+  capability scope, read/write/export scopes, audit log,
+  structured errors. The MCP server and (later) the editor UI
+  drive the same commands (ADR-001/002).
+- **rm-mcp** (Wave 1) — MCP stdio transport: newline-delimited
+  JSON-RPC 2.0, initialize/tools/resources, notifications.
+  Thin wrapper over rm-session; no shell tool. See docs/MCP.md.
 - **rm-cli** — the `rustmotion` binary: `new`, `validate`, `render`,
   `preview`, `verify-frames`, `inspect` (asset manifest JSON),
-  `export`, `subtitles`, `mix`.
+  `export`, `subtitles`, `mix`, `plan`, `render-chunk`,
+  `assemble`, `frame-stats`, `mcp`.
   JSON log lines, meaningful exit codes, `render-manifest.json`
   with the project SHA-256, frame range, resolution, fps,
   characters, adapter identity, and frame list.

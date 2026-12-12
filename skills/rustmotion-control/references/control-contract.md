@@ -1,56 +1,75 @@
 # RustMotion Control Contract
 
-This is the target contract for the live agent control plane. Treat it as unavailable until the `rm-mcp` server advertises these capabilities.
+Implemented contract as of Wave 1 (`rm-session` + `rm-mcp`,
+see `docs/MCP.md` in the repository). Items marked *target*
+are program roadmap items, not yet available — do not call
+them.
 
-## Session
+## Session (implemented)
 
-- `project_open` — open a project directory or file.
-- `project_create` — create a project in an empty or approved directory.
-- `project_state` — summarize or return the full session state.
-- `project_validate` — structural, referential, asset, and render preflight checks.
-- `project_save` — atomic save with read-back verification.
+- `project_open` {path} / `project_create` {path, name} /
+  `project_close` {confirm_discard?}
+- `project_state` {mode: summary|full} — dirty, history depth,
+  validation, counts
+- `project_validate` — structural + asset diagnostics
+- `project_save` — atomic + read-back verified
+- `project_save_as` {path, copy_assets?}
+- Every tool accepts optional `session_id` (named sessions).
 
-## Inspection
+## Inspection (implemented)
 
-- `scene_summary` — scenes, nodes, cameras, lights, materials, rigs, clips, and assets.
-- `scene_inspect` — inspect one entity by stable ID.
-- `timeline_summary` — tracks, ranges, markers, transitions, and warnings.
-- `asset_list` / `asset_inspect` — inventory and media metadata.
-- `rig_inspect` — skeleton, bones, bind pose, weights, constraints, and animation compatibility.
-- `render_manifest` — settings, versions, hashes, and frame digests.
+- `scene_summary`, `timeline_summary` (overlap warnings)
+- `asset_list` (existence/size/SHA-256), `asset_inspect` (GLB)
+- `examples_list`
+- Resources: `rustmotion://session/state`,
+  `rustmotion://project/ron`, `rustmotion://project/timeline`,
+  `rustmotion://project/validation` (+ `?session=<id>`)
+- *target:* `scene_inspect` by stable ID, `rig_inspect`,
+  `render_manifest` resource (manifest is in job results today)
 
-## Editing
+## Editing (implemented)
 
-- `edit_apply_batch` — atomic typed edits with stable IDs.
-- `script_eval` — evaluate RMScript in a sandboxed session with a capability scope.
-- `undo` / `redo` — reversible command history.
-- `selection_set` / `playhead_set` — synchronize human and agent context.
+- `edit_apply` {edit} / `edit_apply_batch` {edits} — atomic,
+  validated before commit, one undo step per batch
+- `undo` / `redo`, `selection_set`, `playhead_set`
+- *target:* `script_eval` (RMScript does not exist yet)
 
-## Rendering
+## Rendering (implemented)
 
-- `preview_frame` — one frame with explicit quality and camera.
-- `preview_range` — short animation preview.
-- `render_start` — durable render job.
-- `export_mp4` — final export job with verification.
-- `job_status` / `job_cancel` / `job_events` — progress, cancellation, and notifications.
+- `preview_frame` {frame?} — MCP image block + adapter metadata
+- `preview_start` / `preview_cancel` — cancellable preview job
+- `render_frames` {output, start_frame?, end_frame?} — job +
+  render-manifest.json
+- `export_mp4` {output, quality?, keep_frames?,
+  confirm_overwrite?} — async job; poll `job_status`
+- `job_status` / `job_cancel` / `job_events`; server emits
+  `rustmotion/job_*` and `rustmotion/state_changed`
+  notifications with monotonic sequence numbers
+- `subtitles_export` {output, format}, `audio_mix` {output},
+  `audio_analyze` (peak/RMS/clipping; RMS dBFS, not LUFS)
 
-## Required Result Shape
+## Result and error shape (implemented)
 
-```json
-{
-  "ok": true,
-  "data": {},
-  "changed_ids": [],
-  "warnings": [],
-  "proof": {
-    "project_hash": "sha256:...",
-    "artifact_path": "...",
-    "artifact_hash": "sha256:..."
-  }
-}
-```
+Success: `structuredContent` data + text summary (+ image
+block for previews). Export/render results include project
+SHA-256, adapter identity, probe report and validation
+failures — proof travels with the artifact.
 
-Errors must use stable codes and include a hint, affected entity IDs, and whether the operation is retryable.
+Errors: `isError: true` with
+`structuredContent.error = {code, message, hint?, details}`.
+Stable codes include `path_outside_workspace`,
+`capability_denied`, `approval_required`,
+`validation_failed`, `no_project_open`, `not_found`,
+`unknown_tool`, `invalid_argument`, `job_cancelled`.
+
+## Safety (implemented)
+
+- All paths confined to the server workspace root
+  (canonicalized; symlink escapes rejected).
+- Read/write/export capability scopes (`--read-only`).
+- Overwrite and dirty-discard need explicit confirmation.
+- Every command is audit-logged (args SHA-256 + outcome).
+- No shell execution tool exists.
 
 ## Approval Gates
 
