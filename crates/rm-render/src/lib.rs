@@ -1341,14 +1341,14 @@ mod tests {
             fps: 30, duration_frames: 60,
             active_layers: ["render:main"],
             nodes: [
-                (name: "set", kind: Group),
+                (name: "set", kind: Group, order: 0),
                 (name: "tower", kind: Mesh(geometry: Cube), parent: Some("set"),
                  layers: ["render:main"]),
                 (name: "hidden", kind: Mesh(geometry: Cube), visible: false),
                 (name: "ghost", kind: Mesh(geometry: Sphere), render_enabled: false),
                 (name: "off-layer", kind: Mesh(geometry: Cube),
                  layers: ["render:extra"]),
-                (name: "lamp-1", kind: PrefabInstance(prefab: "lamp")),
+                (name: "lamp-1", kind: PrefabInstance(prefab: "lamp"), order: 1),
             ],
             prefabs: [(id: "lamp", nodes: [
                 (name: "bulb", kind: Mesh(geometry: Sphere)),
