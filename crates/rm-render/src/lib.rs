@@ -328,7 +328,7 @@ impl Renderer {
             project.camera.near,
             project.camera.far,
         );
-        let view_projection = projection.mul(view);
+        let view_projection = projection * view;
 
         let (light_dir, light_color, light_intensity) = match &project.lights.directional {
             Some(light) => (normalize(light.direction), light.color, light.intensity),
@@ -379,7 +379,7 @@ impl Renderer {
                     transform.rotation_euler_deg,
                     transform.scale,
                 );
-                let mvp = view_projection.mul(model);
+                let mvp = view_projection * model;
 
                 let mut uniforms = Vec::with_capacity(192);
                 for v in mvp.0.iter().chain(model.0.iter()) {

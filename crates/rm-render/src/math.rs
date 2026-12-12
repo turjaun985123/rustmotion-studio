@@ -18,8 +18,9 @@ impl Mat4 {
         ])
     }
 
-    /// `self * other` (apply `other` first, then `self`).
-    pub fn mul(self, other: Mat4) -> Mat4 {
+    /// Matrix product: `self.multiply(other)` applies `other`
+    /// first, then `self`. Also available as `self * other`.
+    pub fn multiply(self, other: Mat4) -> Mat4 {
         let a = self.0;
         let b = other.0;
         let mut out = [0.0f32; 16];
@@ -84,10 +85,10 @@ impl Mat4 {
     /// Model matrix: T * Rz * Ry * Rx * S (Euler X applied first).
     pub fn from_transform(position: Vec3, rotation_euler_deg: Vec3, scale: Vec3) -> Mat4 {
         Mat4::translation(position)
-            .mul(Mat4::rotation_z(rotation_euler_deg.z))
-            .mul(Mat4::rotation_y(rotation_euler_deg.y))
-            .mul(Mat4::rotation_x(rotation_euler_deg.x))
-            .mul(Mat4::scale(scale))
+            * Mat4::rotation_z(rotation_euler_deg.z)
+            * Mat4::rotation_y(rotation_euler_deg.y)
+            * Mat4::rotation_x(rotation_euler_deg.x)
+            * Mat4::scale(scale)
     }
 
     /// Right-handed look-at view matrix.
@@ -136,6 +137,14 @@ impl Mat4 {
             m[2] * p.x + m[6] * p.y + m[10] * p.z + m[14],
             m[3] * p.x + m[7] * p.y + m[11] * p.z + m[15],
         ]
+    }
+}
+
+impl std::ops::Mul for Mat4 {
+    type Output = Mat4;
+
+    fn mul(self, other: Mat4) -> Mat4 {
+        self.multiply(other)
     }
 }
 
@@ -210,10 +219,10 @@ mod tests {
     }
 
     #[test]
-    fn mul_applies_right_operand_first() {
+    fn multiply_applies_right_operand_first() {
         // Translate then rotate the result around origin:
         // (1,0,0) --T(+1x)--> (2,0,0) --Ry(90)--> (0,0,-2)
-        let m = Mat4::rotation_y(90.0).mul(Mat4::translation(Vec3::new(1.0, 0.0, 0.0)));
+        let m = Mat4::rotation_y(90.0) * Mat4::translation(Vec3::new(1.0, 0.0, 0.0));
         let p = m.transform_point(Vec3::new(1.0, 0.0, 0.0));
         assert_close(p[0], 0.0);
         assert_close(p[2], -2.0);

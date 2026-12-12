@@ -18,7 +18,7 @@ pub const CURRENT_FORMAT_VERSION: u32 = 1;
 /// File name expected inside a project directory.
 pub const PROJECT_FILE_NAME: &str = "project.ron";
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct Vec3 {
     pub x: f32,
     pub y: f32,
@@ -51,12 +51,6 @@ impl Vec3 {
 
     fn is_finite(self) -> bool {
         self.x.is_finite() && self.y.is_finite() && self.z.is_finite()
-    }
-}
-
-impl Default for Vec3 {
-    fn default() -> Self {
-        Vec3::ZERO
     }
 }
 
@@ -295,7 +289,7 @@ pub enum ProjectError {
     Parse {
         path: PathBuf,
         #[source]
-        source: ron::error::SpannedError,
+        source: Box<ron::error::SpannedError>,
     },
     #[error("invalid project: {0}")]
     Validation(String),
@@ -306,7 +300,7 @@ impl Project {
     pub fn from_ron(text: &str) -> Result<Project, ProjectError> {
         let project: Project = ron::from_str(text).map_err(|source| ProjectError::Parse {
             path: PathBuf::from("<memory>"),
-            source,
+            source: Box::new(source),
         })?;
         project.validate()?;
         Ok(project)
@@ -326,7 +320,7 @@ impl Project {
         })?;
         let project: Project = ron::from_str(&text).map_err(|source| ProjectError::Parse {
             path: file.clone(),
-            source,
+            source: Box::new(source),
         })?;
         project.validate()?;
         Ok((project, file))
