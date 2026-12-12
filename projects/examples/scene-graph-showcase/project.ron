@@ -441,6 +441,16 @@
                         (time: 1.5, value: (x: -0.7, y: 0.75, z: 0.2), easing: Smoothstep),
                     ],
                 ),
+                (
+                    target: "encore-cube",
+                    property: Position,
+                    loop_mode: Loop,
+                    keys: [
+                        (time: 0.0, value: (x: 0.7, y: 0.55, z: -0.3), easing: Smoothstep),
+                        (time: 0.75, value: (x: 0.7, y: 1.45, z: -0.3), easing: Smoothstep),
+                        (time: 1.5, value: (x: 0.7, y: 0.55, z: -0.3), easing: Smoothstep),
+                    ],
+                ),
             ],
             layers: [
                 (
