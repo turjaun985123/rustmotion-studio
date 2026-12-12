@@ -1152,6 +1152,10 @@ impl SceneNode {
         }
     }
 
+    pub fn kind_str(&self) -> &'static str {
+        self.kind.as_str()
+    }
+
     pub fn component(&self, kind: &str) -> Option<&NodeComponent> {
         self.components.iter().find(|c| c.kind_str() == kind)
     }
@@ -1883,7 +1887,7 @@ pub fn prefab_diagnostics(scenes_nodes: &[&[SceneNode]], prefabs: &[PrefabDef]) 
     let mut out = Vec::new();
     let mut used: HashSet<String> = HashSet::new();
     let mut instances = 0usize;
-    let mut scan = |nodes: &[SceneNode], used: &mut HashSet<String>| {
+    let scan = |nodes: &[SceneNode], used: &mut HashSet<String>| {
         for node in nodes {
             if let NodeKind::PrefabInstance { prefab, .. } = &node.kind {
                 if let Some(def) = find_prefab(prefabs, prefab) {
@@ -2880,7 +2884,6 @@ impl<'a> SpatialIndex<'a> {
             // Walk far enough to cross the indexed extent.
             self.cell_size * 4096.0
         };
-        let mut t = 0.0f32;
         for _ in 0..8192 {
             if let Some(list) = self.cells.get(&(cell[0], cell[1], cell[2])) {
                 candidates.extend(list.iter().copied());
@@ -2892,7 +2895,7 @@ impl<'a> SpatialIndex<'a> {
             } else {
                 2
             };
-            t = t_max[axis];
+            let t = t_max[axis];
             if t > limit || !t.is_finite() {
                 break;
             }

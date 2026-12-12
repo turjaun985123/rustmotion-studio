@@ -3630,7 +3630,7 @@ impl Project {
                 touched = true;
             }
             if touched {
-                overrides.insert(node.identity(), transform);
+                overrides.insert(node.identity().to_string(), transform);
             }
         }
         world::evaluate_nodes(&self.nodes, &self.prefabs, &overrides)

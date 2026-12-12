@@ -459,5 +459,43 @@ export function summarizeEdit(edit: Edit): string {
       return `Add audio ${edit.id} at frame ${edit.start_frame}`;
     case "addImageLayer":
       return `Add image layer ${edit.id} at frame ${edit.start_frame}`;
+    case "addNode":
+      return `Add node ${edit.node.name}`;
+    case "deleteNode":
+      return `Delete node ${edit.uid}`;
+    case "duplicateNode":
+      return `Duplicate node ${edit.uid}`;
+    case "setNodeTransform":
+      return `Move node ${edit.uid}`;
+    case "reparentNode":
+      return `Reparent node ${edit.uid}`;
+    case "groupNodes":
+      return `Group ${edit.uids.length} nodes as ${edit.name}`;
+    case "ungroupNode":
+      return `Ungroup node ${edit.uid}`;
+    case "setNodeFlags":
+      return `Set node ${edit.uid} flags`;
+    case "tagNode":
+      return `${edit.present ? "Tag" : "Untag"} node ${edit.uid} ${edit.tag}`;
+    case "setNodeLayers":
+      return `Set node ${edit.uid} layers`;
+    case "setNodeMetadata":
+      return `Set node ${edit.uid} metadata ${edit.key}`;
+    case "renameNode":
+      return `Rename node ${edit.uid} to ${edit.name}`;
+    case "setNodeComponent":
+      return `Set node ${edit.uid} component`;
+    case "removeNodeComponent":
+      return `Remove node ${edit.uid} ${edit.component_kind} component`;
+    case "instantiatePrefab":
+      return `Instantiate prefab ${edit.prefab} as ${edit.name}`;
+    case "addSceneRefNode":
+      return `Add scene reference ${edit.name} to ${edit.target_scene}`;
+    case "addPrefab":
+      return `Add prefab ${edit.prefab.id}`;
+    case "deletePrefab":
+      return `Delete prefab ${edit.id}`;
+    case "setActiveLayers":
+      return `Set active layers (${edit.layers.length})`;
   }
 }

@@ -1021,7 +1021,7 @@ mod tests {
         let interpreted = run_interpreted(
             "add_node({name: \"a\", kind: \"mesh\"});",
             &mut NullHost,
-            &Limits::default(),
+            &Options::default(),
         )
         .expect("interpreted");
         assert_eq!(interpreted.edits[0]["type"], "addNode");
