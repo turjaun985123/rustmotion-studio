@@ -1885,8 +1885,9 @@ fn export_inner(
     .map_err(|e| StructuredError::new("export_failed", e.to_string()))?;
     set_job(state, "validate", total, total, "validating MP4");
     let expected_duration = total as f64 / project.fps as f64;
-    let validation_failures = rm_encoding::validate_report(
+    let validation_failures = rm_encoding::validate_report_for_codec(
         &probe,
+        codec,
         project.width,
         project.height,
         project.fps,

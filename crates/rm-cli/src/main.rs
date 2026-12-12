@@ -1122,8 +1122,9 @@ fn export_inner(
     .map_err(|e| CliError::encode(e.to_string()))?;
 
     let expected_duration = project.duration_frames as f64 / project.fps as f64;
-    let failures = rm_encoding::validate_report(
+    let failures = rm_encoding::validate_report_for_codec(
         &report,
+        codec,
         project.width,
         project.height,
         project.fps,
@@ -1534,8 +1535,9 @@ fn assemble_inner(
     .map_err(|e| CliError::encode(e.to_string()))?;
 
     let expected_duration = plan.total_frames as f64 / plan.fps as f64;
-    let failures = rm_encoding::validate_report(
+    let failures = rm_encoding::validate_report_for_codec(
         &report,
+        codec,
         plan.width,
         plan.height,
         plan.fps,
