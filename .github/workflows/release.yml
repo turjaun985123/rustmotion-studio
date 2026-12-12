@@ -76,7 +76,7 @@ jobs:
             librsvg2-dev libxdo-dev libssl-dev patchelf build-essential file
 
       - name: Install pinned Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24.22.1
           cache: npm
