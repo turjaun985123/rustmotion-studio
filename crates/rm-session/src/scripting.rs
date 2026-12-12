@@ -301,7 +301,6 @@ impl SessionManager {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
