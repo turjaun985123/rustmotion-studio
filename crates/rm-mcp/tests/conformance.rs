@@ -407,7 +407,10 @@ fn mcp_conformance_full_session() {
     client.tool_ok("undo", json!({"session_id": "story"}));
     let result = client.tool_ok("scene_summary", json!({"session_id": "story"}));
     assert_eq!(result["structuredContent"]["scenes"][1]["name"], "Forest");
-    client.tool_ok("project_close", json!({"session_id": "story"}));
+    client.tool_ok(
+        "project_close",
+        json!({"session_id": "story", "confirm_discard": true}),
+    );
 
     // Cancellation request is accepted for a running job; the
     // job then ends cancelled or (if it raced to completion)
