@@ -321,6 +321,7 @@
                     name: "sparkles",
                     kind: Particle(seed: 42, count: 240, lifetime_seconds: 1.4, spread: 1.6),
                     transform: (position: (x: 0.0, y: 1.4, z: -0.6)),
+                    selectable: false,
                     tags: ["fx"],
                 ),
                 (
