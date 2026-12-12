@@ -59,7 +59,7 @@ verified artifact).
 - Deferred: live embedded wgpu viewport, camera preset drag,
   dialogue split, multi-scene sequencing
 
-## Phase 5 — Cloud rendering (implemented 2026-12-12, dispatch gate below)
+## Phase 5 — Cloud rendering (complete, dispatch gate green 2026-12-12)
 
 - rm-distributed: chunk planning (64-chunk cap), sealed render
   plans, chunk manifests with per-frame hashes, assembly
@@ -71,6 +71,8 @@ verified artifact).
 - Honest limits: GitHub Actions acceptable use — proof/preview
   renders in CI, production rendering on the user's GPU PC
 - Deliverable: complete project rendered from a public repository
+  (run 48967940501: plan + 6 parallel chunk jobs + verified
+  assembly, 12s MP4 artifact probed and still inspected)
 
 ## Phase 6 — Production readiness
 

@@ -1,6 +1,6 @@
 # Development Status
 
-Last updated: 2026-12-12 (Phase 4 CI gate green).
+Last updated: 2026-12-12 (Phase 5 dispatch gate green).
 
 ## Completed
 
@@ -32,6 +32,28 @@ Last updated: 2026-12-12 (Phase 4 CI gate green).
   artifacts.
 
 ## Current
+
+- **Phase 5 dispatch gate: GREEN.** CI run 48967704938 on commit
+  17f3c5a (both jobs; 81 core Rust tests incl. 8 new
+  rm-distributed tests, distributed simulation in the core job:
+  plan fox-dialogue at chunk size 120, assembly refused with
+  chunk 2 missing, then assembled a verified 12s MP4). Then the
+  real gate: render-video.yml dispatched (run 48967940501,
+  fox-dialogue, chunk_size 60) — plan job, all 6 chunk jobs
+  (0-59 ... 300-359, parallel, ~2.5 min each on llvmpipe), and
+  the assemble job all succeeded. Downloaded final MP4 probed
+  first-hand: 12.000s, 640x360@30, 360 frames, h264 + AAC 48kHz
+  stereo + mov_text, 1,410,071 bytes; still at 5s visually
+  inspected (Bangla ক্ষমা conjunct correctly shaped, fox
+  mid-walk, lower-third present). One clippy fix round preceded
+  green; no local build/test was run (only cargo fmt +
+  generate-lockfile). Acceptable-use limit stands: CI proof/
+  preview only, production rendering on the user's Vega 7 PC.
+- rm-distributed (chunk planning with 64-chunk cap, sealed
+  plans, chunk manifests with per-frame hashes + adapter,
+  assembly verification), CLI plan/render-chunk/assemble,
+  render-video.yml (dispatch-only, read-only token, no secrets,
+  fail-fast off for retry-failed-jobs), docs/GITHUB_ACTIONS.md.
 
 - **Phase 4 CI gate: GREEN.** Run 48965131909 on commit fb78a6d
   (2026-12-12), both jobs: core (fmt, clippy -D warnings, 73 Rust
@@ -100,8 +122,8 @@ Last updated: 2026-12-12 (Phase 4 CI gate green).
 
 ## Outstanding
 
-- Phase 5 (cloud/distributed rendering) — not started; needs its
-  own launch order after the Phase 4 gate.
+- Phase 6 (production readiness) — not started; needs its own
+  launch order after the Phase 5 gate.
 - Morph targets, animation state machines, physics/particles,
   live embedded viewport, multi-scene — later phases.
 
@@ -123,6 +145,7 @@ Last updated: 2026-12-12 (Phase 4 CI gate green).
 
 ## Next exact tasks
 
-1. Phase 5 planning (cloud/distributed rendering) — on user
-   order only.
+1. Phase 6 planning (production readiness: profiling,
+   low-resource profile, golden-image tests, release packaging)
+   — on user order only.
 2. Keep CI green on every push; report every verdict.
