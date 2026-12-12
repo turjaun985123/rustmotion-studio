@@ -33,6 +33,20 @@ Last updated: 2026-12-13 (10,000-item program Wave 2: format v4 + multi-scene). 
 
 ## Current
 
+- **10,000-item program Wave 4 (editor): CI gate GREEN.** Run
+  49014067167 on 7613975, both jobs: 135 Rust tests + 80 vitest.
+  Typed command/event store, command palette, frame-cache
+  viewport (profile/safe guides/zoom-pan/fps/stale badge), asset
+  browser (import/relink/drag-to-timeline, hashes/status),
+  keyframe curve editor, markers/regions (markers become export
+  chapters), lights/fog/post inspector, autosave + crash
+  recovery + recent projects, save-as copies assets, EN/BN UI.
+  Editor screenshot artifact visually inspected. 67 program
+  items claimed in PROGRAM_STATUS.md. Real-display verdict owed
+  by the user.
+- **10,000-item program Wave 3 (render quality): CI gate
+  GREEN.** Run 49012081113; PBR/shadows/transparency/post/
+  profiles/parallel render/codecs/loudnorm/chapters; 54 items.
 - **10,000-item program Wave 2 (format v4 + multi-scene): CI
   gate GREEN.** Run 49007101654 on 88116d3, both jobs: 107 Rust
   tests + 38 vitest. Scenes/sequences with overlap transitions

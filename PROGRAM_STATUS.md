@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 54 / 10,000 items closed.**
+**Total: 67 / 10,000 items closed.**
 
 ## Wave log
 
@@ -16,6 +16,7 @@ tested in CI — this ledger never inflates.
 | --- | --- | --- | --- |
 | 1 | Phase 0 baseline + Phase 1 agent-controlled studio MVP: `rm-session` control plane + `rm-mcp` stdio server | CI green both jobs + MCP conformance test green | **GREEN** — CI run 49003924426 on `c4479e0`, both jobs; 98 core Rust tests (6 rm-session + 3 rm-mcp + 1 conformance new) + 17 vitest; MCP smoke step pass. Two fix rounds preceded it (borrow errors, clippy needless-?) |
 | 3 | Phase 3 production render quality: PBR, shadows, post, profiles, parallel render, codecs/loudnorm/chapters | CI green both jobs + showcase stills inspected + sequential=parallel frame-stats | **GREEN** — CI run 49012081113 on `c968f0d`, both jobs; 123 Rust tests + 44 vitest; showcase MP4 5.00s h264+aac+mov_text loudnorm measured −19.79 LUFS→−14 target, HEVC encode proven, chapters Morning/Forest/Sunset, golden hamming 0 (legacy path unchanged), bench llvmpipe 0.38s/315.79fps/129MiB vs Phase 6 0.37s/324fps/127MiB. Eleven fix rounds preceded it |
+| 4 | Phase 4 editor that humans choose: typed store, palette, frame-cache viewport, asset browser, keyframe curves, markers/regions, autosave/recovery/recent, EN/BN UI | CI green both jobs + editor screenshot inspected | **GREEN** — CI run 49014067167 on `7613975`, both jobs; 135 Rust tests + 80 vitest; screenshot inspected (asset browser, curve panel, markers, safe guides, Bangla intact, no overflow). One fix round (Vec3::is_finite visibility) |
 | 2 | Phase 2 project format v4 + multi-scene: scene/sequence container, stable UIDs, groups, hashed assets, migration, cross-scene transitions, editor scene UI | CI green both jobs + 3-scene MP4 + migration golden proof + MCP conformance | **GREEN** — CI run 49007101654 on `88116d3`, both jobs; 107 Rust tests + 38 vitest; three-scene-story MP4 11.00s h264+aac+mov_text, distributed multi-scene MP4 11.00s, fox-dialogue v3→v4 migration frame hamming 0 vs golden. Five fix rounds preceded it (Copy/uid, sha2 hex, slide slice, clippy, conformance discard) |
 
 ## Wave 1 — items closed (41)
@@ -153,12 +154,56 @@ shadows deferred; transparency sorts per-object; preview profile
 resolution scale applies in the advanced path; real-GPU Vega 7
 and real-display verdicts remain the user's.
 
+
+## Wave 4 — items closed (13, honest partials not counted)
+
+Evidence: `editor/src/store.ts`, `commands.ts`, `curves.ts`,
+`preview.ts`, `panels.tsx`, `i18n.ts`; rm-core Marker/Region;
+bridge asset/autosave/recovery/recent API; `docs/EDITOR.md`;
+CI editor screenshot artifact inspected.
+
+- RM-0552 every editor mutation an undoable typed command with
+  human-readable summaries (store dispatch + activity log)
+- RM-0553 command palette (fuzzy, Ctrl/Cmd+K) for scene/render/
+  asset/navigation actions
+- RM-0565 curve editor on the same animation model as CLI/MCP
+  (`setTrackKeys` edit, easing incl. Bezier handles)
+- RM-0570 visible autosave/recovery/save-state indicators
+- RM-0580 command history / read-only activity log
+- RM-0600 command model documented in docs/EDITOR.md
+- RM-0607 deterministic playback: play/pause/step/loop/in-out
+- RM-0609 dropped-frame + measured-fps indicators
+- RM-0612 safe-area/framing overlays, independently toggleable
+- RM-0621 preview cancellation/supersession (stale responses
+  dropped, request coalescing)
+- RM-0622 frame stepping with exact timecode/frame display
+- RM-0623 loop-region audition (regions + loop playback)
+- RM-0640 stale-preview indicator instead of silent old frames
+
+Implemented but **not counted**: RM-0551 (store shares the Edit
+contract, not a live rm-session transport in the UI), RM-0555/
+0556 selection consistency/multi-select, RM-0561 asset browser
+(no thumbnails/tags/favorites), RM-0562 import staging, RM-0563
+OS drag/drop (Tauri path-dependent), RM-0564 timeline (no
+multi-select), RM-0568 dashboard (recent+recovery, no templates),
+RM-0571 recovery side-by-side, RM-0572/0575 accessibility/RTL,
+RM-0576 error panel (no stable codes yet), RM-0594 test IDs,
+RM-0619 preview cache (frame+profile+revision keys, no digest),
+RM-0624 playhead sync (no audio waveform). Also shipped without
+a roadmap claim: markers become export chapters, save-as copies
+assets, lights/fog/post inspector, EN/BN toggle.
+
+Limits: rendered-frame preview, not an embedded GPU viewport;
+preview latency, real-display interaction and real-GPU verdicts
+remain the user's on their PC.
+
 ## Next wave
 
-**Wave 4 — editor that humans choose** (execution-plan Phase 4):
-typed store shared with MCP, embedded viewport or low-latency
-frame streaming, asset browser with drag/drop + relink + hashes,
-keyframe editor with curves/markers/regions, autosave + crash
-recovery + recent projects. Gate: CI green both jobs + editor
-screenshot inspected + bridge/session tests; real-display verdict
-remains the user's.
+**Wave 5 — collaboration and ecosystem** (execution-plan
+Phase 5): project comments/review mode with frame-anchored
+notes, visual diff between project versions (entity-level),
+local template registry (create-from-template), plugin SDK
+(capability-scoped, session-command based), remote worker
+registry with leases/retries over the distributed renderer.
+Gate: CI green both jobs + two-reviewer comment/diff proof +
+one template and one plugin working without core changes.
