@@ -85,7 +85,7 @@ Multiline strings use `"""..."""` (interpolation still works).
 | function | `fn(x) { ... }`, `fn name(...) { ... }` | closures, recursion (depth-limited) |
 
 Pure builtins: `abs floor ceil round sqrt pow min max clamp
-lerp smoothstep ease(name, t) sin cos tan atan2 log exp pi()
+lerp smoothstep ease(name, t) sin cos tan atan2 ln exp pi()
 tau() random noise1 str num len upper lower trim split join
 contains replace starts_with ends_with format_number to_json
 parse_json log assert type_of at(frame) over(start, duration)`.

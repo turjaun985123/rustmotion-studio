@@ -90,7 +90,7 @@ impl<'h> Interpreter<'h> {
             ));
         }
         if self.limits.deadline_ms > 0
-            && self.steps % 1024 == 0
+            && self.steps.is_multiple_of(1024)
             && self.started.elapsed().as_millis() as u64 > self.limits.deadline_ms
         {
             return Err(ScriptError::new(

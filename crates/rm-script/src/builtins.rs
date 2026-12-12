@@ -496,7 +496,7 @@ pub fn call_builtin(
             Ok(Value::Angle(num(&args[0], "angle degrees", span)?))
         }
         // -- math --
-        "abs" | "floor" | "ceil" | "round" | "sqrt" | "sin" | "cos" | "tan" | "log" | "exp" => {
+        "abs" | "floor" | "ceil" | "round" | "sqrt" | "sin" | "cos" | "tan" | "ln" | "exp" => {
             arity(name, &args, "1", args.len() == 1, span)?;
             let x = num(&args[0], name, span)?;
             let result = match name {
@@ -517,7 +517,7 @@ pub fn call_builtin(
                 "sin" => x.sin(),
                 "cos" => x.cos(),
                 "tan" => x.tan(),
-                "log" => x.ln(),
+                "ln" => x.ln(),
                 _ => x.exp(),
             };
             Ok(Value::Number(result))

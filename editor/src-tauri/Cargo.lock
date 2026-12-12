@@ -3049,6 +3049,7 @@ dependencies = [
  "rm-core",
  "rm-encoding",
  "rm-render",
+ "rm-script",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -3074,6 +3075,14 @@ dependencies = [
  "serde",
  "thiserror 2.0.21",
  "wgpu",
+]
+
+[[package]]
+name = "rm-script"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
