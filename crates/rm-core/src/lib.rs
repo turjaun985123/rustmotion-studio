@@ -111,7 +111,7 @@ fn default_true() -> bool {
     true
 }
 
-fn uid_is_empty(uid: &String) -> bool {
+fn uid_is_empty(uid: &str) -> bool {
     uid.is_empty()
 }
 
@@ -2245,6 +2245,7 @@ impl Project {
                 out.push(uid);
             }
         }
+        #[allow(clippy::too_many_arguments)]
         fn scene_uids<'a>(
             out: &mut Vec<&'a str>,
             objects: &'a [SceneObject],
@@ -2337,6 +2338,7 @@ impl Project {
                 *count += 1;
             }
         }
+        #[allow(clippy::too_many_arguments)]
         fn scene_assign(
             prefix: &str,
             objects: &mut [SceneObject],

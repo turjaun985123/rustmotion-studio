@@ -1903,10 +1903,18 @@ mod tests {
     }
 
     #[test]
-    fn list_examples_finds_the_three_projects() {
+    fn list_examples_finds_the_four_projects() {
         let examples = list_examples(&examples_root()).expect("list examples");
         let names: Vec<&str> = examples.iter().map(|e| e.name.as_str()).collect();
-        assert_eq!(names, ["character-walk", "fox-dialogue", "spinning-cube"]);
+        assert_eq!(
+            names,
+            [
+                "character-walk",
+                "fox-dialogue",
+                "spinning-cube",
+                "three-scene-story"
+            ]
+        );
     }
 
     #[test]
