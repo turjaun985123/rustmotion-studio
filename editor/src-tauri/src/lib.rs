@@ -7,10 +7,9 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use rm_character::InspectReport;
 use rm_editor_bridge::{
     inspect_asset as bridge_inspect, list_examples as bridge_list_examples, Edit, EditorSession,
-    ExampleProject, ExportOutcome, PreviewFrame, SessionState,
+    ExampleProject, ExportOutcome, InspectReport, PreviewFrame, SessionState,
 };
 use tauri::{AppHandle, Emitter, State};
 
