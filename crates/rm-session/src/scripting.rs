@@ -378,11 +378,11 @@ mod tests {
     fn script_debug_session_breakpoint_watch_apply() {
         let mut mgr = manager();
         open_cube(&mut mgr);
-        let source = "let total = 0;\nfn add(n) {\n    total += n;\n    return total;\n}\nadd(2);\nadd_scene({id: \"forest\", duration_frames: 90});\ntotal;\n";
+        let source = "let total = 0;\nfn add(n) {\n    let doubled = n * 2;\n    return doubled;\n}\ntotal = add(2);\nadd_scene({id: \"forest\", duration_frames: 90});\ntotal;\n";
         let started = mgr
             .dispatch(
                 "script_debug_start",
-                &json!({"source": source, "breakpoints": [3]}),
+                &json!({"source": source, "breakpoints": [4]}),
             )
             .expect("debug start");
         let debug_id = started["debug_id"].as_str().expect("debug id").to_string();
@@ -394,16 +394,16 @@ mod tests {
                 &json!({"debug_id": debug_id, "mode": "continue"}),
             )
             .expect("continue to breakpoint");
-        assert_eq!(stepped["state"]["line"], 3);
+        assert_eq!(stepped["state"]["line"], 4);
         assert_eq!(stepped["state"]["locals"]["n"], 2.0);
 
         let watch = mgr
             .dispatch(
                 "script_debug_watch",
-                &json!({"debug_id": debug_id, "expression": "total + n"}),
+                &json!({"debug_id": debug_id, "expression": "doubled + n"}),
             )
             .expect("watch");
-        assert_eq!(watch["value"], 2.0);
+        assert_eq!(watch["value"], 6.0);
 
         let finished = mgr
             .dispatch(
@@ -412,7 +412,7 @@ mod tests {
             )
             .expect("continue to finish");
         assert_eq!(finished["state"]["status"], "finished");
-        assert_eq!(finished["state"]["output"], 2.0);
+        assert_eq!(finished["state"]["output"], 4.0);
         assert_eq!(finished["state"]["edits_collected"], 1);
 
         let stopped = mgr
