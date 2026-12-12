@@ -3373,10 +3373,10 @@ impl Project {
                         NodeComponent::Audio {
                             clip: Some(clip), ..
                         } => out.push(canonical_asset_path(clip)),
-                        NodeComponent::Script { script, .. } => {
-                            if script.contains('/') || script.contains('.') {
-                                out.push(canonical_asset_path(script));
-                            }
+                        NodeComponent::Script { script, .. }
+                            if script.contains('/') || script.contains('.') =>
+                        {
+                            out.push(canonical_asset_path(script));
                         }
                         _ => {}
                     }

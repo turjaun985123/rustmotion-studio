@@ -2723,6 +2723,13 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
             let resolved = resolve_uid_edit(project, uid, edit)?;
             apply_edit(project, &resolved)?;
         }
+        // World edits are dispatched to `world::apply_world_edit`
+        // above; reaching here means that dispatch missed one.
+        _ => {
+            return Err(EditorError::Edit(
+                "world edit was not handled by the world edit dispatch".to_string(),
+            ));
+        }
     }
     project.ensure_uids();
     Ok(())

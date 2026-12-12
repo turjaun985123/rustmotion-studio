@@ -268,8 +268,8 @@ impl Mat4 {
         // Row-major view for the cofactor computation.
         let r = |row: usize, col: usize| m[col * 4 + row];
         let mut cof = [[0.0f32; 4]; 4];
-        for row in 0..4 {
-            for col in 0..4 {
+        for (row, cof_row) in cof.iter_mut().enumerate() {
+            for (col, cof_cell) in cof_row.iter_mut().enumerate() {
                 let mut minor = [[0.0f32; 3]; 3];
                 let mut mi = 0;
                 for rr in 0..4 {
@@ -289,7 +289,7 @@ impl Mat4 {
                 let det3 = minor[0][0] * (minor[1][1] * minor[2][2] - minor[1][2] * minor[2][1])
                     - minor[0][1] * (minor[1][0] * minor[2][2] - minor[1][2] * minor[2][0])
                     + minor[0][2] * (minor[1][0] * minor[2][1] - minor[1][1] * minor[2][0]);
-                cof[row][col] = if (row + col) % 2 == 0 { det3 } else { -det3 };
+                *cof_cell = if (row + col) % 2 == 0 { det3 } else { -det3 };
             }
         }
         let det = (0..4).map(|col| r(0, col) * cof[0][col]).sum::<f32>();
