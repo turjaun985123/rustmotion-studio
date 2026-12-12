@@ -58,24 +58,32 @@ impl Vec3 {
         self.x.is_finite() && self.y.is_finite() && self.z.is_finite()
     }
 
-    pub fn add(self, other: Vec3) -> Vec3 {
-        Vec3::new(self.x + other.x, self.y + other.y, self.z + other.z)
-    }
-
-    pub fn sub(self, other: Vec3) -> Vec3 {
-        Vec3::new(self.x - other.x, self.y - other.y, self.z - other.z)
-    }
-
     pub fn scale(self, factor: f32) -> Vec3 {
         Vec3::new(self.x * factor, self.y * factor, self.z * factor)
     }
 
     pub fn lerp(self, other: Vec3, t: f32) -> Vec3 {
-        self.add(other.sub(self).scale(t))
+        self + (other - self).scale(t)
     }
 
     pub fn length(self) -> f32 {
         (self.x * self.x + self.y * self.y + self.z * self.z).sqrt()
+    }
+}
+
+impl std::ops::Add for Vec3 {
+    type Output = Vec3;
+
+    fn add(self, other: Vec3) -> Vec3 {
+        Vec3::new(self.x + other.x, self.y + other.y, self.z + other.z)
+    }
+}
+
+impl std::ops::Sub for Vec3 {
+    type Output = Vec3;
+
+    fn sub(self, other: Vec3) -> Vec3 {
+        Vec3::new(self.x - other.x, self.y - other.y, self.z - other.z)
     }
 }
 
@@ -1038,26 +1046,21 @@ impl Project {
             } => {
                 let target_pos = self.target_position(target, frame).unwrap_or(Vec3::ZERO);
                 camera.position = if *smoothing <= 0.0 {
-                    target_pos.add(*offset)
+                    target_pos + *offset
                 } else {
                     // Frame-exact smoothing: integrate from frame 0
                     // every evaluation. Deterministic in any render
                     // order; cost O(frame) per frame.
                     let alpha = 1.0 - (-smoothing / self.fps as f32).exp();
-                    let mut pos = self
-                        .target_position(target, 0)
-                        .unwrap_or(Vec3::ZERO)
-                        .add(*offset);
+                    let mut pos = self.target_position(target, 0).unwrap_or(Vec3::ZERO) + *offset;
                     for f in 1..=frame {
-                        let desired = self
-                            .target_position(target, f)
-                            .unwrap_or(Vec3::ZERO)
-                            .add(*offset);
+                        let desired =
+                            self.target_position(target, f).unwrap_or(Vec3::ZERO) + *offset;
                         pos = pos.lerp(desired, alpha);
                     }
                     pos
                 };
-                camera.look_at = target_pos.add(*look_offset);
+                camera.look_at = target_pos + *look_offset;
                 if let Some(fov) = fov_degrees {
                     camera.fov_degrees = *fov;
                 }
@@ -1070,10 +1073,8 @@ impl Project {
                 fov_degrees,
             } => {
                 camera.position = from.lerp(*to, eased);
-                camera.look_at = self
-                    .target_position(target, frame)
-                    .unwrap_or(Vec3::ZERO)
-                    .add(*look_offset);
+                camera.look_at =
+                    self.target_position(target, frame).unwrap_or(Vec3::ZERO) + *look_offset;
                 if let Some(fov) = fov_degrees {
                     camera.fov_degrees = *fov;
                 }
@@ -1083,8 +1084,8 @@ impl Project {
         if let Some(shake) = &track.shake {
             let t = frame as f64 / self.fps as f64;
             let offset = shake_offset(shake, t);
-            camera.position = camera.position.add(offset);
-            camera.look_at = camera.look_at.add(offset.scale(0.5));
+            camera.position = camera.position + offset;
+            camera.look_at = camera.look_at + offset.scale(0.5);
         }
         camera
     }
@@ -1311,7 +1312,7 @@ mod tests {
         let first = project.evaluated_camera(0);
         let last = project.evaluated_camera(89);
         // Radius shrinks 4 -> 3, angle sweeps -35 -> 35 degrees.
-        let dist = |c: &Camera| c.position.sub(c.look_at).length();
+        let dist = |c: &Camera| (c.position - c.look_at).length();
         assert!((dist(&first) - (16.0f32 + 1.44).sqrt()).abs() < 1e-4);
         assert!(dist(&last) < dist(&first));
         assert!(first.position.x < 0.0 && last.position.x > 0.0);
