@@ -105,6 +105,13 @@ impl DebugSession {
             start_depth: self.vm.frame_depth(),
             start_line: self.vm.current_span().map(|s| s.line).unwrap_or(0),
             skip_first: self.started,
+            suppress_breakpoint: if self.started {
+                self.vm
+                    .current_span()
+                    .map(|span| (span.line, self.vm.frame_depth()))
+            } else {
+                None
+            },
             stop_depth: None,
         };
         self.started = true;

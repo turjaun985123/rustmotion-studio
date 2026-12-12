@@ -687,6 +687,11 @@ pub struct PauseSpec {
     /// Skip the first breakpoint check (resuming from a pause
     /// on that line must make progress).
     pub skip_first: bool,
+    /// (line, depth) of the pause being resumed from: the
+    /// breakpoint there stays suppressed until execution
+    /// leaves that line at that depth, so multi-instruction
+    /// lines do not immediately re-trigger.
+    pub suppress_breakpoint: Option<(u32, usize)>,
     /// Stop when the frame stack shrinks to this depth
     /// (synchronous builtin callbacks).
     pub stop_depth: Option<usize>,
@@ -1006,6 +1011,7 @@ impl Vm {
         pause: &PauseSpec,
     ) -> ScriptResult<VmStatus> {
         let mut skip_first = pause.skip_first;
+        let mut suppress = pause.suppress_breakpoint;
         loop {
             if self.frames.is_empty() {
                 return Ok(VmStatus::Finished);
@@ -1030,8 +1036,11 @@ impl Vm {
                 let span = frame.chunk.spans[frame.ip];
                 (span, span.line)
             };
+            if suppress != Some((line, self.frames.len())) {
+                suppress = None;
+            }
             if !skip_first {
-                if pause.breakpoints.contains(&line) {
+                if pause.breakpoints.contains(&line) && suppress.is_none() {
                     return Ok(VmStatus::Paused {
                         line,
                         reason: "breakpoint".to_string(),
