@@ -125,6 +125,34 @@ editing proven via bridge/session/MCP tests + CI screenshot of
 the scene UI); real-GPU Vega 7 and real-display verdicts remain
 the user's.
 
+## Wave 3 — items closed (4, honest partials not counted)
+
+Evidence: `crates/rm-render/src/advanced.rs`,
+`projects/examples/render-quality-showcase`, `docs/RENDERING.md`,
+CI showcase/codec/chapter steps.
+
+- RM-0201 versioned material schema shared by renderer/editor/session/import
+- RM-0212 directional + point + spot + ambient/hemisphere lighting model
+- RM-0224 bloom threshold/intensity/radius, multi-pass blur
+- RM-0250 visual-quality invariants documented; unsupported combos typed errors
+
+Implemented but **not counted** (item text not fully met):
+RM-0202 PBR (no normal-map input), RM-0211 alpha modes (no
+premultiplied), RM-0214 shadow mapping (no cascades; directional
+only), RM-0221 tone mapping (no white-point), RM-0222 grading
+(no temperature/tint), RM-0227 vignette only of its four effects,
+RM-0230 fixed-order effect stack, RM-0249 showcase frame-stats
+equality but no committed golden set for the new effects,
+RM-0416 loudnorm (peak normalization is the mix limiter, not a
+separate labeled operation). Also shipped without a roadmap ID
+claim: render profiles, frame-parallel rendering, persistent GPU
+resources, HEVC/AV1 codec choice, chapter metadata.
+
+Limits: no IBL/normal maps/clearcoat/transmission; point/spot
+shadows deferred; transparency sorts per-object; preview profile
+resolution scale applies in the advanced path; real-GPU Vega 7
+and real-display verdicts remain the user's.
+
 ## Next wave
 
 **Wave 4 — editor that humans choose** (execution-plan Phase 4):
