@@ -85,6 +85,7 @@ pub fn blend_pixel(dst: &mut [u8], color: SrgbColor, opacity: f32) {
     dst[3] = 255;
 }
 
+#[allow(clippy::too_many_arguments)]
 fn fill_rect(
     frame: &mut [u8],
     width: u32,
@@ -149,6 +150,7 @@ fn blit_sprite(
 
 /// Nearest-neighbor scaled blit (image layers, zoom transition
 /// sampling uses the same idea per pixel).
+#[allow(clippy::too_many_arguments)]
 fn blit_image_scaled(
     frame: &mut [u8],
     width: u32,
