@@ -42,24 +42,6 @@ pub struct Mesh {
     pub indices: Vec<u32>,
 }
 
-impl Mesh {
-    pub fn vertex_bytes(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(self.vertices.len() * 48);
-        for v in &self.vertices {
-            v.write_bytes(&mut out);
-        }
-        out
-    }
-
-    pub fn index_bytes(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(self.indices.len() * 4);
-        for i in &self.indices {
-            out.extend_from_slice(&i.to_le_bytes());
-        }
-        out
-    }
-}
-
 pub fn primitive(kind: PrimitiveKind) -> Mesh {
     match kind {
         PrimitiveKind::Cube => cube(),
@@ -198,8 +180,11 @@ mod tests {
         assert_eq!(mesh.vertices.len(), 24);
         assert_eq!(mesh.indices.len(), 36);
         assert!(mesh.indices.iter().all(|&i| (i as usize) < 24));
-        assert_eq!(mesh.vertex_bytes().len(), 24 * 48);
-        assert_eq!(mesh.index_bytes().len(), 36 * 4);
+        let mut bytes = Vec::new();
+        for vertex in &mesh.vertices {
+            vertex.write_bytes(&mut bytes);
+        }
+        assert_eq!(bytes.len(), 24 * 48);
     }
 
     #[test]
