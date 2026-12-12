@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 102 / 10,000 items closed.**
+**Total: 117 / 10,000 items closed.**
 
 ## Wave log
 
@@ -19,6 +19,7 @@ tested in CI — this ledger never inflates.
 | 4 | Phase 4 editor that humans choose: typed store, palette, frame-cache viewport, asset browser, keyframe curves, markers/regions, autosave/recovery/recent, EN/BN UI | CI green both jobs + editor screenshot inspected | **GREEN** — CI run 49014067167 on `7613975`, both jobs; 135 Rust tests + 80 vitest; screenshot inspected (asset browser, curve panel, markers, safe guides, Bangla intact, no overflow). One fix round (Vec3::is_finite visibility) |
 | 6 | Phase 6 scale & trust: authenticated HTTP MCP, journal recovery, error registry, SBOM/provenance, compat fixtures, dashboard | CI green both jobs + HTTP conformance + compat fixtures + soak + reproducibility | **GREEN** — CI run 49018167575 on `e448370`, both jobs; 174 Rust tests + 95 vitest; binaries bit-identical across rebuild, deterministic tarball identical, SBOM 629 components, soak 200 cycles 0 errors. One fix round (HttpError Debug). Completes Plan 1 phases |
 | 5 | Phase 5 collaboration & ecosystem: comments/review/approvals, entity+frame diff, templates, capability-scoped plugins, worker queue with leases | CI green both jobs + two-reviewer proof + template renders + plugin denial + lease-retry assemble | **GREEN** — CI run 49016486502 on `616219b`, both jobs; 151 Rust tests + 95 vitest; editor screenshot inspected (comments panel, Bangla comment+reply, review-mode badge, Diff/Templates/Plugins tabs, no overflow). One fix round (clippy redundant closures); editor job was green on first push |
+| 7 | Plan 2 RMScript language core: rm-script lexer/parser/interpreter, scene builtins over typed edits, CLI/MCP/editor surfaces | CI green both jobs + script-built example renders/exports + error-span tests | **GREEN** — CI run 49022691235 on `9dcc8eb`, both jobs; 191 Rust tests + 102 vitest; fox-story.rms builds 3-scene Bangla project (47 edits, one atomic batch), MP4 8.00s h264+aac+mov_text, stills inspected. Five fix rounds preceded it |
 | 2 | Phase 2 project format v4 + multi-scene: scene/sequence container, stable UIDs, groups, hashed assets, migration, cross-scene transitions, editor scene UI | CI green both jobs + 3-scene MP4 + migration golden proof + MCP conformance | **GREEN** — CI run 49007101654 on `88116d3`, both jobs; 107 Rust tests + 38 vitest; three-scene-story MP4 11.00s h264+aac+mov_text, distributed multi-scene MP4 11.00s, fox-dialogue v3→v4 migration frame hamming 0 vs golden. Five fix rounds preceded it (Copy/uid, sha2 hex, slide slice, clippy, conformance discard) |
 
 ## Wave 1 — items closed (41)
@@ -284,14 +285,65 @@ project content; SBOM is lockfile-level; attestation unproven until
 a tag release runs; real-GPU Vega 7 + real-display verdicts remain
 the user's. Plan 1 phases complete.
 
+## Wave 7 — items closed (15)
+
+Plan 2 workstream 02 (RMScript language core), evidence:
+`crates/rm-script`, `examples/scripts/fox-story.rms`,
+`docs/RMSCRIPT.md`, session `script_run`, MCP tool, editor
+Script panel, CI RMScript example step.
+
+- RM-1051 RMScript specification (docs/RMSCRIPT.md: syntax,
+  semantics, determinism, compatibility)
+- RM-1052 Unicode-aware lexer, precise spans, stable token kinds
+- RM-1054 editor-inspectable AST, stable node IDs + source ranges
+- RM-1055 doc comments + spans preserved to function values
+- RM-1056 comment/identifier/keyword rules readable for Bangla
+  (Bangla identifiers + strings tested)
+- RM-1059 multiline strings, escapes, interpolation, formatting
+- RM-1060 nullable/optional values (`null`, `?.`, `??`)
+- RM-1069 closures with deterministic capture-by-value
+- RM-1075 structured error values (kind/span/snippet/suggestion)
+- RM-1077 optional chaining + required-value diagnostics
+- RM-1079 blocks, conditionals, loops, early returns, scoping
+- RM-1085 seeded random with stream separation + reproducibility
+  tests (`random(seed, index)`, `noise1`)
+- RM-1086 math library: interpolation, easing, noise, geometry,
+  angle wrapping helpers
+- RM-1095 material/light/camera APIs with capability-aware
+  validation (host write capability gates applying edits)
+- RM-1100 formatter, linter, and language tests (`script
+  fmt/lint/check`, 14 rm-script tests)
+
+Partially advanced, **not** counted: RM-1053 parser recovery
+(span diagnostics + suggestions, no error recovery), RM-1057
+literals (duration/angle literal; vec3/quat/color constructors),
+RM-1058 unit types (duration/angle; no frame/length types),
+RM-1061 vectors (no matrices), RM-1062 quaternions (slerp, no
+coordinate metadata), RM-1063 color (alpha, no color-space tag),
+RM-1064 records (no component definitions), RM-1065 collections
+(list/record, no sets), RM-1068 functions (untyped params),
+RM-1078 mutability (let/assign only), RM-1087 formatting (no
+locale), RM-1088 collection utilities (map/filter/fold/sort; no
+group), RM-1089 JSON (no schema validation), RM-1092 transform
+APIs (no parent/world-space), RM-1093 animation APIs (clips +
+keyframes; no state machines).
+
+Limits: tree-walking interpreter (no bytecode VM yet — Wave 8),
+call depth 64 for stack safety, queries see pre-run project
+state, editor demo mode cannot execute scripts (desktop only),
+title text layer in the example clips at the left edge (layer
+position defaults), real-GPU Vega 7 + real-display verdicts
+remain the user's.
+
 ## Next wave
 
-**Wave 7 — Plan 2 start: RMScript language core** (RM-1051..1100,
-`analysis/plan-2/roadmap/02-script-language-core.md`): deterministic
-scripting surface over rm-session — lexer/parser/AST, typed values,
-scene-construction builtins mapping to Edit commands, error spans,
-REPL/CLI `rustmotion script`, MCP tool, conformance examples that
-build a scene and render it. Justification: Plan 2's thesis is
-agent-directed production; RMScript is the authoring surface every
-later Plan 2 workstream (runtime, scene graph, rigging, web) builds
-on, and it exercises the Wave 1 control plane instead of bypassing it.
+**Wave 8 — RMScript runtime, debugger & tooling** (Plan 2
+workstream 03, RM-1101..1150): typed IR / bytecode VM with
+bounded budgets, capability grants + per-script limits, debugger
+(breakpoints, step, watch, call stacks), profiler, REPL inside
+the session capability scope, language server (diagnostics,
+completion, hover), package manifests. Justification: the
+language exists; making it debuggable, bounded, and toolable is
+what lets agents and humans trust larger scripts, and every
+later Plan 2 workstream (scene graph, rigging, web) scripts
+against this runtime.
