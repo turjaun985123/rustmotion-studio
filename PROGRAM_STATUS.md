@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 117 / 10,000 items closed.**
+**Total: 135 / 10,000 items closed.**
 
 ## Wave log
 
@@ -20,6 +20,7 @@ tested in CI — this ledger never inflates.
 | 6 | Phase 6 scale & trust: authenticated HTTP MCP, journal recovery, error registry, SBOM/provenance, compat fixtures, dashboard | CI green both jobs + HTTP conformance + compat fixtures + soak + reproducibility | **GREEN** — CI run 49018167575 on `e448370`, both jobs; 174 Rust tests + 95 vitest; binaries bit-identical across rebuild, deterministic tarball identical, SBOM 629 components, soak 200 cycles 0 errors. One fix round (HttpError Debug). Completes Plan 1 phases |
 | 5 | Phase 5 collaboration & ecosystem: comments/review/approvals, entity+frame diff, templates, capability-scoped plugins, worker queue with leases | CI green both jobs + two-reviewer proof + template renders + plugin denial + lease-retry assemble | **GREEN** — CI run 49016486502 on `616219b`, both jobs; 151 Rust tests + 95 vitest; editor screenshot inspected (comments panel, Bangla comment+reply, review-mode badge, Diff/Templates/Plugins tabs, no overflow). One fix round (clippy redundant closures); editor job was green on first push |
 | 7 | Plan 2 RMScript language core: rm-script lexer/parser/interpreter, scene builtins over typed edits, CLI/MCP/editor surfaces | CI green both jobs + script-built example renders/exports + error-span tests | **GREEN** — CI run 49022691235 on `9dcc8eb`, both jobs; 191 Rust tests + 102 vitest; fox-story.rms builds 3-scene Bangla project (47 edits, one atomic batch), MP4 8.00s h264+aac+mov_text, stills inspected. Five fix rounds preceded it |
+| 8 | Plan 2 RMScript runtime/tooling: bytecode VM + differential tests, capabilities/limits, debugger, profiler, REPL, LSP, packages | CI green both jobs + debugger/LSP/REPL/profile/package scripted proofs | **GREEN** — CI run 49030092150 on `4fe5f07`, both jobs; 225 Rust tests + 102 vitest; VM edits byte-identical to interpreter on fox-story (47 edits), packaged fox story applied+validated, LSP proof OK. Fifteen fix rounds preceded it |
 | 2 | Phase 2 project format v4 + multi-scene: scene/sequence container, stable UIDs, groups, hashed assets, migration, cross-scene transitions, editor scene UI | CI green both jobs + 3-scene MP4 + migration golden proof + MCP conformance | **GREEN** — CI run 49007101654 on `88116d3`, both jobs; 107 Rust tests + 38 vitest; three-scene-story MP4 11.00s h264+aac+mov_text, distributed multi-scene MP4 11.00s, fox-dialogue v3→v4 migration frame hamming 0 vs golden. Five fix rounds preceded it (Copy/uid, sha2 hex, slide slice, clippy, conformance discard) |
 
 ## Wave 1 — items closed (41)
@@ -335,15 +336,90 @@ title text layer in the example clips at the left edge (layer
 position defaults), real-GPU Vega 7 + real-display verdicts
 remain the user's.
 
+
+## Wave 8 — items closed (18)
+
+Plan 2 workstream 03 (RMScript runtime, debugger & tooling),
+evidence: `crates/rm-script/src/{vm,debug,repl,analysis,package}.rs`,
+session `script_*` commands, MCP tools, CLI `script
+debug/profile/repl/lsp/package/test/doc`, `examples/packages`,
+`examples/registry`, CI Wave 8 proof step + artifact.
+
+- RM-1101 AST compiled to bytecode chunks with source-span map
+  (`script compile` disassembly)
+- RM-1102 deterministic VM, bounded operand stack / estimated
+  heap / instruction budgets; differential corpus + generated
+  programs + fox-story edits identical to interpreter
+- RM-1106 sandbox by default: no filesystem/network/process/env
+  builtins exist
+- RM-1107 explicit read/write/export/query capability grants,
+  header directives can only narrow host grants
+- RM-1108 per-script instruction, memory, stack, wall-clock
+  limits via header/session/MCP/CLI, usage in audit + results
+- RM-1111 debugger breakpoints by line + queryable session state
+  (session/MCP/CLI, scripted CI proof)
+- RM-1112 step in/over/out, continue, pause-at-start
+- RM-1114 call stacks with spans and module identity
+- RM-1118 package manifests, semver, lockfile, SHA-256 checksums
+- RM-1119 dependency resolution rejecting cycles and
+  incompatible engine versions
+- RM-1120 local directory registry (offline)
+- RM-1122 stdio LSP: diagnostics, completion, hover,
+  definition, references, document symbols (scripted CI proof)
+- RM-1132 language 1.0 / stdlib 1.0 / bytecode v1 versioned
+  independently, compatibility rules documented
+- RM-1141 no wall-clock/random ambient access; seeded
+  random/noise only
+- RM-1145 script packaging with dependency manifests, hashes,
+  capability declarations; capability-union checked at import
+- RM-1146 CLI check/format/test/run/profile/package (+debug,
+  repl, lsp, doc)
+- RM-1147 CI script checks, deterministic fixtures, capability
+  denial proof
+- RM-1148 agent-facing diagnostics/compile/execution/profile
+  tools over session + MCP
+
+Partially advanced, **not** counted: RM-1105 memory accounting
+(estimated cumulative allocation, no GC), RM-1113 watch
+(general expressions; no transform/channel/rig value views),
+RM-1115 profiler (functions/lines/builtins; no renderer
+calls), RM-1117 REPL (capability-scoped, but CLI REPL runs
+against NullHost, not an open project session), RM-1121 doc
+generator (builtin docs + symbols; no typed-API extraction),
+RM-1124 diagnostics (stable codes/spans/suggestions; related
+notes/fixes thin), RM-1125 formatter (exists; comment
+preservation not specifically proven), RM-1128 test harness
+(assert files; no scene fixtures/clocks), RM-1131 fuzzing
+(seeded mutation for parser/compiler/VM/interpreter; no
+serialization/capability-boundary fuzz), RM-1142 error traces
+(spans/functions; not scene entity/frame/command), RM-1144
+source spans (bytecode span map; no generated-script maps),
+RM-1150 cookbook (scene/animation/production; no rigging
+example yet).
+
+Limits: interpreter retained as semantic reference
+(`--engine interpreter`); heap accounting is an estimate, not
+live-heap measurement; package registry is local-directory
+only (no network/signing/publishing); debug-apply is one atomic
+batch but not journal-replayable as a debug session; LSP
+position conversion is best-effort UTF-16/scalar; no hot
+reload, scheduler/tasks, WASM, type checker, or editor
+debugger UI yet; real-GPU Vega 7 + real-display verdicts
+remain the user's.
+
 ## Next wave
 
-**Wave 8 — RMScript runtime, debugger & tooling** (Plan 2
-workstream 03, RM-1101..1150): typed IR / bytecode VM with
-bounded budgets, capability grants + per-script limits, debugger
-(breakpoints, step, watch, call stacks), profiler, REPL inside
-the session capability scope, language server (diagnostics,
-completion, hover), package manifests. Justification: the
-language exists; making it debuggable, bounded, and toolable is
-what lets agents and humans trust larger scripts, and every
-later Plan 2 workstream (scene graph, rigging, web) scripts
-against this runtime.
+**Wave 9 — 3D scene graph & world model** (Plan 2 workstream
+04, RM-1151..1200): explicit node kinds, stable UUIDs and
+child ordering, parent-child transforms with cycle detection,
+local/world/view transform helpers, groups/layers/tags,
+component model, prefabs and scene references, bounds and
+picking, camera/light/mesh/rig node definitions, deterministic
+serialization + validation invariants, semantic diffs,
+undoable mutations, agent scene queries and node tools,
+golden/stress fixtures, world-model docs. Justification:
+scripting now has a trustworthy runtime; the world model is
+the substrate every later workstream (renderer parity,
+animation, rigging, editor viewport, web runtime) builds on,
+and today's implicit object/character lists are its main
+structural debt.
