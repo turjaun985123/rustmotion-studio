@@ -1301,7 +1301,10 @@ mod tests {
             TransitionKind::SlideIn,
             TransitionKind::ZoomIn,
         ] {
-            let transition = Transition { kind, ..fade_in };
+            let transition = Transition {
+                kind,
+                ..fade_in.clone()
+            };
             let mut frame = solid_frame(32, 32, [200, 100, 50, 255]);
             apply_transition(&mut frame, 32, 32, &transition, 20);
             assert!(

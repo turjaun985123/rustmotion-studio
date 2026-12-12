@@ -950,7 +950,7 @@ impl TransitionKind {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Transition {
     /// Stable entity UID (format v4+; empty in older files until
     /// migration assigns one deterministically).
@@ -2522,10 +2522,13 @@ impl Project {
             match std::fs::read(&path) {
                 Ok(bytes) => {
                     if let Some(expected) = &asset.sha256 {
-                        let actual = format!("{:x}", Sha256::digest(&bytes));
+                        let actual = Sha256::digest(&bytes)
+                            .iter()
+                            .map(|b| format!("{b:02x}"))
+                            .collect::<String>();
                         if &actual != expected {
                             problems.push(format!(
-                                "asset '{}' ({}) sha256 mismatch: recorded {expected}, actual {actual}",
+                                "asset '{}' ({}) SHA-256 mismatch: recorded {expected}, actual {actual}",
                                 asset.id, asset.path
                             ));
                         }
@@ -2582,9 +2585,12 @@ impl Project {
             use sha2::{Digest, Sha256};
             for path in project.referenced_asset_paths() {
                 let sha256 = project_dir.and_then(|dir| {
-                    std::fs::read(dir.join(&path))
-                        .ok()
-                        .map(|bytes| format!("{:x}", Sha256::digest(&bytes)))
+                    std::fs::read(dir.join(&path)).ok().map(|bytes| {
+                        Sha256::digest(&bytes)
+                            .iter()
+                            .map(|b| format!("{b:02x}"))
+                            .collect::<String>()
+                    })
                 });
                 let id = path.rsplit('/').next().unwrap_or(&path).to_string();
                 project.assets.push(AssetRef {
@@ -3430,13 +3436,10 @@ mod tests {
 
     #[test]
     fn asset_paths_canonical_and_hashes_verified() {
-        assert_eq!(
-            canonical_asset_path("assets//./Fox.glb").as_deref(),
-            Some("assets/Fox.glb")
-        );
-        assert!(canonical_asset_path("../Fox.glb").is_none());
-        assert!(canonical_asset_path("/abs/Fox.glb").is_none());
-        assert!(canonical_asset_path("assets/../../Fox.glb").is_none());
+        assert_eq!(canonical_asset_path("assets//./Fox.glb"), "assets/Fox.glb");
+        assert!(validate_asset_path("../Fox.glb").is_err());
+        assert!(validate_asset_path("/abs/Fox.glb").is_err());
+        assert!(validate_asset_path("assets/../../Fox.glb").is_err());
         // Hash verification against real files in a temp dir.
         let dir = std::env::temp_dir().join("rustmotion-v4-asset-test");
         let _ = std::fs::remove_dir_all(&dir);
