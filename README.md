@@ -5,7 +5,7 @@ describe a scene in a declarative project file, animate it with
 deterministic keyframes, and render exact frames headlessly — on a
 local machine or in GitHub Actions CI.
 
-**Status: Phase 4 (visual editor).** What works today,
+**Status: Phase 5 (distributed rendering).** What works today,
 proven in CI:
 
 - A versioned RON project format (`project.ron`) an AI coding agent
@@ -50,9 +50,17 @@ proven in CI:
   data; CI screenshots it on every push. See
   [docs/EDITOR.md](docs/EDITOR.md).
 
+- Distributed rendering: `plan` splits a frame range into
+  chunks, parallel jobs render slices, `assemble` verifies every
+  chunk/frame by hash before encoding the MP4. The
+  `render-video.yml` workflow dispatches it as a chunk matrix.
+  CI renders are proof/preview; production rendering belongs on
+  your own GPU machine — see
+  [docs/GITHUB_ACTIONS.md](docs/GITHUB_ACTIONS.md).
+
 Not yet (see [ROADMAP.md](ROADMAP.md)): live embedded 3D
 viewport (rendered-frame preview first, by design),
-physics/particles, distributed rendering.
+physics/particles, multi-scene projects.
 
 ## Quick start
 
@@ -85,6 +93,15 @@ cargo run --release -p rm-cli -- subtitles projects/examples/fox-dialogue \
   --format srt --output output/subtitles.srt
 cargo run --release -p rm-cli -- mix projects/examples/fox-dialogue \
   --output output/mix.wav
+
+# Phase 5: distributed render — plan, render chunks, assemble
+cargo run --release -p rm-cli -- plan projects/examples/fox-dialogue \
+  --chunk-size 60 --output plan.json
+cargo run --release -p rm-cli -- render-chunk projects/examples/fox-dialogue \
+  --plan plan.json --chunk 0 --output chunks/chunk-0
+# ... render chunks 1-5 the same way (or dispatch render-video.yml) ...
+cargo run --release -p rm-cli -- assemble projects/examples/fox-dialogue \
+  --plan plan.json --chunks chunks --output final.mp4
 ```
 
 A Vulkan driver is required: a real GPU driver, or Mesa lavapipe
@@ -109,6 +126,7 @@ All CLI status output is one JSON object per line. Exit codes:
 | `crates/rm-encoding` | FFmpeg MP4 encode + ffprobe validation |
 | `crates/rm-cli` | The `rustmotion` binary |
 | `crates/rm-editor-bridge` | Editor backend: open/edit/save/preview/export |
+| `crates/rm-distributed` | Render plans, chunk manifests, assembly verification |
 | `editor/` | Tauri 2 + React visual editor (own Cargo workspace for the shell) |
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for design
@@ -117,7 +135,8 @@ and [docs/CAMERA_SYSTEM.md](docs/CAMERA_SYSTEM.md) for the Phase 2
 authoring guides, [docs/AUDIO.md](docs/AUDIO.md),
 [docs/SUBTITLES.md](docs/SUBTITLES.md), and
 [docs/EXPORT.md](docs/EXPORT.md) for Phase 3,
-[docs/EDITOR.md](docs/EDITOR.md) for Phase 4, [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for exact
+[docs/EDITOR.md](docs/EDITOR.md) for Phase 4,
+[docs/GITHUB_ACTIONS.md](docs/GITHUB_ACTIONS.md) for Phase 5, [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for exact
 current state, and [ROADMAP.md](ROADMAP.md) for the phase plan.
 
 ## License

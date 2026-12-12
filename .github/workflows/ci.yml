@@ -165,6 +165,76 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      # Phase 5: prove the distributed pipeline in one job —
+      # plan, render chunks out of order, assembly must REFUSE
+      # while a chunk is missing, then succeed once complete.
+      - name: Distributed render simulation (plan/chunks/assemble)
+        run: |
+          set -euo pipefail
+          mkdir -p output/distributed/chunks
+          ./target/release/rustmotion plan projects/examples/fox-dialogue \
+            --chunk-size 120 --quality standard \
+            --output output/distributed/plan.json
+          ./target/release/rustmotion plan projects/examples/fox-dialogue \
+            --chunk-size 120 --quality standard \
+            --output output/distributed/plan.json --github-matrix
+          for chunk in 0 1; do
+            ./target/release/rustmotion render-chunk projects/examples/fox-dialogue \
+              --plan output/distributed/plan.json \
+              --chunk "$chunk" \
+              --output "output/distributed/chunks/chunk-$chunk" \
+              --force-fallback-adapter
+          done
+          echo "Assembly with chunk 2 missing must fail verification:"
+          if ./target/release/rustmotion assemble projects/examples/fox-dialogue \
+              --plan output/distributed/plan.json \
+              --chunks output/distributed/chunks \
+              --output output/distributed/should-not-exist.mp4 2>output/distributed/assemble-missing.log; then
+            echo "ERROR: assemble succeeded with a missing chunk"
+            cat output/distributed/assemble-missing.log
+            exit 1
+          fi
+          cat output/distributed/assemble-missing.log
+          grep -q "chunk 2 is missing" output/distributed/assemble-missing.log
+          test ! -f output/distributed/should-not-exist.mp4
+          echo "Missing-chunk refusal proven. Rendering chunk 2 and assembling:"
+          ./target/release/rustmotion render-chunk projects/examples/fox-dialogue \
+            --plan output/distributed/plan.json \
+            --chunk 2 \
+            --output output/distributed/chunks/chunk-2 \
+            --force-fallback-adapter
+          ./target/release/rustmotion assemble projects/examples/fox-dialogue \
+            --plan output/distributed/plan.json \
+            --chunks output/distributed/chunks \
+            --output output/distributed/fox-dialogue-distributed.mp4 \
+            --quality standard
+          ffprobe -v error -show_streams -show_format -of json \
+            output/distributed/fox-dialogue-distributed.mp4 \
+            | tee output/distributed/probe.json
+          python3 - <<'EOF'
+          import json
+          probe = json.load(open("output/distributed/probe.json"))
+          streams = {(s["codec_type"], s["codec_name"]) for s in probe["streams"]}
+          assert ("video", "h264") in streams, streams
+          assert ("audio", "aac") in streams, streams
+          assert ("subtitle", "mov_text") in streams, streams
+          duration = float(probe["format"]["duration"])
+          assert 11.5 <= duration <= 12.5, duration
+          print(f"Distributed MP4 OK: {duration:.2f}s, streams={sorted(streams)}")
+          EOF
+
+      - name: Upload distributed-render proof (plan, manifests, MP4)
+        uses: actions/upload-artifact@v4
+        with:
+          name: fox-dialogue-distributed
+          path: |
+            output/distributed/plan.json
+            output/distributed/fox-dialogue-distributed.mp4
+            output/distributed/probe.json
+            output/distributed/chunks/*/chunk-manifest.json
+          retention-days: 14
+          if-no-files-found: error
+
   editor:
     name: Editor (Tauri + React) build, tests, screenshot
     runs-on: ubuntu-24.04

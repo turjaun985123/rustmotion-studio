@@ -196,3 +196,28 @@ reject versions they do not understand rather than guessing.
 - **No decorative controls.** Every visible control performs a
   real action through the bridge (or the demo mirror) or is
   labeled planned in the UI.
+
+## Phase 5 decisions
+
+- **Manifests are the contract, hashes are the proof.** A render
+  plan seals the project file's SHA-256, frame range, resolution,
+  and chunk tiling under a `plan_hash`; each chunk manifest pins
+  the plan hash, project hash, rendering adapter, and every
+  frame's size + SHA-256. Assembly (`rm-distributed::verify_chunks`)
+  refuses missing/duplicate chunks, tiling gaps or overlaps,
+  mixed-version frames, and corrupt or wrong-sized frame files —
+  naming the exact chunk/frame at fault — before any encoding.
+- **The pipeline is CLI-first, workflow-second.** `plan`,
+  `render-chunk`, and `assemble` are plain CLI commands; the
+  GitHub Actions workflow is a thin matrix around them. The same
+  commands run locally, on self-hosted runners, or in any CI.
+  CI also simulates the whole pipeline in one job, including
+  proving assembly refuses a missing chunk.
+- **64-chunk cap as an acceptable-use guardrail.** Hosted CI
+  renders are proof/preview of this project's own examples;
+  production rendering belongs on the user's GPU machine. The
+  cap, dispatch-only trigger, read-only token, and no-secrets
+  rule are stated in the workflow and docs/GITHUB_ACTIONS.md.
+- **Software rendering is labeled, never disguised.** Chunk jobs
+  force the lavapipe fallback adapter and record it in the chunk
+  manifest; assembly logs every chunk's adapter.

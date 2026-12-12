@@ -1131,6 +1131,7 @@ dependencies = [
  "rm-character",
  "rm-compositor",
  "rm-core",
+ "rm-distributed",
  "rm-encoding",
  "rm-render",
  "serde",
@@ -1160,6 +1161,17 @@ dependencies = [
  "rm-animation",
  "ron",
  "serde",
+ "thiserror",
+]
+
+[[package]]
+name = "rm-distributed"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "serde",
+ "serde_json",
+ "sha2",
  "thiserror",
 ]
 

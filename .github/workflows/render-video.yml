@@ -1,0 +1,262 @@
+# Distributed render: plan -> parallel frame-chunk matrix ->
+# manifest-verified assembly -> MP4 artifact.
+#
+# ACCEPTABLE USE: this workflow renders this repository's own
+# example projects as proof/preview that the pipeline works.
+# GitHub Actions is not a production render farm — final renders
+# belong on the user's own GPU machine (see docs/GITHUB_ACTIONS.md).
+# The 64-chunk cap in rm-distributed is a deliberate guardrail.
+#
+# Security: dispatch-only, no secrets, read-only token. Never add
+# pull_request_target or run untrusted code here.
+name: Render video (distributed)
+
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: Project directory in this repository
+        type: string
+        default: projects/examples/fox-dialogue
+      chunk_size:
+        description: Frames per chunk job (max 64 chunks total)
+        type: number
+        default: 60
+      quality:
+        description: Encode quality preset
+        type: choice
+        options: [draft, standard, high]
+        default: standard
+      width:
+        description: Width override (blank = project width)
+        type: string
+        default: ""
+      height:
+        description: Height override (blank = project height)
+        type: string
+        default: ""
+      retention_days:
+        description: Artifact retention in days
+        type: number
+        default: 7
+
+permissions:
+  contents: read
+
+# One distributed render per ref+project at a time; never cancel a
+# render in flight (chunk artifacts are the retry currency).
+concurrency:
+  group: render-video-${{ github.ref }}-${{ inputs.project }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  plan:
+    name: Plan chunks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Vulkan loader (CLI binary dependency)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libvulkan1
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: render-video
+
+      - name: Build release CLI
+        run: cargo build --release --locked -p rm-cli
+
+      - name: Create render plan and chunk matrix
+        id: plan
+        env:
+          PROJECT: ${{ inputs.project }}
+          CHUNK_SIZE: ${{ inputs.chunk_size }}
+          QUALITY: ${{ inputs.quality }}
+          WIDTH: ${{ inputs.width }}
+          HEIGHT: ${{ inputs.height }}
+        run: |
+          ARGS=(plan "$PROJECT" --chunk-size "$CHUNK_SIZE" \
+            --quality "$QUALITY" --output plan.json)
+          if [ -n "$WIDTH" ]; then ARGS+=(--width "$WIDTH"); fi
+          if [ -n "$HEIGHT" ]; then ARGS+=(--height "$HEIGHT"); fi
+          ./target/release/rustmotion "${ARGS[@]}"
+          MATRIX=$(./target/release/rustmotion "${ARGS[@]}" --github-matrix)
+          echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
+          echo "Matrix: $MATRIX"
+          cat plan.json
+
+      - name: Upload plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: render-plan
+          path: plan.json
+          retention-days: ${{ inputs.retention_days }}
+          if-no-files-found: error
+
+  render:
+    name: Render chunk ${{ matrix.chunk }} (frames ${{ matrix.frames }})
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      # One chunk failing must not cancel its siblings: completed
+      # chunk artifacts persist, so "Re-run failed jobs" only
+      # re-renders what actually failed.
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Mesa lavapipe (software Vulkan)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
+          ls -la /usr/share/vulkan/icd.d/ || true
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: render-video
+
+      - name: Build release CLI
+        run: cargo build --release --locked -p rm-cli
+
+      - name: Download render plan
+        uses: actions/download-artifact@v4
+        with:
+          name: render-plan
+
+      - name: Render this chunk headlessly (software adapter forced)
+        env:
+          PROJECT: ${{ inputs.project }}
+          CHUNK: ${{ matrix.chunk }}
+        run: |
+          ./target/release/rustmotion render-chunk "$PROJECT" \
+            --plan plan.json \
+            --chunk "$CHUNK" \
+            --output chunk-output \
+            --force-fallback-adapter
+          cat chunk-output/chunk-manifest.json
+
+      - name: Upload chunk frames and manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.chunk }}-frames-${{ matrix.frame_start }}-${{ matrix.frame_end }}
+          path: chunk-output
+          retention-days: ${{ inputs.retention_days }}
+          if-no-files-found: error
+
+  assemble:
+    name: Verify chunks and assemble MP4
+    needs: [plan, render]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install FFmpeg and Vulkan loader
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg libvulkan1
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: render-video
+
+      - name: Build release CLI
+        run: cargo build --release --locked -p rm-cli
+
+      - name: Download render plan
+        uses: actions/download-artifact@v4
+        with:
+          name: render-plan
+
+      - name: Download all chunk artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          path: chunks
+
+      - name: Assemble final MP4 (verifies every chunk and frame first)
+        env:
+          PROJECT: ${{ inputs.project }}
+          QUALITY: ${{ inputs.quality }}
+        run: |
+          mkdir -p output
+          find chunks -name chunk-manifest.json | sort
+          ./target/release/rustmotion assemble "$PROJECT" \
+            --plan plan.json \
+            --chunks chunks \
+            --output output/final.mp4 \
+            --quality "$QUALITY"
+
+      - name: Probe MP4 and assert against the plan
+        run: |
+          ffprobe -v error -show_streams -show_format -of json \
+            output/final.mp4 | tee output/probe.json
+          python3 - <<'EOF'
+          import json
+          plan = json.load(open("plan.json"))
+          probe = json.load(open("output/probe.json"))
+          streams = {(s["codec_type"], s["codec_name"]) for s in probe["streams"]}
+          assert ("video", "h264") in streams, streams
+          assert ("audio", "aac") in streams, streams
+          video = next(s for s in probe["streams"] if s["codec_type"] == "video")
+          assert (video["width"], video["height"]) == (plan["width"], plan["height"]), video
+          duration = float(probe["format"]["duration"])
+          expected = plan["total_frames"] / plan["fps"]
+          assert abs(duration - expected) < 0.5, (duration, expected)
+          print(f"MP4 OK: {duration:.2f}s (expected {expected:.2f}s), "
+                f"{plan['total_frames']} frames from {len(plan['chunks'])} chunks, "
+                f"streams={sorted(streams)}")
+          EOF
+
+      - name: Extract a still for visual verification
+        run: |
+          DURATION=$(python3 -c "import json; p=json.load(open('plan.json')); print(p['total_frames']/p['fps'])")
+          T=$(python3 -c "d=$DURATION; print(5.0 if d > 6 else d/2)")
+          echo "Extracting still at ${T}s of ${DURATION}s"
+          ffmpeg -v error -ss "$T" -i output/final.mp4 \
+            -frames:v 1 output/still.png
+          ls -la output/final.mp4 output/still.png
+
+      - name: Upload final MP4, still, plan, and chunk manifests
+        uses: actions/upload-artifact@v4
+        with:
+          name: rustmotion-final-mp4
+          path: |
+            output/final.mp4
+            output/still.png
+            output/probe.json
+            plan.json
+            chunks/**/chunk-manifest.json
+          retention-days: ${{ inputs.retention_days }}
+          if-no-files-found: error

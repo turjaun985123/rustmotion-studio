@@ -123,6 +123,85 @@ enum Command {
         #[arg(long)]
         output: PathBuf,
     },
+    /// Plan a distributed render: split the frame range into
+    /// chunks and write an immutable plan.json (project hash,
+    /// tiling, resolution). Chunk jobs render slices in parallel;
+    /// `assemble` verifies and encodes. See docs/GITHUB_ACTIONS.md.
+    Plan {
+        /// Project directory or .ron file.
+        project: PathBuf,
+        /// Frames per chunk (default 60).
+        #[arg(long, conflicts_with = "chunk_count")]
+        chunk_size: Option<u64>,
+        /// Exact number of chunks (balanced sizes).
+        #[arg(long)]
+        chunk_count: Option<usize>,
+        /// Frame range, e.g. 0-359 (default: whole project).
+        #[arg(long)]
+        frames: Option<String>,
+        /// Where to write plan.json.
+        #[arg(long)]
+        output: PathBuf,
+        /// draft | standard | high (recorded in the plan).
+        #[arg(long, default_value = "standard")]
+        quality: String,
+        /// Override project width (recorded in the plan).
+        #[arg(long)]
+        width: Option<u32>,
+        /// Override project height (recorded in the plan).
+        #[arg(long)]
+        height: Option<u32>,
+        /// Print only the GitHub Actions matrix JSON to stdout
+        /// (the plan file is still written).
+        #[arg(long)]
+        github_matrix: bool,
+    },
+    /// Render one chunk of a distributed plan and write its
+    /// chunk-manifest.json (frame sizes + hashes + adapter).
+    RenderChunk {
+        /// Project directory or .ron file.
+        project: PathBuf,
+        /// plan.json from `rustmotion plan`.
+        #[arg(long)]
+        plan: PathBuf,
+        /// Chunk index to render.
+        #[arg(long)]
+        chunk: usize,
+        /// Output directory for this chunk's frames + manifest.
+        #[arg(long)]
+        output: PathBuf,
+        /// Require the software (fallback) adapter — CI proof mode.
+        #[arg(long)]
+        force_fallback_adapter: bool,
+    },
+    /// Verify rendered chunks against the plan and assemble the
+    /// final MP4. Refuses on any missing/duplicate/mismatched
+    /// chunk or frame. Requires ffmpeg/ffprobe on PATH.
+    Assemble {
+        /// Project directory or .ron file.
+        project: PathBuf,
+        /// plan.json from `rustmotion plan`.
+        #[arg(long)]
+        plan: PathBuf,
+        /// Directory holding one subdirectory per rendered chunk
+        /// (each with chunk-manifest.json), as produced by
+        /// actions/download-artifact.
+        #[arg(long)]
+        chunks: PathBuf,
+        /// Output MP4 file.
+        #[arg(long)]
+        output: PathBuf,
+        /// draft | standard | high (default: the plan's quality).
+        #[arg(long)]
+        quality: Option<String>,
+        /// Keep collected frames in this directory (default: temp
+        /// dir, removed after encoding).
+        #[arg(long)]
+        frames_dir: Option<PathBuf>,
+        /// Do not embed a mov_text soft subtitle track.
+        #[arg(long)]
+        no_soft_subtitles: bool,
+    },
     /// Verify a rendered frame sequence: count, dimensions,
     /// non-blank content, and motion between first/mid frames.
     /// This is the seed of distributed-render verification.
@@ -742,6 +821,380 @@ fn export_inner(
     }
 }
 
+fn project_file_sha256(file: &Path) -> Result<String, CliError> {
+    let bytes = std::fs::read(file)
+        .map_err(|e| CliError::io(format!("cannot read {}: {e}", file.display())))?;
+    Ok(rm_distributed::sha256_hex(&bytes))
+}
+
+/// Map distributed errors onto CLI exit codes: verification
+/// failures are 5, a bad plan is 2, plain I/O is 4.
+fn distributed_error(error: rm_distributed::DistributedError) -> CliError {
+    use rm_distributed::DistributedError as D;
+    match error {
+        D::Plan(_) => CliError::validation(error.to_string()),
+        D::Io { .. } => CliError::io(error.to_string()),
+        _ => CliError::verify(error.to_string()),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn cmd_plan(
+    project_path: &Path,
+    chunk_size: Option<u64>,
+    chunk_count: Option<usize>,
+    frames: Option<String>,
+    output: &Path,
+    quality: &str,
+    width: Option<u32>,
+    height: Option<u32>,
+    github_matrix: bool,
+) -> Result<(), CliError> {
+    let (project, file) = load_project(project_path)?;
+    // Validate the quality spelling now, not at assembly time.
+    rm_encoding::Quality::parse(quality).map_err(|e| CliError::validation(e.to_string()))?;
+    let (frame_start, frame_end) = match &frames {
+        Some(text) => parse_frame_range(text)?,
+        None => (0, project.duration_frames - 1),
+    };
+    let total_frames = frame_end - frame_start + 1;
+    let chunks = match chunk_count {
+        Some(count) => rm_distributed::plan_chunks_by_count(frame_start, total_frames, count),
+        None => rm_distributed::plan_chunks(frame_start, total_frames, chunk_size.unwrap_or(60)),
+    }
+    .map_err(distributed_error)?;
+    let width = width.unwrap_or(project.width);
+    let height = height.unwrap_or(project.height);
+    if width == 0 || height == 0 {
+        return Err(CliError::validation("width/height must be positive"));
+    }
+    let mut plan = rm_distributed::RenderPlan {
+        format_version: rm_distributed::DISTRIBUTED_FORMAT_VERSION,
+        project_path: project_path.display().to_string(),
+        project_name: project.name.clone(),
+        project_sha256: project_file_sha256(&file)?,
+        frame_start,
+        frame_end,
+        total_frames,
+        fps: project.fps,
+        width,
+        height,
+        quality: quality.to_ascii_lowercase(),
+        chunks,
+        git_sha: std::env::var("GITHUB_SHA").ok().filter(|s| !s.is_empty()),
+        plan_hash: String::new(),
+    };
+    plan.seal();
+    plan.save(output).map_err(distributed_error)?;
+    if github_matrix {
+        // Only the matrix JSON on stdout: workflows capture it
+        // directly into a job output.
+        println!("{}", plan.github_matrix());
+    } else {
+        log_event(serde_json::json!({
+            "event": "plan.created",
+            "output": output.display().to_string(),
+            "project": plan.project_name,
+            "project_sha256": plan.project_sha256,
+            "plan_hash": plan.plan_hash,
+            "frames": [plan.frame_start, plan.frame_end],
+            "total_frames": plan.total_frames,
+            "width": plan.width,
+            "height": plan.height,
+            "fps": plan.fps,
+            "quality": plan.quality,
+            "chunks": plan.chunks.iter().map(|c| serde_json::json!({
+                "chunk": c.index,
+                "frames": c.range_label(),
+                "frame_count": c.frame_count(),
+            })).collect::<Vec<_>>(),
+        }));
+    }
+    Ok(())
+}
+
+fn cmd_render_chunk(
+    project_path: &Path,
+    plan_path: &Path,
+    chunk_index: usize,
+    output: &Path,
+    force_fallback_adapter: bool,
+) -> Result<(), CliError> {
+    let (project, file) = load_project(project_path)?;
+    let plan = rm_distributed::RenderPlan::load(plan_path).map_err(distributed_error)?;
+    let actual_hash = project_file_sha256(&file)?;
+    if actual_hash != plan.project_sha256 {
+        return Err(CliError::validation(format!(
+            "project file hash {actual_hash} does not match the plan's {} — \
+             the project changed after planning; re-run `rustmotion plan`",
+            plan.project_sha256
+        )));
+    }
+    let spec = *plan.chunk(chunk_index).ok_or_else(|| {
+        CliError::validation(format!(
+            "chunk {chunk_index} is not in the plan ({} chunks, indices 0-{})",
+            plan.chunks.len(),
+            plan.chunks.len() - 1
+        ))
+    })?;
+    std::fs::create_dir_all(output)
+        .map_err(|e| CliError::io(format!("cannot create {}: {e}", output.display())))?;
+
+    let assets = load_assets(&project, &file)?;
+    let mut compositor = load_compositor(&project, &file)?;
+    let renderer =
+        Renderer::new(force_fallback_adapter).map_err(|e| CliError::render(e.to_string()))?;
+    let adapter = renderer.adapter_info().clone();
+    log_event(serde_json::json!({
+        "event": "render_chunk.start",
+        "project": project.name,
+        "chunk": spec.index,
+        "frames": [spec.frame_start, spec.frame_end],
+        "width": plan.width,
+        "height": plan.height,
+        "adapter": adapter,
+    }));
+
+    let mut records = Vec::new();
+    for frame in spec.frame_start..=spec.frame_end {
+        let name = rm_distributed::frame_file_name(frame);
+        let path = output.join(&name);
+        render_one_frame(
+            &renderer,
+            &project,
+            &assets,
+            &mut compositor,
+            frame,
+            plan.width,
+            plan.height,
+            &path,
+        )?;
+        let bytes = std::fs::read(&path)
+            .map_err(|e| CliError::io(format!("cannot read {}: {e}", path.display())))?;
+        records.push(rm_distributed::FrameRecord {
+            frame,
+            file: name,
+            size_bytes: bytes.len() as u64,
+            sha256: rm_distributed::sha256_hex(&bytes),
+        });
+    }
+
+    let manifest = rm_distributed::ChunkManifest {
+        format_version: rm_distributed::DISTRIBUTED_FORMAT_VERSION,
+        plan_hash: plan.plan_hash.clone(),
+        project_sha256: plan.project_sha256.clone(),
+        chunk_index: spec.index,
+        frame_start: spec.frame_start,
+        frame_end: spec.frame_end,
+        width: plan.width,
+        height: plan.height,
+        fps: plan.fps,
+        adapter: rm_distributed::AdapterRecord {
+            name: adapter.name.clone(),
+            backend: adapter.backend.clone(),
+            device_type: adapter.device_type.clone(),
+        },
+        frames: records,
+    };
+    let manifest_path = output.join(rm_distributed::CHUNK_MANIFEST_NAME);
+    manifest.save(&manifest_path).map_err(distributed_error)?;
+    log_event(serde_json::json!({
+        "event": "render_chunk.complete",
+        "chunk": spec.index,
+        "frames_rendered": manifest.frames.len(),
+        "output": output.display().to_string(),
+        "manifest": manifest_path.display().to_string(),
+        "adapter": adapter,
+    }));
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn cmd_assemble(
+    project_path: &Path,
+    plan_path: &Path,
+    chunks_dir: &Path,
+    output: &Path,
+    quality: Option<String>,
+    frames_dir: Option<PathBuf>,
+    no_soft_subtitles: bool,
+) -> Result<(), CliError> {
+    let (project, file) = load_project(project_path)?;
+    let plan = rm_distributed::RenderPlan::load(plan_path).map_err(distributed_error)?;
+    let actual_hash = project_file_sha256(&file)?;
+    if actual_hash != plan.project_sha256 {
+        return Err(CliError::validation(format!(
+            "project file hash {actual_hash} does not match the plan's {} — \
+             refusing to assemble frames rendered from a different project version",
+            plan.project_sha256
+        )));
+    }
+    let quality_text = quality.unwrap_or_else(|| plan.quality.clone());
+    let quality = rm_encoding::Quality::parse(&quality_text)
+        .map_err(|e| CliError::validation(e.to_string()))?;
+    let ffmpeg_version =
+        rm_encoding::ffmpeg_version().map_err(|e| CliError::encode(e.to_string()))?;
+
+    // Verify first: no encoding work happens until every chunk
+    // and frame is proven present, unmixed, and intact.
+    let supplied = rm_distributed::discover_chunks(chunks_dir).map_err(distributed_error)?;
+    let supplied_count = supplied.len();
+    let verified = rm_distributed::verify_chunks(&plan, supplied).map_err(distributed_error)?;
+    let adapters: Vec<serde_json::Value> = verified
+        .chunks
+        .iter()
+        .map(|(_, m)| {
+            serde_json::json!({
+                "chunk": m.chunk_index,
+                "adapter": m.adapter.name,
+                "backend": m.adapter.backend,
+                "device_type": m.adapter.device_type,
+            })
+        })
+        .collect();
+    log_event(serde_json::json!({
+        "event": "assemble.verified",
+        "chunks_supplied": supplied_count,
+        "chunks_verified": verified.chunks.len(),
+        "total_frames": verified.total_frames,
+        "plan_hash": plan.plan_hash,
+        "adapters": adapters,
+    }));
+
+    let explicit_frames_dir = frames_dir.is_some();
+    let frames_dir = frames_dir.unwrap_or_else(|| {
+        std::env::temp_dir().join(format!(
+            "rustmotion-assemble-{}-{}",
+            std::process::id(),
+            &plan.plan_hash[..12]
+        ))
+    });
+    let result = assemble_inner(
+        &project,
+        &file,
+        &plan,
+        &verified,
+        output,
+        quality,
+        &frames_dir,
+        no_soft_subtitles,
+        &ffmpeg_version,
+    );
+    if !explicit_frames_dir {
+        let _ = std::fs::remove_dir_all(&frames_dir);
+    }
+    result
+}
+
+#[allow(clippy::too_many_arguments)]
+fn assemble_inner(
+    project: &Project,
+    file: &Path,
+    plan: &rm_distributed::RenderPlan,
+    verified: &rm_distributed::VerifiedChunks,
+    output: &Path,
+    quality: rm_encoding::Quality,
+    frames_dir: &Path,
+    no_soft_subtitles: bool,
+    ffmpeg_version: &str,
+) -> Result<(), CliError> {
+    let collected =
+        rm_distributed::collect_frames(verified, frames_dir).map_err(distributed_error)?;
+
+    // Mix the full project audio, then trim to the plan's frame
+    // range so partial-range plans assemble honest segments.
+    let mix = rm_audio::mix_project(project, &project_dir(file))
+        .map_err(|e| CliError::validation(e.to_string()))?;
+    let samples_per_frame =
+        rm_audio::MIX_SAMPLE_RATE as f64 / plan.fps as f64 * rm_audio::MIX_CHANNELS as f64;
+    let start_sample = (plan.frame_start as f64 * samples_per_frame).round() as usize;
+    let wanted = (plan.total_frames as f64 * samples_per_frame).round() as usize;
+    let mut segment: Vec<f32> = mix
+        .samples
+        .iter()
+        .skip(start_sample)
+        .take(wanted)
+        .copied()
+        .collect();
+    segment.resize(wanted, 0.0);
+    let mix_path = frames_dir.join("mix.wav");
+    rm_audio::write_wav(
+        &mix_path,
+        &segment,
+        rm_audio::MIX_SAMPLE_RATE,
+        rm_audio::MIX_CHANNELS,
+    )
+    .map_err(|e| CliError::io(e.to_string()))?;
+
+    // Soft subtitles carry absolute timestamps; only embed them
+    // for full-range plans starting at frame 0. Burned-in
+    // subtitles are already in the frames either way.
+    let cues = subtitles::cues_from_project(project);
+    let srt_path = if cues.is_empty() || no_soft_subtitles || plan.frame_start != 0 {
+        None
+    } else {
+        let path = frames_dir.join("subtitles.srt");
+        std::fs::write(&path, subtitles::to_srt(&cues))
+            .map_err(|e| CliError::io(format!("cannot write {}: {e}", path.display())))?;
+        Some(path)
+    };
+
+    log_event(serde_json::json!({
+        "event": "assemble.start",
+        "project": project.name,
+        "frames_collected": collected,
+        "frame_start": plan.frame_start,
+        "total_frames": plan.total_frames,
+        "width": plan.width,
+        "height": plan.height,
+        "fps": plan.fps,
+        "quality": format!("{quality:?}"),
+        "ffmpeg": ffmpeg_version,
+        "audio": mix.stats,
+        "subtitle_cues": cues.len(),
+        "soft_subtitles": srt_path.is_some(),
+    }));
+
+    let report = rm_encoding::encode_mp4(&rm_encoding::EncodeRequest {
+        frames_dir: frames_dir.to_path_buf(),
+        start_frame: plan.frame_start,
+        frame_count: plan.total_frames,
+        fps: plan.fps,
+        audio_wav: Some(mix_path),
+        subtitles_srt: srt_path,
+        output: output.to_path_buf(),
+        quality,
+    })
+    .map_err(|e| CliError::encode(e.to_string()))?;
+
+    let expected_duration = plan.total_frames as f64 / plan.fps as f64;
+    let failures = rm_encoding::validate_report(
+        &report,
+        plan.width,
+        plan.height,
+        plan.fps,
+        expected_duration,
+        true,
+    );
+    log_event(serde_json::json!({
+        "event": "assemble.complete",
+        "output": output.display().to_string(),
+        "quality": format!("{quality:?}"),
+        "chunks_verified": verified.chunks.len(),
+        "total_frames": plan.total_frames,
+        "probe": report,
+        "validation_failures": failures,
+    }));
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(CliError::verify(format!(
+            "assembled MP4 failed validation: {}",
+            failures.join("; ")
+        )))
+    }
+}
+
 /// Luminance standard deviation of an RGBA buffer (0 for a flat image).
 fn luminance_stddev(rgba: &[u8]) -> f64 {
     let pixels = rgba.len() / 4;
@@ -902,6 +1355,51 @@ fn run(cli: Cli) -> Result<(), CliError> {
             output,
         } => cmd_subtitles(&project, &format, &output),
         Command::Mix { project, output } => cmd_mix(&project, &output),
+        Command::Plan {
+            project,
+            chunk_size,
+            chunk_count,
+            frames,
+            output,
+            quality,
+            width,
+            height,
+            github_matrix,
+        } => cmd_plan(
+            &project,
+            chunk_size,
+            chunk_count,
+            frames,
+            &output,
+            &quality,
+            width,
+            height,
+            github_matrix,
+        ),
+        Command::RenderChunk {
+            project,
+            plan,
+            chunk,
+            output,
+            force_fallback_adapter,
+        } => cmd_render_chunk(&project, &plan, chunk, &output, force_fallback_adapter),
+        Command::Assemble {
+            project,
+            plan,
+            chunks,
+            output,
+            quality,
+            frames_dir,
+            no_soft_subtitles,
+        } => cmd_assemble(
+            &project,
+            &plan,
+            &chunks,
+            &output,
+            quality,
+            frames_dir,
+            no_soft_subtitles,
+        ),
         Command::VerifyFrames {
             dir,
             expect_count,

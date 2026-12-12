@@ -59,10 +59,15 @@ verified artifact).
 - Deferred: live embedded wgpu viewport, camera preset drag,
   dialogue split, multi-scene sequencing
 
-## Phase 5 — Cloud rendering
+## Phase 5 — Cloud rendering (implemented 2026-12-12, dispatch gate below)
 
-- workflow_dispatch render workflow with frame-chunk matrix,
-  manifest-verified assembly, MP4 artifact
+- rm-distributed: chunk planning (64-chunk cap), sealed render
+  plans, chunk manifests with per-frame hashes, assembly
+  verification that refuses missing/duplicate/mixed chunks
+- CLI: plan / render-chunk / assemble; render-video.yml
+  workflow_dispatch with plan -> chunk matrix -> assemble jobs
+- CI simulates the pipeline in one job, including proving
+  assembly refuses a missing chunk
 - Honest limits: GitHub Actions acceptable use — proof/preview
   renders in CI, production rendering on the user's GPU PC
 - Deliverable: complete project rendered from a public repository
