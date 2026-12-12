@@ -1,6 +1,6 @@
 # Development Status
 
-Last updated: 2026-12-12 (10,000-item program Wave 1: live MCP control). Program ledger: PROGRAM_STATUS.md.
+Last updated: 2026-12-13 (10,000-item program Wave 2: format v4 + multi-scene). Program ledger: PROGRAM_STATUS.md.
 
 ## Completed
 
@@ -33,6 +33,18 @@ Last updated: 2026-12-12 (10,000-item program Wave 1: live MCP control). Program
 
 ## Current
 
+- **10,000-item program Wave 2 (format v4 + multi-scene): CI
+  gate GREEN.** Run 49007101654 on 88116d3, both jobs: 107 Rust
+  tests + 38 vitest. Scenes/sequences with overlap transitions
+  (fade/dissolve/slide/wipe/zoom), stable UIDs, groups/
+  parenting/visibility/locks, hashed asset inventory,
+  `rustmotion migrate`, editor scene switcher + timeline bands,
+  session/MCP scene summaries + inScene/byUid edits.
+  three-scene-story exports an 11.00s MP4 in CI (stills
+  visually inspected: Bangla title/subtitles, transition blend,
+  forest lower-third, sunset), distributed multi-scene assemble
+  11.00s, fox-dialogue v3→v4 migration frame matches golden
+  with hamming 0. 50 program items claimed in PROGRAM_STATUS.md.
 - **10,000-item program Wave 1 (live MCP control): CI gate
   GREEN.** Run 49003924426 on c4479e0, both jobs: 98 core Rust
   tests (6 new rm-session, 3 rm-mcp, 1 MCP conformance driving
