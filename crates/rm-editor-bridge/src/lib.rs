@@ -15,6 +15,15 @@
 //! CLI would reject.
 #![forbid(unsafe_code)]
 
+mod collab;
+
+pub use collab::{
+    template_instantiate, templates_list, CommentsView, ProjectDiffView, ReviewReportView,
+};
+pub use rm_collab::comments::{Approval, Comment};
+pub use rm_collab::plugins::{PluginDiscovery, PluginRunOutcome};
+pub use rm_collab::templates::{InstantiateOutcome, TemplateInfo};
+
 use std::path::{Path, PathBuf};
 
 use rm_character::Model;
@@ -51,6 +60,10 @@ pub enum EditorError {
     Export(String),
     #[error("asset error: {0}")]
     Asset(String),
+    /// Wave 5 collaboration failure (comments/diff/templates/
+    /// plugins); message carries the rm-collab error text.
+    #[error("collaboration error: {0}")]
+    Collab(String),
 }
 
 fn io_err(context: &str, e: std::io::Error) -> EditorError {

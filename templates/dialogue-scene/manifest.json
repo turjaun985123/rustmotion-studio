@@ -1,0 +1,23 @@
+{
+  "description": "A two-line dialogue beat with burned-in subtitles: one Bangla line and one English line, title card, and an accent lower-third. Add a character asset and voice audio to make it yours.",
+  "id": "dialogue-scene",
+  "license": "MIT",
+  "name": "Dialogue Scene (Bangla-ready)",
+  "variables": [
+    {
+      "default": "একটি ছোট গল্প",
+      "description": "Title text shown on screen (substituted inside a RON string; avoid double quotes)",
+      "name": "title"
+    },
+    {
+      "default": "(r: 64, g: 180, b: 255)",
+      "description": "Accent color as a RON SrgbColor tuple, e.g. (r: 255, g: 140, b: 40)",
+      "name": "accent"
+    },
+    {
+      "default": "180",
+      "description": "Project length in frames at 30 fps (keep >= 150 so both dialogue lines fit)",
+      "name": "duration_frames"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "api_version": 1,
+  "capabilities": [
+    "read"
+  ],
+  "description": "Read-only example plugin: reports subtitle cues that are too long or too fast to read. Pass {\"try_write\": true} in plugin args to prove the capability gate denies its comment_add attempt.",
+  "entry": [
+    "python3",
+    "subtitle_lint.py"
+  ],
+  "id": "subtitle-lint",
+  "name": "Subtitle Lint",
+  "version": "0.1.0"
+}

@@ -22,6 +22,8 @@
 //! and collects frames, the CLI mixes audio/subtitles and encodes.
 #![forbid(unsafe_code)]
 
+pub mod queue;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 

@@ -6,6 +6,16 @@ import {
   type AssetInfo,
 } from "./assets";
 import { bridge, isTauri, type RecentProject } from "./bridge";
+import {
+  DemoCollab,
+  loadAuthor,
+  openCommentCount,
+  saveAuthor,
+  upsertComment,
+  type PluginInfo,
+  type ReviewComment,
+  type TemplateInfo,
+} from "./collab";
 import type { CommandDef } from "./commands";
 import { demoFoxInspect, demoProject } from "./demoProject";
 import { applyEditDemo, History } from "./edits";
@@ -15,12 +25,16 @@ import {
   ASSET_DRAG_TYPE,
   AssetBrowser,
   CommandPalette,
+  CommentsPanel,
+  DiffPanel,
   ErrorPanel,
   EventLogPanel,
   KeyframePanel,
   LightsInspector,
   MarkersPanel,
+  PluginsPanel,
   ShortcutsOverlay,
+  TemplatesPanel,
   type PaletteItem,
 } from "./panels";
 import {
@@ -321,7 +335,19 @@ export default function App() {
   const [leftWidth, setLeftWidth] = useState(248);
   const [rightWidth, setRightWidth] = useState(304);
   const [bottomHeight, setBottomHeight] = useState(332);
-  const [bottomTab, setBottomTab] = useState<"keyframes" | "activity" | "markers">("keyframes");
+  // Wave 5: comments is the default bottom tab so the review
+  // surface (and its open-count badge) is visible on load.
+  const [bottomTab, setBottomTab] = useState<
+    "comments" | "keyframes" | "activity" | "markers" | "diff" | "templates" | "plugins"
+  >("comments");
+  const [comments, setComments] = useState<ReviewComment[]>([]);
+  const [templates, setTemplates] = useState<TemplateInfo[]>([]);
+  const [plugins, setPlugins] = useState<PluginInfo[]>([]);
+  const [author, setAuthor] = useState<string>(() => loadAuthor());
+  const [reviewReport, setReviewReport] = useState<string | null>(null);
+  const demoCollabRef = useRef<DemoCollab | null>(null);
+  if (demoCollabRef.current === null) demoCollabRef.current = new DemoCollab();
+  const reviewMode = state.reviewMode;
   const [bottomOpen, setBottomOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -422,6 +448,13 @@ export default function App() {
 
   const apply = useCallback(
     async (edit: Edit) => {
+      if (store.getState().reviewMode) {
+        // Store dispatch also guards; this gives the user a
+        // visible reason instead of a silent no-op.
+        setStatus("Review mode: edits are locked (press R to exit).");
+        await store.dispatch({ type: "edit", edit });
+        return;
+      }
       try {
         await store.dispatch({ type: "edit", edit });
         setStatus(`Applied ${edit.type}.`);
@@ -462,6 +495,10 @@ export default function App() {
   }, [store]);
 
   const save = useCallback(async () => {
+    if (store.getState().reviewMode) {
+      setStatus("Review mode: edits are locked (press R to exit).");
+      return;
+    }
     try {
       if (tauri) {
         adoptState(await bridge.saveProject(), "Saved project");
@@ -477,6 +514,10 @@ export default function App() {
   }, [tauri, adoptState, downloadDemoJson, store, fail]);
 
   const saveAs = useCallback(async () => {
+    if (store.getState().reviewMode) {
+      setStatus("Review mode: edits are locked (press R to exit).");
+      return;
+    }
     if (!tauri) {
       downloadDemoJson();
       await store.dispatch({ type: "markSaved", at: Date.now() });
@@ -590,6 +631,33 @@ export default function App() {
       .catch(() => undefined);
     void refreshAssets();
   }, [tauri, refreshAssets]);
+
+  // Wave 5 collab data: bridge in Tauri, DemoCollab sample data
+  // in the browser demo (labelled DEMO in every panel).
+  const refreshCollab = useCallback(async () => {
+    if (!tauri) {
+      const demo = demoCollabRef.current!;
+      setComments(demo.listComments());
+      setTemplates(demo.listTemplates());
+      setPlugins(demo.listPlugins());
+      return;
+    }
+    // allSettled: comments may legitimately fail before a
+    // project is open; templates/plugins should still list.
+    const [nextComments, nextTemplates, nextPlugins] = await Promise.allSettled([
+      bridge.listComments(),
+      bridge.listTemplates(),
+      bridge.listPlugins(),
+    ]);
+    if (nextComments.status === "fulfilled") setComments(nextComments.value);
+    else if (store.getState().projectDir) fail(nextComments.reason, "E_COLLAB");
+    if (nextTemplates.status === "fulfilled") setTemplates(nextTemplates.value);
+    if (nextPlugins.status === "fulfilled") setPlugins(nextPlugins.value);
+  }, [tauri, fail, store]);
+
+  useEffect(() => {
+    void refreshCollab();
+  }, [refreshCollab, projectDir]);
 
   const openProject = async () => {
     if (!tauri) {
@@ -787,6 +855,10 @@ export default function App() {
     setSelection({ kind: "scene", index });
   };
   const addScene = () => {
+    if (store.getState().reviewMode) {
+      setStatus("Review mode: edits are locked (press R to exit).");
+      return;
+    }
     const duration = Math.max(1, project.fps) * 5;
     const newIndex = count;
     const newStart = totalDuration(project);
@@ -799,6 +871,10 @@ export default function App() {
     setSelection({ kind: "scene", index: newIndex });
   };
   const duplicateSceneAt = (index: number) => {
+    if (store.getState().reviewMode) {
+      setStatus("Review mode: edits are locked (press R to exit).");
+      return;
+    }
     const row = sceneRows[index];
     const overlap = transitionAfter(project, index)?.duration_frames ?? 0;
     void apply({ type: "duplicateScene", index });
@@ -807,6 +883,10 @@ export default function App() {
     setSelection({ kind: "scene", index: index + 1 });
   };
   const deleteSceneAt = (index: number) => {
+    if (store.getState().reviewMode) {
+      setStatus("Review mode: edits are locked (press R to exit).");
+      return;
+    }
     if (count <= 1) {
       setStatus("Cannot delete the only scene.");
       return;
@@ -818,6 +898,10 @@ export default function App() {
     setSelection({ kind: "scene", index: nextSelected });
   };
   const moveScene = (index: number, direction: -1 | 1) => {
+    if (store.getState().reviewMode) {
+      setStatus("Review mode: edits are locked (press R to exit).");
+      return;
+    }
     const to = index + direction;
     if (to < 0 || to >= count) return;
     void apply({ type: "reorderScene", from: index, to });
@@ -1028,6 +1112,162 @@ export default function App() {
     });
   }, []);
 
+  // ---- Wave 5: comments / review / diff / templates / plugins ---
+
+  const toggleReviewMode = useCallback(() => {
+    const enabled = !store.getState().reviewMode;
+    void store.dispatch({ type: "setReviewMode", enabled });
+    setStatus(
+      enabled
+        ? "Review mode on: edits locked, navigation and comments work (R to exit)."
+        : "Review mode off: editing enabled.",
+    );
+    if (enabled) {
+      setBottomOpen(true);
+      setBottomTab("comments");
+    }
+  }, [store]);
+
+  const changeAuthor = useCallback((next: string) => {
+    setAuthor(next);
+    saveAuthor(next);
+  }, []);
+
+  /** Entity uid for the current selection, when it has one, so a
+   * new comment can pin to the selected clip/entity. */
+  const selectedEntityUid = useCallback((): string | null => {
+    if (!selection) return null;
+    if ("index" in selection) {
+      const lists: Record<string, { uid?: string }[]> = {
+        action: viewProject.actions,
+        audio: viewProject.audio_clips,
+        dialogue: viewProject.dialogue,
+        cue: viewProject.subtitle_cues,
+        layer: viewProject.layers,
+      };
+      return lists[selection.kind]?.[selection.index]?.uid ?? null;
+    }
+    if (selection.kind === "object") {
+      return viewProject.objects.find((o) => o.id === selection.id)?.uid ?? null;
+    }
+    if (selection.kind === "character") {
+      return viewProject.characters.find((c) => c.id === selection.id)?.uid ?? null;
+    }
+    return null;
+  }, [selection, viewProject]);
+
+  const addComment = useCallback(
+    async (body: string) => {
+      const input = {
+        author,
+        body,
+        frame: playhead,
+        entityUid: selectedEntityUid(),
+      };
+      try {
+        const created = tauri
+          ? await bridge.addComment(input)
+          : demoCollabRef.current!.addComment(input);
+        setComments((current) => upsertComment(current, created));
+        setStatus(`Comment added at frame ${playhead}${tauri ? "" : " (demo)"}.`);
+      } catch (e) {
+        fail(e, "E_COMMENT");
+      }
+    },
+    [author, playhead, selectedEntityUid, tauri, fail],
+  );
+
+  const replyComment = useCallback(
+    async (id: string, body: string) => {
+      try {
+        const updated = tauri
+          ? await bridge.replyComment(id, author, body)
+          : demoCollabRef.current!.reply(id, author, body);
+        setComments((current) => upsertComment(current, updated));
+      } catch (e) {
+        fail(e, "E_COMMENT");
+      }
+    },
+    [author, tauri, fail],
+  );
+
+  const resolveComment = useCallback(
+    async (id: string, resolved: boolean) => {
+      try {
+        const updated = tauri
+          ? await bridge.resolveComment(id, author, resolved)
+          : demoCollabRef.current!.resolve(id, author, resolved);
+        setComments((current) => upsertComment(current, updated));
+        setStatus(resolved ? "Comment resolved." : "Comment reopened.");
+      } catch (e) {
+        fail(e, "E_COMMENT");
+      }
+    },
+    [author, tauri, fail],
+  );
+
+  const showReviewReport = useCallback(async () => {
+    try {
+      const report = tauri
+        ? await bridge.reviewReport()
+        : demoCollabRef.current!.reviewReport(project.name);
+      setReviewReport((current) => (current === report ? null : report));
+      setStatus("Review report (markdown) shown in the comments panel.");
+    } catch (e) {
+      fail(e, "E_COMMENT");
+    }
+  }, [tauri, project.name, fail]);
+
+  const runDiff = useCallback(
+    async (otherPath: string) => {
+      const diff = tauri
+        ? await bridge.projectDiff(otherPath)
+        : demoCollabRef.current!.diff(otherPath);
+      setStatus(
+        `Diff vs ${otherPath}: +${diff.summary.added} −${diff.summary.removed} ~${diff.summary.changed}${tauri ? "" : " (demo)"}.`,
+      );
+      return diff;
+    },
+    [tauri],
+  );
+
+  const instantiateTemplate = useCallback(
+    async (args: { id: string; dest: string; variables: Record<string, string> }) => {
+      const outcome = tauri
+        ? await bridge.instantiateTemplate(args)
+        : demoCollabRef.current!.instantiate(args);
+      setStatus(
+        `Created project from template at ${outcome.path}${tauri ? "" : " (demo — nothing written)"}.`,
+      );
+      void store.dispatch({
+        type: "log",
+        kind: "session",
+        summary: `Template ${args.id} instantiated at ${outcome.path}`,
+      });
+      return outcome;
+    },
+    [tauri, store],
+  );
+
+  const runPlugin = useCallback(
+    async (id: string) => {
+      const outcome = tauri
+        ? await bridge.runPlugin(id)
+        : demoCollabRef.current!.runPlugin(id);
+      setStatus(`Plugin ${id} finished${tauri ? "" : " (demo)"}.`);
+      return outcome.output;
+    },
+    [tauri],
+  );
+
+  const showCollabTab = useCallback(
+    (tab: "comments" | "diff" | "templates" | "plugins") => {
+      setBottomOpen(true);
+      setBottomTab(tab);
+    },
+    [],
+  );
+
   // Keyboard: existing shortcuts plus Wave 4 (palette, markers,
   // in/out, loop, marker jump, shortcuts overlay, delete).
   useEffect(() => {
@@ -1075,6 +1315,10 @@ export default function App() {
         jumpMarker(1);
       } else if (!typing && (e.key === "Delete" || e.key === "Backspace")) {
         deleteSelection();
+      } else if (!typing && (e.key === "r" || e.key === "R")) {
+        toggleReviewMode();
+      } else if (!typing && (e.key === "c" || e.key === "C")) {
+        showCollabTab("comments");
       }
     };
     window.addEventListener("keydown", onKey);
@@ -1124,6 +1368,15 @@ export default function App() {
     },
     selectLights: () => setSelection({ kind: "lights" }),
     selectLook: () => setSelection({ kind: "look" }),
+    showComments: () => showCollabTab("comments"),
+    showDiff: () => showCollabTab("diff"),
+    showTemplates: () => showCollabTab("templates"),
+    showPlugins: () => showCollabTab("plugins"),
+    toggleReview: toggleReviewMode,
+    reviewReport: () => {
+      showCollabTab("comments");
+      void showReviewReport();
+    },
   };
   type CommandCtx = typeof commandCtx;
   const commands: CommandDef<CommandCtx>[] = [
@@ -1156,6 +1409,12 @@ export default function App() {
     { id: "look", title: "Edit look / render settings", keywords: "fog bloom vignette grading tone mapping profile", run: (c) => c.selectLook() },
     { id: "language", title: "Toggle language (English / বাংলা)", run: (c) => c.toggleLanguage() },
     { id: "shortcuts", title: "Keyboard shortcuts help", shortcut: "?", run: (c) => c.shortcuts() },
+    { id: "show-comments", title: "Show comments panel", shortcut: "C", keywords: "review feedback মন্তব্য", run: (c) => c.showComments() },
+    { id: "toggle-review", title: "Toggle review mode (lock edits)", shortcut: "R", keywords: "review lock read-only", run: (c) => c.toggleReview() },
+    { id: "review-report", title: "Review report (markdown)", keywords: "comments export summary", run: (c) => c.reviewReport() },
+    { id: "show-diff", title: "Compare with another project (diff)", keywords: "diff changes compare version", run: (c) => c.showDiff() },
+    { id: "show-templates", title: "New project from template", keywords: "template create scaffold", run: (c) => c.showTemplates() },
+    { id: "show-plugins", title: "Show plugins panel", keywords: "plugin extension run", run: (c) => c.showPlugins() },
   ];
   const paletteItems: PaletteItem[] = [
     ...commands.map((command) => ({
@@ -1171,6 +1430,17 @@ export default function App() {
       keywords: "marker goto",
       run: () => setPlayhead(marker.frame),
     })),
+    ...comments
+      .filter((comment) => comment.frame !== null && comment.frame !== undefined)
+      .map((comment) => ({
+        id: `jump-comment-${comment.id}`,
+        title: `Jump to comment by ${comment.author} (frame ${comment.frame})`,
+        keywords: "comment review goto",
+        run: () => {
+          showCollabTab("comments");
+          setPlayhead(comment.frame ?? 0);
+        },
+      })),
   ];
 
   const autosaveLabel = !dirty
@@ -1181,9 +1451,11 @@ export default function App() {
       ? `${t("autosaved")} ${new Date(state.lastAutosaveAt).toLocaleTimeString()}`
       : t("unsaved");
 
+  const openComments = openCommentCount(comments);
+
   return (
     <div
-      className="app"
+      className={reviewMode ? "app review-mode" : "app"}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => void onWindowDrop(e)}
     >
@@ -1247,20 +1519,31 @@ export default function App() {
             <option value="projects/examples/fox-dialogue">fox-dialogue (demo)</option>
           )}
         </select>
-        <button onClick={() => void newProject()} aria-label={t("new")}>{t("new")}</button>
-        <button onClick={() => void save()} aria-label={t("save")}>{t("save")}</button>
+        <button onClick={() => void newProject()} disabled={reviewMode} aria-label={t("new")}>{t("new")}</button>
+        <button onClick={() => void save()} disabled={reviewMode} aria-label={t("save")}>{t("save")}</button>
         <button
           onClick={() => void saveAs()}
+          disabled={reviewMode}
           aria-label={t("saveAs")}
           title="Save as a new project directory (assets are copied)"
         >
           {t("saveAs")}
         </button>
-        <button onClick={() => void undo()} disabled={!canUndo} aria-label={t("undo")}>
+        <button onClick={() => void undo()} disabled={!canUndo || reviewMode} aria-label={t("undo")}>
           {t("undo")}
         </button>
-        <button onClick={() => void redo()} disabled={!canRedo} aria-label={t("redo")}>
+        <button onClick={() => void redo()} disabled={!canRedo || reviewMode} aria-label={t("redo")}>
           {t("redo")}
+        </button>
+        <button
+          onClick={toggleReviewMode}
+          className={reviewMode ? "review-toggle active" : "review-toggle"}
+          aria-pressed={reviewMode}
+          aria-label={`${t("reviewMode")} (R)`}
+          title={`${t("reviewMode")} (R) — ${t("comments")}: ${openComments} ${t("openComments")}`}
+        >
+          {t("reviewMode")}
+          {openComments > 0 && <span className="comment-badge">{openComments}</span>}
         </button>
         <button onClick={() => void validate()} aria-label={t("validate")}>{t("validate")}</button>
         <button
@@ -1295,6 +1578,22 @@ export default function App() {
         </button>
         <span className={tauri ? "badge live" : "badge demo"}>{tauri ? "TAURI" : "DEMO MODE"}</span>
       </header>
+
+      {reviewMode && (
+        <div className="review-banner" role="status">
+          <span>{t("reviewLocked")}</span>
+          <button
+            className="mini"
+            aria-label={`${t("comments")} (${openComments} ${t("openComments")})`}
+            onClick={() => showCollabTab("comments")}
+          >
+            {t("comments")} ({openComments})
+          </button>
+          <button className="mini" aria-label={`${t("reviewMode")} off`} onClick={toggleReviewMode}>
+            {t("reviewMode")} ✕
+          </button>
+        </div>
+      )}
 
       {state.recovery && (
         <div className="recovery-banner" role="alert">
@@ -1533,8 +1832,12 @@ export default function App() {
           <div className="bottom-tabs" role="tablist" aria-label="Bottom panels">
             {(
               [
+                ["comments", t("comments")],
                 ["keyframes", t("keyframes")],
                 ["markers", t("markers")],
+                ["diff", t("diff")],
+                ["templates", t("templates")],
+                ["plugins", t("plugins")],
                 ["activity", t("activity")],
               ] as const
             ).map(([id, label]) => (
@@ -1542,6 +1845,11 @@ export default function App() {
                 key={id}
                 role="tab"
                 aria-selected={bottomOpen && bottomTab === id}
+                aria-label={
+                  id === "comments"
+                    ? `${label} (${openComments} ${t("openComments")})`
+                    : label
+                }
                 className={bottomOpen && bottomTab === id ? "tab active" : "tab"}
                 onClick={() => {
                   setBottomTab(id);
@@ -1549,6 +1857,11 @@ export default function App() {
                 }}
               >
                 {label}
+                {id === "comments" && openComments > 0 && (
+                  <span className="comment-badge" aria-hidden="true">
+                    {openComments}
+                  </span>
+                )}
               </button>
             ))}
             <button
@@ -1590,6 +1903,45 @@ export default function App() {
           )}
           {bottomOpen && bottomTab === "activity" && (
             <EventLogPanel events={state.events} />
+          )}
+          {bottomOpen && bottomTab === "comments" && (
+            <CommentsPanel
+              comments={comments}
+              fps={project.fps}
+              playhead={playhead}
+              totalFrames={totalFrames}
+              author={author}
+              demo={!tauri}
+              reviewMode={reviewMode}
+              report={reviewReport}
+              t={t}
+              onAuthorChange={changeAuthor}
+              onJump={setPlayhead}
+              onAdd={(body) => void addComment(body)}
+              onReply={(id, body) => void replyComment(id, body)}
+              onResolve={(id, resolved) => void resolveComment(id, resolved)}
+              onToggleReviewMode={toggleReviewMode}
+              onReviewReport={() => void showReviewReport()}
+            />
+          )}
+          {bottomOpen && bottomTab === "diff" && (
+            <DiffPanel demo={!tauri} t={t} onRun={runDiff} />
+          )}
+          {bottomOpen && bottomTab === "templates" && (
+            <TemplatesPanel
+              templates={templates}
+              demo={!tauri}
+              t={t}
+              onInstantiate={instantiateTemplate}
+            />
+          )}
+          {bottomOpen && bottomTab === "plugins" && (
+            <PluginsPanel
+              plugins={plugins}
+              demo={!tauri}
+              t={t}
+              onRun={runPlugin}
+            />
           )}
         </div>
       </section>

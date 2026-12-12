@@ -13,6 +13,23 @@ import {
 } from "./assets";
 import { filterCommands } from "./commands";
 import {
+  commentJumpFrame,
+  diffChangeSymbol,
+  formatPluginOutput,
+  groupComments,
+  groupDiffChanges,
+  initialTemplateValues,
+  isResolved,
+  setTemplateValue,
+  templateInstantiateArgs,
+  validateTemplateForm,
+  type PluginInfo,
+  type ProjectDiff,
+  type ReviewComment,
+  type TemplateFormValues,
+  type TemplateInfo,
+} from "./collab";
+import {
   addKey,
   deleteKey,
   easingName,
@@ -29,6 +46,7 @@ import {
 import { ColorField, NumField, ToggleField, Vec3Fields, colorCss } from "./fields";
 import type { Translate } from "./i18n";
 import type { LoopRegion, StoreError, StoreEvent } from "./store";
+import { frameToTimecode } from "./timeline";
 import {
   defaultLightColor,
   normalizeLights,
@@ -747,6 +765,8 @@ export const SHORTCUTS: [string, string][] = [
   ["I / O", "Set in / out point"],
   ["L", "Toggle loop region"],
   ["Delete", "Delete selection (or selected keyframe in curve panel)"],
+  ["R", "Toggle review mode (edits locked)"],
+  ["C", "Show comments panel"],
   ["?", "This shortcuts overlay"],
   ["Esc", "Close palette / overlay"],
 ];
@@ -1025,5 +1045,516 @@ export function LightsInspector(props: {
         );
       })}
     </>
+  );
+}
+
+// ---- Wave 5: comments, diff, templates, plugins --------------------
+// Collaboration & ecosystem panels. All data flows through App
+// callbacks (bridge in Tauri, DemoCollab in the browser demo);
+// grouping/form logic lives in collab.ts and is unit-tested.
+
+export function CommentsPanel(props: {
+  comments: ReviewComment[];
+  fps: number;
+  playhead: number;
+  totalFrames: number;
+  author: string;
+  demo: boolean;
+  reviewMode: boolean;
+  report: string | null;
+  t: Translate;
+  onAuthorChange: (author: string) => void;
+  onJump: (frame: number) => void;
+  onAdd: (body: string) => void;
+  onReply: (id: string, body: string) => void;
+  onResolve: (id: string, resolved: boolean) => void;
+  onToggleReviewMode: () => void;
+  onReviewReport: () => void;
+}) {
+  const { t } = props;
+  const [draft, setDraft] = useState("");
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [replyOpen, setReplyOpen] = useState<string | null>(null);
+  const { open, resolved } = groupComments(props.comments);
+
+  const renderComment = (comment: ReviewComment) => {
+    const jump = commentJumpFrame(comment, props.totalFrames);
+    const done = isResolved(comment);
+    return (
+      <li
+        key={comment.id}
+        className={done ? "comment-row resolved" : "comment-row"}
+      >
+        <div className="comment-head">
+          <strong>{comment.author}</strong>
+          {jump !== null ? (
+            <button
+              className="mini comment-frame"
+              onClick={() => props.onJump(jump)}
+              aria-label={`Jump to frame ${jump} (${frameToTimecode(jump, props.fps)})`}
+              title={`Jump playhead to frame ${jump}`}
+            >
+              {frameToTimecode(jump, props.fps)} · {jump}f
+            </button>
+          ) : (
+            <span className="muted">project</span>
+          )}
+          {comment.entityUid && <span className="muted">{comment.entityUid}</span>}
+          {comment.assignee && (
+            <span className="comment-assignee">
+              {t("assignee")}: {comment.assignee}
+            </span>
+          )}
+          <span className="muted comment-time">
+            {new Date(comment.createdAt).toLocaleDateString()}
+          </span>
+        </div>
+        <p className="comment-body">{comment.body}</p>
+        {comment.replies.length > 0 && (
+          <ul className="plain comment-replies">
+            {comment.replies.map((reply, index) => (
+              <li key={`${comment.id}-reply-${index}`}>
+                <strong>{reply.author}</strong>{" "}
+                <span className="muted">
+                  {new Date(reply.createdAt).toLocaleDateString()}
+                </span>
+                <p className="comment-body">{reply.body}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+        {done && comment.resolvedBy && (
+          <p className="muted comment-resolved-by">
+            {t("resolvedComments")} · {comment.resolvedBy}
+          </p>
+        )}
+        <div className="comment-actions">
+          <button
+            className="mini"
+            aria-expanded={replyOpen === comment.id}
+            aria-label={`${t("reply")} to ${comment.author}`}
+            onClick={() =>
+              setReplyOpen(replyOpen === comment.id ? null : comment.id)
+            }
+          >
+            {t("reply")}
+          </button>
+          <button
+            className="mini"
+            aria-pressed={done}
+            aria-label={`${done ? t("reopen") : t("resolve")} comment by ${comment.author}`}
+            onClick={() => props.onResolve(comment.id, !done)}
+          >
+            {done ? t("reopen") : t("resolve")}
+          </button>
+        </div>
+        {replyOpen === comment.id && (
+          <div className="comment-reply-form">
+            <input
+              value={replyDrafts[comment.id] ?? ""}
+              placeholder={t("replyPlaceholder")}
+              aria-label={`${t("reply")} to ${comment.author}`}
+              autoFocus
+              onChange={(e) =>
+                setReplyDrafts({ ...replyDrafts, [comment.id]: e.target.value })
+              }
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (replyDrafts[comment.id] ?? "").trim()) {
+                  props.onReply(comment.id, replyDrafts[comment.id]);
+                  setReplyDrafts({ ...replyDrafts, [comment.id]: "" });
+                  setReplyOpen(null);
+                }
+              }}
+            />
+            <button
+              className="mini"
+              disabled={(replyDrafts[comment.id] ?? "").trim() === ""}
+              aria-label={`${t("reply")} to ${comment.author}`}
+              onClick={() => {
+                props.onReply(comment.id, replyDrafts[comment.id] ?? "");
+                setReplyDrafts({ ...replyDrafts, [comment.id]: "" });
+                setReplyOpen(null);
+              }}
+            >
+              {t("reply")}
+            </button>
+          </div>
+        )}
+      </li>
+    );
+  };
+
+  return (
+    <div className="collab-panel comments-panel" aria-label={t("comments")}>
+      <div className="keyframe-tools">
+        <label>
+          {t("author")}
+          <input
+            className="author-input"
+            value={props.author}
+            aria-label={t("author")}
+            onChange={(e) => props.onAuthorChange(e.target.value)}
+          />
+        </label>
+        <button
+          className={props.reviewMode ? "mini active" : "mini"}
+          aria-pressed={props.reviewMode}
+          aria-label={t("reviewMode")}
+          title={`${t("reviewMode")} (R)`}
+          onClick={props.onToggleReviewMode}
+        >
+          {t("reviewMode")}
+        </button>
+        <button
+          className="mini"
+          aria-label={t("reviewReport")}
+          onClick={props.onReviewReport}
+        >
+          {t("reviewReport")}
+        </button>
+        <span className="muted">
+          {open.length} {t("openComments")} · {resolved.length}{" "}
+          {t("resolvedComments")}
+        </span>
+      </div>
+      {props.demo && <p className="muted collab-demo-note">{t("demoCollabNote")}</p>}
+      <div className="comment-add">
+        <input
+          value={draft}
+          placeholder={`${t("commentPlaceholder")} (${frameToTimecode(props.playhead, props.fps)})`}
+          aria-label={t("addComment")}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && draft.trim()) {
+              props.onAdd(draft);
+              setDraft("");
+            }
+          }}
+        />
+        <button
+          disabled={draft.trim() === ""}
+          aria-label={`${t("addComment")} @ ${props.playhead}f`}
+          onClick={() => {
+            props.onAdd(draft);
+            setDraft("");
+          }}
+        >
+          {t("addComment")} @ {props.playhead}f
+        </button>
+      </div>
+      {props.comments.length === 0 && <p className="muted">{t("noComments")}</p>}
+      {open.length > 0 && (
+        <>
+          <h4 className="collab-group-head">
+            {t("openComments")} ({open.length})
+          </h4>
+          <ul className="plain comment-list">{open.map(renderComment)}</ul>
+        </>
+      )}
+      {resolved.length > 0 && (
+        <>
+          <h4 className="collab-group-head">
+            {t("resolvedComments")} ({resolved.length})
+          </h4>
+          <ul className="plain comment-list">{resolved.map(renderComment)}</ul>
+        </>
+      )}
+      {props.report !== null && (
+        <pre className="collab-report" aria-label={t("reviewReport")}>
+          {props.report}
+        </pre>
+      )}
+    </div>
+  );
+}
+
+export function DiffPanel(props: {
+  demo: boolean;
+  t: Translate;
+  onRun: (otherPath: string) => Promise<ProjectDiff>;
+}) {
+  const { t } = props;
+  const [otherPath, setOtherPath] = useState("projects/examples/fox-dialogue-v2");
+  const [diff, setDiff] = useState<ProjectDiff | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      setDiff(await props.onRun(otherPath));
+    } catch (e) {
+      setDiff(null);
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="collab-panel diff-panel" aria-label={t("diff")}>
+      <div className="comment-add">
+        <input
+          value={otherPath}
+          placeholder={t("diffOtherPath")}
+          aria-label={t("diffOtherPath")}
+          onChange={(e) => setOtherPath(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && otherPath.trim()) void run();
+          }}
+        />
+        <button
+          disabled={busy || otherPath.trim() === ""}
+          aria-label={t("runDiff")}
+          onClick={() => void run()}
+        >
+          {busy ? "…" : t("runDiff")}
+        </button>
+      </div>
+      {props.demo && <p className="muted collab-demo-note">{t("demoCollabNote")}</p>}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {diff && (
+        <>
+          <p className="diff-summary" aria-label="Diff summary">
+            <span className="diff-added">
+              +{diff.summary.added} {t("diffAdded")}
+            </span>{" "}
+            <span className="diff-removed">
+              −{diff.summary.removed} {t("diffRemoved")}
+            </span>{" "}
+            <span className="diff-changed">
+              ~{diff.summary.changed} {t("diffChanged")}
+            </span>
+          </p>
+          {diff.changes.length === 0 && <p className="muted">{t("diffEmpty")}</p>}
+          {groupDiffChanges(diff).map((group) => (
+            <div key={group.kind}>
+              <h4 className="collab-group-head">
+                {group.kind} ({group.changes.length})
+              </h4>
+              <ul className="plain diff-list">
+                {group.changes.map((change, index) => (
+                  <li
+                    key={`${change.kind}-${change.uid ?? change.name}-${index}`}
+                    className={`diff-row diff-${change.change}`}
+                  >
+                    <span className="diff-symbol" aria-hidden="true">
+                      {diffChangeSymbol(change.change)}
+                    </span>
+                    <span className="diff-name">{change.name}</span>
+                    <span className="muted">{change.change}</span>
+                    {change.fields && change.fields.length > 0 && (
+                      <span className="muted diff-fields">
+                        {change.fields.join(", ")}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}
+
+export function TemplatesPanel(props: {
+  templates: TemplateInfo[];
+  demo: boolean;
+  t: Translate;
+  onInstantiate: (args: {
+    id: string;
+    dest: string;
+    variables: Record<string, string>;
+  }) => Promise<{ path: string }>;
+}) {
+  const { t } = props;
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [values, setValues] = useState<TemplateFormValues>({});
+  const [dest, setDest] = useState("projects/my-film");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const selected =
+    props.templates.find((template) => template.id === selectedId) ??
+    props.templates[0] ??
+    null;
+  const errors = selected ? validateTemplateForm(selected, values, dest) : [];
+
+  const choose = (template: TemplateInfo) => {
+    setSelectedId(template.id);
+    setValues(initialTemplateValues(template));
+    setMessage("");
+    setError("");
+  };
+  // Prefill variable defaults when the list first arrives.
+  useEffect(() => {
+    if (selected && selectedId === null) {
+      setSelectedId(selected.id);
+      setValues(initialTemplateValues(selected));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.templates]);
+
+  const create = async () => {
+    if (!selected || errors.length > 0) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const outcome = await props.onInstantiate(
+        templateInstantiateArgs(selected, values, dest),
+      );
+      setMessage(`${t("createFromTemplate")}: ${outcome.path}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="collab-panel templates-panel" aria-label={t("templates")}>
+      {props.demo && <p className="muted collab-demo-note">{t("demoCollabNote")}</p>}
+      <ul className="plain template-list" role="listbox" aria-label={t("templates")}>
+        {props.templates.map((template) => (
+          <li key={template.id}>
+            <button
+              role="option"
+              aria-selected={selected?.id === template.id}
+              className={
+                selected?.id === template.id
+                  ? "tree template-row selected"
+                  : "tree template-row"
+              }
+              onClick={() => choose(template)}
+            >
+              <strong>{template.name}</strong>
+              <span className="muted">
+                {" "}
+                · {template.license} · {template.description}
+              </span>
+            </button>
+          </li>
+        ))}
+        {props.templates.length === 0 && <li className="muted">—</li>}
+      </ul>
+      {selected && (
+        <div className="template-form">
+          <h4 className="collab-group-head">
+            {t("newFromTemplate")}: {selected.name}
+          </h4>
+          {selected.variables.map((variable) => (
+            <label key={variable.name} className="field">
+              <span>{variable.name}</span>
+              <input
+                value={values[variable.name] ?? ""}
+                aria-label={`${variable.name} — ${variable.description}`}
+                title={variable.description}
+                onChange={(e) =>
+                  setValues(setTemplateValue(values, variable.name, e.target.value))
+                }
+              />
+            </label>
+          ))}
+          <label className="field">
+            <span>{t("templateDest")}</span>
+            <input
+              value={dest}
+              aria-label={t("templateDest")}
+              onChange={(e) => setDest(e.target.value)}
+            />
+          </label>
+          {errors.length > 0 && (
+            <p className="muted template-errors">{errors.join(" ")}</p>
+          )}
+          <button
+            disabled={busy || errors.length > 0}
+            aria-label={`${t("createFromTemplate")} (${selected.name})`}
+            onClick={() => void create()}
+          >
+            {busy ? "…" : t("createFromTemplate")}
+          </button>
+          {message && (
+            <p className="ok" role="status">
+              {message}
+            </p>
+          )}
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function PluginsPanel(props: {
+  plugins: PluginInfo[];
+  demo: boolean;
+  t: Translate;
+  onRun: (id: string) => Promise<unknown>;
+}) {
+  const { t } = props;
+  const [output, setOutput] = useState<{ id: string; text: string } | null>(null);
+  const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const run = async (plugin: PluginInfo) => {
+    setBusyId(plugin.id);
+    setError("");
+    try {
+      const result = await props.onRun(plugin.id);
+      setOutput({ id: plugin.id, text: formatPluginOutput(result) });
+    } catch (e) {
+      setOutput(null);
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusyId(null);
+    }
+  };
+  return (
+    <div className="collab-panel plugins-panel" aria-label={t("plugins")}>
+      {props.demo && <p className="muted collab-demo-note">{t("demoCollabNote")}</p>}
+      <ul className="plain plugin-list">
+        {props.plugins.map((plugin) => (
+          <li key={plugin.id} className="plugin-row">
+            <div className="plugin-head">
+              <strong>{plugin.name}</strong>
+              <span className="muted">
+                v{plugin.version} · {plugin.enabled ? t("enabled") : t("disabled")}
+              </span>
+              <button
+                className="mini"
+                disabled={!plugin.enabled || busyId === plugin.id}
+                aria-label={`${t("runPlugin")} ${plugin.name}`}
+                onClick={() => void run(plugin)}
+              >
+                {busyId === plugin.id ? "…" : t("runPlugin")}
+              </button>
+            </div>
+            <p className="muted plugin-caps">
+              {t("capabilities")}: {plugin.capabilities.join(", ") || "—"}
+            </p>
+            {output?.id === plugin.id && (
+              <pre className="collab-report" aria-label={t("pluginOutput")}>
+                {output.text}
+              </pre>
+            )}
+          </li>
+        ))}
+        {props.plugins.length === 0 && <li className="muted">—</li>}
+      </ul>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }

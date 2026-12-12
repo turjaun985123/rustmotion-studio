@@ -4,14 +4,18 @@
 //! `rm-editor-bridge`, which is tested without a GUI. Commands
 //! return `SessionState` so the frontend redraws from one shape.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
 use rm_editor_bridge::{
     inspect_asset as bridge_inspect, list_examples as bridge_list_examples,
-    list_recent as bridge_list_recent, AssetInfo, Edit, EditorSession, ExampleProject,
-    ExportOutcome, ImportOutcome, InspectReport, PreviewFrame, RecentProject, RenderProfile,
-    SessionState,
+    list_recent as bridge_list_recent,
+    template_instantiate as bridge_template_instantiate,
+    templates_list as bridge_templates_list, AssetInfo, Comment, CommentsView, Edit,
+    EditorSession, ExampleProject, ExportOutcome, ImportOutcome, InspectReport,
+    InstantiateOutcome, PluginDiscovery, PluginRunOutcome, PreviewFrame, ProjectDiffView,
+    RecentProject, RenderProfile, ReviewReportView, SessionState, TemplateInfo,
 };
 use tauri::{AppHandle, Emitter, State};
 
@@ -189,6 +193,128 @@ fn list_examples(root: String) -> Result<Vec<ExampleProject>, String> {
     bridge_list_examples(&PathBuf::from(&root)).map_err(|e| e.to_string())
 }
 
+
+// ---- Wave 5: collaboration & ecosystem ---------------------------
+// Command names and argument keys follow the existing bridge
+// convention (snake_case command, camelCase argument keys from
+// the frontend: entityUid, rangeStart, otherPath, templateId,
+// pluginId, timeoutSeconds).
+
+#[tauri::command]
+fn comments_list(
+    state: State<'_, EditorState>,
+    status: Option<String>,
+    author: Option<String>,
+) -> Result<CommentsView, String> {
+    with_session(&state, |s| {
+        s.comments_list(status, author).map_err(|e| e.to_string())
+    })
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn comment_add(
+    state: State<'_, EditorState>,
+    author: String,
+    body: String,
+    frame: Option<u64>,
+    entity_uid: Option<String>,
+    range_start: Option<u64>,
+    range_end: Option<u64>,
+    assignee: Option<String>,
+) -> Result<Comment, String> {
+    with_session(&state, |s| {
+        s.comment_add(
+            author, body, frame, entity_uid, range_start, range_end, assignee,
+        )
+        .map_err(|e| e.to_string())
+    })
+}
+
+#[tauri::command]
+fn comment_reply(
+    state: State<'_, EditorState>,
+    id: String,
+    author: String,
+    body: String,
+) -> Result<Comment, String> {
+    with_session(&state, |s| {
+        s.comment_reply(id, author, body).map_err(|e| e.to_string())
+    })
+}
+
+#[tauri::command]
+fn comment_resolve(
+    state: State<'_, EditorState>,
+    id: String,
+    author: String,
+) -> Result<Comment, String> {
+    with_session(&state, |s| {
+        s.comment_resolve(id, author).map_err(|e| e.to_string())
+    })
+}
+
+#[tauri::command]
+fn comment_reopen(state: State<'_, EditorState>, id: String) -> Result<Comment, String> {
+    with_session(&state, |s| s.comment_reopen(id).map_err(|e| e.to_string()))
+}
+
+#[tauri::command]
+fn review_report(state: State<'_, EditorState>) -> Result<ReviewReportView, String> {
+    with_session(&state, |s| s.review_report().map_err(|e| e.to_string()))
+}
+
+#[tauri::command]
+fn project_diff(
+    state: State<'_, EditorState>,
+    other_path: String,
+) -> Result<ProjectDiffView, String> {
+    with_session(&state, |s| {
+        s.project_diff(&PathBuf::from(&other_path))
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[tauri::command]
+fn templates_list(root: Option<String>) -> Result<Vec<TemplateInfo>, String> {
+    bridge_templates_list(root.as_deref().map(PathBuf::from).as_deref())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn template_instantiate(
+    template_id: String,
+    dest: String,
+    variables: BTreeMap<String, String>,
+    root: Option<String>,
+) -> Result<InstantiateOutcome, String> {
+    bridge_template_instantiate(
+        &template_id,
+        &PathBuf::from(&dest),
+        &variables,
+        root.as_deref().map(PathBuf::from).as_deref(),
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn plugins_list(state: State<'_, EditorState>) -> Result<PluginDiscovery, String> {
+    with_session(&state, |s| s.plugins_list().map_err(|e| e.to_string()))
+}
+
+#[tauri::command]
+fn plugin_run(
+    state: State<'_, EditorState>,
+    plugin_id: String,
+    args: serde_json::Value,
+    timeout_seconds: Option<u64>,
+) -> Result<PluginRunOutcome, String> {
+    with_session(&state, |s| {
+        s.plugin_run(&plugin_id, args, timeout_seconds)
+            .map_err(|e| e.to_string())
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -213,6 +339,17 @@ pub fn run() {
             export_mp4,
             inspect_asset,
             list_examples,
+            comments_list,
+            comment_add,
+            comment_reply,
+            comment_resolve,
+            comment_reopen,
+            review_report,
+            project_diff,
+            templates_list,
+            template_instantiate,
+            plugins_list,
+            plugin_run,
         ])
         .run(tauri::generate_context!())
         .expect("error while running RustMotion Studio editor");

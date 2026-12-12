@@ -1,0 +1,23 @@
+{
+  "description": "A 4-second opening title: slow push-in over a ground plane, big title, accent bar, and a fade-out. Built to prepend to an episode.",
+  "id": "title-sequence",
+  "license": "MIT",
+  "name": "Title Sequence",
+  "variables": [
+    {
+      "default": "Line Legends",
+      "description": "Title text shown on screen (substituted inside a RON string; avoid double quotes)",
+      "name": "title"
+    },
+    {
+      "default": "(r: 255, g: 210, b: 64)",
+      "description": "Accent color as a RON SrgbColor tuple, e.g. (r: 255, g: 140, b: 40)",
+      "name": "accent"
+    },
+    {
+      "default": "120",
+      "description": "Project length in frames at 30 fps (keep >= 120 so the fade-out fits)",
+      "name": "duration_frames"
+    }
+  ]
+}

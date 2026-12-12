@@ -1,0 +1,121 @@
+// RustMotion template: dialogue-scene (Bangla-ready).
+// Variables: {{title}}, {{accent}}, {{duration_frames}} —
+// substituted by `rustmotion template instantiate` before parsing.
+// Dialogue has no character/audio yet: add a character asset and
+// voice files, then reference them from the dialogue lines.
+(
+    format_version: 3,
+    name: "dialogue-scene",
+    width: 640,
+    height: 360,
+    fps: 30,
+    duration_frames: {{duration_frames}},
+    background: (r: 0.03, g: 0.05, b: 0.09, a: 1.0),
+    camera: (
+        position: (x: 0.0, y: 1.35, z: 3.4),
+        look_at: (x: 0.0, y: 0.35, z: 0.0),
+        fov_degrees: 45.0,
+        near: 0.1,
+        far: 100.0,
+    ),
+    lights: (
+        directional: Some((
+            direction: (x: -0.5, y: 1.0, z: 0.45),
+            color: (r: 1.0, g: 0.95, b: 0.88, a: 1.0),
+            intensity: 1.15,
+        )),
+        ambient: (
+            color: (r: 0.7, g: 0.8, b: 1.0, a: 1.0),
+            intensity: 0.32,
+        ),
+    ),
+    objects: [
+        (
+            id: "ground",
+            kind: Plane,
+            transform: (
+                position: (x: 0.0, y: 0.0, z: 0.0),
+                rotation_euler_deg: (x: 0.0, y: 0.0, z: 0.0),
+                scale: (x: 30.0, y: 1.0, z: 30.0),
+            ),
+            material: (base_color: (r: 0.08, g: 0.13, b: 0.07, a: 1.0)),
+        ),
+        (
+            id: "marker",
+            kind: Sphere,
+            transform: (
+                position: (x: 0.0, y: 0.45, z: 0.0),
+                rotation_euler_deg: (x: 0.0, y: 0.0, z: 0.0),
+                scale: (x: 0.9, y: 0.9, z: 0.9),
+            ),
+            material: (base_color: (r: 0.20, g: 0.45, b: 0.85, a: 1.0)),
+        ),
+    ],
+    tracks: [],
+    dialogue: [
+        (
+            text: "আমি স্কুলে যাচ্ছি, বিশ্বাস করো!",
+            start_frame: 24,
+            duration_frames: 60,
+            language: "bn",
+            emotion: Some("excited"),
+        ),
+        (
+            text: "Then let us walk together, friend.",
+            subtitle_text: Some("তাহলে চলো একসাথে হাঁটি, বন্ধু।"),
+            start_frame: 96,
+            duration_frames: 60,
+            language: "bn",
+        ),
+    ],
+    subtitle_style: Some((
+        font_size_px: 27.0,
+        color: (r: 255, g: 255, b: 255),
+        bold: true,
+        outline_color: (r: 0, g: 0, b: 0),
+        outline_width_px: 2.0,
+        background: (r: 0, g: 0, b: 0, a: 140),
+        padding_px: 10.0,
+        position: Bottom,
+        margin_px: 22.0,
+        align: Center,
+        highlight_color: (r: 255, g: 210, b: 64),
+    )),
+    layers: [
+        (
+            id: "title",
+            start_frame: 0,
+            duration_frames: 75,
+            position: (x: 0.5, y: 0.07),
+            fade_in_frames: 12,
+            fade_out_frames: 15,
+            kind: Text(
+                text: "{{title}}",
+                font_size_px: 44.0,
+                color: (r: 255, g: 226, b: 150),
+                bold: true,
+                align: Center,
+            ),
+        ),
+        (
+            id: "lower-third",
+            start_frame: 84,
+            duration_frames: 90,
+            position: (x: 0.04, y: 0.58),
+            size: Some((x: 0.56, y: 0.20)),
+            fade_in_frames: 10,
+            fade_out_frames: 10,
+            kind: LowerThird(
+                title: "{{title}}",
+                subtitle: Some("RustMotion Studio template"),
+                accent: {{accent}},
+                background: (r: 8, g: 14, b: 24, a: 190),
+                text_color: (r: 255, g: 255, b: 255),
+                font_size_px: 25.0,
+            ),
+        ),
+    ],
+    transitions: [
+        (kind: DissolveIn, start_frame: 0, duration_frames: 18),
+    ],
+)

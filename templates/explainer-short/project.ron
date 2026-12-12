@@ -1,0 +1,101 @@
+// RustMotion template: explainer-short.
+// Variables: {{title}}, {{accent}}, {{duration_frames}} —
+// substituted by `rustmotion template instantiate` before parsing.
+// Colors are linear-space for 3D materials; overlay colors are sRGB.
+(
+    format_version: 3,
+    name: "explainer-short",
+    width: 640,
+    height: 360,
+    fps: 30,
+    duration_frames: {{duration_frames}},
+    background: (r: 0.015, g: 0.025, b: 0.06, a: 1.0),
+    camera: (
+        position: (x: 3.2, y: 2.0, z: 4.6),
+        look_at: (x: 0.0, y: 0.0, z: 0.0),
+        fov_degrees: 45.0,
+        near: 0.1,
+        far: 100.0,
+    ),
+    lights: (
+        directional: Some((
+            direction: (x: -0.5, y: 1.0, z: 0.45),
+            color: (r: 1.0, g: 0.95, b: 0.88, a: 1.0),
+            intensity: 1.15,
+        )),
+        ambient: (
+            color: (r: 0.7, g: 0.8, b: 1.0, a: 1.0),
+            intensity: 0.28,
+        ),
+    ),
+    objects: [
+        (
+            id: "ground",
+            kind: Plane,
+            transform: (
+                position: (x: 0.0, y: -0.75, z: 0.0),
+                rotation_euler_deg: (x: 0.0, y: 0.0, z: 0.0),
+                scale: (x: 14.0, y: 1.0, z: 14.0),
+            ),
+            material: (base_color: (r: 0.10, g: 0.14, b: 0.12, a: 1.0)),
+        ),
+        (
+            id: "subject",
+            kind: Cube,
+            transform: (
+                position: (x: 0.0, y: 0.0, z: 0.0),
+                rotation_euler_deg: (x: 18.0, y: 0.0, z: 0.0),
+                scale: (x: 1.25, y: 1.25, z: 1.25),
+            ),
+            material: (base_color: (r: 0.85, g: 0.30, b: 0.05, a: 1.0)),
+        ),
+    ],
+    tracks: [
+        (
+            target: "subject",
+            property: RotationEulerDeg,
+            loop_mode: Once,
+            keys: [
+                (time: 0.0, value: (x: 18.0, y: 0.0, z: 0.0), easing: Linear),
+                (time: 5.0, value: (x: 18.0, y: 360.0, z: 0.0), easing: Linear),
+            ],
+        ),
+    ],
+    layers: [
+        (
+            id: "title",
+            start_frame: 0,
+            duration_frames: 90,
+            position: (x: 0.5, y: 0.07),
+            fade_in_frames: 12,
+            fade_out_frames: 15,
+            kind: Text(
+                text: "{{title}}",
+                font_size_px: 46.0,
+                color: (r: 255, g: 226, b: 150),
+                bold: true,
+                align: Center,
+            ),
+        ),
+        (
+            id: "lower-third",
+            start_frame: 60,
+            duration_frames: 90,
+            position: (x: 0.04, y: 0.72),
+            size: Some((x: 0.56, y: 0.20)),
+            fade_in_frames: 10,
+            fade_out_frames: 10,
+            kind: LowerThird(
+                title: "{{title}}",
+                subtitle: Some("RustMotion Studio template"),
+                accent: {{accent}},
+                background: (r: 8, g: 14, b: 24, a: 190),
+                text_color: (r: 255, g: 255, b: 255),
+                font_size_px: 25.0,
+            ),
+        ),
+    ],
+    transitions: [
+        (kind: DissolveIn, start_frame: 0, duration_frames: 18),
+    ],
+)

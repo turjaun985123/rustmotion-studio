@@ -45,6 +45,9 @@ export interface EditorState {
   selection: Selection;
   playhead: number;
   playing: boolean;
+  /** Wave 5 review mode: edit/undo/redo dispatch is blocked,
+   * navigation, playback and comments stay available. */
+  reviewMode: boolean;
   loopRegion: LoopRegion | null;
   inPoint: number | null;
   outPoint: number | null;
@@ -85,6 +88,7 @@ export type StoreCommand =
   | { type: "play" }
   | { type: "pause" }
   | { type: "togglePlay" }
+  | { type: "setReviewMode"; enabled: boolean }
   | { type: "setLoopRegion"; region: LoopRegion | null }
   | { type: "setInPoint"; frame: number | null }
   | { type: "setOutPoint"; frame: number | null }
@@ -119,6 +123,7 @@ export class EditorStore {
       selection: { kind: "dialogue", index: 0 },
       playhead: 50,
       playing: false,
+      reviewMode: false,
       loopRegion: null,
       inPoint: null,
       outPoint: null,
@@ -164,7 +169,27 @@ export class EditorStore {
   }
 
   async dispatch(command: StoreCommand): Promise<void> {
+    // Review-mode guard: project mutations are refused (and
+    // logged) while navigation/playback/comments keep working.
+    if (this.state.reviewMode && reviewModeBlocks(command)) {
+      this.set({
+        events: this.log(
+          "info",
+          `Blocked ${command.type} in review mode (edits are locked)`,
+        ),
+      });
+      return;
+    }
     switch (command.type) {
+      case "setReviewMode":
+        this.set({
+          reviewMode: command.enabled,
+          events: this.log(
+            "info",
+            command.enabled ? "Review mode on (edits locked)" : "Review mode off",
+          ),
+        });
+        return;
       case "edit": {
         const patch = await this.handlers.applyEdit(command.edit, this.state);
         this.set({
@@ -291,6 +316,15 @@ export class EditorStore {
         return;
     }
   }
+}
+
+/** Commands review mode locks out: anything that mutates the
+ * project. Navigation (seek/step/select/play), session adoption
+ * and logging stay available so reviewers can look around. */
+export function reviewModeBlocks(command: StoreCommand): boolean {
+  return (
+    command.type === "edit" || command.type === "undo" || command.type === "redo"
+  );
 }
 
 /** Autosave decision: only in Tauri mode, only when dirty, at

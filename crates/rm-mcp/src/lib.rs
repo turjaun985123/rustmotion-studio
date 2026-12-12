@@ -478,6 +478,25 @@ pub fn tool_definitions() -> Vec<Value> {
         tool("subtitles_export", "Export subtitles as SRT, VTT or JSON", json!({"output": s("Output file"), "format": {"type": "string", "enum": ["srt", "vtt", "json"]}, "confirm_overwrite": b("Replace existing output")}), &["output"], false),
         tool("audio_mix", "Mix the project audio timeline to a deterministic WAV", json!({"output": s("Output .wav path"), "confirm_overwrite": b("Replace existing output")}), &["output"], false),
         tool("audio_analyze", "Peak/RMS/clipping analysis of the project audio mix", json!({}), &[], true),
+        // Wave 5: collaboration & ecosystem.
+        tool("comments_list", "List review comments from the open project's comments.json sidecar (filter status open|resolved, author, assignee) plus approvals", json!({"status": {"type": "string", "enum": ["open", "resolved"]}, "author": s("Filter by author"), "assignee": s("Filter by assignee")}), &[], true),
+        tool("comment_add", "Add a review comment anchored to a frame, entity UID, and/or frame range; @mentions are parsed", json!({"author": s("Comment author"), "body": s("Comment text"), "frame": u("Anchor frame"), "entity_uid": s("Anchor entity UID"), "range_start": u("Anchor range start frame"), "range_end": u("Anchor range end frame"), "assignee": s("Assignee")}), &["author", "body"], false),
+        tool("comment_reply", "Reply to a review comment", json!({"id": s("Comment id"), "author": s("Reply author"), "body": s("Reply text")}), &["id", "author", "body"], false),
+        tool("comment_resolve", "Resolve a review comment (idempotent)", json!({"id": s("Comment id"), "author": s("Resolver")}), &["id", "author"], false),
+        tool("comment_reopen", "Reopen a resolved review comment", json!({"id": s("Comment id")}), &["id"], false),
+        tool("comment_assign", "Assign or unassign (assignee null) a review comment", json!({"id": s("Comment id"), "assignee": {"type": ["string", "null"]}}), &["id"], false),
+        tool("review_report", "Markdown review report: approvals, open and resolved comments with frame timecodes", json!({}), &[], true),
+        tool("approval_set", "Record an approval verdict (approved|changes_requested) for the project or a scene scope", json!({"author": s("Reviewer"), "state": {"type": "string", "enum": ["approved", "changes_requested"]}, "scope": s("project (default) or scene id/UID"), "note": s("Optional note")}), &["author", "state"], false),
+        tool("approvals_list", "List approval verdicts for the open project", json!({}), &[], true),
+        tool("project_diff", "Entity-level diff: open project vs other_path, or path_a vs path_b; structured JSON plus human text", json!({"other_path": s("Other project inside the workspace root"), "path_a": s("Before project"), "path_b": s("After project")}), &[], true),
+        tool("subtitles_list", "Subtitle cues with frame and second timings (dialogue + explicit cues)", json!({}), &[], true),
+        tool("templates_list", "List project templates under a root (default templates/)", json!({"root": s("Templates root inside the workspace")}), &[], true),
+        tool("template_validate", "Validate one template (template_id) or all templates under the root", json!({"template_id": s("Template id"), "root": s("Templates root")}), &[], true),
+        tool("template_instantiate", "Instantiate a template into a new empty destination with variable overrides; result is validated", json!({"template_id": s("Template id"), "dest": s("Destination directory inside the workspace"), "variables": {"type": "object", "description": "Variable name -> string value"}, "root": s("Templates root")}), &["template_id", "dest"], false),
+        tool("plugins_list", "Discover plugins (project plugins/ shadows workspace plugins/) with enable state and manifest warnings", json!({}), &[], true),
+        tool("plugin_enable", "Enable a plugin in the registry", json!({"id": s("Plugin id")}), &["id"], false),
+        tool("plugin_disable", "Disable a plugin in the registry (refused at run time)", json!({"id": s("Plugin id")}), &["id"], false),
+        tool("plugin_run", "Run a capability-gated subprocess plugin against the open project; undeclared session commands are denied and audit-logged", json!({"id": s("Plugin id"), "args": {"type": "object", "description": "Plugin args object"}, "timeout_seconds": u("Run timeout (default 30)")}), &["id"], false),
     ]
 }
 

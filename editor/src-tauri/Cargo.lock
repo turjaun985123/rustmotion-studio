@@ -3000,6 +3000,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "rm-collab"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "rm-core",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "rm-compositor"
 version = "0.1.0"
 dependencies = [
@@ -3033,6 +3044,7 @@ dependencies = [
  "rm-animation",
  "rm-audio",
  "rm-character",
+ "rm-collab",
  "rm-compositor",
  "rm-core",
  "rm-encoding",

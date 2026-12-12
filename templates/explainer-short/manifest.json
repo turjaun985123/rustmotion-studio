@@ -1,0 +1,23 @@
+{
+  "description": "A 5-second explainer beat: rotating subject cube, title card, and an accent lower-third. Swap the cube for your subject and add dialogue lines.",
+  "id": "explainer-short",
+  "license": "MIT",
+  "name": "Explainer Short",
+  "variables": [
+    {
+      "default": "How It Works",
+      "description": "Title text shown on screen (substituted inside a RON string; avoid double quotes)",
+      "name": "title"
+    },
+    {
+      "default": "(r: 255, g: 140, b: 40)",
+      "description": "Accent color as a RON SrgbColor tuple, e.g. (r: 64, g: 180, b: 255)",
+      "name": "accent"
+    },
+    {
+      "default": "150",
+      "description": "Project length in frames at 30 fps (keep >= 90 so the layers fit)",
+      "name": "duration_frames"
+    }
+  ]
+}

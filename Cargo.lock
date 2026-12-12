@@ -1129,15 +1129,28 @@ dependencies = [
  "image",
  "rm-audio",
  "rm-character",
+ "rm-collab",
  "rm-compositor",
  "rm-core",
  "rm-distributed",
  "rm-encoding",
  "rm-mcp",
  "rm-render",
+ "rm-session",
  "serde",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "rm-collab"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "rm-core",
+ "serde",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]
@@ -1186,6 +1199,7 @@ dependencies = [
  "rm-animation",
  "rm-audio",
  "rm-character",
+ "rm-collab",
  "rm-compositor",
  "rm-core",
  "rm-encoding",
@@ -1232,6 +1246,7 @@ version = "0.1.0"
 dependencies = [
  "image",
  "rm-audio",
+ "rm-collab",
  "rm-compositor",
  "rm-core",
  "rm-editor-bridge",

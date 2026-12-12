@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 rm-core = { path = "../rm-core" }
 rm-editor-bridge = { path = "../rm-editor-bridge" }
+rm-collab = { path = "../rm-collab" }
 rm-render = { path = "../rm-render" }
 rm-audio = { path = "../rm-audio" }
 rm-compositor = { path = "../rm-compositor" }

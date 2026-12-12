@@ -457,3 +457,86 @@ textarea:focus-visible, [tabindex]:focus-visible {
 .hierarchy-scene { display: none; }
 .asset-row { padding: 2px 5px; }
 .asset-path { font-size: 12px; }
+
+/* Wave 5: collaboration & ecosystem — comments/review, diff,
+   templates, plugins. Bottom panel tabs may wrap on narrow
+   widths; the comments tab carries the open-count badge. */
+.bottom-tabs { flex-wrap: wrap; }
+.bottom-tabs .tab { padding: 3px 7px; white-space: nowrap; }
+.comment-badge {
+  display: inline-block; min-width: 16px; margin-left: 5px;
+  padding: 0 4px; border-radius: 999px; text-align: center;
+  background: #8a4a08; color: #ffe2b8; font-size: 10px; font-weight: 700;
+  line-height: 15px; vertical-align: 1px;
+}
+.review-toggle.active { background: #8a4a08; border-color: #ffb35c; color: #fff3e2; }
+.review-banner {
+  display: flex; align-items: center; gap: 10px; padding: 6px 12px;
+  background: #3d2a10; color: #ffe2b8; border-bottom: 1px solid #8a5a1e;
+  flex: none; font-weight: 600;
+}
+.review-banner .mini { margin-left: 0; }
+/* Review mode visual lock: editing surfaces dim, navigation,
+   viewport and comments stay full strength. The store dispatch
+   guard is the enforcement; this is only the affordance. */
+.app.review-mode .inspector,
+.app.review-mode .timeline-toolbar,
+.app.review-mode .exportbar { opacity: 0.55; }
+
+.collab-panel { padding: 7px 10px; overflow-y: auto; min-height: 0; flex: 1; }
+.collab-demo-note { margin: 2px 0 6px; font-size: 11px; }
+.collab-group-head {
+  margin: 9px 0 4px; font-size: 11px; text-transform: uppercase;
+  letter-spacing: 0.07em; color: #7e93b1;
+}
+.collab-report {
+  margin: 8px 0; padding: 8px 10px; background: #0a111d;
+  border: 1px solid #1c2a40; border-radius: 6px; font-size: 11px;
+  white-space: pre-wrap; word-break: break-word; max-height: 220px;
+  overflow-y: auto; font-family: inherit;
+}
+.author-input { width: 104px; margin-left: 5px; padding: 2px 6px; }
+
+.comment-add { display: flex; gap: 6px; margin: 4px 0 2px; }
+.comment-add input { flex: 1; min-width: 0; padding: 4px 8px; }
+.comment-add button { white-space: nowrap; }
+.comment-row {
+  border: 1px solid #1c2a40; border-radius: 8px; padding: 6px 9px;
+  margin: 5px 0; background: rgba(255,255,255,0.015);
+}
+.comment-row.resolved { opacity: 0.62; }
+.comment-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.comment-frame { font-variant-numeric: tabular-nums; }
+.comment-assignee {
+  font-size: 10px; padding: 1px 6px; border-radius: 999px;
+  background: #274268; color: #c9d8ee;
+}
+.comment-time { margin-left: auto; font-size: 11px; }
+.comment-body { margin: 4px 0; line-height: 1.45; }
+.comment-replies { margin-left: 14px; border-left: 2px solid #22314a; padding-left: 9px; }
+.comment-resolved-by { margin: 2px 0; font-size: 11px; }
+.comment-actions { display: flex; gap: 5px; margin-top: 3px; }
+.comment-reply-form { display: flex; gap: 6px; margin-top: 6px; }
+.comment-reply-form input { flex: 1; min-width: 0; padding: 3px 8px; }
+
+.diff-summary { margin: 6px 0 2px; font-weight: 700; }
+.diff-added { color: #7ee2a0; }
+.diff-removed { color: #ff8a8a; }
+.diff-changed { color: #ffd240; }
+.diff-row { display: flex; align-items: baseline; gap: 7px; padding: 2px 0; }
+.diff-symbol { width: 12px; flex: none; text-align: center; font-weight: 800; }
+.diff-row.diff-added .diff-symbol { color: #7ee2a0; }
+.diff-row.diff-removed .diff-symbol { color: #ff8a8a; }
+.diff-row.diff-removed .diff-name { text-decoration: line-through; }
+.diff-row.diff-changed .diff-symbol { color: #ffd240; }
+.diff-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diff-fields { font-size: 11px; }
+
+.template-row { white-space: normal; line-height: 1.35; }
+.template-form .field input { flex: 1; min-width: 0; }
+.template-errors { font-size: 11px; margin: 4px 0; }
+
+.plugin-row { border: 1px solid #1c2a40; border-radius: 8px; padding: 6px 9px; margin: 5px 0; }
+.plugin-head { display: flex; align-items: center; gap: 8px; }
+.plugin-head .mini { margin-left: auto; }
+.plugin-caps { margin: 3px 0 0; font-size: 11px; }

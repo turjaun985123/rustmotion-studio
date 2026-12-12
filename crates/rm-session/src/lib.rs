@@ -23,6 +23,8 @@
 //! in rendered output.
 #![forbid(unsafe_code)]
 
+mod collab;
+
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
@@ -94,6 +96,7 @@ impl From<EditorError> for StructuredError {
             EditorError::Render(_) => "render_failed",
             EditorError::Export(_) => "export_failed",
             EditorError::Asset(_) => "asset_error",
+            EditorError::Collab(_) => "collab_error",
         };
         StructuredError::new(code, e.to_string())
     }
@@ -599,6 +602,25 @@ impl SessionManager {
             "subtitles_export" => self.cmd_subtitles_export(session_id, args),
             "audio_mix" => self.cmd_audio_mix(session_id, args),
             "audio_analyze" => self.cmd_audio_analyze(session_id),
+            // Wave 5: collaboration & ecosystem (src/collab.rs).
+            "comments_list" => self.cmd_comments_list(session_id, args),
+            "comment_add" => self.cmd_comment_add(session_id, args),
+            "comment_reply" => self.cmd_comment_reply(session_id, args),
+            "comment_resolve" => self.cmd_comment_resolve(session_id, args),
+            "comment_reopen" => self.cmd_comment_reopen(session_id, args),
+            "comment_assign" => self.cmd_comment_assign(session_id, args),
+            "review_report" => self.cmd_review_report(session_id),
+            "approval_set" => self.cmd_approval_set(session_id, args),
+            "approvals_list" => self.cmd_approvals_list(session_id),
+            "project_diff" => self.cmd_project_diff(session_id, args),
+            "subtitles_list" => self.cmd_subtitles_list(session_id),
+            "templates_list" => self.cmd_templates_list(args),
+            "template_validate" => self.cmd_template_validate(args),
+            "template_instantiate" => self.cmd_template_instantiate(session_id, args),
+            "plugins_list" => self.cmd_plugins_list(session_id, args),
+            "plugin_enable" => self.cmd_plugin_set_enabled(session_id, args, true),
+            "plugin_disable" => self.cmd_plugin_set_enabled(session_id, args, false),
+            "plugin_run" => self.cmd_plugin_run(session_id, args),
             other => Err(StructuredError::new(
                 "unknown_tool",
                 format!("unknown command '{other}'"),

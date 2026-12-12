@@ -7,6 +7,8 @@
 //! (FFmpeg) failure.
 #![forbid(unsafe_code)]
 
+mod wave5;
+
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -348,6 +350,71 @@ enum Command {
     Mcp {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
+    },
+    /// Review comments in the project's comments.json sidecar
+    /// (add/list/reply/resolve/reopen/assign/report). Wave 5.
+    Comment {
+        #[command(subcommand)]
+        command: wave5::CommentCommand,
+    },
+    /// Record an approval verdict for the project (or --scene).
+    Approve {
+        project: PathBuf,
+        #[arg(long)]
+        author: String,
+        /// Scene id/UID scope (default: whole project).
+        #[arg(long)]
+        scene: Option<String>,
+        /// Request changes instead of approving.
+        #[arg(long)]
+        request_changes: bool,
+        #[arg(long)]
+        note: Option<String>,
+    },
+    /// List approval verdicts for a project.
+    Approvals { project: PathBuf },
+    /// Entity-level diff between two projects (JSON or text),
+    /// optionally with frame-directory / frame-stats visual diff.
+    Diff {
+        /// Before project directory or .ron file.
+        before: PathBuf,
+        /// After project directory or .ron file.
+        after: PathBuf,
+        /// json | text
+        #[arg(long, default_value = "json")]
+        format: String,
+        #[arg(long)]
+        frames_before: Option<PathBuf>,
+        #[arg(long)]
+        frames_after: Option<PathBuf>,
+        #[arg(long)]
+        frame_stats_before: Option<PathBuf>,
+        #[arg(long)]
+        frame_stats_after: Option<PathBuf>,
+        /// Block-mean luminance change threshold (0-255).
+        #[arg(long, default_value_t = 8.0)]
+        threshold: f64,
+    },
+    /// Project templates (list/validate/instantiate). Wave 5.
+    Template {
+        #[command(subcommand)]
+        command: wave5::TemplateCommand,
+    },
+    /// Capability-gated subprocess plugins (list/run/enable/
+    /// disable). Wave 5; see docs/PLUGINS.md.
+    Plugin {
+        #[command(subcommand)]
+        command: wave5::PluginCommand,
+    },
+    /// Render worker queue: register/heartbeat/claim/run-once.
+    Worker {
+        #[command(subcommand)]
+        command: wave5::WorkerCommand,
+    },
+    /// File-based chunk queue: submit/status/expire-lease/reclaim.
+    Queue {
+        #[command(subcommand)]
+        command: wave5::QueueCommand,
     },
 }
 
@@ -1522,14 +1589,23 @@ fn assemble_inner(
         quality,
         codec,
         loudnorm,
-        chapters: project
-            .chapters()
-            .into_iter()
-            .map(|(start_seconds, title)| rm_encoding::Chapter {
-                start_seconds,
-                title,
-            })
-            .collect(),
+        // Chapters are project-global; a partial-range plan
+        // keeps only chapters inside its range, rebased to the
+        // segment start (the encoder rejects chapters outside
+        // the output duration).
+        chapters: {
+            let range_start = plan.frame_start as f64 / plan.fps as f64;
+            let range_end = (plan.frame_end + 1) as f64 / plan.fps as f64;
+            project
+                .chapters()
+                .into_iter()
+                .filter(|(start, _)| *start >= range_start && *start < range_end)
+                .map(|(start_seconds, title)| rm_encoding::Chapter {
+                    start_seconds: start_seconds - range_start,
+                    title,
+                })
+                .collect()
+        },
         threads: limits.workers,
     })
     .map_err(|e| CliError::encode(e.to_string()))?;
@@ -1879,6 +1955,44 @@ fn run(cli: Cli) -> Result<(), CliError> {
             output,
             dry_run,
         } => cmd_migrate(&project, output.as_deref(), dry_run),
+        Command::Comment { command } => wave5::cmd_comment(command),
+        Command::Approve {
+            project,
+            author,
+            scene,
+            request_changes,
+            note,
+        } => wave5::cmd_approve(
+            &project,
+            &author,
+            scene.as_deref(),
+            request_changes,
+            note.as_deref(),
+        ),
+        Command::Approvals { project } => wave5::cmd_approvals(&project),
+        Command::Diff {
+            before,
+            after,
+            format,
+            frames_before,
+            frames_after,
+            frame_stats_before,
+            frame_stats_after,
+            threshold,
+        } => wave5::cmd_diff(
+            &before,
+            &after,
+            &format,
+            frames_before.as_deref(),
+            frames_after.as_deref(),
+            frame_stats_before.as_deref(),
+            frame_stats_after.as_deref(),
+            threshold,
+        ),
+        Command::Template { command } => wave5::cmd_template(command),
+        Command::Plugin { command } => wave5::cmd_plugin(command),
+        Command::Worker { command } => wave5::cmd_worker(command),
+        Command::Queue { command } => wave5::cmd_queue(command),
         Command::Mcp { args } => {
             let code = rm_mcp::run_stdio_from_args(&args);
             if code == 0 {

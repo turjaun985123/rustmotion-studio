@@ -67,6 +67,8 @@ jobs:
           grep -q '"protocolVersion":"2025-06-18"' /tmp/mcp-smoke.jsonl
           grep -q '"name":"project_open"' /tmp/mcp-smoke.jsonl
           grep -q '"name":"export_mp4"' /tmp/mcp-smoke.jsonl
+          grep -q '"name":"comments_list"' /tmp/mcp-smoke.jsonl
+          grep -q '"name":"plugin_run"' /tmp/mcp-smoke.jsonl
           echo "MCP smoke OK"
 
       - name: Validate example project
@@ -642,6 +644,212 @@ jobs:
               summary.write("| fox-dialogue before Wave 3 (Phase 6) | 120 | 0.37s | 324.00 | 127 MiB | 2048 MiB |\n")
           assert rss_mb < budget_mb, f"peak RSS {rss_mb:.0f} MiB exceeds budget {budget_mb} MiB"
           EOF
+
+
+      # Wave 5: collaboration & ecosystem proofs — two-reviewer
+      # comments/approvals on a fox-dialogue copy, entity +
+      # frame diff, template instantiate/validate/render,
+      # capability-gated plugin run with a denied write, and a
+      # two-worker queue with a forced lease expiry assembling
+      # a real MP4. All renders llvmpipe proof renders.
+      - name: Wave 5 two-reviewer comments and approvals proof
+        run: |
+          set -euo pipefail
+          mkdir -p output/wave5
+          cp -r projects/examples/fox-dialogue output/wave5/fox-review
+          ./target/release/rustmotion comment add output/wave5/fox-review \
+            --author reviewer-a --frame 150 --assignee reviewer-b \
+            --body "Fox clip pops at the cut, @reviewer-b please check" \
+            | tee output/wave5/comment-add.log
+          COMMENT_ID=$(python3 -c "import json; print(json.load(open('output/wave5/comment-add.log'))['comment']['id'])")
+          echo "comment id: $COMMENT_ID"
+          ./target/release/rustmotion comment reply output/wave5/fox-review \
+            --id "$COMMENT_ID" --author reviewer-b \
+            --body "Confirmed, fixing the blend"
+          ./target/release/rustmotion comment resolve output/wave5/fox-review \
+            --id "$COMMENT_ID" --author reviewer-b
+          ./target/release/rustmotion approve output/wave5/fox-review \
+            --author reviewer-a --request-changes --note "blend pop at frame 150"
+          ./target/release/rustmotion approve output/wave5/fox-review \
+            --author reviewer-a --note "fixed, approving"
+          ./target/release/rustmotion approve output/wave5/fox-review \
+            --author reviewer-b
+          ./target/release/rustmotion comment report output/wave5/fox-review \
+            --output output/wave5/review-report.md
+          cat output/wave5/review-report.md
+          grep -q "reviewer-a" output/wave5/review-report.md
+          grep -q "reviewer-b" output/wave5/review-report.md
+          grep -q "Resolved comments (1)" output/wave5/review-report.md
+          grep -q "approved" output/wave5/review-report.md
+          grep -q '"schema_version": 1' output/wave5/fox-review/comments.json
+          echo "Two-reviewer proof OK"
+
+      - name: Wave 5 entity and frame diff proof
+        run: |
+          set -euo pipefail
+          ./target/release/rustmotion diff projects/examples/spinning-cube \
+            projects/examples/fox-dialogue --format text \
+            | tee output/wave5/diff.txt
+          grep -q "added" output/wave5/diff.txt
+          grep -q "+ dialogue" output/wave5/diff.txt
+          cp -r projects/examples/spinning-cube output/wave5/cube-b
+          python3 - <<'EOF'
+          path = "output/wave5/cube-b/project.ron"
+          text = open(path).read().replace("spinning-cube", "spinning-cube-2")
+          open(path, "w").write(text)
+          EOF
+          ./target/release/rustmotion diff projects/examples/spinning-cube \
+            output/wave5/cube-b --format text | tee output/wave5/diff-mutated.txt
+          grep -q "project name" output/wave5/diff-mutated.txt
+          ./target/release/rustmotion diff projects/examples/spinning-cube \
+            projects/examples/character-walk \
+            --frames-before output/spinning-cube \
+            --frames-after output/character-walk \
+            > output/wave5/diff-frames.json
+          python3 - <<'EOF'
+          import json
+          report = json.load(open("output/wave5/diff-frames.json"))
+          assert report["diff"]["totals"]["added"] > 0, report["diff"]["totals"]
+          frame_diff = report["frame_diff"]
+          assert frame_diff["compared"] == 60, frame_diff
+          assert frame_diff["changed_frames"] > 0, frame_diff
+          print(f"diff proof OK: totals={report['diff']['totals']} "
+                f"changed_frames={frame_diff['changed_frames']}")
+          EOF
+
+      - name: Wave 5 template instantiate, validate, render proof
+        run: |
+          set -euo pipefail
+          ./target/release/rustmotion template list | tee output/wave5/templates.log
+          grep -q "explainer-short" output/wave5/templates.log
+          grep -q "dialogue-scene" output/wave5/templates.log
+          grep -q "title-sequence" output/wave5/templates.log
+          ./target/release/rustmotion template validate
+          ./target/release/rustmotion template instantiate explainer-short \
+            --dest output/wave5/from-template --var title="CI Explainer"
+          ./target/release/rustmotion validate output/wave5/from-template
+          ./target/release/rustmotion render output/wave5/from-template \
+            --frames 0-4 --output output/wave5/template-frames \
+            --force-fallback-adapter
+          test "$(ls output/wave5/template-frames/frame_*.png | wc -l)" -eq 5
+          ./target/release/rustmotion frame-stats \
+            output/wave5/template-frames/frame_000004.png
+          ./target/release/rustmotion template instantiate dialogue-scene \
+            --dest output/wave5/from-dialogue-template
+          ./target/release/rustmotion validate output/wave5/from-dialogue-template
+          grep -q 'language: "bn"' output/wave5/from-dialogue-template/project.ron
+          echo "Template proof OK"
+
+      - name: Wave 5 plugin subtitle-lint run and capability denial proof
+        run: |
+          set -euo pipefail
+          ./target/release/rustmotion plugin list | tee output/wave5/plugins.log
+          grep -q "subtitle-lint" output/wave5/plugins.log
+          ./target/release/rustmotion plugin run subtitle-lint \
+            --project projects/examples/fox-dialogue \
+            --args-json '{"try_write": true}' \
+            --force-fallback-adapter | tee output/wave5/plugin-run.log
+          grep -q '"write_attempt":"denied"' output/wave5/plugin-run.log
+          grep -q '"command":"comment_add"' output/wave5/plugin-run.log
+          grep -q '"cues_checked":4' output/wave5/plugin-run.log
+          grep -q "capability_denied" .rustmotion/audit.jsonl
+          test ! -f projects/examples/fox-dialogue/comments.json
+          ./target/release/rustmotion plugin disable subtitle-lint \
+            --registry output/wave5/plugin-registry.json
+          ./target/release/rustmotion plugin list \
+            --registry output/wave5/plugin-registry.json \
+            | tee output/wave5/plugins-disabled.log
+          grep -q '"enabled":false' output/wave5/plugins-disabled.log
+          ./target/release/rustmotion plugin enable subtitle-lint \
+            --registry output/wave5/plugin-registry.json
+          echo "Plugin proof OK: read allowed, write denied and audit-logged"
+
+      - name: Wave 5 worker queue proof (lease expiry, retry, assemble)
+        run: |
+          set -euo pipefail
+          mkdir -p output/wave5/queue-proof
+          ./target/release/rustmotion plan projects/examples/three-scene-story \
+            --frames 0-59 --chunk-size 20 --quality draft \
+            --output output/wave5/queue-proof/plan.json
+          ./target/release/rustmotion queue submit \
+            --queue output/wave5/queue-proof/queue \
+            --plan output/wave5/queue-proof/plan.json \
+            --project projects/examples/three-scene-story
+          ./target/release/rustmotion worker register \
+            --queue output/wave5/queue-proof/queue --id worker-a \
+            --capabilities render --adapter llvmpipe
+          ./target/release/rustmotion worker register \
+            --queue output/wave5/queue-proof/queue --id worker-b \
+            --capabilities render --adapter llvmpipe
+          ./target/release/rustmotion worker heartbeat \
+            --queue output/wave5/queue-proof/queue --id worker-a
+          # Worker-a claims chunk 0 and dies (lease forced to expire);
+          # worker-b renders chunk 1 meanwhile.
+          ./target/release/rustmotion worker claim \
+            --queue output/wave5/queue-proof/queue --id worker-a \
+            --lease-seconds 300 | tee output/wave5/queue-proof/claim-a.log
+          grep -q '"chunk_index":0' output/wave5/queue-proof/claim-a.log
+          ./target/release/rustmotion worker run-once \
+            --queue output/wave5/queue-proof/queue --id worker-b \
+            --chunks output/wave5/queue-proof/chunks \
+            --force-fallback-adapter
+          ./target/release/rustmotion queue expire-lease \
+            --queue output/wave5/queue-proof/queue --chunk 0
+          # Retry: worker-a reclaims chunk 0, worker-b takes chunk 2.
+          ./target/release/rustmotion worker run-once \
+            --queue output/wave5/queue-proof/queue --id worker-a \
+            --chunks output/wave5/queue-proof/chunks \
+            --force-fallback-adapter | tee output/wave5/queue-proof/run-a.log
+          grep -q '"chunk_index":0' output/wave5/queue-proof/run-a.log
+          grep -q '"attempts":2' output/wave5/queue-proof/run-a.log
+          ./target/release/rustmotion worker run-once \
+            --queue output/wave5/queue-proof/queue --id worker-b \
+            --chunks output/wave5/queue-proof/chunks \
+            --force-fallback-adapter
+          ./target/release/rustmotion queue status \
+            --queue output/wave5/queue-proof/queue \
+            > output/wave5/queue-proof/status.json
+          cat output/wave5/queue-proof/status.json
+          python3 - <<'EOF'
+          import json
+          status = json.load(open("output/wave5/queue-proof/status.json"))
+          assert status["summary"]["completed"] == 3, status["summary"]
+          assert status["summary"]["failed"] == 0, status["summary"]
+          print(f"queue proof OK: {status['summary']}")
+          EOF
+          ./target/release/rustmotion assemble projects/examples/three-scene-story \
+            --plan output/wave5/queue-proof/plan.json \
+            --chunks output/wave5/queue-proof/chunks \
+            --output output/wave5/queue-proof/three-scene-queue.mp4 \
+            --quality draft --no-soft-subtitles
+          ffprobe -v error -show_streams -show_format -of json \
+            output/wave5/queue-proof/three-scene-queue.mp4 \
+            | tee output/wave5/queue-proof/probe.json
+          python3 - <<'EOF'
+          import json
+          probe = json.load(open("output/wave5/queue-proof/probe.json"))
+          streams = {(s["codec_type"], s["codec_name"]) for s in probe["streams"]}
+          assert ("video", "h264") in streams, streams
+          assert ("audio", "aac") in streams, streams
+          duration = float(probe["format"]["duration"])
+          assert 1.5 <= duration <= 2.5, duration
+          print(f"Queue-assembled MP4 OK: {duration:.2f}s, streams={sorted(streams)}")
+          EOF
+
+      - name: Upload Wave 5 proof (report, logs, queue MP4)
+        uses: actions/upload-artifact@v4
+        with:
+          name: wave5-collaboration-proof
+          path: |
+            output/wave5/review-report.md
+            output/wave5/fox-review/comments.json
+            output/wave5/diff.txt
+            output/wave5/plugin-run.log
+            output/wave5/queue-proof/status.json
+            output/wave5/queue-proof/three-scene-queue.mp4
+            output/wave5/queue-proof/probe.json
+          retention-days: 14
+          if-no-files-found: error
 
       - name: Install cargo-audit
         uses: taiki-e/install-action@v2

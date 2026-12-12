@@ -20,6 +20,8 @@ rm-compositor = { path = "../rm-compositor" }
 rm-encoding = { path = "../rm-encoding" }
 rm-distributed = { path = "../rm-distributed" }
 rm-mcp = { path = "../rm-mcp" }
+rm-collab = { path = "../rm-collab" }
+rm-session = { path = "../rm-session" }
 serde.workspace = true
 serde_json.workspace = true
 clap.workspace = true
