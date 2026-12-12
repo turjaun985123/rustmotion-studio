@@ -98,7 +98,7 @@ fn get<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
     value.get(key)
 }
 
-fn as_array<'a>(value: Option<&'a Value>) -> &'a [Value] {
+fn as_array(value: Option<&Value>) -> &[Value] {
     value
         .and_then(|v| v.as_array())
         .map(|a| a.as_slice())
@@ -113,7 +113,7 @@ fn as_f32(value: Option<&Value>) -> Option<f32> {
     value.and_then(|v| v.as_f64()).map(|n| n as f32)
 }
 
-fn as_str<'a>(value: Option<&'a Value>) -> Option<&'a str> {
+fn as_str(value: Option<&Value>) -> Option<&str> {
     value.and_then(|v| v.as_str())
 }
 
