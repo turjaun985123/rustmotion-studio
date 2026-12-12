@@ -1223,11 +1223,11 @@ jobs:
             --expect-count 10 --width 640 --height 360
           ./target/release/rustmotion preview \
             projects/examples/scene-graph-showcase \
-            --frame 45 --output output/wave9/stills/stage-preview.png \
+            --frame 45 --output output/wave9/stills/frame_000000.png \
             --force-fallback-adapter
           ./target/release/rustmotion preview \
             projects/examples/scene-graph-showcase \
-            --frame 120 --output output/wave9/stills/encore-preview.png \
+            --frame 120 --output output/wave9/stills/frame_000001.png \
             --force-fallback-adapter
           ./target/release/rustmotion export \
             projects/examples/scene-graph-showcase \
@@ -1251,14 +1251,14 @@ jobs:
           EOF
           ffmpeg -y -v error -ss 1.5 \
             -i output/wave9/scene-graph-showcase.mp4 \
-            -frames:v 1 output/wave9/stills/frame_000001.png
+            -frames:v 1 output/wave9/stills/frame_000002.png
           ffmpeg -y -v error -ss 4.0 \
             -i output/wave9/scene-graph-showcase.mp4 \
-            -frames:v 1 output/wave9/stills/frame_000002.png
+            -frames:v 1 output/wave9/stills/frame_000003.png
           ./target/release/rustmotion verify-frames output/wave9/stills \
             --expect-count 4 --width 640 --height 360
           ./target/release/rustmotion frame-stats \
-            output/wave9/stills/stage-preview.png \
+            output/wave9/stills/frame_000000.png \
             > output/wave9/stage-frame-stats.json
           cat output/wave9/stage-frame-stats.json
 
