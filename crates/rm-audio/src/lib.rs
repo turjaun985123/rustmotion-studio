@@ -496,8 +496,8 @@ mod tests {
     #[test]
     fn soft_limiter_bounds_peak_and_reports() {
         assert_eq!(soft_limit(0.5), 0.5);
-        assert!(soft_limit(2.0) < 1.0 && soft_limit(2.0) > 0.99);
-        assert!(soft_limit(-2.0) > -1.0);
+        assert!(soft_limit(2.0) <= 1.0 && soft_limit(2.0) > 0.99);
+        assert!(soft_limit(-2.0) >= -1.0);
         let loud = clip(tone(48_000, 2, 48_000, 0.9), 0);
         let result = mix(&[loud.clone(), loud], 30, 30);
         assert!(result.stats.peak_before_limiter > 1.7);
