@@ -193,6 +193,8 @@ export function projectForScene(project: Project, sceneIndex: number): Project {
     subtitle_cues: scene.subtitle_cues,
     layers: scene.layers,
     transitions: scene.transitions,
+    nodes: scene.nodes ?? [],
+    active_layers: scene.active_layers ?? [],
     look: scene.look ?? project.look,
   };
 }

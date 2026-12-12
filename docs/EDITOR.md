@@ -140,6 +140,29 @@ scene-locally. Undo/redo cover scene edits like any other edit.
 - **Language.** English / বাংলা UI toggle for the main panels
   (persisted); aria labels and focus-visible states on controls.
 
+## Wave 9: scene-graph hierarchy and node inspector
+
+The hierarchy panel shows the selected scene's authored node
+tree above the legacy objects/characters: nested indentation,
+kind labels, tag/name/kind filter, active-layer readout, and
+text visibility/lock toggles. Demo data includes a tagged set
+group, mesh/character/camera/light nodes, a hidden node, a
+locked plinth, and a prefab instance so the CI screenshot shows
+the tree.
+
+Selecting a node opens the node inspector: rename, kind payload,
+local transform and pivot, evaluated world transform/position,
+effective flags, independent visible/selectable/render/locked
+toggles, tags, layers, active layers, parent selector, sibling
+order, components with removal, metadata, duplicate-subtree, and
+ungroup for group nodes. Duplicate/delete selection commands also
+work for nodes. Reparenting uses the parent selector dropdown;
+drag-reparent is not implemented. Prefab instances appear as
+authored instance nodes, not expanded template children, in the
+editor tree. Demo mode mirrors the Rust node/prefab edits
+in-memory; Tauri mode sends the same typed edits to Rust for
+validation. See [WORLD_MODEL.md](WORLD_MODEL.md).
+
 ## Planned (marked in the UI)
 
 - Live embedded 3D viewport — rendered-frame preview first, by
@@ -147,6 +170,8 @@ scene-locally. Undo/redo cover scene edits like any other edit.
 - Camera preset (orbit/dolly/follow) drag editing; static camera
   fields edit today.
 - Dialogue split; physics/particles; gizmos in the viewport.
+- Drag-reparent in the scene-graph tree (parent selector ships
+  in Wave 9); expanded prefab-template editing in the hierarchy.
 
 ## Layout
 

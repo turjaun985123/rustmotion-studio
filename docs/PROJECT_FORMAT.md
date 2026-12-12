@@ -105,6 +105,31 @@ renders exactly as before (see [RENDERING.md](RENDERING.md)).
 
 Example: `projects/examples/render-quality-showcase/project.ron`.
 
+### Wave 9 additive fields (still format v4)
+
+The scene graph is additive within v4. A project without these
+fields serializes and renders exactly as before; empty world
+fields are omitted on save. Full semantics, coordinate
+conventions, invariants, and limits are in
+[WORLD_MODEL.md](WORLD_MODEL.md).
+
+| Field | Meaning |
+| --- | --- |
+| `scenes[].nodes` | Authored scene-graph nodes for one scene. Single-scene v4 uses top-level `nodes`; multi-scene top-level `nodes` must be empty. |
+| `scenes[].active_layers` | Render-layer filter for the scene. Single-scene v4 uses top-level `active_layers`; empty means all layers render. |
+| `prefabs` | Project-global prefab definitions: `uid`, `id`, `name`, template `nodes`, `dependencies`, `description`. |
+| node `uid` / `name` / `parent` / `order` | Stable UID, scene-unique name, parent UID (unique name accepted on load, normalized to UID on save), sibling order key. Siblings sort by `(order, name, uid)`. |
+| node `kind` | `Group`, `Mesh`, `Camera`, `Light`, `Rig`, `Character`, `Particle`, `Audio`, `Overlay`, `Text`, `Sprite`, `Curve`, `Environment`, `Terrain`, `Physics`, `SceneRef`, or `PrefabInstance`, each with typed payload fields and serde defaults. |
+| node `transform` / `pivot` | Local position/Euler-degrees/scale plus pivot. Local matrix is `T * Rz * Ry * Rx * S * T(-pivot)`. |
+| node flags | Independent `visible`, `selectable`, `locked`, `render_enabled`; effective state inherits through ancestors during evaluation. |
+| node `layers` / `tags` / `metadata` | Scene-layer strings, queryable tags, and string metadata. |
+| node `components` | Typed `Renderable`, `Animatable`, `Physics`, `Audio`, or `Script` components; at most one per kind. |
+| node `local_bounds` | Optional authored AABB; computed from kind when absent. World bounds are recomputed every evaluation. |
+
+Example: `projects/examples/scene-graph-showcase/project.ron`
+(two scenes, nested groups, prefab instances with overrides,
+camera/light/mesh/character/terrain nodes, scene reference).
+
 Fields with defaults may be omitted; RON deserialization fills
 them in. Unknown fields are not silently meaningful — if you typo
 a field name, expect a parse or validation error, not a guess.
@@ -171,8 +196,14 @@ with a named error on the first problem. It goes beyond parsing:
   non-zero scale components, finite transforms;
 - identity: non-empty, unique ids across objects **and**
   characters (one namespace, so camera targets are unambiguous);
-- tracks target existing objects; key values finite; easing
-  parameters valid (Bezier x in `[0, 1]`);
+- tracks target existing objects or authored node names; key
+  values finite; easing parameters valid (Bezier x in `[0, 1]`);
+- world model: node names unique per scene/template, UIDs
+  unique project-wide, parents resolve without cycles, prefab
+  and scene references resolve, kind/component payload ranges
+  valid, stable `world_*` error codes (see
+  [WORLD_MODEL.md](WORLD_MODEL.md) and
+  [ERROR_CODES.md](ERROR_CODES.md));
 - actions target existing characters, clip names non-empty,
   `speed > 0`, `blend_in_frames ≤ duration_frames`, start inside
   the project, and overlaps covered by the crossfade rule;

@@ -466,6 +466,78 @@ export interface SequenceTransition {
   duration_frames: number;
   direction: string;
 }
+// ---- Wave 9: scene graph / world model -----------------------
+// Mirrors rm-core::world serde JSON. Most SceneNode fields have
+// serde defaults and may be absent in project JSON; normalizeNode
+// in nodes.ts fills the editor view. Sibling order is
+// (order, name, uid); parent is a UID (unique name accepted on
+// load and normalized by Rust on save).
+export type LightNodeKind = "Directional" | "Point" | "Spot" | "Area" | "Ambient";
+export type PhysicsBodyKind = "Static" | "Dynamic" | "Kinematic";
+export type ColliderKind = "Box" | "Sphere" | "Capsule" | "None";
+export interface PrefabOverride {
+  target: string;
+  transform?: Transform | null;
+  visible?: boolean | null;
+  render_enabled?: boolean | null;
+  color?: Color | null;
+  tags_add?: string[];
+}
+export type NodeKind =
+  | "Group"
+  | { Mesh: { geometry?: "Cube" | "Plane" | "Sphere"; material?: Material; skin?: string | null; morph_weights?: number[] } }
+  | { Camera: { fov_degrees?: number; near?: number; far?: number; exposure?: number; active?: boolean; look_at?: Vec3 | null; shot?: string } }
+  | { Light: { light?: LightNodeKind; color?: Color; intensity?: number; range?: number; direction?: Vec3; inner_cone_degrees?: number; outer_cone_degrees?: number; cast_shadow?: boolean; area_size?: Vec3 } }
+  | { Rig: { skeleton_asset?: string | null; character?: string | null; ik_targets?: string[] } }
+  | { Character: { asset: string; clip?: string | null } }
+  | { Particle: { seed?: number; count?: number; lifetime_seconds?: number; spread?: number } }
+  | { Audio: { clip?: string | null; gain_db?: number; spatial?: boolean; range?: number } }
+  | { Overlay: { layer?: string | null } }
+  | { Text: { text: string; font_size_px?: number; color?: Color } }
+  | { Sprite: { asset: string; billboard?: boolean } }
+  | { Curve: { points: Vec3[]; closed?: boolean } }
+  | { Environment: { sky_color?: Color; fog_density?: number; wind?: Vec3 } }
+  | { Terrain: { size?: Vec3; material?: Material } }
+  | { Physics: { body?: PhysicsBodyKind; mass?: number; collider?: ColliderKind } }
+  | { SceneRef: { target_scene: string; time_offset_frames?: number } }
+  | { PrefabInstance: { prefab: string; overrides?: PrefabOverride[] } };
+export type NodeComponent =
+  | { Renderable: { geometry?: "Cube" | "Plane" | "Sphere"; material?: Material } }
+  | { Animatable: { clip?: string | null; speed?: number } }
+  | { Physics: { body?: PhysicsBodyKind; mass?: number; collider?: ColliderKind; friction?: number; restitution?: number } }
+  | { Audio: { clip?: string | null; gain_db?: number; spatial?: boolean; range?: number } }
+  | { Script: { script: string; entry?: string } };
+export interface Aabb {
+  min: Vec3;
+  max: Vec3;
+}
+export interface SceneNode {
+  uid?: string;
+  name: string;
+  kind: NodeKind;
+  parent?: string | null;
+  order?: number;
+  transform?: Transform;
+  pivot?: Vec3;
+  visible?: boolean;
+  selectable?: boolean;
+  locked?: boolean;
+  render_enabled?: boolean;
+  layers?: string[];
+  tags?: string[];
+  metadata?: Record<string, string>;
+  components?: NodeComponent[];
+  local_bounds?: Aabb | null;
+}
+export interface PrefabDef {
+  uid?: string;
+  id: string;
+  name?: string;
+  nodes: SceneNode[];
+  dependencies?: string[];
+  description?: string;
+}
+
 export interface Scene {
   uid: string;
   id: string;
@@ -485,6 +557,10 @@ export interface Scene {
   layers: Layer[];
   transitions: Transition[];
   groups: Group[];
+  /** Wave 9 scene-graph nodes for this scene. */
+  nodes?: SceneNode[];
+  /** Wave 9 active scene layers; empty/absent means all render. */
+  active_layers?: string[];
   /** Wave 3 look for this scene. */
   look?: LookSettingsInput;
 }
@@ -516,6 +592,12 @@ export interface Project {
   /** Wave 4: project-level markers/regions (global frames). */
   markers?: Marker[];
   regions?: Region[];
+  /** Wave 9 single-scene nodes (multi-scene: per scene). */
+  nodes?: SceneNode[];
+  /** Wave 9 project-global prefab definitions. */
+  prefabs?: PrefabDef[];
+  /** Wave 9 single-scene active layers. */
+  active_layers?: string[];
   /** Wave 3 look (single-scene form; multi-scene: per scene). */
   look?: LookSettingsInput;
 }
@@ -532,6 +614,8 @@ export interface ValidationReport {
   subtitle_cues: number;
   layers: number;
   scenes?: number;
+  nodes?: number;
+  prefabs?: number;
 }
 export interface RecoveryInfo {
   autosave_path: string;
@@ -577,6 +661,7 @@ export type Selection =
   | { kind: "camera" }
   | { kind: "object"; id: string }
   | { kind: "character"; id: string }
+  | { kind: "node"; uid: string }
   | { kind: "scene"; index: number }
   | { kind: "subtitleStyle" }
   | { kind: "look" }
@@ -685,5 +770,48 @@ export type Edit =
       start_frame: number;
       duration_frames: number;
     }
+  // Wave 9 scene-graph edits. Node edits are scene content
+  // (inScene-wrapped in multi-scene projects); prefab add/delete
+  // are project-global and pass through unwrapped.
+  | { type: "addNode"; node: SceneNode }
+  | { type: "deleteNode"; uid: string; cascade?: boolean }
+  | { type: "duplicateNode"; uid: string }
+  | { type: "setNodeTransform"; uid: string; transform: Transform; pivot?: Vec3 | null }
+  | { type: "reparentNode"; uid: string; parent?: string | null; order?: number | null }
+  | { type: "groupNodes"; uids: string[]; name: string }
+  | { type: "ungroupNode"; uid: string }
+  | {
+      type: "setNodeFlags";
+      uid: string;
+      visible?: boolean | null;
+      selectable?: boolean | null;
+      locked?: boolean | null;
+      render_enabled?: boolean | null;
+    }
+  | { type: "tagNode"; uid: string; tag: string; present: boolean }
+  | { type: "setNodeLayers"; uid: string; layers: string[] }
+  | { type: "setNodeMetadata"; uid: string; key: string; value?: string | null }
+  | { type: "renameNode"; uid: string; name: string }
+  | { type: "setNodeComponent"; uid: string; component: NodeComponent }
+  | { type: "removeNodeComponent"; uid: string; component_kind: string }
+  | {
+      type: "instantiatePrefab";
+      prefab: string;
+      name: string;
+      parent?: string | null;
+      transform?: Transform;
+      overrides?: PrefabOverride[];
+    }
+  | {
+      type: "addSceneRefNode";
+      name: string;
+      target_scene: string;
+      parent?: string | null;
+      transform?: Transform;
+      time_offset_frames?: number;
+    }
+  | { type: "addPrefab"; prefab: PrefabDef }
+  | { type: "deletePrefab"; id: string }
+  | { type: "setActiveLayers"; layers: string[] }
   | { type: "inScene"; scene: number; edit: Edit }
   | { type: "byUid"; uid: string; edit: Edit };

@@ -152,7 +152,10 @@ a scene are wrapped in `inScene` (scene-local addressing) or
 `byUid` (stable entity ID, inner index rewritten). Preview,
 render and export frames are **global** sequence frames,
 including transition overlaps. `selection_set` also accepts
-`scene` and `uid` kinds.
+`scene`, `uid`, and Wave 9 `node` kinds (node selection is
+session-scoped, not persisted project truth). Scene-graph
+semantics and honest limits are in
+[WORLD_MODEL.md](WORLD_MODEL.md).
 | `script_run` | Run RMScript source (deterministic, capability-scoped, no filesystem access); scene builtins collect typed edits applied atomically as one undo step; `dry_run` collects only; read-only servers may run query-only scripts. See [RMSCRIPT.md](RMSCRIPT.md) |
 | `undo` / `redo` | History navigation |
 | `selection_set` / `playhead_set` | Shared human/agent context |
@@ -163,6 +166,14 @@ including transition overlaps. `selection_set` also accepts
 | `job_status` / `job_cancel` / `job_events` | Progress, cooperative cancellation, event log |
 | `subtitles_export` | SRT / VTT / JSON |
 | `audio_mix` / `audio_analyze` | Deterministic WAV mix; peak/RMS/clipping analysis |
+| `node_create` / `node_delete` / `node_duplicate` / `node_move` / `node_reparent` | Scene-graph node mutations by UID/name; optional `scene` index; delete can cascade or reparent children; cycles return `world_cycle` |
+| `node_group` / `node_ungroup` / `node_tag` / `node_set_flags` / `node_set_layers` / `node_set_metadata` / `node_rename` | Grouping, tags, independent visible/selectable/locked/render flags, layers, metadata, rename |
+| `node_component_set` / `node_component_remove` | Typed renderable/animatable/physics/audio/script components |
+| `prefab_create` / `prefab_delete` / `prefab_instantiate` / `scene_ref_create` / `active_layers_set` | Project-global prefabs, instances with overrides, scene-reference nodes, active render layers |
+| `scene_nodes` / `node_query` / `node_get` | Evaluated scene graph and queries by tag/kind/name/layer/parent/subtree/proximity |
+| `node_world_transform` / `node_bounds` / `node_pick` | Local/world transforms and matrices, AABB/sphere bounds, bounds ray picking with stable UIDs/distance/point/normal |
+| `scene_stats` / `scene_snapshot` / `node_debug` | Authored/evaluated counts and estimates, deterministic snapshot hash, debug bounds/light/camera data |
+| `prefab_list` / `prefab_diagnostics` | Prefab definitions plus unused/undeclared-dependency diagnostics |
 
 Async jobs return `{job_id, status: "running"}`; poll
 `job_status` until `completed` / `failed` / `cancelled`. The

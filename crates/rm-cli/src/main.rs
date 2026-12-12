@@ -417,6 +417,37 @@ enum Command {
         #[command(subcommand)]
         command: wave5::QueueCommand,
     },
+    /// Scene-graph world model query (Wave 9): evaluated nodes,
+    /// stats, snapshot hash, and optional ray pick as JSON.
+    World {
+        /// Project directory or .ron file.
+        project: PathBuf,
+        /// Scene index (multi-scene projects).
+        #[arg(long, default_value_t = 0)]
+        scene: usize,
+        /// Frame to evaluate at.
+        #[arg(long, default_value_t = 0)]
+        frame: u64,
+        /// Filter nodes by tag.
+        #[arg(long)]
+        tag: Option<String>,
+        /// Filter nodes by kind (mesh, camera, light, ...).
+        #[arg(long)]
+        kind: Option<String>,
+        /// Filter nodes by name substring.
+        #[arg(long)]
+        name: Option<String>,
+        /// Filter nodes by layer.
+        #[arg(long)]
+        layer: Option<String>,
+        /// Ray pick: "ox,oy,oz,dx,dy,dz".
+        #[arg(long)]
+        pick: Option<String>,
+        /// Include scene statistics (always included; kept for
+        /// explicit proof scripts).
+        #[arg(long)]
+        stats: bool,
+    },
     /// RMScript: run/check/fmt/lint deterministic scene scripts.
     /// Wave 7; see docs/RMSCRIPT.md.
     Script {
@@ -642,6 +673,9 @@ fn cmd_validate(path: &Path) -> Result<(), CliError> {
         "scene_starts": project.scene_starts(),
         "sequence_transitions": project.sequence_transitions.len(),
         "assets": project.assets.len(),
+        "nodes": project.nodes.len()
+            + project.scenes.iter().map(|s| s.nodes.len()).sum::<usize>(),
+        "prefabs": project.prefabs.len(),
         "entity_uids": project.all_uids().len(),
     }));
     Ok(())
@@ -706,6 +740,113 @@ fn sha256_hex(bytes: &[u8]) -> String {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn cmd_world(
+    path: &Path,
+    scene: usize,
+    frame: u64,
+    tag: Option<&str>,
+    kind: Option<&str>,
+    name: Option<&str>,
+    layer: Option<&str>,
+    pick: Option<&str>,
+    _stats: bool,
+) -> Result<(), CliError> {
+    let (mut project, file) = load_project(path)?;
+    project.ensure_uids();
+    let view = if project.is_multi_scene() {
+        if scene >= project.scenes.len() {
+            return Err(CliError::validation(format!(
+                "scene index {scene} out of range ({} scenes)",
+                project.scenes.len()
+            )));
+        }
+        project.materialize_scene(scene)
+    } else {
+        project.clone()
+    };
+    let evaluation = view.node_evaluation(frame);
+    let query = rm_core::NodeQuery {
+        tag: tag.map(str::to_string),
+        kind: kind.map(str::to_string),
+        name_contains: name.map(str::to_string),
+        layer: layer.map(str::to_string),
+        ..Default::default()
+    };
+    let nodes: Vec<serde_json::Value> = evaluation
+        .query(&query)
+        .iter()
+        .map(|node| {
+            serde_json::json!({
+                "uid": node.uid,
+                "name": node.name,
+                "kind": node.kind_str(),
+                "parent_uid": node.parent_uid,
+                "depth": node.depth,
+                "visible": node.visible,
+                "render_enabled": node.render_enabled,
+                "selectable": node.selectable,
+                "locked": node.locked,
+                "tags": node.tags,
+                "layers": node.layers,
+                "world_position": {
+                    "x": node.world_position().x,
+                    "y": node.world_position().y,
+                    "z": node.world_position().z,
+                },
+                "world_bounds": node.world_bounds,
+                "renderable": node.is_renderable(),
+                "source_uid": node.source_uid(),
+            })
+        })
+        .collect();
+    let pick_json = match pick {
+        Some(text) => {
+            let parts: Vec<f32> = text
+                .split(',')
+                .map(|part| part.trim().parse::<f32>())
+                .collect::<Result<_, _>>()
+                .map_err(|_| {
+                    CliError::validation(format!(
+                        "invalid --pick '{text}'; expected ox,oy,oz,dx,dy,dz"
+                    ))
+                })?;
+            if parts.len() != 6 {
+                return Err(CliError::validation(format!(
+                    "invalid --pick '{text}'; expected ox,oy,oz,dx,dy,dz"
+                )));
+            }
+            let ray = rm_core::Ray::new(
+                rm_core::Vec3::new(parts[0], parts[1], parts[2]),
+                rm_core::Vec3::new(parts[3], parts[4], parts[5]),
+            )
+            .map_err(|e| CliError::validation(e.to_string()))?;
+            let hits = evaluation.pick_all(ray, rm_core::PickOptions::default());
+            serde_json::json!({
+                "hit": hits.first(),
+                "hits": hits,
+            })
+        }
+        None => serde_json::Value::Null,
+    };
+    let snapshot = rm_core::world::scene_snapshot(&evaluation);
+    log_event(serde_json::json!({
+        "event": "project.world",
+        "path": file.display().to_string(),
+        "name": project.name,
+        "scene": if project.is_multi_scene() { Some(scene) } else { None },
+        "frame": frame,
+        "active_layers": view.active_layers,
+        "nodes": nodes,
+        "node_count": evaluation.nodes.len(),
+        "stats": evaluation.stats,
+        "snapshot_hash": snapshot.hash,
+        "prefabs": project.prefabs.iter().map(|p| p.id.clone()).collect::<Vec<_>>(),
+        "pick": pick_json,
+    }));
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2000,6 +2141,27 @@ fn run(cli: Cli) -> Result<(), CliError> {
         Command::Plugin { command } => wave5::cmd_plugin(command),
         Command::Worker { command } => wave5::cmd_worker(command),
         Command::Queue { command } => wave5::cmd_queue(command),
+        Command::World {
+            project,
+            scene,
+            frame,
+            tag,
+            kind,
+            name,
+            layer,
+            pick,
+            stats,
+        } => cmd_world(
+            &project,
+            scene,
+            frame,
+            tag.as_deref(),
+            kind.as_deref(),
+            name.as_deref(),
+            layer.as_deref(),
+            pick.as_deref(),
+            stats,
+        ),
         Command::Script { command } => script_cmd::cmd_script(command),
         Command::Mcp { args } => {
             let code = rm_mcp::run_stdio_from_args(&args);

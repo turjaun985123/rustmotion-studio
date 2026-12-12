@@ -7,6 +7,14 @@
 #![forbid(unsafe_code)]
 
 pub mod governance;
+pub mod world;
+
+pub use world::{
+    Aabb, BoundingSphere, ColliderKind, DebugVisualization, EvaluatedNode, LightKind, Mat4,
+    NodeComponent, NodeKind, NodeQuery, NodeSource, PhysicsBodyKind, PickHit, PickOptions,
+    PrefabDef, PrefabOverride, Ray, SceneNode, SceneSnapshot, SpatialIndex, WorldError,
+    WorldEvaluation, WorldStats,
+};
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -1535,6 +1543,12 @@ pub struct Scene {
     pub transitions: Vec<Transition>,
     #[serde(default)]
     pub groups: Vec<Group>,
+    /// Wave 9 scene-graph nodes (additive; empty in older files).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub nodes: Vec<SceneNode>,
+    /// Wave 9 active render layers; empty means all layers render.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub active_layers: Vec<String>,
     /// Wave 3 look (PBR/post/fog/profile).
     #[serde(default)]
     pub look: LookSettings,
@@ -1561,6 +1575,8 @@ impl Scene {
             layers: Vec::new(),
             transitions: Vec::new(),
             groups: Vec::new(),
+            nodes: Vec::new(),
+            active_layers: Vec::new(),
             look: LookSettings::default(),
         }
     }
@@ -1637,6 +1653,17 @@ pub struct Project {
     /// multi-scene projects carry groups per scene).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<Group>,
+    /// Wave 9 scene-graph nodes for the single-scene form
+    /// (multi-scene projects carry nodes per scene).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub nodes: Vec<SceneNode>,
+    /// Wave 9 prefab definitions, project-global: instances in
+    /// any scene reference these by id/UID.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prefabs: Vec<PrefabDef>,
+    /// Wave 9 active render layers (single-scene form).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub active_layers: Vec<String>,
     /// Multi-scene sequence (format v4+). When non-empty, the
     /// top-level per-scene fields above must be empty and each
     /// scene carries its own content; `duration_frames` is the
@@ -1713,7 +1740,30 @@ impl Project {
 
     /// Serialize to pretty RON (used by `rustmotion new`).
     pub fn to_ron(&self) -> Result<String, ProjectError> {
-        ron::ser::to_string_pretty(self, ron::ser::PrettyConfig::new())
+        // Deterministic serialization (RM-1183): nodes emit in
+        // canonical DFS order with parents normalized to UIDs,
+        // prefabs sorted by id. Projects without nodes/prefabs
+        // serialize exactly as before.
+        let mut canonical;
+        let project = if self.nodes.is_empty()
+            && self.prefabs.is_empty()
+            && self.scenes.iter().all(|scene| scene.nodes.is_empty())
+        {
+            self
+        } else {
+            canonical = self.clone();
+            canonical.normalize_node_parents();
+            canonical.nodes = world::canonical_node_order(&canonical.nodes);
+            for scene in &mut canonical.scenes {
+                scene.nodes = world::canonical_node_order(&scene.nodes);
+            }
+            for prefab in &mut canonical.prefabs {
+                prefab.nodes = world::canonical_node_order(&prefab.nodes);
+            }
+            canonical.prefabs.sort_by(|a, b| a.id.cmp(&b.id));
+            &canonical
+        };
+        ron::ser::to_string_pretty(project, ron::ser::PrettyConfig::new())
             .map_err(|e| ProjectError::Validation(format!("cannot serialize project to RON: {e}")))
     }
 
@@ -1730,10 +1780,13 @@ impl Project {
             && (!self.scenes.is_empty()
                 || !self.sequence_transitions.is_empty()
                 || !self.assets.is_empty()
-                || !self.groups.is_empty())
+                || !self.groups.is_empty()
+                || !self.nodes.is_empty()
+                || !self.prefabs.is_empty()
+                || !self.active_layers.is_empty())
         {
             return bad(
-                "scenes, sequence_transitions, assets, and groups require format_version 4".into(),
+                "scenes, sequence_transitions, assets, groups, nodes, prefabs, and active_layers require format_version 4".into(),
             );
         }
         // Markers/regions are project-global and checked here, at
@@ -1742,10 +1795,18 @@ impl Project {
         // scene view carries the same markers against the scene's
         // shorter duration and must not re-check them.
         self.validate_markers_regions()?;
+        world::validate_prefabs(&self.prefabs)
+            .map_err(|e| ProjectError::Validation(e.to_string()))?;
         if self.format_version >= 4 && !self.scenes.is_empty() {
             return self.validate_v4();
         }
-        self.validate_single_scene()
+        self.validate_single_scene()?;
+        // Single-scene form: the implicit scene is "scene-1"
+        // (the id migration assigns), so scene references must
+        // target it; multi-scene targets check in validate_v4.
+        world::validate_scene_refs(&self.nodes, &["scene-1".to_string()])
+            .map_err(|e| ProjectError::Validation(e.to_string()))?;
+        Ok(())
     }
 
     fn validate_markers_regions(&self) -> Result<(), ProjectError> {
@@ -1813,6 +1874,8 @@ impl Project {
             || !self.layers.is_empty()
             || !self.transitions.is_empty()
             || !self.groups.is_empty()
+            || !self.nodes.is_empty()
+            || !self.active_layers.is_empty()
         {
             return bad(
                 "format_version 4 multi-scene projects must put content inside scenes,                  not at top level"
@@ -1893,6 +1956,17 @@ impl Project {
             if !uid.is_empty() && !uids.insert(uid) {
                 return bad(format!("duplicate entity uid '{uid}'"));
             }
+        }
+        // Scene-reference targets resolve against scene ids/UIDs.
+        let known_scenes: Vec<String> = self
+            .scenes
+            .iter()
+            .flat_map(|scene| [scene.id.clone(), scene.uid.clone()])
+            .filter(|s| !s.is_empty())
+            .collect();
+        for scene in &self.scenes {
+            world::validate_scene_refs(&scene.nodes, &known_scenes)
+                .map_err(|e| ProjectError::Validation(format!("scene '{}': {e}", scene.id)))?;
         }
         // Each scene validates as a single-scene project.
         for index in 0..self.scenes.len() {
@@ -2104,9 +2178,11 @@ impl Project {
         }
 
         for track in &self.tracks {
-            if !ids.contains(track.target.as_str()) {
+            if !ids.contains(track.target.as_str())
+                && !self.nodes.iter().any(|n| n.name == track.target)
+            {
                 return bad(format!(
-                    "animation track targets unknown object '{}'",
+                    "animation track targets unknown object or node '{}'",
                     track.target
                 ));
             }
@@ -2523,6 +2599,20 @@ impl Project {
             }
         }
 
+        // Wave 9 scene-graph nodes + active layers.
+        world::validate_nodes(&self.nodes, &self.prefabs)
+            .map_err(|e| ProjectError::Validation(e.to_string()))?;
+        {
+            let mut layers = HashSet::new();
+            for layer in &self.active_layers {
+                if layer.trim().is_empty() || !layers.insert(layer.as_str()) {
+                    return bad(format!(
+                        "active_layers contains an empty or duplicate entry '{layer}'"
+                    ));
+                }
+            }
+        }
+
         let mut transitions: Vec<&Transition> = self.transitions.iter().collect();
         transitions.sort_by_key(|t| t.start_frame);
         for transition in &transitions {
@@ -2825,6 +2915,9 @@ impl Project {
             layers: scene.layers.clone(),
             transitions: scene.transitions.clone(),
             groups: scene.groups.clone(),
+            nodes: scene.nodes.clone(),
+            prefabs: self.prefabs.clone(),
+            active_layers: scene.active_layers.clone(),
             scenes: Vec::new(),
             sequence_transitions: Vec::new(),
             assets: self.assets.clone(),
@@ -2895,6 +2988,7 @@ impl Project {
             layers: &'a [Layer],
             transitions: &'a [Transition],
             groups: &'a [Group],
+            nodes: &'a [SceneNode],
         ) {
             for e in objects {
                 collect(out, &e.uid);
@@ -2926,6 +3020,9 @@ impl Project {
             for e in groups {
                 collect(out, &e.uid);
             }
+            for e in nodes {
+                collect(out, &e.uid);
+            }
         }
         let mut out = Vec::new();
         scene_uids(
@@ -2940,6 +3037,7 @@ impl Project {
             &self.layers,
             &self.transitions,
             &self.groups,
+            &self.nodes,
         );
         for scene in &self.scenes {
             collect(&mut out, &scene.uid);
@@ -2955,6 +3053,7 @@ impl Project {
                 &scene.layers,
                 &scene.transitions,
                 &scene.groups,
+                &scene.nodes,
             );
         }
         for t in &self.sequence_transitions {
@@ -2968,6 +3067,12 @@ impl Project {
         }
         for region in &self.regions {
             collect(&mut out, &region.uid);
+        }
+        for prefab in &self.prefabs {
+            collect(&mut out, &prefab.uid);
+            for node in &prefab.nodes {
+                collect(&mut out, &node.uid);
+            }
         }
         fn light_uids<'a>(out: &mut Vec<&'a str>, lights: &'a Lights) {
             for light in &lights.point {
@@ -3010,6 +3115,7 @@ impl Project {
             layers: &mut [Layer],
             transitions: &mut [Transition],
             groups: &mut [Group],
+            nodes: &mut [SceneNode],
             count: &mut usize,
         ) {
             for e in objects {
@@ -3067,6 +3173,14 @@ impl Project {
             for e in groups {
                 assign(&mut e.uid, "group", format!("{prefix}/{}", e.id), count);
             }
+            for e in nodes {
+                assign(
+                    &mut e.uid,
+                    "node",
+                    format!("{prefix}/{}:{}", e.kind.as_str(), e.name),
+                    count,
+                );
+            }
         }
         let mut count = 0usize;
         scene_assign(
@@ -3081,6 +3195,7 @@ impl Project {
             &mut self.layers,
             &mut self.transitions,
             &mut self.groups,
+            &mut self.nodes,
             &mut count,
         );
         for scene in &mut self.scenes {
@@ -3098,6 +3213,7 @@ impl Project {
                 &mut scene.layers,
                 &mut scene.transitions,
                 &mut scene.groups,
+                &mut scene.nodes,
                 &mut count,
             );
         }
@@ -3150,7 +3266,46 @@ impl Project {
             let prefix = scene.id.clone();
             light_assign(&prefix, &mut scene.lights, &mut count);
         }
+        for prefab in &mut self.prefabs {
+            assign(&mut prefab.uid, "prefab", prefab.id.clone(), &mut count);
+            for node in &mut prefab.nodes {
+                assign(
+                    &mut node.uid,
+                    "node",
+                    format!("prefab:{}/{}:{}", prefab.id, node.kind.as_str(), node.name),
+                    &mut count,
+                );
+            }
+        }
+        self.normalize_node_parents();
         count
+    }
+
+    /// Rewrite node parent references given as names to UIDs
+    /// (authoring convenience; saved form is always UIDs).
+    /// Unknown references are left untouched for validation.
+    pub fn normalize_node_parents(&mut self) {
+        fn normalize(nodes: &mut [SceneNode]) {
+            let by_name: std::collections::HashMap<String, String> = nodes
+                .iter()
+                .filter(|n| !n.uid.is_empty())
+                .map(|n| (n.name.clone(), n.uid.clone()))
+                .collect();
+            for node in nodes {
+                if let Some(parent) = &node.parent {
+                    if let Some(uid) = by_name.get(parent) {
+                        node.parent = Some(uid.clone());
+                    }
+                }
+            }
+        }
+        normalize(&mut self.nodes);
+        for scene in &mut self.scenes {
+            normalize(&mut scene.nodes);
+        }
+        for prefab in &mut self.prefabs {
+            normalize(&mut prefab.nodes);
+        }
     }
 
     /// All asset paths referenced by entities (characters, audio,
@@ -3197,6 +3352,48 @@ impl Project {
                 &scene.dialogue,
                 &scene.layers,
             );
+        }
+        fn node_assets(out: &mut Vec<String>, nodes: &[SceneNode]) {
+            for node in nodes {
+                match &node.kind {
+                    NodeKind::Character { asset, .. } | NodeKind::Sprite { asset, .. } => {
+                        out.push(canonical_asset_path(asset));
+                    }
+                    NodeKind::Audio {
+                        clip: Some(asset), ..
+                    } => out.push(canonical_asset_path(asset)),
+                    NodeKind::Rig {
+                        skeleton_asset: Some(asset),
+                        ..
+                    } => out.push(canonical_asset_path(asset)),
+                    _ => {}
+                }
+                for component in &node.components {
+                    match component {
+                        NodeComponent::Audio {
+                            clip: Some(clip), ..
+                        } => out.push(canonical_asset_path(clip)),
+                        NodeComponent::Script { script, .. } => {
+                            if script.contains('/') || script.contains('.') {
+                                out.push(canonical_asset_path(script));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        node_assets(&mut out, &self.nodes);
+        for scene in &self.scenes {
+            node_assets(&mut out, &scene.nodes);
+        }
+        for prefab in &self.prefabs {
+            node_assets(&mut out, &prefab.nodes);
+            for dependency in &prefab.dependencies {
+                if dependency.contains('/') || dependency.contains('.') {
+                    out.push(canonical_asset_path(dependency));
+                }
+            }
         }
         if let Some(font) = self
             .subtitle_style
@@ -3271,6 +3468,8 @@ impl Project {
                 layers: std::mem::take(&mut project.layers),
                 transitions: std::mem::take(&mut project.transitions),
                 groups: std::mem::take(&mut project.groups),
+                nodes: std::mem::take(&mut project.nodes),
+                active_layers: std::mem::take(&mut project.active_layers),
                 look: project.look,
             };
             project.scenes = vec![scene];
@@ -3302,6 +3501,21 @@ impl Project {
     /// migration). Multi-scene projects cannot downgrade; the
     /// error says so instead of silently dropping scenes.
     pub fn downgrade_to_v3(&self) -> Result<Project, ProjectError> {
+        // The world model is v4-only: refuse rather than silently
+        // dropping nodes/prefabs (RM-1199).
+        if !self.nodes.is_empty()
+            || !self.prefabs.is_empty()
+            || !self.active_layers.is_empty()
+            || self
+                .scenes
+                .iter()
+                .any(|scene| !scene.nodes.is_empty() || !scene.active_layers.is_empty())
+        {
+            return Err(ProjectError::Validation(
+                "cannot downgrade to format v3: project uses the v4 scene graph (nodes/prefabs)"
+                    .into(),
+            ));
+        }
         if self.scenes.len() > 1 {
             return Err(ProjectError::Validation(format!(
                 "cannot downgrade a {}-scene project to format v3 (single-scene only)",
@@ -3385,10 +3599,154 @@ impl Project {
         if let Some(object) = self.objects.iter().find(|o| o.id == id) {
             return Some(self.evaluated_transform(object, frame).position);
         }
-        self.characters.iter().find(|c| c.id == id).map(|c| {
-            self.world_transform(c.transform, c.parent.as_deref())
-                .position
+        if let Some(character) = self.characters.iter().find(|c| c.id == id) {
+            return Some(
+                self.world_transform(character.transform, character.parent.as_deref())
+                    .position,
+            );
+        }
+        // Wave 9: camera look targets may name a scene node.
+        let evaluation = self.node_evaluation(frame);
+        evaluation.get(id).map(|node| node.world_position())
+    }
+
+    /// Evaluate the scene graph (Wave 9) at a frame: authored
+    /// nodes expanded through prefabs, world transforms/bounds
+    /// computed, animation tracks targeting node names applied
+    /// to their local transforms. Assumes a validated project.
+    pub fn node_evaluation(&self, frame: u64) -> WorldEvaluation {
+        let mut overrides: std::collections::HashMap<String, Transform> =
+            std::collections::HashMap::new();
+        for node in &self.nodes {
+            let mut transform = node.transform;
+            let mut touched = false;
+            for track in self.tracks.iter().filter(|t| t.target == node.name) {
+                let value = Vec3::from_array(track.to_track().sample_frame(frame, self.fps));
+                match track.property {
+                    AnimatedProperty::Position => transform.position = value,
+                    AnimatedProperty::RotationEulerDeg => transform.rotation_euler_deg = value,
+                    AnimatedProperty::Scale => transform.scale = value,
+                }
+                touched = true;
+            }
+            if touched {
+                overrides.insert(node.identity(), transform);
+            }
+        }
+        world::evaluate_nodes(&self.nodes, &self.prefabs, &overrides)
+    }
+
+    /// Node counts + evaluation counters for this (single-scene)
+    /// project at a frame.
+    pub fn scene_stats(&self, frame: u64) -> WorldStats {
+        self.node_evaluation(frame).stats
+    }
+
+    /// Whether a node's layers pass the active-layer filter:
+    /// empty active set renders everything; an unlayered node
+    /// always renders; otherwise intersection is required.
+    pub fn node_layer_active(&self, node: &SceneNode) -> bool {
+        self.layers_active(&node.layers)
+    }
+
+    /// Active-layer test for a node's layer list.
+    pub fn layers_active(&self, layers: &[String]) -> bool {
+        self.active_layers.is_empty()
+            || layers.is_empty()
+            || layers
+                .iter()
+                .any(|layer| self.active_layers.contains(layer))
+    }
+
+    /// The active camera node, if any (first in evaluation order
+    /// with `active: true`, visible and render-enabled).
+    pub fn active_camera_node(&self, frame: u64) -> Option<EvaluatedNode> {
+        self.node_evaluation(frame).nodes.into_iter().find(|e| {
+            matches!(e.kind, NodeKind::Camera { active: true, .. }) && e.visible && e.render_enabled
         })
+    }
+
+    /// Lights for rendering: legacy lights merged with visible,
+    /// render-enabled, layer-active light nodes. With no light
+    /// nodes this returns the legacy lights unchanged, so older
+    /// projects render bit-identically.
+    pub fn effective_lights(&self, frame: u64) -> Lights {
+        let mut lights = self.lights.clone();
+        if self.nodes.is_empty() {
+            return lights;
+        }
+        let evaluation = self.node_evaluation(frame);
+        for entry in &evaluation.nodes {
+            let NodeKind::Light {
+                light,
+                color,
+                intensity,
+                range,
+                direction,
+                inner_cone_degrees: inner_cone_deg,
+                outer_cone_degrees: outer_cone_deg,
+                cast_shadow,
+                ..
+            } = &entry.kind
+            else {
+                continue;
+            };
+            if !entry.visible || !entry.render_enabled || !self.layers_active(&entry.layers) {
+                continue;
+            }
+            let position = entry.world_transform.position;
+            let travel = rotate_euler_deg(*direction, entry.world_transform.rotation_euler_deg);
+            match light {
+                LightKind::Point | LightKind::Area => {
+                    // Area lights approximate as points until the
+                    // renderer grows area support (RM-1169 partial).
+                    lights.point.push(PointLight {
+                        uid: entry.uid.clone(),
+                        id: entry.name.clone(),
+                        position,
+                        color: *color,
+                        intensity: *intensity,
+                        range: *range,
+                    });
+                }
+                LightKind::Spot => {
+                    lights.spot.push(SpotLight {
+                        uid: entry.uid.clone(),
+                        id: entry.name.clone(),
+                        position,
+                        direction: travel,
+                        color: *color,
+                        intensity: *intensity,
+                        range: *range,
+                        inner_cone_degrees: *inner_cone_deg,
+                        outer_cone_degrees: *outer_cone_deg,
+                    });
+                }
+                LightKind::Ambient => {
+                    lights.ambient.color = Color::new(
+                        (lights.ambient.color.r + color.r * intensity).clamp(0.0, 1.0),
+                        (lights.ambient.color.g + color.g * intensity).clamp(0.0, 1.0),
+                        (lights.ambient.color.b + color.b * intensity).clamp(0.0, 1.0),
+                        1.0,
+                    );
+                }
+                LightKind::Directional => {
+                    if lights.directional.is_none() {
+                        // Legacy directional direction points TOWARD
+                        // the light; node direction is travel.
+                        lights.directional = Some(DirectionalLight {
+                            direction: Vec3::new(-travel.x, -travel.y, -travel.z),
+                            color: *color,
+                            intensity: *intensity,
+                            cast_shadow: *cast_shadow,
+                            shadow_bias: default_shadow_bias(),
+                            shadow_extent: default_shadow_extent(),
+                        });
+                    }
+                }
+            }
+        }
+        lights
     }
 
     /// Camera at an exact frame: static camera with the camera
@@ -3396,6 +3754,28 @@ impl Project {
     /// frame number; safe for chunked rendering in any order.
     pub fn evaluated_camera(&self, frame: u64) -> Camera {
         let mut camera = self.camera.clone();
+        // Wave 9: an active camera node supplies the base shot
+        // (position/look-at/fov/near/far); the camera track, when
+        // present, still animates on top. No camera node = the
+        // legacy static camera, unchanged.
+        if let Some(entry) = self.active_camera_node(frame) {
+            if let NodeKind::Camera {
+                fov_degrees,
+                near,
+                far,
+                look_at,
+                ..
+            } = entry.kind
+            {
+                camera.position = entry.world_position();
+                if let Some(target) = look_at {
+                    camera.look_at = target;
+                }
+                camera.fov_degrees = fov_degrees;
+                camera.near = near;
+                camera.far = far;
+            }
+        }
         let Some(track) = &self.camera_track else {
             return camera;
         };
@@ -4324,5 +4704,127 @@ mod tests {
         let down = migrated.downgrade_to_v3().expect("downgrade");
         assert_eq!(down.markers.len(), 1);
         assert_eq!(down.markers[0].name, "Beat");
+    }
+
+    const V4_NODES: &str = r#"(
+        format_version: 4,
+        name: "nodes",
+        width: 640,
+        height: 360,
+        fps: 30,
+        duration_frames: 60,
+        nodes: [
+            (name: "set", kind: Group, tags: ["stage"]),
+            (name: "orb", kind: Mesh(geometry: Sphere,
+                material: (base_color: (r: 1.0, g: 0.4, b: 0.1, a: 1.0))),
+             parent: Some("set"),
+             transform: (position: (x: 1.0, y: 1.0, z: 0.0))),
+            (name: "cam", kind: Camera(fov_degrees: 50.0, active: true,
+                look_at: Some((x: 2.0, y: 1.0, z: 0.0)), shot: "wide"),
+             transform: (position: (x: 0.0, y: 2.0, z: 6.0))),
+            (name: "key", kind: Light(light: Point, intensity: 2.0, range: 9.0),
+             transform: (position: (x: 2.0, y: 3.0, z: 2.0))),
+            (name: "lamp-1", kind: PrefabInstance(prefab: "lamp", overrides: [
+                (target: "bulb", color: Some((r: 0.2, g: 0.8, b: 1.0, a: 1.0))),
+            ])),
+        ],
+        prefabs: [
+            (id: "lamp", nodes: [
+                (name: "post", kind: Mesh(geometry: Cube)),
+                (name: "bulb", kind: Mesh(geometry: Sphere), parent: Some("post"),
+                 transform: (position: (x: 0.0, y: 1.2, z: 0.0))),
+            ]),
+        ],
+        tracks: [
+            (target: "orb", property: Position, keys: [
+                (time: 0.0, value: (x: 1.0, y: 1.0, z: 0.0)),
+                (time: 1.0, value: (x: 2.0, y: 1.0, z: 0.0)),
+            ]),
+        ],
+    )"#;
+
+    #[test]
+    fn old_ron_without_nodes_loads_unchanged_and_nodes_round_trip() {
+        let old = Project::from_ron(MINIMAL).expect("v1 loads");
+        assert!(old.nodes.is_empty() && old.prefabs.is_empty());
+        assert!(old.active_layers.is_empty());
+        // No node fields are emitted for node-less projects.
+        let text = old.to_ron().expect("serialize old");
+        assert!(!text.contains("nodes"), "{text}");
+
+        let mut project = Project::from_ron(V4_NODES).expect("v4 nodes load");
+        assert_eq!(project.nodes.len(), 5);
+        assert_eq!(project.prefabs.len(), 1);
+        project.ensure_uids();
+        // Parent names normalized to UIDs on ensure/save.
+        let set_uid = project.nodes[0].uid.clone();
+        assert_eq!(project.nodes[1].parent.as_deref(), Some(set_uid.as_str()));
+        let text = project.to_ron().expect("serialize nodes");
+        let again = Project::from_ron(&text).expect("re-parse nodes");
+        assert_eq!(again.nodes.len(), 5);
+        // Deterministic: serializing twice is byte-identical.
+        assert_eq!(text, again.to_ron().expect("serialize again"));
+    }
+
+    #[test]
+    fn node_world_evaluation_camera_lights_and_track() {
+        let mut project = Project::from_ron(V4_NODES).expect("load");
+        project.ensure_uids();
+        let eval = project.node_evaluation(30);
+        let orb = eval.get("orb").expect("orb evaluated");
+        assert_eq!(orb.world_transform.position.x, 2.0, "track at 1s");
+        // Prefab expansion: bulb under lamp-1 with color override.
+        let bulb = eval
+            .nodes
+            .iter()
+            .find(|e| e.name == "bulb")
+            .expect("expanded bulb");
+        assert!(bulb.uid.contains('/'));
+        assert_eq!(bulb.world_transform.position.y, 1.2);
+        // Active camera node drives the shot, looking at the orb.
+        let camera = project.evaluated_camera(30);
+        assert_eq!(camera.position, Vec3::new(0.0, 2.0, 6.0));
+        assert_eq!(camera.fov_degrees, 50.0);
+        assert_eq!(camera.look_at.x, 2.0);
+        // Light node merges into effective lights.
+        let lights = project.effective_lights(30);
+        assert_eq!(lights.point.len(), 1);
+        assert_eq!(lights.point[0].id, "key");
+        // Stats count authored + expanded.
+        let stats = project.scene_stats(30);
+        assert_eq!(stats.authored_nodes, 5);
+        assert!(stats.expanded_nodes >= 7);
+    }
+
+    #[test]
+    fn node_validation_errors_carry_stable_codes_and_downgrade_refuses() {
+        let cycle = V4_NODES.replace(
+            "(name: \"set\", kind: Group, tags: [\"stage\"])",
+            "(name: \"set\", kind: Group, parent: Some(\"orb\"))",
+        );
+        let err = Project::from_ron(&cycle).unwrap_err().to_string();
+        assert!(err.contains("[world_cycle]"), "{err}");
+        let broken = V4_NODES.replace("prefab: \"lamp\"", "prefab: \"nope\"");
+        let err = Project::from_ron(&broken).unwrap_err().to_string();
+        assert!(err.contains("[world_broken_reference]"), "{err}");
+        // Nodes require v4.
+        let v3 = V4_NODES.replace("format_version: 4", "format_version: 3");
+        assert!(Project::from_ron(&v3).is_err());
+        // Downgrade refuses to drop the world model.
+        let project = Project::from_ron(V4_NODES).expect("load");
+        let err = project.downgrade_to_v3().unwrap_err().to_string();
+        assert!(err.contains("scene graph"), "{err}");
+        // Migration carries nodes into the wrapped scene.
+        let migrated = project.migrate_to_v4(None).expect("migrate");
+        assert_eq!(migrated.scenes.len(), 1);
+        assert_eq!(migrated.scenes[0].nodes.len(), 5);
+        assert_eq!(migrated.prefabs.len(), 1);
+        // Scene-ref to an unknown scene is rejected.
+        let bad_ref = V4_NODES.replace(
+            "(name: \"lamp-1\"",
+            "(name: \"ref\", kind: SceneRef(target_scene: \"ghost\")),\n            (name: \"lamp-1\"",
+        );
+        let err = Project::from_ron(&bad_ref).unwrap_err().to_string();
+        assert!(err.contains("[world_broken_reference]"), "{err}");
     }
 }

@@ -21,6 +21,7 @@ tested in CI — this ledger never inflates.
 | 5 | Phase 5 collaboration & ecosystem: comments/review/approvals, entity+frame diff, templates, capability-scoped plugins, worker queue with leases | CI green both jobs + two-reviewer proof + template renders + plugin denial + lease-retry assemble | **GREEN** — CI run 49016486502 on `616219b`, both jobs; 151 Rust tests + 95 vitest; editor screenshot inspected (comments panel, Bangla comment+reply, review-mode badge, Diff/Templates/Plugins tabs, no overflow). One fix round (clippy redundant closures); editor job was green on first push |
 | 7 | Plan 2 RMScript language core: rm-script lexer/parser/interpreter, scene builtins over typed edits, CLI/MCP/editor surfaces | CI green both jobs + script-built example renders/exports + error-span tests | **GREEN** — CI run 49022691235 on `9dcc8eb`, both jobs; 191 Rust tests + 102 vitest; fox-story.rms builds 3-scene Bangla project (47 edits, one atomic batch), MP4 8.00s h264+aac+mov_text, stills inspected. Five fix rounds preceded it |
 | 8 | Plan 2 RMScript runtime/tooling: bytecode VM + differential tests, capabilities/limits, debugger, profiler, REPL, LSP, packages | CI green both jobs + debugger/LSP/REPL/profile/package scripted proofs | **GREEN** — CI run 49030092150 on `4fe5f07`, both jobs; 225 Rust tests + 102 vitest; VM edits byte-identical to interpreter on fox-story (47 edits), packaged fox story applied+validated, LSP proof OK. Fifteen fix rounds preceded it |
+| 9 | Plan 2 3D scene graph & world model: explicit nodes, prefabs/scene refs, bounds/picking/spatial queries, renderer/editor/session/MCP/RMScript surfaces | CI green both jobs + golden unchanged + scene-graph showcase render/export + world query/pick proof + editor screenshot inspected | **PENDING CI** — implementation in tree; verdict, run id, commits, and exact test counts to be recorded after the gate. Items below are counted only after that green run |
 | 2 | Phase 2 project format v4 + multi-scene: scene/sequence container, stable UIDs, groups, hashed assets, migration, cross-scene transitions, editor scene UI | CI green both jobs + 3-scene MP4 + migration golden proof + MCP conformance | **GREEN** — CI run 49007101654 on `88116d3`, both jobs; 107 Rust tests + 38 vitest; three-scene-story MP4 11.00s h264+aac+mov_text, distributed multi-scene MP4 11.00s, fox-dialogue v3→v4 migration frame hamming 0 vs golden. Five fix rounds preceded it (Copy/uid, sha2 hex, slide slice, clippy, conformance discard) |
 
 ## Wave 1 — items closed (41)
@@ -407,19 +408,168 @@ reload, scheduler/tasks, WASM, type checker, or editor
 debugger UI yet; real-GPU Vega 7 + real-display verdicts
 remain the user's.
 
+## Wave 9 — items implemented for closure (29; counted after CI gate)
+
+Plan 2 workstream 04 (3D scene graph & world model), evidence:
+`crates/rm-core/src/world.rs`, rm-core project integration,
+`crates/rm-render` node draw planning/rendering,
+`crates/rm-editor-bridge/src/world.rs`,
+`crates/rm-session/src/world.rs`, `crates/rm-mcp`,
+`crates/rm-script` node builtins/queries, `crates/rm-collab`
+semantic diff, editor hierarchy/inspector/demo data,
+`projects/examples/scene-graph-showcase`, `docs/WORLD_MODEL.md`,
+CI Wave 9 showcase/world-query/pick/render/export step and
+`wave9-scene-graph-proof` artifact. The total above stays at
+135 until the CI gate is green and the verdict is recorded;
+then these 29 items bring the ledger to 164 / 10,000.
+
+- RM-1152 explicit node kinds: group, mesh, camera, light, rig,
+  character, particle, audio, overlay, plus text, sprite,
+  curve, environment, terrain, physics, scene-ref, and
+  prefab-instance kinds
+- RM-1153 stable node UIDs and deterministic sibling ordering
+  `(order, name, uid)`; parent names normalize to UIDs on save
+- RM-1154 parent-child transforms, cycle/orphan/depth validation,
+  deterministic DFS evaluation with explicit stack
+- RM-1155 local, parent-relative, world, and camera-view
+  transform conversion helpers
+- RM-1156 column-major Mat4 compose/decompose/inverse with
+  tolerance-aware shear/singularity rejection and pivot support
+- RM-1157 group nodes with pivot, transform, visibility, flags,
+  tags, metadata, and render-layer controls
+- RM-1158 scene layers as queryable strings with render-layer
+  filtering (`active_layers`) and editor/query organization
+- RM-1159 tags and string metadata on every node, queryable by
+  session/MCP/RMScript/CLI/editor filter
+- RM-1160 typed component model: renderable, animatable,
+  physics, audio, and script components; unknown kinds rejected,
+  duplicates validated
+- RM-1161 prefab definitions/instances with transform,
+  visibility, render-enabled, color, and tag overrides;
+  declared dependencies, nested instances, cycle detection
+- RM-1163 independent visible/selectable/locked/render-enabled
+  flags with inherited effective state during evaluation
+- RM-1164 node selection scoped to session/editor state, not
+  persisted as project truth
+- RM-1166 uniform-grid spatial index for AABB, radius/proximity,
+  and ray-candidate queries, tested against brute force
+- RM-1167 bounds picking with stable evaluated/source/template
+  UIDs, distance, point, normal, kind, and sorted hits
+- RM-1168 camera entities with fov/projection, near/far clipping,
+  exposure, active flag, look-at, and shot metadata; active
+  camera drives the base render camera
+- RM-1169 directional, point, spot, area, and ambient light
+  nodes merged into effective renderer lights (area approximated
+  as point, stated in docs)
+- RM-1183 deterministic world serialization: canonical node
+  order, stable references, prefabs sorted by id, empty world
+  fields omitted for legacy RON compatibility
+- RM-1184 validation for duplicate UIDs/names, broken parent/
+  prefab/scene/asset references, cycles, invalid transforms and
+  payload ranges, orphan nodes, and stable `world_*` error codes
+- RM-1185 semantic diffs for node/prefab added, removed,
+  changed, and reparented entities, including component/material
+  field changes
+- RM-1186 every world mutation is a typed editor-bridge edit,
+  undoable/audited/journaled through the session command layer
+- RM-1190 unit tests for transform math, hierarchy order,
+  validation codes, prefab expansion/overrides, flags/layers/
+  tags/bounds/picking/spatial index, camera/debug/snapshot,
+  curve/particle determinism, bridge/session/script/collab/
+  renderer/editor mirrors
+- RM-1192 stress fixture: 64-deep chain plus 50 roots × 99 mesh
+  children, deterministic snapshot hash, timing printed
+- RM-1194 deterministic scene snapshots with SHA-256 hash for
+  review/regression comparison
+- RM-1195 agent tools to create, move, group, tag, hide, lock,
+  delete, duplicate, reparent, and otherwise mutate nodes safely
+  through session/MCP, plus RMScript node builtins
+- RM-1196 prefab diagnostics: unused definitions, undeclared
+  nested/asset dependencies, instance summary, and validation
+  diagnostics for unknown/duplicate override targets
+- RM-1197 scene-reference transform/time-offset override rules
+  documented, validated, and queryable without flattening the
+  referenced scene
+- RM-1198 world-model docs with coordinate conventions,
+  transform order, node/component/prefab semantics, invariants,
+  migration, and honest limits (`docs/WORLD_MODEL.md`)
+- RM-1199 scene-schema migration support: additive v4 world
+  fields, single-scene migration moves nodes/active layers into
+  the wrapped scene, prefabs stay global, downgrade refuses to
+  drop world data
+- RM-1200 world-mutation invariants defined in docs and tested:
+  identity, parent resolution, acyclicity, finite transforms,
+  payload ranges, reference integrity, deterministic save,
+  validation-before-commit, rejected edits leave state untouched
+
+Partially advanced, **not** counted: RM-1151 (scenes/sequences
+and camera shot metadata exist; shots and reusable production
+documents are not first-class), RM-1162 (scene-reference nodes
+validate/query but the referenced scene is not rendered or
+composited through the node), RM-1165 (local/world bounds and
+recompute-on-evaluation invalidation ship; deformation-aware
+bounds do not), RM-1170 (mesh geometry/material/shadow flags
+render; skin/morph are validated data, not deformation),
+RM-1171 (curve length/sample helpers; no camera-rail playback),
+RM-1172 (text node data/bounds; no 2D/3D text layout/render),
+RM-1173 (sprite/billboard data/bounds; no textured billboard
+render), RM-1174 (audio node spatial data; no mix/dialogue-marker
+runtime), RM-1175 (rig link data; no skeleton/skinned-mesh/
+animation/IK solver), RM-1176 (particle seed/count/bounds and
+deterministic positions; no particle render pass), RM-1177
+(physics bodies/colliders validated; no joints or simulation),
+RM-1178 (environment sky/fog/wind data; no IBL or render effect),
+RM-1179 (terrain footprint plane renders; no heightfield or foot
+contact), RM-1180 (no scene streaming/activation ranges),
+RM-1181 (no scene inheritance), RM-1182 (legacy + node + prefab
+composition renders; overlay/effect node rendering incomplete),
+RM-1187 (agent queries by ID/tag/kind/name/layer/parent/subtree/
+proximity/bounds ship; material/rig-specific filters do not),
+RM-1188 (node/draw/triangle estimates ship; bones/memory do
+not), RM-1189 (debug bounds/origins/lights/camera data ship;
+bones/colliders do not), RM-1191 (showcase renders in CI; no
+committed golden statistics for the new scene yet), RM-1193
+(evaluation counters ship; dedicated world-query counters do
+not).
+
+Limits: bounds picking only, not mesh-triangle picking; camera
+exposure is stored/validated but does not drive grading; area
+lights are approximated as point lights and renderer point/spot
+caps apply; text/sprite/particle/audio/rig/physics/environment/
+overlay/curve nodes are mainly data/query/bounds surfaces;
+editor reparenting uses a parent selector, not drag-reparent,
+and prefab instances are not expanded in the editor tree;
+real-GPU Vega 7 and real-display editor verdicts remain the
+user's. CI proof is lavapipe/headless Chrome unless the recorded
+gate says otherwise.
+
 ## Next wave
 
-**Wave 9 — 3D scene graph & world model** (Plan 2 workstream
-04, RM-1151..1200): explicit node kinds, stable UUIDs and
-child ordering, parent-child transforms with cycle detection,
-local/world/view transform helpers, groups/layers/tags,
-component model, prefabs and scene references, bounds and
-picking, camera/light/mesh/rig node definitions, deterministic
-serialization + validation invariants, semantic diffs,
-undoable mutations, agent scene queries and node tools,
-golden/stress fixtures, world-model docs. Justification:
-scripting now has a trustworthy runtime; the world model is
-the substrate every later workstream (renderer parity,
-animation, rigging, editor viewport, web runtime) builds on,
-and today's implicit object/character lists are its main
-structural debt.
+**Wave 10 — Renderer, WebGPU & Three.js parity** (Plan 2
+workstream 05, RM-1201..1250): define the render graph and
+renderer contract; adapter enumeration/scoring/device selection;
+WebGPU backend with capability-aware feature use and WebGL2
+fallback tier where practical; device-loss/restart handling;
+bounded command encoding and deterministic submission order;
+reusable buffers/textures/render targets/pipelines/bind groups;
+camera/lighting uniform packing; MSAA, HDR targets, explicit
+color-space conversion; depth/stencil, culling, stable sorting,
+instancing, LOD, occlusion/coarse visibility; shadow maps with
+cascades; transparency rules; post-processing graph; frame
+readback/PNG through the final renderer; frame pacing and
+presentation; limit-aware fallbacks and capability reports;
+headless, HTML canvas/offscreen-canvas, and worker rendering;
+Three.js parity fixtures and migration bridge; bounds/picking,
+animation/skinning, morph, material/texture, camera/projection,
+and light/shadow parity checks; renderer benchmarks,
+deterministic frame hashes, shader diagnostics/hot reload,
+render-graph visualization/pass timings, regression tests for
+culling/sorting/shadows/transparency/readback, renderer docs and
+native/WebGPU/WebGL2 compatibility matrix, a Three.js-style
+product-scene acceptance demo rebuilt in RMScript, and explicit
+rejection of unsupported renderer combinations. Justification:
+Wave 9 makes the world model the substrate; Wave 10 must make
+the renderer architecture and web/native parity explicit before
+materials/lighting/post, animation, rigging, editor viewport,
+and web-runtime work build further on implicit renderer
+assumptions.

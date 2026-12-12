@@ -22,7 +22,9 @@ use std::path::Path;
 use std::sync::mpsc;
 
 use rm_character::{AlphaMode, Model};
-use rm_core::{MaterialAlphaMode, Project, Vec3};
+use rm_core::{
+    MaterialAlphaMode, NodeComponent, NodeKind, PrimitiveKind, Project, SceneNode, Vec3,
+};
 use serde::Serialize;
 
 use geometry::{primitive, Vertex};
@@ -147,6 +149,9 @@ impl RenderedFrame {
 #[derive(Debug, Default)]
 pub struct LoadedAssets {
     models: HashMap<String, Model>,
+    /// Wave 9 character-node models, keyed by asset path
+    /// (texture cache keys use `node:<asset>`).
+    node_models: HashMap<String, Model>,
 }
 
 impl LoadedAssets {
@@ -207,11 +212,60 @@ impl LoadedAssets {
                 models.insert(character.id.clone(), model);
             }
         }
-        Ok(LoadedAssets { models })
+        // Wave 9: character nodes (authored + prefab templates)
+        // load by asset path; clip names validate up front.
+        let mut node_models: HashMap<String, Model> = HashMap::new();
+        let mut node_clips: Vec<(String, String, String)> = Vec::new();
+        fn collect_node_assets(nodes: &[SceneNode], out: &mut Vec<(String, String, String)>) {
+            for node in nodes {
+                if let NodeKind::Character { asset, clip } = &node.kind {
+                    out.push((
+                        node.name.clone(),
+                        asset.clone(),
+                        clip.clone().unwrap_or_default(),
+                    ));
+                }
+            }
+        }
+        for scene_project in &scene_projects {
+            collect_node_assets(&scene_project.nodes, &mut node_clips);
+        }
+        for prefab in &project.prefabs {
+            collect_node_assets(&prefab.nodes, &mut node_clips);
+        }
+        for (name, asset, clip) in node_clips {
+            if !node_models.contains_key(&asset) {
+                let path = rm_core::resolve_asset_path(project_dir, &asset)
+                    .map_err(|e| RenderError::Asset(e.to_string()))?;
+                let model = Model::load(&path).map_err(|e| {
+                    RenderError::Asset(format!(
+                        "character node '{name}' asset {}: {e}",
+                        path.display()
+                    ))
+                })?;
+                node_models.insert(asset.clone(), model);
+            }
+            if !clip.is_empty() {
+                let model = &node_models[&asset];
+                if model.clip(&clip).is_none() {
+                    return Err(RenderError::Asset(format!(
+                        "character node '{name}' references unknown clip '{clip}' in {asset}"
+                    )));
+                }
+            }
+        }
+        Ok(LoadedAssets {
+            models,
+            node_models,
+        })
     }
 
     pub fn model(&self, character_id: &str) -> Option<&Model> {
         self.models.get(character_id)
+    }
+
+    pub fn node_model(&self, asset: &str) -> Option<&Model> {
+        self.node_models.get(asset)
     }
 
     pub fn len(&self) -> usize {
@@ -243,6 +297,28 @@ pub(crate) struct DrawItem {
     pub(crate) receive_shadow: bool,
     /// World-space centroid (model translation) for sorting.
     pub(crate) centroid: Vec3,
+}
+
+/// Names of scene-graph nodes that would draw at a frame
+/// (mesh/character/terrain/renderable-component, visible,
+/// render-enabled, layer-active), in evaluation order.
+/// GPU-free proof of node draw selection for tests and agents.
+pub fn planned_node_draws(project: &Project, frame: u64) -> Vec<String> {
+    if project.nodes.is_empty() {
+        return Vec::new();
+    }
+    project
+        .node_evaluation(frame)
+        .nodes
+        .iter()
+        .filter(|entry| {
+            entry.visible
+                && entry.render_enabled
+                && project.layers_active(&entry.layers)
+                && entry.is_renderable()
+        })
+        .map(|entry| entry.name.clone())
+        .collect()
 }
 
 pub struct Renderer {
@@ -515,7 +591,11 @@ impl Renderer {
 
     /// Upload (once, cached) a character texture and return its view.
     fn texture_view(&self, assets: &LoadedAssets, key: &(String, usize)) -> wgpu::TextureView {
-        let Some(model) = assets.model(&key.0) else {
+        let model = match key.0.strip_prefix("node:") {
+            Some(asset) => assets.node_model(asset),
+            None => assets.model(&key.0),
+        };
+        let Some(model) = model else {
             return self.white_texture_view.clone();
         };
         let Some(texture) = model.textures.get(key.1) else {
@@ -702,6 +782,162 @@ impl Renderer {
                 });
             }
         }
+        // Wave 9 scene-graph nodes, appended after legacy objects
+        // and characters so node-less projects keep the exact
+        // legacy draw order (golden-identical).
+        if !project.nodes.is_empty() {
+            let evaluation = project.node_evaluation(frame);
+            for entry in &evaluation.nodes {
+                if !entry.visible || !entry.render_enabled || !project.layers_active(&entry.layers)
+                {
+                    continue;
+                }
+                let world = entry.world_transform;
+                let model_matrix = Mat4(entry.world_matrix.0);
+                // Renderable component on a non-mesh node draws
+                // its geometry at the node transform.
+                let renderable = entry.components.iter().find_map(|c| match c {
+                    NodeComponent::Renderable { geometry, material } => {
+                        Some((*geometry, *material))
+                    }
+                    _ => None,
+                });
+                let primitive_draw = match &entry.kind {
+                    NodeKind::Mesh {
+                        geometry, material, ..
+                    } => Some((*geometry, *material, Vec3::ONE)),
+                    NodeKind::Terrain { size, material } => Some((
+                        PrimitiveKind::Plane,
+                        *material,
+                        Vec3::new(size.x, 1.0, size.z),
+                    )),
+                    _ => renderable.map(|(g, m)| (g, m, Vec3::ONE)),
+                };
+                if let Some((geometry, material, extra_scale)) = primitive_draw {
+                    let mesh = primitive(geometry);
+                    let base = material.base_color;
+                    let model = if extra_scale == Vec3::ONE {
+                        model_matrix
+                    } else {
+                        model_matrix * Mat4::scale(extra_scale)
+                    };
+                    items.push(DrawItem {
+                        vertices: mesh.vertices,
+                        indices: mesh.indices,
+                        model,
+                        base_color: [base.r, base.g, base.b, base.a],
+                        alpha_cutoff: match material.alpha_mode {
+                            MaterialAlphaMode::Mask => material.alpha_cutoff,
+                            _ => -1.0,
+                        },
+                        double_sided: material.double_sided,
+                        texture_key: None,
+                        metallic: material.metallic,
+                        roughness: material.roughness,
+                        emissive: [
+                            material.emissive.r,
+                            material.emissive.g,
+                            material.emissive.b,
+                        ],
+                        transparent: material.alpha_mode == MaterialAlphaMode::Blend,
+                        cast_shadow: material.cast_shadow,
+                        receive_shadow: material.receive_shadow,
+                        centroid: world.position,
+                    });
+                    continue;
+                }
+                if let NodeKind::Character { asset, clip } = &entry.kind {
+                    let model = assets.node_model(asset).ok_or_else(|| {
+                        RenderError::Asset(format!(
+                            "character node '{}' asset {asset} not loaded; use LoadedAssets::load",
+                            entry.name
+                        ))
+                    })?;
+                    let pose = match clip {
+                        Some(clip_name) => {
+                            let clip = model.clip(clip_name).ok_or_else(|| {
+                                RenderError::Asset(format!(
+                                    "character node '{}' references unknown clip '{clip_name}'",
+                                    entry.name
+                                ))
+                            })?;
+                            let time = frame as f32 / project.fps.max(1) as f32;
+                            let wrapped = if clip.duration > 0.0 {
+                                time % clip.duration
+                            } else {
+                                0.0
+                            };
+                            model.sample_clip(clip, wrapped)
+                        }
+                        None => model.rest_pose(),
+                    };
+                    for prim in model.skin(&pose) {
+                        let material = prim.material.and_then(|index| model.materials.get(index));
+                        let (
+                            base_color,
+                            alpha_cutoff,
+                            double_sided,
+                            texture_key,
+                            metallic,
+                            roughness,
+                            emissive,
+                            transparent,
+                        ) = match material {
+                            Some(material) => (
+                                material.base_color,
+                                match material.alpha_mode {
+                                    AlphaMode::Opaque | AlphaMode::Blend => -1.0,
+                                    AlphaMode::Mask { cutoff } => cutoff,
+                                },
+                                material.double_sided,
+                                material
+                                    .base_color_texture
+                                    .map(|index| (format!("node:{asset}"), index)),
+                                material.metallic,
+                                material.roughness,
+                                material.emissive,
+                                material.alpha_mode == AlphaMode::Blend,
+                            ),
+                            None => (
+                                [1.0, 1.0, 1.0, 1.0],
+                                -1.0,
+                                false,
+                                None,
+                                0.0,
+                                0.85,
+                                [0.0; 3],
+                                false,
+                            ),
+                        };
+                        items.push(DrawItem {
+                            vertices: prim
+                                .vertices
+                                .iter()
+                                .map(|v| Vertex {
+                                    position: v.position,
+                                    normal: v.normal,
+                                    uv: v.uv,
+                                    color: v.color,
+                                })
+                                .collect(),
+                            indices: prim.indices,
+                            model: model_matrix,
+                            base_color,
+                            alpha_cutoff,
+                            double_sided,
+                            texture_key,
+                            metallic,
+                            roughness,
+                            emissive,
+                            transparent,
+                            cast_shadow: true,
+                            receive_shadow: true,
+                            centroid: world.position,
+                        });
+                    }
+                }
+            }
+        }
         Ok(items)
     }
 
@@ -808,8 +1044,11 @@ impl Renderer {
         width: u32,
         height: u32,
     ) -> Result<RenderedFrame, RenderError> {
-        if project.look.advanced(&project.lights) {
-            return advanced::render_advanced(self, project, assets, frame, width, height);
+        // Wave 9: light nodes merge into the effective lights;
+        // without them this is exactly the legacy lights.
+        let lights = project.effective_lights(frame);
+        if project.look.advanced(&lights) {
+            return advanced::render_advanced(self, project, assets, &lights, frame, width, height);
         }
         let device = &self.device;
         let mut items = self.prepare_draw_items(project, assets, frame)?;
@@ -849,11 +1088,11 @@ impl Renderer {
         let projection = Mat4::perspective(camera.fov_degrees, aspect, camera.near, camera.far);
         let view_projection = projection * view;
 
-        let (light_dir, light_color, light_intensity) = match &project.lights.directional {
+        let (light_dir, light_color, light_intensity) = match &lights.directional {
             Some(light) => (normalize(light.direction), light.color, light.intensity),
             None => (Vec3::new(0.0, 1.0, 0.0), rm_core::Color::default(), 0.0),
         };
-        let ambient = &project.lights.ambient;
+        let ambient = &lights.ambient;
 
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("rustmotion frame encoder"),
@@ -1093,5 +1332,29 @@ mod tests {
         mapped[16..24].copy_from_slice(&[9, 10, 11, 12, 13, 14, 15, 16]);
         let tight = strip_padding(&mapped, 2, 2, 16);
         assert_eq!(tight, (1..=16).collect::<Vec<u8>>());
+    }
+
+    #[test]
+    fn planned_node_draws_skip_hidden_disabled_and_inactive_layers() {
+        let text = r#"(
+            format_version: 4, name: "n", width: 640, height: 360,
+            fps: 30, duration_frames: 60,
+            active_layers: ["render:main"],
+            nodes: [
+                (name: "set", kind: Group),
+                (name: "tower", kind: Mesh(geometry: Cube), parent: Some("set"),
+                 layers: ["render:main"]),
+                (name: "hidden", kind: Mesh(geometry: Cube), visible: false),
+                (name: "ghost", kind: Mesh(geometry: Sphere), render_enabled: false),
+                (name: "off-layer", kind: Mesh(geometry: Cube),
+                 layers: ["render:extra"]),
+                (name: "lamp-1", kind: PrefabInstance(prefab: "lamp")),
+            ],
+            prefabs: [(id: "lamp", nodes: [
+                (name: "bulb", kind: Mesh(geometry: Sphere)),
+            ])],
+        )"#;
+        let project = Project::from_ron(text).expect("load");
+        assert_eq!(planned_node_draws(&project, 0), ["tower", "bulb"]);
     }
 }

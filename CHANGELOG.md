@@ -6,9 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-The 10,000-item program (`PROGRAM_STATUS.md`): six waves on top
-of 0.1.0, each closed only on a green GitHub Actions run with
-the counts recorded in `docs/dashboard/trend.json`. CI proof is
+The 10,000-item program (`PROGRAM_STATUS.md`): waves on top of
+0.1.0, each closed only on a green GitHub Actions run with the
+counts recorded in `PROGRAM_STATUS.md` and
+`docs/dashboard/trend.json`. CI proof is
 Mesa llvmpipe software Vulkan unless stated otherwise;
 real-GPU rendering and real-display editor interaction remain
 verified on user hardware, not in CI.
@@ -63,6 +64,21 @@ verified on user hardware, not in CI.
   regression dashboard (`scripts/dashboard.py`,
   `docs/dashboard/`) tracking test counts and items closed per
   wave.
+
+- **Wave 9 — 3D scene graph & world model.** Additive v4 node
+  graph with explicit kinds, stable UIDs, deterministic sibling
+  order/evaluation, pivots, independent flags, layers/tags/
+  metadata, typed components, prefabs with overrides and
+  dependency diagnostics, scene-reference nodes, bounds/spatial
+  queries/picking, camera/light/mesh/character/terrain node
+  rendering, typed editor/session/MCP/RMScript mutations and
+  queries, editor hierarchy/inspector, semantic node/prefab
+  diffs, `rustmotion world`, and the scene-graph-showcase
+  example. Legacy projects without node fields keep their
+  existing serialization/render path. See `docs/WORLD_MODEL.md`
+  for the honest partials (scene references not rendered, area
+  lights approximated as point, several kinds data/query-only,
+  bounds picking rather than triangle picking).
 
 ### Known limits
 

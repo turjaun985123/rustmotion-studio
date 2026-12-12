@@ -89,6 +89,9 @@ pub fn builtin_names() -> &'static [&'static str] {
         "scene_summary",
         "timeline_summary",
         "validate",
+        "scene_nodes",
+        "node_query",
+        "scene_stats",
         // Scene construction (collect typed edits)
         "set_project",
         "add_scene",
@@ -119,6 +122,17 @@ pub fn builtin_names() -> &'static [&'static str] {
         "add_marker",
         "add_region",
         "apply_edit",
+        // Scene graph (Wave 9)
+        "add_node",
+        "move_node",
+        "tag_node",
+        "set_node_flags",
+        "reparent_node",
+        "delete_node",
+        "group_nodes",
+        "instantiate_prefab",
+        "add_scene_ref",
+        "add_prefab",
         // Timeline helpers
         "at",
         "over",
@@ -408,7 +422,8 @@ fn push_edit(ctx: &mut dyn CallContext, edit: Json, span: Span) -> ScriptResult<
 /// `read`. No builtin requires `export` yet.
 pub fn builtin_capability(name: &str) -> Option<&'static str> {
     match name {
-        "state" | "scene_summary" | "timeline_summary" | "validate" => Some("query"),
+        "state" | "scene_summary" | "timeline_summary" | "validate" | "scene_nodes"
+        | "node_query" | "scene_stats" => Some("query"),
         "import" => Some("read"),
         "set_project"
         | "add_scene"
@@ -438,7 +453,17 @@ pub fn builtin_capability(name: &str) -> Option<&'static str> {
         | "keyframes"
         | "add_marker"
         | "add_region"
-        | "apply_edit" => Some("write"),
+        | "apply_edit"
+        | "add_node"
+        | "move_node"
+        | "tag_node"
+        | "set_node_flags"
+        | "reparent_node"
+        | "delete_node"
+        | "group_nodes"
+        | "instantiate_prefab"
+        | "add_scene_ref"
+        | "add_prefab" => Some("write"),
         _ => None,
     }
 }
@@ -1192,6 +1217,17 @@ pub fn call_builtin(
             Ok(Value::String(args[0].type_name().to_string()))
         }
         // -- host queries --
+        "scene_nodes" | "node_query" | "scene_stats" => {
+            arity(name, &args, "0 or 1", args.len() <= 1, span)?;
+            let query_args = match args.first() {
+                Some(value) => value.to_json(),
+                None => json!({}),
+            };
+            match ctx.host_query_with_args(name, &query_args) {
+                Ok(value) => Ok(Value::from_json(&value)),
+                Err(message) => Err(ScriptError::new(ErrorKind::Host, message, Some(span))),
+            }
+        }
         "state" | "scene_summary" | "timeline_summary" | "validate" => {
             arity(name, &args, "0", args.is_empty(), span)?;
             let query = if name == "state" {
@@ -1250,6 +1286,146 @@ fn seeded_unit(seed: u64, index: u64) -> f64 {
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     z ^= z >> 31;
     (z >> 11) as f64 / (1u64 << 53) as f64
+}
+
+fn string_list_json(map: &BTreeMap<String, Value>, key: &str, span: Span) -> ScriptResult<Json> {
+    match field(map, key) {
+        None => Ok(json!([])),
+        Some(Value::List(items)) => {
+            let mut out = Vec::new();
+            for item in items {
+                out.push(json!(string(item, &format!("field '{key}' entry"), span)?));
+            }
+            Ok(Json::Array(out))
+        }
+        Some(other) => Err(ScriptError::new(
+            ErrorKind::Type,
+            format!(
+                "field '{key}' must be a list of strings, got {}",
+                other.type_name()
+            ),
+            Some(span),
+        )),
+    }
+}
+
+/// NodeKind JSON from a script record (Wave 9 `add_node`).
+fn node_kind_json(map: &BTreeMap<String, Value>, span: Span) -> ScriptResult<Json> {
+    let kind = opt_str(map, "kind", "group", span)?
+        .to_ascii_lowercase()
+        .replace('-', "_");
+    let color = opt_color(map, "color", [0.8, 0.8, 0.8, 1.0], span)?;
+    let material = json!({"base_color": color});
+    let geometry = capitalized(&opt_str(map, "geometry", "cube", span)?.to_lowercase());
+    Ok(match kind.as_str() {
+        "group" => json!("Group"),
+        "mesh" => json!({"Mesh": {"geometry": geometry, "material": material}}),
+        "camera" => json!({"Camera": {
+            "fov_degrees": opt_num(map, "fov", 45.0, span)?,
+            "active": opt_bool(map, "active", false, span)?,
+            "look_at": match field(map, "look_at") {
+                Some(v) => vec3_json(v, "field 'look_at'", span)?,
+                None => Json::Null,
+            },
+            "shot": opt_str(map, "shot", "", span)?,
+        }}),
+        "light" => json!({"Light": {
+            "light": capitalized(&opt_str(map, "light", "point", span)?.to_lowercase()),
+            "color": color,
+            "intensity": opt_num(map, "intensity", 1.0, span)?,
+            "range": opt_num(map, "range", 0.0, span)?,
+            "direction": opt_vec3(map, "direction", [0.0, -1.0, 0.0], span)?,
+            "cast_shadow": opt_bool(map, "cast_shadow", false, span)?,
+        }}),
+        "character" => json!({"Character": {
+            "asset": req_str(map, "asset", "add_node", span)?,
+            "clip": field(map, "clip").map(|v| string(v, "field 'clip'", span)).transpose()?,
+        }}),
+        "rig" => json!({"Rig": {
+            "skeleton_asset": field(map, "asset").map(|v| string(v, "field 'asset'", span)).transpose()?,
+            "character": field(map, "character").map(|v| string(v, "field 'character'", span)).transpose()?,
+        }}),
+        "particle" => json!({"Particle": {
+            "seed": opt_frame(map, "seed", 0, span)?,
+            "count": opt_frame(map, "count", 0, span)?,
+            "spread": opt_num(map, "spread", 1.0, span)?,
+        }}),
+        "audio" => json!({"Audio": {
+            "clip": field(map, "asset").map(|v| string(v, "field 'asset'", span)).transpose()?,
+            "gain_db": opt_num(map, "gain_db", 0.0, span)?,
+            "spatial": opt_bool(map, "spatial", false, span)?,
+            "range": opt_num(map, "range", 0.0, span)?,
+        }}),
+        "overlay" => json!({"Overlay": {
+            "layer": field(map, "layer").map(|v| string(v, "field 'layer'", span)).transpose()?,
+        }}),
+        "text" => json!({"Text": {
+            "text": opt_str(map, "text", "", span)?,
+            "font_size_px": opt_num(map, "font_size_px", 48.0, span)?,
+            "color": color,
+        }}),
+        "sprite" => json!({"Sprite": {
+            "asset": req_str(map, "asset", "add_node", span)?,
+            "billboard": opt_bool(map, "billboard", true, span)?,
+        }}),
+        "curve" => {
+            let points = match field(map, "points") {
+                Some(Value::List(items)) => items
+                    .iter()
+                    .map(|item| vec3_json(item, "curve point", span))
+                    .collect::<ScriptResult<Vec<_>>>()?,
+                _ => Vec::new(),
+            };
+            json!({"Curve": {"points": points, "closed": opt_bool(map, "closed", false, span)?}})
+        }
+        "environment" => json!({"Environment": {
+            "sky_color": color,
+            "fog_density": opt_num(map, "fog_density", 0.0, span)?,
+        }}),
+        "terrain" => json!({"Terrain": {
+            "size": opt_vec3(map, "size", [10.0, 0.0, 10.0], span)?,
+            "material": material,
+        }}),
+        "physics" => json!({"Physics": {
+            "body": capitalized(&opt_str(map, "body", "static", span)?.to_lowercase()),
+            "mass": opt_num(map, "mass", 1.0, span)?,
+            "collider": capitalized(&opt_str(map, "collider", "box", span)?.to_lowercase()),
+        }}),
+        "scene_ref" => json!({"SceneRef": {
+            "target_scene": req_str(map, "target_scene", "add_node", span)?,
+            "time_offset_frames": opt_num(map, "time_offset_frames", 0.0, span)? as i64,
+        }}),
+        "prefab_instance" => json!({"PrefabInstance": {
+            "prefab": req_str(map, "prefab", "add_node", span)?,
+            "overrides": field(map, "overrides").map(|v| v.to_json()).unwrap_or_else(|| json!([])),
+        }}),
+        other => {
+            return Err(ScriptError::new(
+                ErrorKind::Type,
+                format!("unknown node kind '{other}'"),
+                Some(span),
+            ))
+        }
+    })
+}
+
+fn node_json(map: &BTreeMap<String, Value>, span: Span) -> ScriptResult<Json> {
+    Ok(json!({
+        "name": req_str(map, "name", "add_node", span)?,
+        "kind": node_kind_json(map, span)?,
+        "parent": field(map, "parent").map(|v| string(v, "field 'parent'", span)).transpose()?,
+        "order": opt_num(map, "order", 0.0, span)? as i64,
+        "transform": transform_json(map, span)?,
+        "pivot": opt_vec3(map, "pivot", [0.0, 0.0, 0.0], span)?,
+        "visible": opt_bool(map, "visible", true, span)?,
+        "selectable": opt_bool(map, "selectable", true, span)?,
+        "locked": opt_bool(map, "locked", false, span)?,
+        "render_enabled": opt_bool(map, "render_enabled", true, span)?,
+        "layers": string_list_json(map, "layers", span)?,
+        "tags": string_list_json(map, "tags", span)?,
+        "metadata": field(map, "metadata").map(|v| v.to_json()).unwrap_or_else(|| json!({})),
+        "components": field(map, "components").map(|v| v.to_json()).unwrap_or_else(|| json!([])),
+    }))
 }
 
 fn scene_builtin(
@@ -1550,6 +1726,129 @@ fn scene_builtin(
             "end_frame": opt_frame(&map, "end_frame", 60, span)?,
             "color": opt_color(&map, "color", [0.2, 0.6, 1.0, 1.0], span)?,
         }),
+        "add_node" => maybe_scene(
+            &map,
+            json!({"type": "addNode", "node": node_json(&map, span)?}),
+            span,
+        )?,
+        "move_node" => maybe_scene(
+            &map,
+            json!({
+                "type": "setNodeTransform",
+                "uid": req_str(&map, "uid", name, span)
+                    .or_else(|_| req_str(&map, "name", name, span))?,
+                "transform": transform_json(&map, span)?,
+                "pivot": match field(&map, "pivot") {
+                    Some(v) => vec3_json(v, "field 'pivot'", span)?,
+                    None => Json::Null,
+                },
+            }),
+            span,
+        )?,
+        "tag_node" => maybe_scene(
+            &map,
+            json!({
+                "type": "tagNode",
+                "uid": req_str(&map, "uid", name, span)
+                    .or_else(|_| req_str(&map, "name", name, span))?,
+                "tag": req_str(&map, "tag", name, span)?,
+                "present": opt_bool(&map, "present", true, span)?,
+            }),
+            span,
+        )?,
+        "set_node_flags" => maybe_scene(
+            &map,
+            json!({
+                "type": "setNodeFlags",
+                "uid": req_str(&map, "uid", name, span)
+                    .or_else(|_| req_str(&map, "name", name, span))?,
+                "visible": field(&map, "visible").map(|v| v.to_json()),
+                "selectable": field(&map, "selectable").map(|v| v.to_json()),
+                "locked": field(&map, "locked").map(|v| v.to_json()),
+                "render_enabled": field(&map, "render_enabled").map(|v| v.to_json()),
+            }),
+            span,
+        )?,
+        "reparent_node" => maybe_scene(
+            &map,
+            json!({
+                "type": "reparentNode",
+                "uid": req_str(&map, "uid", name, span)
+                    .or_else(|_| req_str(&map, "name", name, span))?,
+                "parent": field(&map, "parent").map(|v| string(v, "field 'parent'", span)).transpose()?,
+                "order": field(&map, "order").map(|v| num(v, "field 'order'", span).map(|n| n as i64)).transpose()?,
+            }),
+            span,
+        )?,
+        "delete_node" => maybe_scene(
+            &map,
+            json!({
+                "type": "deleteNode",
+                "uid": req_str(&map, "uid", name, span)
+                    .or_else(|_| req_str(&map, "name", name, span))?,
+                "cascade": opt_bool(&map, "cascade", false, span)?,
+            }),
+            span,
+        )?,
+        "group_nodes" => maybe_scene(
+            &map,
+            json!({
+                "type": "groupNodes",
+                "uids": string_list_json(&map, "uids", span)?,
+                "name": opt_str(&map, "name", "group", span)?,
+            }),
+            span,
+        )?,
+        "instantiate_prefab" => maybe_scene(
+            &map,
+            json!({
+                "type": "instantiatePrefab",
+                "prefab": req_str(&map, "prefab", name, span)?,
+                "name": opt_str(&map, "name", "instance", span)?,
+                "parent": field(&map, "parent").map(|v| string(v, "field 'parent'", span)).transpose()?,
+                "transform": transform_json(&map, span)?,
+                "overrides": field(&map, "overrides").map(|v| v.to_json()).unwrap_or_else(|| json!([])),
+            }),
+            span,
+        )?,
+        "add_scene_ref" => maybe_scene(
+            &map,
+            json!({
+                "type": "addSceneRefNode",
+                "name": opt_str(&map, "name", "scene-ref", span)?,
+                "target_scene": req_str(&map, "target_scene", name, span)?,
+                "parent": field(&map, "parent").map(|v| string(v, "field 'parent'", span)).transpose()?,
+                "transform": transform_json(&map, span)?,
+                "time_offset_frames": opt_num(&map, "time_offset_frames", 0.0, span)? as i64,
+            }),
+            span,
+        )?,
+        "add_prefab" => {
+            // Project-global: never wrapped in inScene.
+            let nodes = match field(&map, "nodes") {
+                Some(Value::List(items)) => {
+                    let mut out = Vec::new();
+                    for item in items {
+                        out.push(node_json(
+                            record(item, "prefab template node", span)?,
+                            span,
+                        )?);
+                    }
+                    out
+                }
+                _ => Vec::new(),
+            };
+            json!({
+                "type": "addPrefab",
+                "prefab": {
+                    "id": req_str(&map, "id", name, span)?,
+                    "name": opt_str(&map, "name", "", span)?,
+                    "nodes": nodes,
+                    "dependencies": string_list_json(&map, "dependencies", span)?,
+                    "description": opt_str(&map, "description", "", span)?,
+                },
+            })
+        }
         "apply_edit" => {
             // Escape hatch: the record is the Edit JSON verbatim.
             // It still goes through host validation on apply.

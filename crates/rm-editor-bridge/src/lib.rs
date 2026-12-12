@@ -16,6 +16,7 @@
 #![forbid(unsafe_code)]
 
 mod collab;
+mod world;
 
 pub use collab::{
     template_instantiate, templates_list, CommentsView, ProjectDiffView, ReviewReportView,
@@ -38,10 +39,10 @@ pub use rm_core::RenderProfile;
 use rm_core::{
     canonical_asset_path, sha256_hex, ActionClip, AnimatedProperty, AnimationTrack, AssetRef,
     AudioClip, Camera, Character, Color, CrossTransitionKind, DialogueLine, Layer, LayerKind,
-    Lights, LookSettings, Marker, Material, MaterialAlphaMode, PrimitiveKind, Project,
-    ProjectError, Region, Scene, SceneObject, SequenceTransition, SlideDirection, SubtitleCue,
-    SubtitleStyle, TextAlign, Transform, Vec2, Vec3Keyframe, CURRENT_FORMAT_VERSION,
-    PROJECT_FILE_NAME,
+    Lights, LookSettings, Marker, Material, MaterialAlphaMode, NodeComponent, PrefabDef,
+    PrefabOverride, PrimitiveKind, Project, ProjectError, Region, Scene, SceneNode, SceneObject,
+    SequenceTransition, SlideDirection, SubtitleCue, SubtitleStyle, TextAlign, Transform, Vec2,
+    Vec3, Vec3Keyframe, CURRENT_FORMAT_VERSION, PROJECT_FILE_NAME,
 };
 use rm_render::{AdapterInfo, LoadedAssets, Renderer};
 use serde::{Deserialize, Serialize};
@@ -95,6 +96,12 @@ pub struct ValidationReport {
     /// Scene count (1 for single-scene projects).
     #[serde(default)]
     pub scenes: usize,
+    /// Wave 9 scene-graph node count (authored, all scenes).
+    #[serde(default)]
+    pub nodes: usize,
+    /// Wave 9 prefab definition count.
+    #[serde(default)]
+    pub prefabs: usize,
 }
 
 /// A crash-recovery autosave newer than the project file
@@ -481,6 +488,109 @@ pub enum Edit {
         start_frame: u64,
         duration_frames: u64,
     },
+    /// Wave 9 scene-graph edits. Nodes are addressed by stable
+    /// UID or unique name; in multi-scene projects wrap in
+    /// `InScene` (prefab add/delete are project-global).
+    AddNode {
+        node: SceneNode,
+    },
+    DeleteNode {
+        uid: String,
+        /// True deletes the subtree; false reparents children
+        /// to the deleted node's parent.
+        #[serde(default)]
+        cascade: bool,
+    },
+    DuplicateNode {
+        uid: String,
+    },
+    SetNodeTransform {
+        uid: String,
+        transform: Transform,
+        #[serde(default)]
+        pivot: Option<Vec3>,
+    },
+    ReparentNode {
+        uid: String,
+        #[serde(default)]
+        parent: Option<String>,
+        #[serde(default)]
+        order: Option<i32>,
+    },
+    GroupNodes {
+        uids: Vec<String>,
+        name: String,
+    },
+    UngroupNode {
+        uid: String,
+    },
+    SetNodeFlags {
+        uid: String,
+        #[serde(default)]
+        visible: Option<bool>,
+        #[serde(default)]
+        selectable: Option<bool>,
+        #[serde(default)]
+        locked: Option<bool>,
+        #[serde(default)]
+        render_enabled: Option<bool>,
+    },
+    TagNode {
+        uid: String,
+        tag: String,
+        present: bool,
+    },
+    SetNodeLayers {
+        uid: String,
+        layers: Vec<String>,
+    },
+    SetNodeMetadata {
+        uid: String,
+        key: String,
+        #[serde(default)]
+        value: Option<String>,
+    },
+    RenameNode {
+        uid: String,
+        name: String,
+    },
+    SetNodeComponent {
+        uid: String,
+        component: NodeComponent,
+    },
+    RemoveNodeComponent {
+        uid: String,
+        component_kind: String,
+    },
+    InstantiatePrefab {
+        prefab: String,
+        name: String,
+        #[serde(default)]
+        parent: Option<String>,
+        #[serde(default)]
+        transform: Transform,
+        #[serde(default)]
+        overrides: Vec<PrefabOverride>,
+    },
+    AddSceneRefNode {
+        name: String,
+        target_scene: String,
+        #[serde(default)]
+        parent: Option<String>,
+        #[serde(default)]
+        transform: Transform,
+        #[serde(default)]
+        time_offset_frames: i64,
+    },
+    AddPrefab {
+        prefab: PrefabDef,
+    },
+    DeletePrefab {
+        id: String,
+    },
+    SetActiveLayers {
+        layers: Vec<String>,
+    },
     /// Apply an inner edit inside one scene of a multi-scene
     /// project. Inner index/id addressing is scene-local.
     InScene {
@@ -547,6 +657,9 @@ impl rm_script::ScriptHost for BridgeScriptHost {
                     "actions": project.actions.len(),
                     "dialogue_lines": project.dialogue.len(),
                     "layers": project.layers.len(),
+                    "nodes": project.nodes.len()
+                        + project.scenes.iter().map(|s| s.nodes.len()).sum::<usize>(),
+                    "prefabs": project.prefabs.len(),
                 },
             })),
             "scene_summary" => Ok(serde_json::json!({
@@ -573,6 +686,82 @@ impl rm_script::ScriptHost for BridgeScriptHost {
                 "markers": project.markers.len(),
             })),
             "project_validate" => serde_json::to_value(&self.validation).map_err(|e| e.to_string()),
+            "scene_nodes" | "node_query" | "scene_stats" => {
+                self.query_with_args(name, &serde_json::json!({}))
+            }
+            other => Err(format!("unknown script query '{other}'")),
+        }
+    }
+
+    fn query_with_args(
+        &mut self,
+        name: &str,
+        args: &serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        let project = &self.project;
+        let frame = args.get("frame").and_then(|v| v.as_u64()).unwrap_or(0);
+        let view = if project.is_multi_scene() {
+            let index = args.get("scene").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+            if index >= project.scenes.len() {
+                return Err(format!("scene index {index} out of range"));
+            }
+            project.materialize_scene(index)
+        } else {
+            project.clone()
+        };
+        let evaluation = view.node_evaluation(frame);
+        let node_json = |node: &rm_core::EvaluatedNode| {
+            serde_json::json!({
+                "uid": node.uid,
+                "name": node.name,
+                "kind": node.kind_str(),
+                "parent_uid": node.parent_uid,
+                "depth": node.depth,
+                "visible": node.visible,
+                "render_enabled": node.render_enabled,
+                "tags": node.tags,
+                "layers": node.layers,
+                "world_position": {
+                    "x": node.world_position().x,
+                    "y": node.world_position().y,
+                    "z": node.world_position().z,
+                },
+            })
+        };
+        match name {
+            "scene_nodes" => Ok(serde_json::json!({
+                "frame": frame,
+                "nodes": evaluation.nodes.iter().map(node_json).collect::<Vec<_>>(),
+                "stats": serde_json::to_value(&evaluation.stats).map_err(|e| e.to_string())?,
+            })),
+            "node_query" => {
+                let query = rm_core::NodeQuery {
+                    tag: args.get("tag").and_then(|v| v.as_str()).map(str::to_string),
+                    kind: args
+                        .get("kind")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string),
+                    name_contains: args
+                        .get("name")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string),
+                    layer: args
+                        .get("layer")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string),
+                    ..Default::default()
+                };
+                let matches: Vec<_> = evaluation
+                    .query(&query)
+                    .iter()
+                    .map(|node| node_json(node))
+                    .collect();
+                Ok(serde_json::json!({"count": matches.len(), "nodes": matches}))
+            }
+            "scene_stats" => Ok(serde_json::json!({
+                "frame": frame,
+                "stats": serde_json::to_value(&evaluation.stats).map_err(|e| e.to_string())?,
+            })),
             other => Err(format!("unknown script query '{other}'")),
         }
     }
@@ -1241,6 +1430,8 @@ fn validate_assets(project: &Project, project_dir: &Path) -> ValidationReport {
         subtitle_cues: subtitles::cues_from_project(project).len(),
         layers: sum(&|p| p.layers.len()),
         scenes: scene_views.len(),
+        nodes: sum(&|p| p.nodes.len()),
+        prefabs: project.prefabs.len(),
     };
     for problem in project.verify_assets(project_dir) {
         report.valid = false;
@@ -1413,6 +1604,9 @@ fn scaffold_project(name: &str) -> Project {
         layers: Vec::new(),
         transitions: Vec::new(),
         groups: Vec::new(),
+        nodes: Vec::new(),
+        prefabs: Vec::new(),
+        active_layers: Vec::new(),
         scenes: Vec::new(),
         sequence_transitions: Vec::new(),
         assets: Vec::new(),
@@ -1507,6 +1701,16 @@ fn dedupe_scene_uids(project: &mut Project, scene_index: usize) {
             taken.insert(a.uid.clone());
         }
     }
+    for prefab in &project.prefabs {
+        if !prefab.uid.is_empty() {
+            taken.insert(prefab.uid.clone());
+        }
+        for node in &prefab.nodes {
+            if !node.uid.is_empty() {
+                taken.insert(node.uid.clone());
+            }
+        }
+    }
     let scene = &mut project.scenes[scene_index];
     let mut uids: Vec<&mut String> = Vec::new();
     for e in &mut scene.objects {
@@ -1555,6 +1759,34 @@ fn dedupe_scene_uids(project: &mut Project, scene_index: usize) {
         }
         taken.insert(uid.clone());
     }
+    // Node UIDs dedupe separately so parent references remap.
+    let mut remap: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    for node in &mut scene.nodes {
+        if node.uid.is_empty() {
+            continue;
+        }
+        if taken.contains(node.uid.as_str()) {
+            let base = node.uid.clone();
+            for n in 2.. {
+                let candidate = rm_core::stable_uid("node", &format!("{base}#{n}"));
+                if !taken.contains(&candidate) {
+                    remap.insert(base.clone(), candidate.clone());
+                    node.uid = candidate;
+                    break;
+                }
+            }
+        }
+        taken.insert(node.uid.clone());
+    }
+    if !remap.is_empty() {
+        for node in &mut scene.nodes {
+            if let Some(parent) = &node.parent {
+                if let Some(new_parent) = remap.get(parent) {
+                    node.parent = Some(new_parent.clone());
+                }
+            }
+        }
+    }
 }
 
 fn scene_entity_uids(scene: &Scene) -> Vec<&str> {
@@ -1587,6 +1819,9 @@ fn scene_entity_uids(scene: &Scene) -> Vec<&str> {
         out.push(e.uid.as_str());
     }
     for e in &scene.groups {
+        out.push(e.uid.as_str());
+    }
+    for e in &scene.nodes {
         out.push(e.uid.as_str());
     }
     out.into_iter().filter(|uid| !uid.is_empty()).collect()
@@ -1646,6 +1881,11 @@ fn ensure_asset_inventory(project: &mut Project, path: &str, kind: &str) {
 }
 
 fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
+    if let Some(result) = world::apply_world_edit(project, edit) {
+        result?;
+        project.ensure_uids();
+        return Ok(());
+    }
     match edit {
         Edit::MoveAction { index, start_frame } => {
             get_mut(&mut project.actions, *index, "action")?.start_frame = *start_frame;
@@ -2543,6 +2783,27 @@ fn clear_scene_uids(scene: &mut Scene) {
     for e in &mut scene.groups {
         e.uid.clear();
     }
+    // Nodes keep working parent links: fresh UIDs with remap
+    // instead of clearing (parents address nodes by UID).
+    let mut remap: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    for node in &mut scene.nodes {
+        let fresh = rm_core::stable_uid(
+            "node",
+            &format!("{}/{}:{}", scene.id, node.kind.as_str(), node.name),
+        );
+        if !node.uid.is_empty() {
+            remap.insert(node.uid.clone(), fresh.clone());
+        }
+        remap.insert(node.name.clone(), fresh.clone());
+        node.uid = fresh;
+    }
+    for node in &mut scene.nodes {
+        if let Some(parent) = &node.parent {
+            if let Some(new_parent) = remap.get(parent) {
+                node.parent = Some(new_parent.clone());
+            }
+        }
+    }
 }
 
 /// Write a materialized scene project back into its scene slot.
@@ -2563,6 +2824,8 @@ fn write_back_scene(project: &mut Project, index: usize, scene_project: Project)
     scene.layers = scene_project.layers;
     scene.transitions = scene_project.transitions;
     scene.groups = scene_project.groups;
+    scene.nodes = scene_project.nodes;
+    scene.active_layers = scene_project.active_layers;
     scene.look = scene_project.look;
     if scene_project.subtitle_style.is_some() {
         project.subtitle_style = scene_project.subtitle_style;
@@ -2571,6 +2834,7 @@ fn write_back_scene(project: &mut Project, index: usize, scene_project: Project)
     // inventory (AddCharacter/AddAudio/AddImageLayer inside a
     // scene ensure entries) and markers/regions.
     project.assets = scene_project.assets;
+    project.prefabs = scene_project.prefabs;
     project.markers = scene_project.markers;
     project.regions = scene_project.regions;
     if scene_project.format_version > project.format_version {
@@ -2658,6 +2922,16 @@ fn find_uid(
     for (i, e) in project.regions.iter().enumerate() {
         if e.uid == uid {
             return Some(("region", i, e.name.clone(), None));
+        }
+    }
+    for (i, e) in project.nodes.iter().enumerate() {
+        if e.uid == uid {
+            return Some(("node", i, e.uid.clone(), None));
+        }
+    }
+    for (i, e) in project.prefabs.iter().enumerate() {
+        if e.uid == uid {
+            return Some(("prefab", i, e.id.clone(), None));
         }
     }
     None
@@ -2783,6 +3057,33 @@ fn rewrite_edit_index(
             if let Some(resolved) = property {
                 *edit_property = resolved;
             }
+        }
+        Edit::DeleteNode { uid: target, .. }
+        | Edit::DuplicateNode { uid: target }
+        | Edit::SetNodeTransform { uid: target, .. }
+        | Edit::ReparentNode { uid: target, .. }
+        | Edit::UngroupNode { uid: target }
+        | Edit::SetNodeFlags { uid: target, .. }
+        | Edit::TagNode { uid: target, .. }
+        | Edit::SetNodeLayers { uid: target, .. }
+        | Edit::SetNodeMetadata { uid: target, .. }
+        | Edit::RenameNode { uid: target, .. }
+        | Edit::SetNodeComponent { uid: target, .. }
+        | Edit::RemoveNodeComponent { uid: target, .. } => {
+            if kind != "node" {
+                return Err(EditorError::Edit(format!(
+                    "uid addresses a {kind}, not a node"
+                )));
+            }
+            *target = id.to_string();
+        }
+        Edit::DeletePrefab { id: target } => {
+            if kind != "prefab" {
+                return Err(EditorError::Edit(format!(
+                    "uid addresses a {kind}, not a prefab"
+                )));
+            }
+            *target = id.to_string();
         }
         _ => {
             return Err(EditorError::Edit(
@@ -4618,5 +4919,158 @@ mod tests {
         assert!(preview.png_base64.starts_with("iVBORw0KGgo"));
         assert!(!preview.adapter.name.is_empty());
         assert!(session.preview_frame(10_000, true).is_err());
+    }
+
+    #[test]
+    fn node_edits_group_prefab_lock_and_undo() {
+        let dir = temp_dir("nodes");
+        let mut session = EditorSession::create(&dir, "nodes").expect("create");
+        let mesh = |name: &str| {
+            let mut node = SceneNode::new(name, rm_core::NodeKind::parse("mesh").unwrap());
+            node.tags = vec!["prop".into()];
+            node
+        };
+        session
+            .apply(&Edit::AddNode {
+                node: mesh("tower"),
+            })
+            .expect("add tower");
+        session
+            .apply(&Edit::AddNode { node: mesh("orb") })
+            .expect("add orb");
+        // Duplicate name refused, session untouched.
+        assert!(session.apply(&Edit::AddNode { node: mesh("orb") }).is_err());
+        assert_eq!(session.project().nodes.len(), 2);
+        session
+            .apply(&Edit::GroupNodes {
+                uids: vec!["tower".into(), "orb".into()],
+                name: "set".into(),
+            })
+            .expect("group");
+        let set_uid = session
+            .project()
+            .nodes
+            .iter()
+            .find(|n| n.name == "set")
+            .unwrap()
+            .uid
+            .clone();
+        assert!(session
+            .project()
+            .nodes
+            .iter()
+            .filter(|n| n.name != "set")
+            .all(|n| n.parent.as_deref() == Some(set_uid.as_str())));
+        // Prefab + instance; deleting a referenced prefab refused.
+        let mut bulb = mesh("bulb");
+        bulb.parent = None;
+        session
+            .apply(&Edit::AddPrefab {
+                prefab: PrefabDef {
+                    uid: String::new(),
+                    id: "lamp".into(),
+                    name: String::new(),
+                    nodes: vec![bulb],
+                    dependencies: Vec::new(),
+                    description: String::new(),
+                },
+            })
+            .expect("add prefab");
+        session
+            .apply(&Edit::InstantiatePrefab {
+                prefab: "lamp".into(),
+                name: "lamp-1".into(),
+                parent: Some("set".into()),
+                transform: Transform::default(),
+                overrides: Vec::new(),
+            })
+            .expect("instantiate");
+        assert!(session
+            .apply(&Edit::DeletePrefab { id: "lamp".into() })
+            .is_err());
+        // Lock refuses mutation; unlock re-enables.
+        session
+            .apply(&Edit::SetNodeFlags {
+                uid: "tower".into(),
+                visible: None,
+                selectable: None,
+                locked: Some(true),
+                render_enabled: None,
+            })
+            .expect("lock");
+        assert!(session
+            .apply(&Edit::TagNode {
+                uid: "tower".into(),
+                tag: "x".into(),
+                present: true,
+            })
+            .is_err());
+        session
+            .apply(&Edit::SetNodeFlags {
+                uid: "tower".into(),
+                visible: None,
+                selectable: None,
+                locked: Some(false),
+                render_enabled: None,
+            })
+            .expect("unlock");
+        // Ungroup + duplicate + delete cascade + undo.
+        session
+            .apply(&Edit::UngroupNode { uid: "set".into() })
+            .expect("ungroup");
+        session
+            .apply(&Edit::DuplicateNode { uid: "orb".into() })
+            .expect("duplicate");
+        assert!(session.project().nodes.iter().any(|n| n.name == "orb copy"));
+        let before = session.project().nodes.len();
+        session
+            .apply(&Edit::DeleteNode {
+                uid: "orb copy".into(),
+                cascade: true,
+            })
+            .expect("delete");
+        assert_eq!(session.project().nodes.len(), before - 1);
+        session.undo().expect("undo delete");
+        assert_eq!(session.project().nodes.len(), before);
+        // Validation report counts nodes/prefabs.
+        let report = session.validate();
+        assert_eq!(report.nodes, session.project().nodes.len());
+        assert_eq!(report.prefabs, 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn node_edit_inside_scene_of_multi_scene_project() {
+        let dir = temp_dir("nodes-multi");
+        let mut session = EditorSession::create(&dir, "multi").expect("create");
+        session
+            .apply(&Edit::AddScene {
+                id: "second".into(),
+                duration_frames: 60,
+            })
+            .expect("add scene");
+        let node = SceneNode::new("hero", rm_core::NodeKind::parse("mesh").unwrap());
+        session
+            .apply(&Edit::InScene {
+                scene: 1,
+                edit: Box::new(Edit::AddNode { node }),
+            })
+            .expect("add node in scene 1");
+        assert_eq!(session.project().scenes[1].nodes.len(), 1);
+        assert!(session.project().scenes[0].nodes.is_empty());
+        // ByUid resolves the node across scenes.
+        let uid = session.project().scenes[1].nodes[0].uid.clone();
+        session
+            .apply(&Edit::ByUid {
+                uid,
+                edit: Box::new(Edit::TagNode {
+                    uid: String::new(),
+                    tag: "hero".into(),
+                    present: true,
+                }),
+            })
+            .expect("by uid tag");
+        assert_eq!(session.project().scenes[1].nodes[0].tags, ["hero"]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

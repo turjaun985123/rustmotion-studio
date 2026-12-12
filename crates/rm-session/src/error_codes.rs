@@ -168,6 +168,36 @@ pub const ERROR_CODES: &[ErrorCodeInfo] = &[
         false,
     ),
     info(
+        "world_broken_reference",
+        "A scene-graph reference does not resolve: unknown parent, prefab, scene, or override target.",
+        false,
+    ),
+    info(
+        "world_cycle",
+        "The scene graph contains a parent cycle or a prefab dependency cycle.",
+        false,
+    ),
+    info(
+        "world_duplicate_uid",
+        "Two scene-graph nodes or prefabs share a stable UID, or node names collide within a scene.",
+        false,
+    ),
+    info(
+        "world_invalid_transform",
+        "A node transform is not finite, has a zero or out-of-range scale, or a matrix cannot decompose within tolerance.",
+        false,
+    ),
+    info(
+        "world_invalid_value",
+        "A scene-graph value is out of range: kind payload, component, layer, tag, bounds, or picking ray.",
+        false,
+    ),
+    info(
+        "world_orphan",
+        "A node parent reference points at a node that does not exist in the same scene or prefab template.",
+        false,
+    ),
+    info(
         "workspace_root_invalid",
         "The configured workspace root cannot be resolved to an existing directory.",
         false,

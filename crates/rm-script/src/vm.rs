@@ -1656,6 +1656,13 @@ impl CallContext for VmContext<'_> {
     fn host_query(&mut self, name: &str) -> Result<serde_json::Value, String> {
         self.host.query(name)
     }
+    fn host_query_with_args(
+        &mut self,
+        name: &str,
+        args: &serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        self.host.query_with_args(name, args)
+    }
     fn push_edit(&mut self, edit: serde_json::Value, span: Span) -> ScriptResult<Value> {
         if self.vm.edits.len() >= self.vm.limits.max_edits {
             return Err(ScriptError::new(

@@ -80,6 +80,26 @@ pub const JOURNAL_COMMANDS: &[&str] = &[
     // RMScript (Wave 7): deterministic, so replay re-runs the
     // same source and collects the same edits.
     "script_run",
+    // Scene-graph mutations (Wave 9, world.rs).
+    "node_create",
+    "node_delete",
+    "node_duplicate",
+    "node_move",
+    "node_reparent",
+    "node_group",
+    "node_ungroup",
+    "node_tag",
+    "node_set_flags",
+    "node_set_layers",
+    "node_set_metadata",
+    "node_rename",
+    "node_component_set",
+    "node_component_remove",
+    "prefab_create",
+    "prefab_delete",
+    "prefab_instantiate",
+    "scene_ref_create",
+    "active_layers_set",
 ];
 
 /// Whether a successful `command` is recorded in the journal.

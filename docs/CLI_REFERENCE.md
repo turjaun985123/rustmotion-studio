@@ -46,8 +46,10 @@ Parse and fully validate: field ranges, ids, tracks, actions,
 camera track, version gating, v4 scene/sequence structure and
 asset SHA-256 inventory — and open referenced assets (GLB
 clips checked by name, overlay images/font opened, audio decoded).
-Event: `project.valid` with project summary counts. See
-[PROJECT_FORMAT.md](PROJECT_FORMAT.md).
+Event: `project.valid` with project summary counts, including
+authored node and prefab counts. See
+[PROJECT_FORMAT.md](PROJECT_FORMAT.md) and
+[WORLD_MODEL.md](WORLD_MODEL.md).
 
 ### `migrate <project> [--output FILE] [--dry-run]`
 
@@ -198,6 +200,18 @@ non-blank content (min luminance stddev ≥ 2.0), and motion
 (first vs mid frame mean abs diff ≥ 0.5). Event:
 `verify_frames.report` with measured values and a `failures`
 list; any failure exits 5.
+
+### `world <project> [--scene N] [--frame F] [--tag T] [--kind K] [--name S] [--layer L] [--pick "ox,oy,oz,dx,dy,dz"] [--stats]`
+
+Evaluate the Wave 9 scene graph for one scene/frame and print one
+`project.world` JSON event: filtered evaluated nodes (UID, name,
+kind, parent, depth, effective flags, tags, layers, world
+position/bounds, renderable, source UID), total evaluated node
+count, scene statistics, deterministic snapshot hash, prefab ids,
+active layers, and optional bounds ray-pick hit/hits. Prefab
+instances are expanded in the evaluation. `--stats` is accepted
+for explicit proof scripts; statistics are always included. See
+[WORLD_MODEL.md](WORLD_MODEL.md).
 
 ### `script run|check|fmt|lint <file.rms>`
 

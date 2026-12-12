@@ -332,6 +332,17 @@ pub trait ScriptHost {
     /// Answer a named read query: "state", "scene_summary",
     /// "timeline_summary", "validate". Unknown names error.
     fn query(&mut self, name: &str) -> Result<serde_json::Value, String>;
+
+    /// Answer a query with JSON arguments (Wave 9 node queries:
+    /// "scene_nodes", "node_query", "scene_stats"). Hosts that
+    /// do not implement argument queries fall back to `query`.
+    fn query_with_args(
+        &mut self,
+        name: &str,
+        _args: &serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        self.query(name)
+    }
 }
 
 /// A host with no project: queries error, edits still collect.
@@ -578,6 +589,13 @@ impl Default for Options {
 /// it; builtins never touch engine internals directly.
 pub trait CallContext {
     fn host_query(&mut self, name: &str) -> Result<serde_json::Value, String>;
+    fn host_query_with_args(
+        &mut self,
+        name: &str,
+        _args: &serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        self.host_query(name)
+    }
     fn push_edit(&mut self, edit: serde_json::Value, span: Span) -> ScriptResult<Value>;
     fn push_log(&mut self, line: String);
     fn edits_len(&self) -> usize;
@@ -985,5 +1003,27 @@ mod tests {
     fn query_without_host_errors() {
         let err = run("state();", &mut NullHost, &Limits::default()).unwrap_err();
         assert_eq!(err.kind, ErrorKind::Host);
+    }
+
+    #[test]
+    fn node_builtins_collect_world_edits() {
+        let r = run_ok(
+            "add_prefab({id: \"lamp\", nodes: [{name: \"bulb\", kind: \"mesh\", geometry: \"sphere\"}]});\n             add_node({name: \"set\", kind: \"group\", tags: [\"stage\"]});\n             add_node({name: \"tower\", kind: \"mesh\", parent: \"set\", position: vec3(0, 1, 0), color: color(\"#ff3300\")});\n             instantiate_prefab({prefab: \"lamp\", name: \"lamp-1\", parent: \"set\"});\n             tag_node({uid: \"tower\", tag: \"prop\"});\n             move_node({uid: \"tower\", position: vec3(1, 1, 0)});",
+        );
+        assert_eq!(r.edits.len(), 6);
+        assert_eq!(r.edits[0]["type"], "addPrefab");
+        assert_eq!(r.edits[1]["type"], "addNode");
+        assert_eq!(r.edits[2]["node"]["kind"]["Mesh"]["geometry"], "Sphere");
+        assert_eq!(r.edits[3]["type"], "instantiatePrefab");
+        assert_eq!(r.edits[4]["type"], "tagNode");
+        assert_eq!(r.edits[5]["type"], "setNodeTransform");
+        // Interpreter agrees (differential).
+        let interpreted = run_interpreted(
+            "add_node({name: \"a\", kind: \"mesh\"});",
+            &mut NullHost,
+            &Limits::default(),
+        )
+        .expect("interpreted");
+        assert_eq!(interpreted.edits[0]["type"], "addNode");
     }
 }

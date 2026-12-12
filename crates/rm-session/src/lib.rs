@@ -30,6 +30,7 @@ mod collab;
 mod error_codes;
 mod journal;
 mod scripting;
+mod world;
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -679,6 +680,37 @@ impl SessionManager {
             "plugin_enable" => self.cmd_plugin_set_enabled(session_id, args, true),
             "plugin_disable" => self.cmd_plugin_set_enabled(session_id, args, false),
             "plugin_run" => self.cmd_plugin_run(session_id, args),
+            // Wave 9: scene graph & world model (src/world.rs).
+            "node_create" => self.cmd_node_create(session_id, args),
+            "node_delete" => self.cmd_node_delete(session_id, args),
+            "node_duplicate" => self.cmd_node_duplicate(session_id, args),
+            "node_move" => self.cmd_node_move(session_id, args),
+            "node_reparent" => self.cmd_node_reparent(session_id, args),
+            "node_group" => self.cmd_node_group(session_id, args),
+            "node_ungroup" => self.cmd_node_ungroup(session_id, args),
+            "node_tag" => self.cmd_node_tag(session_id, args),
+            "node_set_flags" => self.cmd_node_set_flags(session_id, args),
+            "node_set_layers" => self.cmd_node_set_layers(session_id, args),
+            "node_set_metadata" => self.cmd_node_set_metadata(session_id, args),
+            "node_rename" => self.cmd_node_rename(session_id, args),
+            "node_component_set" => self.cmd_node_component_set(session_id, args),
+            "node_component_remove" => self.cmd_node_component_remove(session_id, args),
+            "prefab_create" => self.cmd_prefab_create(session_id, args),
+            "prefab_delete" => self.cmd_prefab_delete(session_id, args),
+            "prefab_instantiate" => self.cmd_prefab_instantiate(session_id, args),
+            "scene_ref_create" => self.cmd_scene_ref_create(session_id, args),
+            "active_layers_set" => self.cmd_active_layers_set(session_id, args),
+            "scene_nodes" => self.cmd_scene_nodes(session_id, args),
+            "node_query" => self.cmd_node_query(session_id, args),
+            "node_get" => self.cmd_node_get(session_id, args),
+            "node_world_transform" => self.cmd_node_world_transform(session_id, args),
+            "node_bounds" => self.cmd_node_bounds(session_id, args),
+            "node_pick" => self.cmd_node_pick(session_id, args),
+            "scene_stats" => self.cmd_scene_stats(session_id, args),
+            "scene_snapshot" => self.cmd_scene_snapshot(session_id, args),
+            "node_debug" => self.cmd_node_debug(session_id, args),
+            "prefab_list" => self.cmd_prefab_list(session_id, args),
+            "prefab_diagnostics" => self.cmd_prefab_diagnostics(session_id, args),
             // Wave 7: RMScript. Wave 8: runtime/debugger.
             "script_run" => self.cmd_script_run_v2(session_id, args),
             "script_diagnostics" => self.cmd_script_diagnostics(session_id, args),
@@ -726,6 +758,12 @@ impl SessionManager {
                 "subtitle_cues": subtitles::cues_from_project(project).len(),
                 "layers": project.layers.len(),
                 "transitions": project.transitions.len(),
+                "nodes": if project.is_multi_scene() {
+                    project.scenes.iter().map(|s| s.nodes.len()).sum::<usize>()
+                } else {
+                    project.nodes.len()
+                },
+                "prefabs": project.prefabs.len(),
             },
             "validation": state.validation,
             "jobs": session.jobs.values().map(|j| {
@@ -1137,9 +1175,15 @@ impl SessionManager {
                 .iter()
                 .any(|s| s.id == id || s.uid == id),
             "uid" => project.all_uids().contains(&id.as_str()),
+            "node" => {
+                project.nodes.iter().any(|n| n.uid == id || n.name == id)
+                    || project.scenes.iter().any(|scene| {
+                        scene.nodes.iter().any(|n| n.uid == id || n.name == id)
+                    })
+            }
             _ => {
                 return Err(invalid(format!(
-                    "unknown selection kind '{kind}' (object|character|layer|action|audio|dialogue|cue)"
+                    "unknown selection kind '{kind}' (object|character|layer|action|audio|dialogue|cue|scene|uid|node)"
                 )))
             }
         };
@@ -2224,5 +2268,78 @@ mod tests {
             "span in message: {}",
             err.message
         );
+    }
+
+    #[test]
+    fn node_commands_create_query_pick_and_cycle_error() {
+        let mut mgr = manager();
+        let dir =
+            std::env::temp_dir().join(format!("rustmotion-session-nodes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // Workspace root is the repo; create under target-like tmp
+        // inside root is not allowed, so open fox and edit in memory.
+        mgr.dispatch(
+            "project_open",
+            &json!({"path": "projects/examples/fox-dialogue"}),
+        )
+        .expect("open");
+        mgr.dispatch(
+            "node_create",
+            &json!({"name": "set", "kind": "group", "tags": ["stage"]}),
+        )
+        .expect("create group");
+        mgr.dispatch(
+            "node_create",
+            &json!({
+                "name": "tower", "kind": "mesh", "parent": "set",
+                "position": [0.0, 1.0, 0.0], "scale": [1.0, 2.0, 1.0],
+                "tags": ["prop"], "color": [1.0, 0.2, 0.1, 1.0],
+            }),
+        )
+        .expect("create mesh");
+        let query = mgr
+            .dispatch("node_query", &json!({"tag": "prop"}))
+            .expect("query");
+        assert_eq!(query["count"], 1);
+        assert_eq!(query["nodes"][0]["name"], "tower");
+        assert_eq!(query["nodes"][0]["world_position"]["y"], 1.0);
+        let pick = mgr
+            .dispatch(
+                "node_pick",
+                &json!({"origin": [0.0, 1.0, 5.0], "direction": [0.0, 0.0, -1.0]}),
+            )
+            .expect("pick");
+        assert_eq!(pick["hit"]["name"], "tower");
+        let stats = mgr.dispatch("scene_stats", &json!({})).expect("stats");
+        assert_eq!(stats["stats"]["authored_nodes"], 2);
+        // Cycle reparent carries the stable world code.
+        let err = mgr
+            .dispatch("node_reparent", &json!({"uid": "set", "parent": "tower"}))
+            .expect_err("cycle rejected");
+        assert_eq!(err.code, "world_cycle", "{}", err.message);
+        // Selection kind node.
+        mgr.dispatch("selection_set", &json!({"kind": "node", "id": "tower"}))
+            .expect("select node");
+        // Prefab flow.
+        mgr.dispatch(
+            "prefab_create",
+            &json!({
+                "id": "lamp",
+                "nodes": [{"name": "bulb", "kind": {"Mesh": {"geometry": "Sphere"}}}],
+            }),
+        )
+        .expect("prefab");
+        mgr.dispatch(
+            "prefab_instantiate",
+            &json!({"prefab": "lamp", "name": "lamp-1", "position": [2.0, 0.0, 0.0]}),
+        )
+        .expect("instantiate");
+        let nodes = mgr.dispatch("scene_nodes", &json!({})).expect("nodes");
+        assert!(nodes["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n["name"] == "bulb"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

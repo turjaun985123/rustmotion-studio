@@ -1,0 +1,598 @@
+// RustMotion Studio Wave 9 example: 3D scene graph & world model.
+//
+// Scene "stage" (90 frames): nested node groups, mesh/character/
+// terrain nodes rendering through the graph, prefab instances
+// (lamp, and lamp-pair nesting lamp) with overrides, an active
+// camera node, directional + point light nodes, tagged/locked/
+// hidden/render-disabled nodes, and data-only kinds (particle,
+// audio, overlay, text, curve, rig, environment, physics).
+// An animation track targets the "orb" node by name.
+// Scene "encore" (60 frames): a scene-reference node back to
+// "stage" plus its own mesh node.
+//
+// Inspect with:
+//   rustmotion world projects/examples/scene-graph-showcase --stats
+//   rustmotion world projects/examples/scene-graph-showcase \
+//     --tag prop --pick 0,1.2,6,0,0,-1
+// Render/export with:
+//   rustmotion export projects/examples/scene-graph-showcase \
+//     --output output/scene-graph-showcase.mp4 --quality standard
+//
+// Fox asset license: assets/LICENSE.md.
+(
+    format_version: 4,
+    name: "scene-graph-showcase",
+    width: 640,
+    height: 360,
+    fps: 30,
+    duration_frames: 150,
+    scenes: [
+        (
+            id: "stage",
+            name: "Stage",
+            duration_frames: 90,
+            background: (r: 0.03, g: 0.05, b: 0.10, a: 1.0),
+            camera: (
+                position: (x: 0.0, y: 1.6, z: 6.4),
+                look_at: (x: 0.0, y: 0.7, z: 0.0),
+                fov_degrees: 45.0,
+                near: 0.1,
+                far: 100.0,
+            ),
+            lights: (
+                ambient: (
+                    color: (r: 0.65, g: 0.75, b: 1.0, a: 1.0),
+                    intensity: 0.30,
+                ),
+            ),
+            objects: [
+                (
+                    id: "ground",
+                    kind: Plane,
+                    transform: (
+                        position: (x: 0.0, y: -0.02, z: 0.0),
+                        scale: (x: 30.0, y: 1.0, z: 30.0),
+                    ),
+                    material: (base_color: (r: 0.07, g: 0.10, b: 0.08, a: 1.0)),
+                ),
+            ],
+            tracks: [
+                (
+                    target: "orb",
+                    property: Position,
+                    loop_mode: Loop,
+                    keys: [
+                        (time: 0.0, value: (x: 0.9, y: 1.55, z: -0.4), easing: Smoothstep),
+                        (time: 1.5, value: (x: 0.9, y: 2.05, z: -0.4), easing: Smoothstep),
+                        (time: 3.0, value: (x: 0.9, y: 1.55, z: -0.4), easing: Smoothstep),
+                    ],
+                ),
+            ],
+            layers: [
+                (
+                    id: "title",
+                    start_frame: 0,
+                    duration_frames: 90,
+                    position: (x: 0.5, y: 0.08),
+                    fade_in_frames: 10,
+                    fade_out_frames: 10,
+                    kind: Text(
+                        text: "Scene Graph Showcase",
+                        font_size_px: 40.0,
+                        color: (r: 255, g: 226, b: 150),
+                        bold: true,
+                        align: Center,
+                    ),
+                ),
+            ],
+            nodes: [
+                (
+                    name: "set",
+                    kind: Group,
+                    tags: ["stage"],
+                    layers: ["render:main", "editor:sets"],
+                    metadata: {"purpose": "nested set dressing"},
+                ),
+                (
+                    name: "tower-left",
+                    kind: Mesh(
+                        geometry: Cube,
+                        material: (base_color: (r: 0.16, g: 0.32, b: 0.62, a: 1.0)),
+                    ),
+                    parent: Some("set"),
+                    order: 1,
+                    transform: (
+                        position: (x: -2.1, y: 1.0, z: -1.4),
+                        scale: (x: 0.7, y: 2.0, z: 0.7),
+                    ),
+                    tags: ["prop", "architecture"],
+                    layers: ["render:main"],
+                    components: [
+                        Physics(body: Static, mass: 0.0, collider: Box, friction: 0.8),
+                    ],
+                ),
+                (
+                    name: "tower-right",
+                    kind: Mesh(
+                        geometry: Cube,
+                        material: (base_color: (r: 0.55, g: 0.22, b: 0.48, a: 1.0)),
+                    ),
+                    parent: Some("set"),
+                    order: 2,
+                    transform: (
+                        position: (x: 2.2, y: 0.8, z: -1.6),
+                        rotation_euler_deg: (x: 0.0, y: 18.0, z: 0.0),
+                        scale: (x: 0.6, y: 1.6, z: 0.6),
+                    ),
+                    tags: ["prop", "architecture"],
+                    layers: ["render:main"],
+                ),
+                (
+                    name: "arch",
+                    kind: Group,
+                    parent: Some("set"),
+                    order: 3,
+                    transform: (position: (x: 0.0, y: 0.0, z: -2.2)),
+                    tags: ["architecture"],
+                ),
+                (
+                    name: "arch-beam",
+                    kind: Mesh(
+                        geometry: Cube,
+                        material: (
+                            base_color: (r: 0.85, g: 0.55, b: 0.16, a: 1.0),
+                            emissive: (r: 0.25, g: 0.12, b: 0.02, a: 1.0),
+                        ),
+                    ),
+                    parent: Some("arch"),
+                    transform: (
+                        position: (x: 0.0, y: 2.45, z: 0.0),
+                        rotation_euler_deg: (x: 0.0, y: 0.0, z: 4.0),
+                        scale: (x: 4.6, y: 0.28, z: 0.4),
+                    ),
+                    pivot: (x: 0.0, y: 0.5, z: 0.0),
+                    tags: ["prop"],
+                    layers: ["render:main"],
+                ),
+                (
+                    name: "plinth",
+                    kind: Mesh(
+                        geometry: Cube,
+                        material: (base_color: (r: 0.35, g: 0.38, b: 0.42, a: 1.0)),
+                    ),
+                    parent: Some("set"),
+                    order: 4,
+                    transform: (
+                        position: (x: 0.9, y: 0.35, z: -0.4),
+                        scale: (x: 0.8, y: 0.7, z: 0.8),
+                    ),
+                    locked: true,
+                    tags: ["prop", "locked-demo"],
+                    layers: ["render:main"],
+                ),
+                (
+                    name: "orb",
+                    kind: Mesh(
+                        geometry: Sphere,
+                        material: (
+                            base_color: (r: 1.0, g: 0.42, b: 0.10, a: 1.0),
+                            emissive: (r: 0.55, g: 0.18, b: 0.03, a: 1.0),
+                        ),
+                    ),
+                    parent: Some("set"),
+                    order: 5,
+                    transform: (
+                        position: (x: 0.9, y: 1.55, z: -0.4),
+                        scale: (x: 0.55, y: 0.55, z: 0.55),
+                    ),
+                    tags: ["prop", "hero"],
+                    layers: ["render:main"],
+                    components: [
+                        Animatable(clip: Some("bob"), speed: 1.0),
+                    ],
+                ),
+                (
+                    name: "platform",
+                    kind: Terrain(
+                        size: (x: 5.6, y: 0.0, z: 3.2),
+                        material: (base_color: (r: 0.12, g: 0.22, b: 0.16, a: 1.0)),
+                    ),
+                    parent: Some("set"),
+                    order: 0,
+                    transform: (position: (x: 0.0, y: 0.01, z: -0.7)),
+                    tags: ["architecture"],
+                    layers: ["render:main"],
+                ),
+                (
+                    name: "fox-hero",
+                    kind: Character(asset: "assets/Fox.glb", clip: Some("Walk")),
+                    transform: (
+                        position: (x: -0.85, y: 0.0, z: 0.35),
+                        rotation_euler_deg: (x: 0.0, y: 90.0, z: 0.0),
+                        scale: (x: 0.01, y: 0.01, z: 0.01),
+                    ),
+                    tags: ["hero", "character"],
+                    layers: ["render:main"],
+                    metadata: {"role": "lead"},
+                ),
+                (
+                    name: "lamp-a",
+                    kind: PrefabInstance(
+                        prefab: "lamp",
+                        overrides: [
+                            (
+                                target: "bulb",
+                                color: Some((r: 0.25, g: 0.85, b: 1.0, a: 1.0)),
+                                tags_add: ["cyan"],
+                            ),
+                        ],
+                    ),
+                    transform: (position: (x: -1.55, y: 0.0, z: 0.55)),
+                    tags: ["prop", "lighting"],
+                    layers: ["render:main"],
+                ),
+                (
+                    name: "lamp-b",
+                    kind: PrefabInstance(
+                        prefab: "lamp",
+                        overrides: [
+                            (
+                                target: "bulb",
+                                color: Some((r: 1.0, g: 0.62, b: 0.18, a: 1.0)),
+                                tags_add: ["warm"],
+                            ),
+                            (target: "glow", visible: Some(false)),
+                        ],
+                    ),
+                    transform: (
+                        position: (x: 1.7, y: 0.0, z: 0.75),
+                        rotation_euler_deg: (x: 0.0, y: -24.0, z: 0.0),
+                    ),
+                    tags: ["prop", "lighting"],
+                    layers: ["render:main"],
+                ),
+                (
+                    name: "lamp-pair-back",
+                    kind: PrefabInstance(prefab: "lamp-pair"),
+                    transform: (position: (x: 0.0, y: 0.0, z: -2.9)),
+                    tags: ["lighting"],
+                    layers: ["render:main"],
+                ),
+                (
+                    name: "main-camera",
+                    kind: Camera(
+                        fov_degrees: 47.0,
+                        near: 0.1,
+                        far: 100.0,
+                        exposure: 1.0,
+                        active: true,
+                        look_at: Some((x: 0.0, y: 0.75, z: -0.4)),
+                        shot: "wide",
+                    ),
+                    transform: (position: (x: 0.0, y: 1.65, z: 6.2)),
+                    tags: ["camera"],
+                ),
+                (
+                    name: "sun",
+                    kind: Light(
+                        light: Directional,
+                        color: (r: 1.0, g: 0.94, b: 0.84, a: 1.0),
+                        intensity: 1.15,
+                        direction: (x: 0.45, y: -1.0, z: -0.35),
+                    ),
+                    transform: (position: (x: -2.0, y: 4.0, z: 2.0)),
+                    tags: ["lighting"],
+                ),
+                (
+                    name: "orb-glow",
+                    kind: Light(
+                        light: Point,
+                        color: (r: 1.0, g: 0.5, b: 0.2, a: 1.0),
+                        intensity: 1.6,
+                        range: 5.0,
+                    ),
+                    parent: Some("orb"),
+                    tags: ["lighting"],
+                ),
+                (
+                    name: "hidden-crate",
+                    kind: Mesh(
+                        geometry: Cube,
+                        material: (base_color: (r: 0.9, g: 0.1, b: 0.1, a: 1.0)),
+                    ),
+                    transform: (position: (x: 0.0, y: 0.5, z: 1.4)),
+                    visible: false,
+                    tags: ["hidden-demo"],
+                ),
+                (
+                    name: "ghost-sphere",
+                    kind: Mesh(
+                        geometry: Sphere,
+                        material: (base_color: (r: 0.2, g: 0.9, b: 0.9, a: 1.0)),
+                    ),
+                    transform: (
+                        position: (x: -0.4, y: 2.2, z: 0.8),
+                        scale: (x: 0.5, y: 0.5, z: 0.5),
+                    ),
+                    render_enabled: false,
+                    tags: ["ghost-demo"],
+                ),
+                (
+                    name: "sparkles",
+                    kind: Particle(seed: 42, count: 240, lifetime_seconds: 1.4, spread: 1.6),
+                    transform: (position: (x: 0.0, y: 1.4, z: -0.6)),
+                    tags: ["fx"],
+                ),
+                (
+                    name: "ambience",
+                    kind: Audio(gain_db: -18.0, spatial: true, range: 9.0),
+                    transform: (position: (x: 0.0, y: 1.0, z: 0.0)),
+                    tags: ["audio"],
+                    components: [
+                        Audio(gain_db: -18.0, spatial: true, range: 9.0),
+                    ],
+                ),
+                (
+                    name: "title-anchor",
+                    kind: Overlay(layer: Some("title")),
+                    tags: ["ui"],
+                ),
+                (
+                    name: "caption",
+                    kind: Text(
+                        text: "Nodes all the way down",
+                        font_size_px: 36.0,
+                        color: (r: 1.0, g: 0.9, b: 0.7, a: 1.0),
+                    ),
+                    transform: (position: (x: 0.0, y: 3.0, z: -2.0)),
+                    tags: ["ui"],
+                ),
+                (
+                    name: "camera-path",
+                    kind: Curve(
+                        points: [
+                            (x: -2.4, y: 1.6, z: 5.4),
+                            (x: 0.0, y: 1.9, z: 6.2),
+                            (x: 2.4, y: 1.6, z: 5.4),
+                        ],
+                        closed: false,
+                    ),
+                    tags: ["camera", "path"],
+                ),
+                (
+                    name: "fox-rig",
+                    kind: Rig(character: Some("fox-hero")),
+                    parent: Some("fox-hero"),
+                    tags: ["character"],
+                ),
+                (
+                    name: "sky",
+                    kind: Environment(
+                        sky_color: (r: 0.10, g: 0.18, b: 0.34, a: 1.0),
+                        fog_density: 0.012,
+                        wind: (x: 0.4, y: 0.0, z: 0.1),
+                    ),
+                    tags: ["environment"],
+                ),
+                (
+                    name: "stage-physics",
+                    kind: Physics(body: Static, mass: 0.0, collider: Box),
+                    tags: ["physics"],
+                ),
+                (
+                    name: "scripted-prop",
+                    kind: Group,
+                    transform: (position: (x: -2.7, y: 0.0, z: 0.9)),
+                    tags: ["scripted"],
+                    components: [
+                        Renderable(
+                            geometry: Sphere,
+                            material: (base_color: (r: 0.30, g: 0.85, b: 0.42, a: 1.0)),
+                        ),
+                        Script(script: "prop-script", entry: "main"),
+                    ],
+                ),
+            ],
+            active_layers: ["render:main"],
+        ),
+        (
+            id: "encore",
+            name: "Encore",
+            duration_frames: 60,
+            background: (r: 0.08, g: 0.04, b: 0.12, a: 1.0),
+            camera: (
+                position: (x: 2.8, y: 1.7, z: 4.6),
+                look_at: (x: 0.0, y: 0.7, z: 0.0),
+                fov_degrees: 45.0,
+                near: 0.1,
+                far: 100.0,
+            ),
+            lights: (
+                directional: Some((
+                    direction: (x: -0.4, y: 1.0, z: 0.5),
+                    color: (r: 1.0, g: 0.85, b: 0.95, a: 1.0),
+                    intensity: 1.05,
+                )),
+                ambient: (
+                    color: (r: 0.8, g: 0.7, b: 1.0, a: 1.0),
+                    intensity: 0.32,
+                ),
+            ),
+            objects: [
+                (
+                    id: "ground",
+                    kind: Plane,
+                    transform: (
+                        position: (x: 0.0, y: -0.02, z: 0.0),
+                        scale: (x: 30.0, y: 1.0, z: 30.0),
+                    ),
+                    material: (base_color: (r: 0.09, g: 0.07, b: 0.13, a: 1.0)),
+                ),
+            ],
+            layers: [
+                (
+                    id: "title",
+                    start_frame: 0,
+                    duration_frames: 60,
+                    position: (x: 0.5, y: 0.08),
+                    fade_in_frames: 8,
+                    fade_out_frames: 8,
+                    kind: Text(
+                        text: "Encore — scene reference",
+                        font_size_px: 38.0,
+                        color: (r: 255, g: 200, b: 230),
+                        bold: true,
+                        align: Center,
+                    ),
+                ),
+            ],
+            nodes: [
+                (
+                    name: "stage-ref",
+                    kind: SceneRef(target_scene: "stage", time_offset_frames: 15),
+                    transform: (
+                        position: (x: -1.4, y: 0.0, z: -1.2),
+                        rotation_euler_deg: (x: 0.0, y: 24.0, z: 0.0),
+                    ),
+                    tags: ["reference"],
+                ),
+                (
+                    name: "encore-group",
+                    kind: Group,
+                    tags: ["encore"],
+                ),
+                (
+                    name: "encore-cube",
+                    kind: Mesh(
+                        geometry: Cube,
+                        material: (
+                            base_color: (r: 0.72, g: 0.30, b: 0.92, a: 1.0),
+                            emissive: (r: 0.22, g: 0.06, b: 0.34, a: 1.0),
+                        ),
+                    ),
+                    parent: Some("encore-group"),
+                    transform: (
+                        position: (x: 0.7, y: 0.75, z: -0.3),
+                        rotation_euler_deg: (x: 14.0, y: 32.0, z: 0.0),
+                        scale: (x: 1.1, y: 1.1, z: 1.1),
+                    ),
+                    tags: ["prop", "hero"],
+                    layers: ["render:main"],
+                ),
+                (
+                    name: "encore-orb",
+                    kind: Mesh(
+                        geometry: Sphere,
+                        material: (base_color: (r: 0.25, g: 0.85, b: 0.95, a: 1.0)),
+                    ),
+                    parent: Some("encore-group"),
+                    transform: (
+                        position: (x: -0.7, y: 1.35, z: 0.2),
+                        scale: (x: 0.6, y: 0.6, z: 0.6),
+                    ),
+                    tags: ["prop"],
+                    layers: ["render:main"],
+                ),
+                (
+                    name: "encore-lamp",
+                    kind: PrefabInstance(
+                        prefab: "lamp",
+                        overrides: [
+                            (
+                                target: "bulb",
+                                color: Some((r: 0.95, g: 0.45, b: 0.95, a: 1.0)),
+                            ),
+                        ],
+                    ),
+                    transform: (position: (x: 1.9, y: 0.0, z: 0.5)),
+                    tags: ["lighting"],
+                    layers: ["render:main"],
+                ),
+            ],
+            active_layers: ["render:main"],
+        ),
+    ],
+    prefabs: [
+        (
+            id: "lamp",
+            name: "Lamp",
+            description: "Post, glowing bulb, and a point light; bulb color is the override surface.",
+            nodes: [
+                (
+                    name: "post",
+                    kind: Mesh(
+                        geometry: Cube,
+                        material: (base_color: (r: 0.18, g: 0.18, b: 0.22, a: 1.0)),
+                    ),
+                    transform: (
+                        position: (x: 0.0, y: 0.65, z: 0.0),
+                        scale: (x: 0.14, y: 1.3, z: 0.14),
+                    ),
+                    tags: ["prop"],
+                ),
+                (
+                    name: "bulb",
+                    kind: Mesh(
+                        geometry: Sphere,
+                        material: (
+                            base_color: (r: 1.0, g: 0.85, b: 0.45, a: 1.0),
+                            emissive: (r: 0.65, g: 0.45, b: 0.16, a: 1.0),
+                        ),
+                    ),
+                    parent: Some("post"),
+                    transform: (
+                        position: (x: 0.0, y: 0.82, z: 0.0),
+                        scale: (x: 0.42, y: 0.42, z: 0.42),
+                    ),
+                    tags: ["prop", "emissive"],
+                ),
+                (
+                    name: "glow",
+                    kind: Light(
+                        light: Point,
+                        color: (r: 1.0, g: 0.8, b: 0.5, a: 1.0),
+                        intensity: 1.25,
+                        range: 4.5,
+                    ),
+                    parent: Some("bulb"),
+                    tags: ["lighting"],
+                ),
+            ],
+            dependencies: [],
+        ),
+        (
+            id: "lamp-pair",
+            name: "Lamp Pair",
+            description: "Two lamp instances as one reusable unit (nested prefab).",
+            nodes: [
+                (
+                    name: "left",
+                    kind: PrefabInstance(prefab: "lamp"),
+                    transform: (position: (x: -1.15, y: 0.0, z: 0.0)),
+                ),
+                (
+                    name: "right",
+                    kind: PrefabInstance(
+                        prefab: "lamp",
+                        overrides: [
+                            (
+                                target: "bulb",
+                                color: Some((r: 0.45, g: 0.95, b: 0.65, a: 1.0)),
+                            ),
+                        ],
+                    ),
+                    transform: (position: (x: 1.15, y: 0.0, z: 0.0)),
+                ),
+            ],
+            dependencies: ["lamp"],
+        ),
+    ],
+    assets: [
+        (
+            id: "Fox.glb",
+            path: "assets/Fox.glb",
+            kind: "model",
+            sha256: Some("d97044e701822bac5a62696459b27d7b375aada5de8574ed4362edbba94771f7"),
+        ),
+    ],
+)

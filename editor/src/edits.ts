@@ -1,13 +1,17 @@
 import { validateKeys } from "./curves";
 import { hasScenes, totalDuration } from "./scenes";
+import { componentKindName, identityTransform, nodeKindName } from "./nodes";
 import {
   normalizeLights,
   normalizeLook,
   type Edit,
   type Lights,
   type LookSettings,
+  type NodeComponent,
+  type PrefabDef,
   type Project,
   type Scene,
+  type SceneNode,
   type WordTiming,
 } from "./types";
 
@@ -179,6 +183,8 @@ function ensureScenes(next: Project): Scene[] {
     layers: next.layers,
     transitions: next.transitions,
     groups: [],
+    nodes: next.nodes ?? [],
+    active_layers: next.active_layers ?? [],
     look: next.look,
   };
   next.scenes = [scene];
@@ -205,6 +211,8 @@ function syncMirror(next: Project): void {
   next.subtitle_cues = first.subtitle_cues;
   next.layers = first.layers;
   next.transitions = first.transitions;
+  next.nodes = first.nodes ?? [];
+  next.active_layers = first.active_layers ?? [];
   next.look = first.look;
   next.duration_frames = totalDuration(next);
   if (next.format_version < 4) next.format_version = 4;
@@ -246,6 +254,8 @@ function applySceneEdit(next: Project, edit: SceneEdit): void {
         layers: [],
         transitions: [],
         groups: [],
+        nodes: [],
+        active_layers: [],
         look: JSON.parse(JSON.stringify(source.look ?? normalizeLook())) as Scene["look"],
       };
       scenes.push(scene);
@@ -381,6 +391,27 @@ function resolveByUid(
       const character = view.characters.find((c) => c.uid === uid);
       if (character) return { scene, edit: { ...inner, id: character.id } as Edit };
     }
+    if (
+      e.type === "deleteNode" ||
+      e.type === "duplicateNode" ||
+      e.type === "setNodeTransform" ||
+      e.type === "reparentNode" ||
+      e.type === "ungroupNode" ||
+      e.type === "setNodeFlags" ||
+      e.type === "tagNode" ||
+      e.type === "setNodeLayers" ||
+      e.type === "setNodeMetadata" ||
+      e.type === "renameNode" ||
+      e.type === "setNodeComponent" ||
+      e.type === "removeNodeComponent"
+    ) {
+      const node = (view.nodes ?? []).find((n) => n.uid === uid);
+      if (node) return { scene, edit: { ...inner, uid } as Edit };
+    }
+  }
+  if (inner.type === "deletePrefab") {
+    const prefab = (next.prefabs ?? []).find((p) => p.uid === uid);
+    if (prefab) return { scene: 0, edit: { ...inner, id: prefab.id } };
   }
   throw new Error(`unknown entity uid '${uid}'`);
 }
@@ -590,6 +621,558 @@ function validateLights(lights: Lights): void {
   }
 }
 
+// ---- Wave 9: scene-graph node/prefab edits --------------------
+// Demo mirror of rm-editor-bridge::world. Rust remains the
+// authority for full validation (transform ranges, kind payloads,
+// prefab dependency cycles); demo mode checks the structural rules
+// the editor can hit interactively: unknown/duplicate names,
+// locked nodes, reparent cycles, prefab instance references.
+
+type WorldEdit = Extract<
+  Edit,
+  {
+    type:
+      | "addNode"
+      | "deleteNode"
+      | "duplicateNode"
+      | "setNodeTransform"
+      | "reparentNode"
+      | "groupNodes"
+      | "ungroupNode"
+      | "setNodeFlags"
+      | "tagNode"
+      | "setNodeLayers"
+      | "setNodeMetadata"
+      | "renameNode"
+      | "setNodeComponent"
+      | "removeNodeComponent"
+      | "instantiatePrefab"
+      | "addSceneRefNode"
+      | "addPrefab"
+      | "deletePrefab"
+      | "setActiveLayers";
+  }
+>;
+
+function isWorldEdit(edit: Edit): edit is WorldEdit {
+  return (
+    edit.type === "addNode" ||
+    edit.type === "deleteNode" ||
+    edit.type === "duplicateNode" ||
+    edit.type === "setNodeTransform" ||
+    edit.type === "reparentNode" ||
+    edit.type === "groupNodes" ||
+    edit.type === "ungroupNode" ||
+    edit.type === "setNodeFlags" ||
+    edit.type === "tagNode" ||
+    edit.type === "setNodeLayers" ||
+    edit.type === "setNodeMetadata" ||
+    edit.type === "renameNode" ||
+    edit.type === "setNodeComponent" ||
+    edit.type === "removeNodeComponent" ||
+    edit.type === "instantiatePrefab" ||
+    edit.type === "addSceneRefNode" ||
+    edit.type === "addPrefab" ||
+    edit.type === "deletePrefab" ||
+    edit.type === "setActiveLayers"
+  );
+}
+
+function nodeList(next: Project): SceneNode[] {
+  next.nodes = next.nodes ?? [];
+  return next.nodes;
+}
+
+function findNodeIndex(nodes: SceneNode[], uidOrName: string): number {
+  return nodes.findIndex(
+    (node) => (node.uid && node.uid === uidOrName) || node.name === uidOrName,
+  );
+}
+
+function requireNode(nodes: SceneNode[], uidOrName: string): SceneNode {
+  const index = findNodeIndex(nodes, uidOrName);
+  if (index < 0) throw new Error(`unknown node '${uidOrName}'`);
+  return nodes[index];
+}
+
+function ensureNodeUnlocked(node: SceneNode): void {
+  if (node.locked) {
+    throw new Error(`node '${node.name}' is locked; unlock it before editing`);
+  }
+}
+
+function uniqueNodeName(nodes: SceneNode[], base: string): string {
+  if (!nodes.some((node) => node.name === base)) return base;
+  for (let n = 2; ; n += 1) {
+    const candidate = `${base} ${n}`;
+    if (!nodes.some((node) => node.name === candidate)) return candidate;
+  }
+}
+
+function subtreeNodeIndices(nodes: SceneNode[], root: number): number[] {
+  const identityToIndex = new Map<string, number>();
+  nodes.forEach((node, index) => {
+    identityToIndex.set(node.name, index);
+    if (node.uid) identityToIndex.set(node.uid, index);
+  });
+  const children = new Map<number, number[]>();
+  nodes.forEach((node, index) => {
+    if (!node.parent) return;
+    const parent = identityToIndex.get(node.parent);
+    if (parent === undefined) return;
+    const list = children.get(parent) ?? [];
+    list.push(index);
+    children.set(parent, list);
+  });
+  const out: number[] = [];
+  const seen = new Set<number>();
+  const stack = [root];
+  while (stack.length > 0) {
+    const current = stack.pop() as number;
+    if (seen.has(current)) continue;
+    seen.add(current);
+    out.push(current);
+    const kids = children.get(current) ?? [];
+    for (let i = kids.length - 1; i >= 0; i -= 1) stack.push(kids[i]);
+  }
+  return out;
+}
+
+function normalizeNodeParent(
+  nodes: SceneNode[],
+  parent: string | null | undefined,
+): string | null {
+  if (!parent) return null;
+  const node = requireNode(nodes, parent);
+  return node.uid || node.name;
+}
+
+function checkStringList(values: string[], what: string): string[] {
+  const seen = new Set<string>();
+  for (const value of values) {
+    if (!value.trim()) throw new Error(`${what} entries must not be empty`);
+    if (seen.has(value)) throw new Error(`duplicate ${what} entry '${value}'`);
+    seen.add(value);
+  }
+  return [...values];
+}
+
+function bumpV4(next: Project): void {
+  if (next.format_version < 4) next.format_version = 4;
+}
+
+function applyWorldEdit(next: Project, edit: WorldEdit): void {
+  const nodes = nodeList(next);
+  switch (edit.type) {
+    case "addNode": {
+      const node = JSON.parse(JSON.stringify(edit.node)) as SceneNode;
+      node.name = checkName(node.name, "node");
+      if (nodes.some((candidate) => candidate.name === node.name)) {
+        throw new Error(`duplicate node name '${node.name}'`);
+      }
+      node.parent = normalizeNodeParent(nodes, node.parent);
+      const taken = new Set<string>();
+      collectUids(next, taken);
+      if (!node.uid || taken.has(node.uid)) {
+        node.uid = freshUid(`node-${nodeKindName(node.kind)}-${node.name}`, taken);
+      }
+      node.transform = node.transform ?? identityTransform();
+      node.tags = checkStringList(node.tags ?? [], "tag");
+      node.layers = checkStringList(node.layers ?? [], "layer");
+      node.metadata = node.metadata ?? {};
+      node.components = node.components ?? [];
+      bumpV4(next);
+      nodes.push(node);
+      break;
+    }
+    case "deleteNode": {
+      const index = findNodeIndex(nodes, edit.uid);
+      if (index < 0) throw new Error(`unknown node '${edit.uid}'`);
+      ensureNodeUnlocked(nodes[index]);
+      if (edit.cascade) {
+        const doomed = new Set(subtreeNodeIndices(nodes, index));
+        const kept = nodes.filter((_, i) => !doomed.has(i));
+        nodes.length = 0;
+        nodes.push(...kept);
+      } else {
+        const deleted = nodes[index];
+        const parent = deleted.parent ?? null;
+        for (const node of nodes) {
+          if (node.parent === deleted.uid || node.parent === deleted.name) {
+            node.parent = parent;
+          }
+        }
+        nodes.splice(index, 1);
+      }
+      break;
+    }
+    case "duplicateNode": {
+      const index = findNodeIndex(nodes, edit.uid);
+      if (index < 0) throw new Error(`unknown node '${edit.uid}'`);
+      const subtree = subtreeNodeIndices(nodes, index);
+      const taken = new Set<string>();
+      collectUids(next, taken);
+      const remap = new Map<string, string>();
+      const copies: SceneNode[] = [];
+      for (const sourceIndex of subtree) {
+        const copy = JSON.parse(JSON.stringify(nodes[sourceIndex])) as SceneNode;
+        const uid = freshUid(`node-copy-${copy.name}`, taken);
+        taken.add(uid);
+        if (copy.uid) remap.set(copy.uid, uid);
+        remap.set(copy.name, uid);
+        copy.uid = uid;
+        copies.push(copy);
+      }
+      copies.forEach((copy, offset) => {
+        copy.name = uniqueNodeName(
+          [...nodes, ...copies.slice(0, offset)],
+          `${copy.name} copy`,
+        );
+        if (offset > 0 && copy.parent && remap.has(copy.parent)) {
+          copy.parent = remap.get(copy.parent) as string;
+        }
+      });
+      nodes.push(...copies);
+      break;
+    }
+    case "setNodeTransform": {
+      const node = requireNode(nodes, edit.uid);
+      ensureNodeUnlocked(node);
+      node.transform = JSON.parse(JSON.stringify(edit.transform)) as SceneNode["transform"];
+      if (edit.pivot) node.pivot = { ...edit.pivot };
+      break;
+    }
+    case "reparentNode": {
+      const index = findNodeIndex(nodes, edit.uid);
+      if (index < 0) throw new Error(`unknown node '${edit.uid}'`);
+      ensureNodeUnlocked(nodes[index]);
+      const parent = normalizeNodeParent(nodes, edit.parent);
+      if (parent) {
+        const parentIndex = findNodeIndex(nodes, parent);
+        if (subtreeNodeIndices(nodes, index).includes(parentIndex)) {
+          throw new Error(
+            `[world_cycle] reparenting '${nodes[index].name}' under '${parent}' would create a cycle`,
+          );
+        }
+      }
+      nodes[index].parent = parent;
+      if (edit.order !== undefined && edit.order !== null) {
+        nodes[index].order = Math.round(edit.order);
+      }
+      break;
+    }
+    case "groupNodes": {
+      if (edit.uids.length === 0) {
+        throw new Error("group_nodes needs at least one node");
+      }
+      const indices: number[] = [];
+      for (const uid of edit.uids) {
+        const index = findNodeIndex(nodes, uid);
+        if (index < 0) throw new Error(`unknown node '${uid}'`);
+        ensureNodeUnlocked(nodes[index]);
+        if (!indices.includes(index)) indices.push(index);
+      }
+      for (const index of indices) {
+        if (
+          subtreeNodeIndices(nodes, index).some(
+            (candidate) => candidate !== index && indices.includes(candidate),
+          )
+        ) {
+          throw new Error(
+            "cannot group a node together with its own descendant",
+          );
+        }
+      }
+      const name = uniqueNodeName(nodes, checkName(edit.name, "group"));
+      const firstParent = nodes[indices[0]].parent ?? null;
+      const commonParent = indices.every(
+        (index) => (nodes[index].parent ?? null) === firstParent,
+      )
+        ? firstParent
+        : null;
+      bumpV4(next);
+      const group: SceneNode = {
+        uid: newUid(next, `node-group-${name}`),
+        name,
+        kind: "Group",
+        parent: commonParent,
+        order: 0,
+        transform: identityTransform(),
+        visible: true,
+        selectable: true,
+        locked: false,
+        render_enabled: true,
+        layers: [],
+        tags: [],
+        metadata: {},
+        components: [],
+      };
+      nodes.push(group);
+      for (const index of indices) nodes[index].parent = group.uid;
+      break;
+    }
+    case "ungroupNode": {
+      const index = findNodeIndex(nodes, edit.uid);
+      if (index < 0) throw new Error(`unknown node '${edit.uid}'`);
+      const group = nodes[index];
+      ensureNodeUnlocked(group);
+      if (group.kind !== "Group") {
+        throw new Error(
+          `node '${group.name}' is a ${nodeKindName(group.kind)}, not a group`,
+        );
+      }
+      for (const node of nodes) {
+        if (node.parent === group.uid || node.parent === group.name) {
+          node.parent = group.parent ?? null;
+        }
+      }
+      nodes.splice(index, 1);
+      break;
+    }
+    case "setNodeFlags": {
+      const node = requireNode(nodes, edit.uid);
+      if (node.locked && edit.locked !== false) ensureNodeUnlocked(node);
+      if (edit.visible !== undefined && edit.visible !== null) {
+        node.visible = edit.visible;
+      }
+      if (edit.selectable !== undefined && edit.selectable !== null) {
+        node.selectable = edit.selectable;
+      }
+      if (edit.locked !== undefined && edit.locked !== null) {
+        node.locked = edit.locked;
+      }
+      if (edit.render_enabled !== undefined && edit.render_enabled !== null) {
+        node.render_enabled = edit.render_enabled;
+      }
+      break;
+    }
+    case "tagNode": {
+      const node = requireNode(nodes, edit.uid);
+      ensureNodeUnlocked(node);
+      const tag = checkName(edit.tag, "tag");
+      node.tags = node.tags ?? [];
+      if (edit.present) {
+        if (!node.tags.includes(tag)) node.tags.push(tag);
+      } else {
+        node.tags = node.tags.filter((candidate) => candidate !== tag);
+      }
+      break;
+    }
+    case "setNodeLayers": {
+      const node = requireNode(nodes, edit.uid);
+      ensureNodeUnlocked(node);
+      node.layers = checkStringList(edit.layers, "layer");
+      break;
+    }
+    case "setNodeMetadata": {
+      const node = requireNode(nodes, edit.uid);
+      ensureNodeUnlocked(node);
+      const key = checkName(edit.key, "metadata key");
+      node.metadata = node.metadata ?? {};
+      if (edit.value === undefined || edit.value === null) {
+        delete node.metadata[key];
+      } else {
+        node.metadata[key] = edit.value;
+      }
+      break;
+    }
+    case "renameNode": {
+      const node = requireNode(nodes, edit.uid);
+      ensureNodeUnlocked(node);
+      const name = checkName(edit.name, "node");
+      if (nodes.some((candidate) => candidate !== node && candidate.name === name)) {
+        throw new Error(`duplicate node name '${name}'`);
+      }
+      const old = node.name;
+      node.name = name;
+      for (const track of next.tracks) {
+        if (track.target === old) track.target = name;
+      }
+      for (const candidate of nodes) {
+        if (candidate.parent === old) candidate.parent = name;
+      }
+      break;
+    }
+    case "setNodeComponent": {
+      const node = requireNode(nodes, edit.uid);
+      ensureNodeUnlocked(node);
+      const component = JSON.parse(
+        JSON.stringify(edit.component),
+      ) as NodeComponent;
+      const kind = componentKindName(component);
+      node.components = (node.components ?? []).filter(
+        (candidate) => componentKindName(candidate) !== kind,
+      );
+      node.components.push(component);
+      break;
+    }
+    case "removeNodeComponent": {
+      const node = requireNode(nodes, edit.uid);
+      ensureNodeUnlocked(node);
+      const before = (node.components ?? []).length;
+      node.components = (node.components ?? []).filter(
+        (candidate) => componentKindName(candidate) !== edit.component_kind,
+      );
+      if (node.components.length === before) {
+        throw new Error(
+          `node '${node.name}' has no '${edit.component_kind}' component`,
+        );
+      }
+      break;
+    }
+    case "instantiatePrefab": {
+      const prefab = (next.prefabs ?? []).find(
+        (candidate) => candidate.id === edit.prefab || candidate.uid === edit.prefab,
+      );
+      if (!prefab) {
+        throw new Error(
+          `[world_broken_reference] unknown prefab '${edit.prefab}'`,
+        );
+      }
+      const name = uniqueNodeName(nodes, checkName(edit.name, "prefab instance"));
+      bumpV4(next);
+      nodes.push({
+        uid: newUid(next, `node-prefab-${name}`),
+        name,
+        kind: {
+          PrefabInstance: {
+            prefab: edit.prefab,
+            overrides: JSON.parse(JSON.stringify(edit.overrides ?? [])),
+          },
+        },
+        parent: normalizeNodeParent(nodes, edit.parent),
+        order: 0,
+        transform: edit.transform
+          ? (JSON.parse(JSON.stringify(edit.transform)) as SceneNode["transform"])
+          : identityTransform(),
+        visible: true,
+        selectable: true,
+        locked: false,
+        render_enabled: true,
+        layers: [],
+        tags: [],
+        metadata: {},
+        components: [],
+      });
+      break;
+    }
+    case "addSceneRefNode": {
+      const target = checkName(edit.target_scene, "target scene");
+      if (hasScenes(next)) {
+        const known = (next.scenes as Scene[]).some(
+          (scene) => scene.id === target || scene.uid === target,
+        );
+        if (!known) {
+          throw new Error(
+            `[world_broken_reference] unknown target scene '${target}'`,
+          );
+        }
+      } else if (target !== "scene-1") {
+        throw new Error(
+          `[world_broken_reference] unknown target scene '${target}'`,
+        );
+      }
+      const name = uniqueNodeName(nodes, checkName(edit.name, "scene ref"));
+      bumpV4(next);
+      nodes.push({
+        uid: newUid(next, `node-scene-ref-${name}`),
+        name,
+        kind: {
+          SceneRef: {
+            target_scene: target,
+            time_offset_frames: Math.round(edit.time_offset_frames ?? 0),
+          },
+        },
+        parent: normalizeNodeParent(nodes, edit.parent),
+        order: 0,
+        transform: edit.transform
+          ? (JSON.parse(JSON.stringify(edit.transform)) as SceneNode["transform"])
+          : identityTransform(),
+        visible: true,
+        selectable: true,
+        locked: false,
+        render_enabled: true,
+        layers: [],
+        tags: [],
+        metadata: {},
+        components: [],
+      });
+      break;
+    }
+    case "addPrefab": {
+      const prefab = JSON.parse(JSON.stringify(edit.prefab)) as PrefabDef;
+      prefab.id = checkName(prefab.id, "prefab id");
+      next.prefabs = next.prefabs ?? [];
+      if (next.prefabs.some((candidate) => candidate.id === prefab.id)) {
+        throw new Error(`duplicate prefab id '${prefab.id}'`);
+      }
+      bumpV4(next);
+      const taken = new Set<string>();
+      collectUids(next, taken);
+      if (!prefab.uid || taken.has(prefab.uid)) {
+        prefab.uid = freshUid(`prefab-${prefab.id}`, taken);
+        taken.add(prefab.uid);
+      }
+      const remap = new Map<string, string>();
+      for (const node of prefab.nodes) {
+        if (!node.uid || taken.has(node.uid)) {
+          const old = node.uid || node.name;
+          const uid = freshUid(`node-prefab-${prefab.id}-${node.name}`, taken);
+          taken.add(uid);
+          remap.set(old, uid);
+          remap.set(node.name, uid);
+          node.uid = uid;
+        } else {
+          taken.add(node.uid);
+        }
+      }
+      for (const node of prefab.nodes) {
+        if (node.parent && remap.has(node.parent)) {
+          node.parent = remap.get(node.parent) as string;
+        }
+      }
+      next.prefabs.push(prefab);
+      break;
+    }
+    case "deletePrefab": {
+      next.prefabs = next.prefabs ?? [];
+      const index = next.prefabs.findIndex(
+        (candidate) => candidate.id === edit.id || candidate.uid === edit.id,
+      );
+      if (index < 0) throw new Error(`unknown prefab '${edit.id}'`);
+      const prefab = next.prefabs[index];
+      const referenced = (candidates: SceneNode[]) =>
+        candidates.some(
+          (node) =>
+            typeof node.kind === "object" &&
+            "PrefabInstance" in node.kind &&
+            (node.kind.PrefabInstance.prefab === prefab.id ||
+              (prefab.uid &&
+                node.kind.PrefabInstance.prefab === prefab.uid)),
+        );
+      if (
+        referenced(nodes) ||
+        (next.scenes ?? []).some((scene) => referenced(scene.nodes ?? [])) ||
+        next.prefabs.some(
+          (candidate, candidateIndex) =>
+            candidateIndex !== index && referenced(candidate.nodes),
+        )
+      ) {
+        throw new Error(
+          `prefab '${prefab.id}' still has instances; delete them first`,
+        );
+      }
+      next.prefabs.splice(index, 1);
+      break;
+    }
+    case "setActiveLayers": {
+      bumpV4(next);
+      next.active_layers = checkStringList(edit.layers, "active layer");
+      break;
+    }
+  }
+}
+
 export function applyEditDemo(project: Project, editInput: Edit): Project {
   const next = clone(project);
   if (editInput.type === "setLights" && hasScenes(next)) {
@@ -608,6 +1191,12 @@ export function applyEditDemo(project: Project, editInput: Edit): Project {
     return next;
   }
   const unwrapped = editInput.type === "inScene" ? editInput.edit : editInput;
+  if (unwrapped.type === "addPrefab" || unwrapped.type === "deletePrefab") {
+    // Prefab definitions are project-global, never scene content.
+    applyWorldEdit(next, unwrapped);
+    if (hasScenes(next)) syncMirror(next);
+    return next;
+  }
   if (isMarkerRegionEdit(unwrapped)) {
     applyMarkerRegionEdit(next, unwrapped);
     if (hasScenes(next)) syncMirror(next);
@@ -647,11 +1236,24 @@ export function applyEditDemo(project: Project, editInput: Edit): Project {
     next.subtitle_cues = scene.subtitle_cues;
     next.layers = scene.layers;
     next.transitions = scene.transitions;
+    scene.nodes = scene.nodes ?? [];
+    next.nodes = scene.nodes;
+    scene.active_layers = scene.active_layers ?? [];
+    next.active_layers = scene.active_layers;
     next.look = scene.look;
   } else if (sceneIndex !== undefined && sceneIndex !== 0) {
     throw new Error(`scene index ${sceneIndex} out of range (1 items)`);
   }
   const edit = inner;
+  if (isWorldEdit(edit)) {
+    applyWorldEdit(next, edit);
+    if (scene) {
+      scene.nodes = next.nodes ?? [];
+      scene.active_layers = next.active_layers ?? [];
+      syncMirror(next);
+    }
+    return next;
+  }
   switch (edit.type) {
     case "moveAction":
       checkIndex(next.actions.length, edit.index, "action");
@@ -937,7 +1539,10 @@ export function applyEditDemo(project: Project, editInput: Edit): Project {
       break;
     }
     case "setTrackKeys": {
-      if (!next.objects.some((o) => o.id === edit.target)) {
+      if (
+        !next.objects.some((o) => o.id === edit.target) &&
+        !(next.nodes ?? []).some((node) => node.name === edit.target)
+      ) {
         throw new Error(`unknown object '${edit.target}' for animation track`);
       }
       const existing = next.tracks.findIndex(

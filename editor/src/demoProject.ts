@@ -1,4 +1,12 @@
-import { defaultLook, type InspectReport, type Project, type Scene } from "./types";
+import {
+  defaultLook,
+  type InspectReport,
+  type PrefabDef,
+  type Project,
+  type Scene,
+  type SceneNode,
+  type Transform,
+} from "./types";
 
 // Bundled demo data: the fox-dialogue example project (same values
 // as projects/examples/fox-dialogue/project.ron) so the editor UI
@@ -10,6 +18,291 @@ import { defaultLook, type InspectReport, type Project, type Scene } from "./typ
 // frame 50 is unchanged), with the top-level arrays mirroring
 // scene 0 as the v4 model requires. Multi-scene layout is covered
 // by scenes.test.ts / edits.test.ts and by adding a scene in the UI.
+function nodeTransform(
+  position: [number, number, number],
+  rotation: [number, number, number] = [0, 0, 0],
+  scale: [number, number, number] = [1, 1, 1],
+): Transform {
+  return {
+    position: { x: position[0], y: position[1], z: position[2] },
+    rotation_euler_deg: { x: rotation[0], y: rotation[1], z: rotation[2] },
+    scale: { x: scale[0], y: scale[1], z: scale[2] },
+  };
+}
+
+// Wave 9 demo scene graph: authored nodes beside the legacy
+// objects/characters so the hierarchy screenshot shows the tree,
+// flags, tags and a prefab instance without changing the legacy
+// fox-dialogue framing (camera node matches the scene camera).
+const demoNodes: SceneNode[] = [
+  {
+    uid: "node-set",
+    name: "set",
+    kind: "Group",
+    parent: null,
+    order: 0,
+    transform: nodeTransform([0, 0, 0]),
+    visible: true,
+    selectable: true,
+    locked: false,
+    render_enabled: true,
+    layers: ["render:main", "editor:sets"],
+    tags: ["stage", "hero"],
+    metadata: { purpose: "demo scene graph root" },
+    components: [],
+  },
+  {
+    uid: "node-lantern",
+    name: "lantern-node",
+    kind: {
+      Mesh: {
+        geometry: "Cube",
+        material: {
+          base_color: { r: 0.9, g: 0.5, b: 0.15, a: 1 },
+          roughness: 0.5,
+          emissive: { r: 0.8, g: 0.42, b: 0.1, a: 1 },
+        },
+      },
+    },
+    parent: "node-set",
+    order: 0,
+    transform: nodeTransform([1.1, 0.7, 0.4], [0, 20, 0], [0.16, 0.22, 0.16]),
+    visible: true,
+    selectable: true,
+    locked: false,
+    render_enabled: true,
+    layers: ["render:main"],
+    tags: ["hero", "glow"],
+    metadata: { role: "practical light prop" },
+    components: [
+      { Animatable: { clip: "bob", speed: 1 } },
+      { Script: { script: "lantern-bob", entry: "main" } },
+    ],
+  },
+  {
+    uid: "node-fox",
+    name: "fox-node",
+    kind: { Character: { asset: "assets/Fox.glb", clip: "Walk" } },
+    parent: "node-set",
+    order: 1,
+    transform: nodeTransform([-0.85, 0, -0.25], [0, 90, 0], [0.01, 0.01, 0.01]),
+    visible: true,
+    selectable: true,
+    locked: false,
+    render_enabled: true,
+    layers: ["render:main"],
+    tags: ["hero", "character"],
+    metadata: { rig: "fox" },
+    components: [{ Animatable: { clip: "Walk", speed: 1 } }],
+  },
+  {
+    uid: "node-lamp-instance",
+    name: "lamp-demo",
+    kind: {
+      PrefabInstance: {
+        prefab: "lamp",
+        overrides: [
+          {
+            target: "bulb",
+            color: { r: 0.2, g: 0.75, b: 1, a: 1 },
+            tags_add: ["hero"],
+          },
+        ],
+      },
+    },
+    parent: "node-set",
+    order: 2,
+    transform: nodeTransform([-1.45, 0, 0.55]),
+    visible: true,
+    selectable: true,
+    locked: false,
+    render_enabled: true,
+    layers: ["render:main"],
+    tags: ["prop", "prefab"],
+    metadata: {},
+    components: [],
+  },
+  {
+    uid: "node-hidden-crate",
+    name: "hidden-crate",
+    kind: {
+      Mesh: {
+        geometry: "Cube",
+        material: { base_color: { r: 0.35, g: 0.22, b: 0.12, a: 1 } },
+      },
+    },
+    parent: "node-set",
+    order: 3,
+    transform: nodeTransform([0.35, 0.18, -0.7], [0, 15, 0], [0.36, 0.36, 0.36]),
+    visible: false,
+    selectable: true,
+    locked: false,
+    render_enabled: true,
+    layers: ["render:main", "editor:sets"],
+    tags: ["prop", "hidden"],
+    metadata: {},
+    components: [],
+  },
+  {
+    uid: "node-plinth",
+    name: "locked-plinth",
+    kind: {
+      Mesh: {
+        geometry: "Cube",
+        material: { base_color: { r: 0.28, g: 0.32, b: 0.4, a: 1 } },
+      },
+    },
+    parent: "node-set",
+    order: 4,
+    transform: nodeTransform([1.1, 0.18, 0.4], [0, 0, 0], [0.42, 0.36, 0.42]),
+    visible: true,
+    selectable: true,
+    locked: true,
+    render_enabled: true,
+    layers: ["render:main"],
+    tags: ["set-dressing"],
+    metadata: { note: "unlock before editing" },
+    components: [
+      { Physics: { body: "Static", mass: 12, collider: "Box", friction: 0.8, restitution: 0.05 } },
+    ],
+  },
+  {
+    uid: "node-camera",
+    name: "main-camera",
+    kind: {
+      Camera: {
+        fov_degrees: 45,
+        near: 0.1,
+        far: 100,
+        exposure: 1,
+        active: true,
+        look_at: { x: 0, y: 0.35, z: 0 },
+        shot: "wide",
+      },
+    },
+    parent: null,
+    order: 1,
+    transform: nodeTransform([0, 1.35, 3.4]),
+    visible: true,
+    selectable: true,
+    locked: false,
+    render_enabled: true,
+    layers: ["editor:cameras"],
+    tags: ["camera", "hero"],
+    metadata: { shot: "wide" },
+    components: [],
+  },
+  {
+    uid: "node-lantern-light",
+    name: "lantern-light",
+    kind: {
+      Light: {
+        light: "Point",
+        color: { r: 1, g: 0.62, b: 0.25, a: 1 },
+        intensity: 1.6,
+        range: 4,
+        direction: { x: 0, y: -1, z: 0 },
+        inner_cone_degrees: 20,
+        outer_cone_degrees: 35,
+      },
+    },
+    parent: "node-lantern",
+    order: 0,
+    transform: nodeTransform([0, 0, 0]),
+    visible: true,
+    selectable: true,
+    locked: false,
+    render_enabled: true,
+    layers: ["render:main"],
+    tags: ["glow", "light"],
+    metadata: {},
+    components: [],
+  },
+];
+
+const demoPrefabs: PrefabDef[] = [
+  {
+    uid: "prefab-lamp",
+    id: "lamp",
+    name: "Lamp",
+    description: "Post, emissive bulb and point light.",
+    dependencies: [],
+    nodes: [
+      {
+        uid: "prefab-lamp-post",
+        name: "post",
+        kind: {
+          Mesh: {
+            geometry: "Cube",
+            material: { base_color: { r: 0.16, g: 0.18, b: 0.22, a: 1 } },
+          },
+        },
+        parent: null,
+        order: 0,
+        transform: nodeTransform([0, 0.45, 0], [0, 0, 0], [0.08, 0.9, 0.08]),
+        visible: true,
+        selectable: true,
+        locked: false,
+        render_enabled: true,
+        layers: ["render:main"],
+        tags: ["prop"],
+        metadata: {},
+        components: [],
+      },
+      {
+        uid: "prefab-lamp-bulb",
+        name: "bulb",
+        kind: {
+          Mesh: {
+            geometry: "Sphere",
+            material: {
+              base_color: { r: 1, g: 0.72, b: 0.3, a: 1 },
+              emissive: { r: 1, g: 0.55, b: 0.18, a: 1 },
+            },
+          },
+        },
+        parent: "prefab-lamp-post",
+        order: 0,
+        transform: nodeTransform([0, 0.55, 0], [0, 0, 0], [0.22, 0.22, 0.22]),
+        visible: true,
+        selectable: true,
+        locked: false,
+        render_enabled: true,
+        layers: ["render:main"],
+        tags: ["glow"],
+        metadata: {},
+        components: [],
+      },
+      {
+        uid: "prefab-lamp-glow",
+        name: "glow",
+        kind: {
+          Light: {
+            light: "Point",
+            color: { r: 1, g: 0.62, b: 0.25, a: 1 },
+            intensity: 1.4,
+            range: 3.5,
+            direction: { x: 0, y: -1, z: 0 },
+            inner_cone_degrees: 20,
+            outer_cone_degrees: 35,
+          },
+        },
+        parent: "prefab-lamp-bulb",
+        order: 0,
+        transform: nodeTransform([0, 0, 0]),
+        visible: true,
+        selectable: true,
+        locked: false,
+        render_enabled: true,
+        layers: ["render:main"],
+        tags: ["glow", "light"],
+        metadata: {},
+        components: [],
+      },
+    ],
+  },
+];
+
 const foxScene: Scene = {
   uid: "scene-fox-1",
   id: "scene-1",
@@ -293,6 +586,8 @@ const foxScene: Scene = {
     { uid: "tr-out", kind: "FadeOut", start_frame: 342, duration_frames: 18, color: { r: 0, g: 0, b: 0, a: 255 }, direction: "Left" },
   ],
   groups: [],
+  nodes: demoNodes,
+  active_layers: ["render:main"],
   look: defaultLook(),
 };
 
@@ -338,6 +633,9 @@ export const demoProject: Project = {
   },
   layers: mirror(foxScene.layers),
   transitions: mirror(foxScene.transitions),
+  nodes: mirror(foxScene.nodes ?? []),
+  prefabs: mirror(demoPrefabs),
+  active_layers: mirror(foxScene.active_layers ?? []),
   look: mirror(foxScene.look),
   scenes: [foxScene],
   sequence_transitions: [],

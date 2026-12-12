@@ -19,7 +19,7 @@ import {
 import type { CommandDef } from "./commands";
 import { demoFoxInspect, demoProject } from "./demoProject";
 import { applyEditDemo, History } from "./edits";
-import { ColorField, NumField, SliderField, TextField, ToggleField, colorCss } from "./fields";
+import { ColorField, NumField, SliderField, TextField, ToggleField, Vec3Fields, colorCss } from "./fields";
 import { loadLang, saveLang, translator, type Lang, type Translate } from "./i18n";
 import {
   ASSET_DRAG_TYPE,
@@ -57,6 +57,16 @@ import {
   transitionSpans,
   type TransitionSpan,
 } from "./scenes";
+import {
+  componentKindName,
+  evaluateEditorNodes,
+  filterNodeTreeByTag,
+  flattenNodeTree,
+  formatVec3,
+  nodeKindLabel,
+  normalizeNode,
+  subtreeUids,
+} from "./nodes";
 import { toScriptResult, type ScriptResult } from "./script";
 import { EditorStore, shouldAutosave } from "./store";
 import {
@@ -787,6 +797,9 @@ export default function App() {
         // the inScene wrapper like other scene-content edits.
         "addMarker", "updateMarker", "deleteMarker",
         "addRegion", "updateRegion", "deleteRegion",
+        // Wave 9: prefab definitions are project-global; node
+        // edits fall through to the inScene wrapper.
+        "addPrefab", "deletePrefab",
       ];
       if (passthrough.includes(e.type)) return apply(edit);
       let uid: string | undefined;
@@ -827,6 +840,10 @@ export default function App() {
     else setStatus("Split works for action/audio/layer clips; dialogue split is planned.");
   };
   const duplicateSelection = () => {
+    if (selection?.kind === "node") {
+      void applyInScene({ type: "duplicateNode", uid: selection.uid });
+      return;
+    }
     if (!selection || !("index" in selection)) return;
     const map = {
       action: "duplicateAction",
@@ -839,6 +856,15 @@ export default function App() {
     if (type) void applyInScene({ type, index: selection.index } as Edit);
   };
   const deleteSelection = () => {
+    if (selection?.kind === "node") {
+      void applyInScene({
+        type: "deleteNode",
+        uid: selection.uid,
+        cascade: false,
+      });
+      setSelection(null);
+      return;
+    }
     if (!selection || !("index" in selection)) return;
     const map = {
       action: "deleteAction",
@@ -1162,6 +1188,7 @@ export default function App() {
     if (selection.kind === "character") {
       return viewProject.characters.find((c) => c.id === selection.id)?.uid ?? null;
     }
+    if (selection.kind === "node") return selection.uid;
     return null;
   }, [selection, viewProject]);
 
@@ -1697,6 +1724,7 @@ export default function App() {
             groups={project.scenes?.[sceneIndex]?.groups ?? []}
             selection={selection}
             onSelect={setSelection}
+            apply={applyInScene}
             t={t}
           />
           <AssetBrowser
@@ -2108,9 +2136,15 @@ function Hierarchy(props: {
   groups: { uid: string; id: string; visible: boolean; locked: boolean }[];
   selection: Selection;
   onSelect: (s: Selection) => void;
+  apply: (edit: Edit) => Promise<void>;
   t: Translate;
 }) {
-  const { project, selection, onSelect } = props;
+  const { project, selection, onSelect, apply } = props;
+  const [tagFilter, setTagFilter] = useState("");
+  const nodeRows = useMemo(
+    () => filterNodeTreeByTag(flattenNodeTree(project.nodes ?? []), tagFilter),
+    [project.nodes, tagFilter],
+  );
   const item = (label: string, sel: Selection, sub?: string) => (
     <li key={label + JSON.stringify(sel)}>
       <button
@@ -2127,6 +2161,89 @@ function Hierarchy(props: {
       <section className="panel">
         <h3>{props.t("hierarchy")}</h3>
         <p className="muted hierarchy-scene">{props.sceneName}</p>
+        <h4>
+          Scene graph{" "}
+          <span className="muted">
+            {(project.nodes ?? []).length} nodes · {(project.prefabs ?? []).length} prefabs
+          </span>
+        </h4>
+        <label className="node-filter">
+          <span className="muted">tag filter</span>
+          <input
+            type="search"
+            value={tagFilter}
+            placeholder="hero, glow, mesh…"
+            aria-label="Filter scene graph by tag, name or kind"
+            onChange={(e) => setTagFilter(e.target.value)}
+          />
+        </label>
+        {(project.nodes ?? []).length === 0 ? (
+          <p className="muted node-empty">No scene-graph nodes in this scene.</p>
+        ) : nodeRows.length === 0 ? (
+          <p className="muted node-empty">No nodes match “{tagFilter}”.</p>
+        ) : (
+          <ul className="plain node-tree">
+            {nodeRows.map(({ node, depth }) => {
+              const uid = node.uid || node.name;
+              const selected =
+                selection?.kind === "node" && selection.uid === uid;
+              return (
+                <li
+                  key={uid}
+                  className={selected ? "node-row selected" : "node-row"}
+                  style={{ paddingLeft: `${depth * 14}px` }}
+                >
+                  <button
+                    className="node-main"
+                    onClick={() => onSelect({ kind: "node", uid })}
+                    title={`${node.name} · ${nodeKindLabel(node.kind)}${node.tags.length ? ` · ${node.tags.join(", ")}` : ""}`}
+                  >
+                    <span className="node-kind">{nodeKindLabel(node.kind)}</span>
+                    <span className="node-name">{node.name}</span>
+                    {!node.visible && <span className="muted">hidden</span>}
+                    {!node.render_enabled && <span className="muted">no-render</span>}
+                    {node.locked && <span className="muted">locked</span>}
+                  </button>
+                  <span className="node-toggles">
+                    <button
+                      className="mini node-toggle"
+                      aria-label={`${node.visible ? "Hide" : "Show"} node ${node.name}`}
+                      title={node.visible ? "Hide node" : "Show node"}
+                      onClick={() =>
+                        void apply({
+                          type: "setNodeFlags",
+                          uid,
+                          visible: !node.visible,
+                        })
+                      }
+                    >
+                      {node.visible ? "hide" : "show"}
+                    </button>
+                    <button
+                      className="mini node-toggle"
+                      aria-label={`${node.locked ? "Unlock" : "Lock"} node ${node.name}`}
+                      title={node.locked ? "Unlock node" : "Lock node"}
+                      onClick={() =>
+                        void apply({
+                          type: "setNodeFlags",
+                          uid,
+                          locked: !node.locked,
+                        })
+                      }
+                    >
+                      {node.locked ? "unlock" : "lock"}
+                    </button>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {(project.active_layers ?? []).length > 0 && (
+          <p className="muted node-active-layers">
+            active layers: {(project.active_layers ?? []).join(", ")}
+          </p>
+        )}
         <h4>{props.t("objects")}</h4>
         <ul className="plain">
           {project.objects.map((o) =>
@@ -2625,6 +2742,269 @@ function Inspector(props: {
         <p className="muted">{layerLabel(project, index)}</p>
       </>
     );
+  } else if (selection?.kind === "node") {
+    const rawNode = (project.nodes ?? []).find(
+      (candidate) =>
+        (candidate.uid || candidate.name) === selection.uid ||
+        candidate.name === selection.uid,
+    );
+    if (rawNode) {
+      const node = normalizeNode(rawNode);
+      const uid = node.uid || node.name;
+      const evaluated = evaluateEditorNodes(project.nodes ?? []).find(
+        (entry) => (entry.node.uid || entry.node.name) === uid,
+      );
+      const excluded = subtreeUids(project.nodes ?? [], uid);
+      const parentOptions = (project.nodes ?? [])
+        .map(normalizeNode)
+        .filter((candidate) => !excluded.has(candidate.uid || candidate.name));
+      const commitTags = async (value: string) => {
+        const nextTags = [
+          ...new Set(
+            value
+              .split(",")
+              .map((tag) => tag.trim())
+              .filter(Boolean),
+          ),
+        ];
+        for (const tag of node.tags) {
+          if (!nextTags.includes(tag)) {
+            await apply({ type: "tagNode", uid, tag, present: false });
+          }
+        }
+        for (const tag of nextTags) {
+          if (!node.tags.includes(tag)) {
+            await apply({ type: "tagNode", uid, tag, present: true });
+          }
+        }
+      };
+      title = `Node · ${node.name}`;
+      body = (
+        <>
+          <TextField
+            label="name"
+            value={node.name}
+            onCommit={(name) => void apply({ type: "renameNode", uid, name })}
+          />
+          <p className="muted">
+            {nodeKindLabel(node.kind)} · uid {uid} · order {node.order}
+            {node.parent ? ` · parent ${node.parent}` : " · root"}
+          </p>
+          <p className="muted node-kind-payload">{JSON.stringify(node.kind)}</p>
+          <h4>Local transform</h4>
+          <TransformFields
+            transform={node.transform}
+            onCommit={(transform) =>
+              void apply({
+                type: "setNodeTransform",
+                uid,
+                transform,
+                pivot: node.pivot,
+              })
+            }
+          />
+          <Vec3Fields
+            label="pivot"
+            value={node.pivot}
+            step={0.1}
+            onCommit={(pivot) =>
+              void apply({
+                type: "setNodeTransform",
+                uid,
+                transform: node.transform,
+                pivot,
+              })
+            }
+          />
+          <h4>World transform</h4>
+          {evaluated ? (
+            <p className="muted">
+              position {formatVec3(evaluated.worldPosition)}
+              {evaluated.worldTransform
+                ? ` · rotation° ${formatVec3(evaluated.worldTransform.rotation_euler_deg)} · scale ${formatVec3(evaluated.worldTransform.scale)}`
+                : " · rotation/scale unavailable (sheared basis)"}
+              <br />
+              effective: {evaluated.effectiveVisible ? "visible" : "hidden"} ·{" "}
+              {evaluated.effectiveRenderEnabled ? "render" : "no-render"} ·{" "}
+              {evaluated.effectiveSelectable ? "selectable" : "not selectable"} ·{" "}
+              {evaluated.effectiveLocked ? "locked" : "unlocked"}
+            </p>
+          ) : (
+            <p className="muted">World transform unavailable.</p>
+          )}
+          <h4>Flags</h4>
+          <ToggleField
+            label="visible"
+            value={node.visible}
+            onCommit={(visible) =>
+              void apply({ type: "setNodeFlags", uid, visible })
+            }
+          />
+          <ToggleField
+            label="selectable"
+            value={node.selectable}
+            onCommit={(selectable) =>
+              void apply({ type: "setNodeFlags", uid, selectable })
+            }
+          />
+          <ToggleField
+            label="render enabled"
+            value={node.render_enabled}
+            onCommit={(render_enabled) =>
+              void apply({ type: "setNodeFlags", uid, render_enabled })
+            }
+          />
+          <ToggleField
+            label="locked"
+            value={node.locked}
+            onCommit={(locked) =>
+              void apply({ type: "setNodeFlags", uid, locked })
+            }
+          />
+          {node.locked && (
+            <p className="muted">Unlock this node before other edits.</p>
+          )}
+          <h4>Organization</h4>
+          <TextField
+            label="tags (comma-separated)"
+            value={node.tags.join(", ")}
+            onCommit={(value) => void commitTags(value)}
+          />
+          <TextField
+            label="layers (comma-separated)"
+            value={node.layers.join(", ")}
+            onCommit={(value) =>
+              void apply({
+                type: "setNodeLayers",
+                uid,
+                layers: [
+                  ...new Set(
+                    value
+                      .split(",")
+                      .map((layer) => layer.trim())
+                      .filter(Boolean),
+                  ),
+                ],
+              })
+            }
+          />
+          <TextField
+            label="active layers (comma-separated)"
+            value={(project.active_layers ?? []).join(", ")}
+            onCommit={(value) =>
+              void apply({
+                type: "setActiveLayers",
+                layers: [
+                  ...new Set(
+                    value
+                      .split(",")
+                      .map((layer) => layer.trim())
+                      .filter(Boolean),
+                  ),
+                ],
+              })
+            }
+          />
+          <label className="field wide">
+            <span>parent</span>
+            <select
+              value={node.parent ?? ""}
+              aria-label="Node parent"
+              onChange={(e) =>
+                void apply({
+                  type: "reparentNode",
+                  uid,
+                  parent: e.target.value || null,
+                })
+              }
+            >
+              <option value="">(root)</option>
+              {parentOptions.map((candidate) => {
+                const candidateUid = candidate.uid || candidate.name;
+                return (
+                  <option key={candidateUid} value={candidateUid}>
+                    {candidate.name} · {nodeKindLabel(candidate.kind)}
+                  </option>
+                );
+              })}
+            </select>
+          </label>
+          <NumField
+            label="sibling order"
+            value={node.order}
+            onCommit={(order) =>
+              void apply({
+                type: "reparentNode",
+                uid,
+                parent: node.parent,
+                order: Math.round(order),
+              })
+            }
+          />
+          <p className="muted">
+            Reparenting uses this selector; drag-reparent is not implemented.
+          </p>
+          <h4>Components</h4>
+          {node.components.length === 0 ? (
+            <p className="muted">No components.</p>
+          ) : (
+            <ul className="plain node-components">
+              {node.components.map((component) => {
+                const kind = componentKindName(component);
+                return (
+                  <li key={kind}>
+                    <span>
+                      <strong>{kind}</strong>{" "}
+                      <span className="muted">{JSON.stringify(component)}</span>
+                    </span>
+                    <button
+                      className="mini"
+                      onClick={() =>
+                        void apply({
+                          type: "removeNodeComponent",
+                          uid,
+                          component_kind: kind,
+                        })
+                      }
+                    >
+                      remove
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <h4>Metadata</h4>
+          {Object.keys(node.metadata).length === 0 ? (
+            <p className="muted">No metadata.</p>
+          ) : (
+            <ul className="plain">
+              {Object.entries(node.metadata).map(([key, value]) => (
+                <li key={key}>
+                  {key}: <span className="muted">{value}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="node-actions">
+            <button
+              className="mini"
+              onClick={() => void apply({ type: "duplicateNode", uid })}
+            >
+              Duplicate subtree
+            </button>
+            {node.kind === "Group" && (
+              <button
+                className="mini"
+                onClick={() => void apply({ type: "ungroupNode", uid })}
+              >
+                Ungroup
+              </button>
+            )}
+          </div>
+        </>
+      );
+    }
   } else if (selection?.kind === "object") {
     const object = project.objects.find((o) => o.id === selection.id);
     if (object) {

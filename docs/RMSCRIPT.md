@@ -144,12 +144,25 @@ single-scene projects and project-global edits.
 | `keyframes` | `target, property` (`position rotation scale`), `keys: [[time, vec3, easing?], ...], loop_mode, scene` |
 | `add_marker` / `add_region` | `name, frame/start_frame, end_frame, color` |
 | `apply_edit` | the record is a raw typed Edit JSON (escape hatch; still host-validated) |
+| `add_node` | `name, kind, parent, position, rotation, scale, pivot, tags, layers, flags, metadata, components, scene` plus kind fields (`geometry, color, asset, clip, prefab, target_scene, light, intensity, active, look_at, shot, text, ...`) |
+| `move_node` / `tag_node` / `set_node_flags` / `reparent_node` / `delete_node` | `uid` (or unique name), transform/tag/flag/parent fields, optional `scene`; delete accepts `cascade` |
+| `group_nodes` | `uids, name, scene` — group existing nodes under a new group |
+| `instantiate_prefab` | `prefab, name, parent, position, overrides, scene` |
+| `add_scene_ref` | `name, target_scene, parent, position, time_offset_frames, scene` |
+| `add_prefab` | `id, name, nodes, dependencies, description` — project-global, never scene-wrapped |
 
 Read queries (host-answered, no edits): `state()`,
 `scene_summary()`, `timeline_summary()`, `validate()` return
-records mirroring the session summaries. Queries see the
-project as it was when the run started; edits collected earlier
-in the same run are not visible to later queries.
+records mirroring the session summaries. Wave 9 adds
+capability-`query` scene-graph reads:
+`scene_nodes({scene, frame})`,
+`node_query({tag, kind, name, layer, scene})`, and
+`scene_stats({scene, frame})`. Node write builtins require the
+`write` capability and collect the same typed edits as the
+editor/session. Queries see the project as it was when the run
+started; edits collected earlier in the same run are not visible
+to later queries. See [WORLD_MODEL.md](WORLD_MODEL.md) for node
+kinds, prefab overrides, and limits.
 
 ## Errors
 

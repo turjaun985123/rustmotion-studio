@@ -84,6 +84,38 @@ input, select, textarea {
 .tree.selected { background: #274268; }
 .planned li { padding: 2px 7px; }
 
+/* Wave 9: scene-graph hierarchy + node inspector */
+.node-filter { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; }
+.node-filter span { flex: none; font-size: 11px; }
+.node-filter input { flex: 1; min-width: 0; padding: 3px 7px; }
+.node-tree { margin-bottom: 4px; }
+.node-row {
+  display: flex; align-items: center; gap: 4px; border-radius: 5px;
+  padding-top: 1px; padding-bottom: 1px; padding-right: 2px;
+}
+.node-row:hover { background: #1a2740; }
+.node-row.selected { background: #274268; }
+.node-main {
+  flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px;
+  text-align: left; background: transparent; border: none; padding: 2px 4px;
+  white-space: nowrap; overflow: hidden;
+}
+.node-kind {
+  flex: none; font-size: 9px; font-weight: 700; letter-spacing: 0.04em;
+  text-transform: uppercase; color: #ffb35c;
+}
+.node-name { overflow: hidden; text-overflow: ellipsis; }
+.node-toggles { display: flex; gap: 2px; flex: none; }
+.node-toggle { padding: 0 5px; }
+.node-empty, .node-active-layers { margin: 2px 2px 6px; font-size: 11px; }
+.node-kind-payload, .node-components {
+  overflow-wrap: anywhere; font-size: 11px; line-height: 1.45;
+}
+.node-components li {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+}
+.node-actions { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+
 .viewport-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 12px; gap: 8px; }
 .viewport {
   position: relative; flex: 1; min-height: 0;

@@ -72,6 +72,13 @@ pub struct EntityChange {
     pub changes: Vec<FieldChange>,
     /// True when `changes` hit [`MAX_FIELD_CHANGES`].
     pub truncated: bool,
+    /// Wave 9: true when a node's parent changed (reparent).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub reparented: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -161,6 +168,7 @@ fn collect(project: &Project) -> Vec<Entity> {
         layers: &'a [rm_core::Layer],
         transitions: &'a [rm_core::Transition],
         groups: &'a [rm_core::Group],
+        nodes: &'a [rm_core::SceneNode],
     }
     let views: Vec<SceneView<'_>> = if project.is_multi_scene() {
         project
@@ -178,6 +186,7 @@ fn collect(project: &Project) -> Vec<Entity> {
                 layers: &scene.layers,
                 transitions: &scene.transitions,
                 groups: &scene.groups,
+                nodes: &scene.nodes,
             })
             .collect()
     } else {
@@ -193,6 +202,7 @@ fn collect(project: &Project) -> Vec<Entity> {
             layers: &project.layers,
             transitions: &project.transitions,
             groups: &project.groups,
+            nodes: &project.nodes,
         }]
     };
 
@@ -210,6 +220,7 @@ fn collect(project: &Project) -> Vec<Entity> {
                 "layers",
                 "transitions",
                 "groups",
+                "nodes",
             ] {
                 obj.remove(nested);
             }
@@ -343,6 +354,27 @@ fn collect(project: &Project) -> Vec<Entity> {
                 to_value(group),
             );
         }
+        for node in view.nodes {
+            push(
+                "node",
+                node.name.clone(),
+                &node.uid,
+                node.name.clone(),
+                scene.clone(),
+                to_value(node),
+            );
+        }
+    }
+
+    for prefab in &project.prefabs {
+        push(
+            "prefab",
+            prefab.id.clone(),
+            &prefab.uid,
+            prefab.id.clone(),
+            None,
+            to_value(prefab),
+        );
     }
 
     for asset in &project.assets {
@@ -549,6 +581,7 @@ pub fn diff_projects(before: &Project, after: &Project) -> ProjectDiff {
         let mut changes = Vec::new();
         diff_values("", &b.value, &a.value, &mut changes);
         let truncated = changes.len() >= MAX_FIELD_CHANGES;
+        let reparented = b.kind == "node" && b.value.get("parent") != a.value.get("parent");
         changed.push(EntityChange {
             kind: a.kind.to_string(),
             key: a.key.clone(),
@@ -557,6 +590,7 @@ pub fn diff_projects(before: &Project, after: &Project) -> ProjectDiff {
             scene: a.scene.clone(),
             changes,
             truncated,
+            reparented,
         });
     }
 
@@ -674,10 +708,15 @@ pub fn diff_text(diff: &ProjectDiff) -> String {
     }
     for entity in &diff.changed {
         out.push_str(&format!(
-            "~ {} {}{}\n",
+            "~ {} {}{}{}\n",
             entity.kind,
             entity.name,
-            scene_suffix(&entity.scene)
+            scene_suffix(&entity.scene),
+            if entity.reparented {
+                " (reparented)"
+            } else {
+                ""
+            }
         ));
         for change in &entity.changes {
             out.push_str(&format!(
@@ -1128,5 +1167,52 @@ mod tests {
         .expect("stats diff");
         assert_eq!(stats.changed_blocks, 8);
         assert_eq!(stats.mean_rgb_delta[0], 1.0);
+    }
+
+    #[test]
+    fn diff_nodes_reparented_and_prefabs() {
+        let before = project(
+            r#"(
+                format_version: 4, name: "nodes", width: 640, height: 360,
+                fps: 30, duration_frames: 60,
+                nodes: [
+                    (uid: "rm-node-a", name: "set", kind: Group),
+                    (uid: "rm-node-b", name: "tower", kind: Mesh(geometry: Cube),
+                     parent: Some("rm-node-a")),
+                ],
+                prefabs: [(uid: "rm-prefab-l", id: "lamp", nodes: [
+                    (name: "bulb", kind: Mesh(geometry: Sphere)),
+                ])],
+            )"#,
+        );
+        let after = project(
+            r#"(
+                format_version: 4, name: "nodes", width: 640, height: 360,
+                fps: 30, duration_frames: 60,
+                nodes: [
+                    (uid: "rm-node-a", name: "set", kind: Group),
+                    (uid: "rm-node-b", name: "tower", kind: Mesh(geometry: Cube)),
+                    (uid: "rm-node-c", name: "orb", kind: Mesh(geometry: Sphere),
+                     tags: ["prop"]),
+                ],
+                prefabs: [(uid: "rm-prefab-l", id: "lamp", description: "v2", nodes: [
+                    (name: "bulb", kind: Mesh(geometry: Sphere)),
+                ])],
+            )"#,
+        );
+        let diff = diff_projects(&before, &after);
+        assert_eq!(diff.summary["node"].added, 1);
+        assert_eq!(diff.summary["node"].changed, 1);
+        assert_eq!(diff.summary["prefab"].changed, 1);
+        let tower = diff
+            .changed
+            .iter()
+            .find(|c| c.kind == "node" && c.name == "tower")
+            .expect("tower changed");
+        assert!(tower.reparented);
+        assert!(tower.changes.iter().any(|c| c.path == "parent"));
+        let text = diff_text(&diff);
+        assert!(text.contains("+ node orb"), "{text}");
+        assert!(text.contains("(reparented)"), "{text}");
     }
 }

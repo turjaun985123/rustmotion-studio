@@ -69,6 +69,9 @@ jobs:
           grep -q '"name":"export_mp4"' /tmp/mcp-smoke.jsonl
           grep -q '"name":"comments_list"' /tmp/mcp-smoke.jsonl
           grep -q '"name":"plugin_run"' /tmp/mcp-smoke.jsonl
+          grep -q '"name":"node_create"' /tmp/mcp-smoke.jsonl
+          grep -q '"name":"scene_nodes"' /tmp/mcp-smoke.jsonl
+          grep -q '"name":"node_pick"' /tmp/mcp-smoke.jsonl
           echo "MCP smoke OK"
 
       - name: Validate example project
@@ -1125,6 +1128,155 @@ jobs:
             output/wave8/package-resolve.log
             output/wave8/package-run.log
             output/wave8/fox-story-app/rmscript.lock.json
+          retention-days: 14
+          if-no-files-found: error
+
+      # Wave 9: scene graph & world model — validate the
+      # showcase, prove CLI world query/pick/stats against the
+      # evaluated graph (prefab expansion included), render both
+      # scenes, export MP4 and extract stills for inspection.
+      - name: Wave 9 scene-graph showcase (world query, pick, render, export)
+        run: |
+          set -euo pipefail
+          mkdir -p output/wave9/stills
+          ./target/release/rustmotion validate \
+            projects/examples/scene-graph-showcase \
+            | tee output/wave9/validate.log
+          grep -q '"nodes":32' output/wave9/validate.log
+          grep -q '"prefabs":2' output/wave9/validate.log
+          ./target/release/rustmotion world \
+            projects/examples/scene-graph-showcase \
+            --scene 0 --frame 45 --stats \
+            --pick=-1.55,1.47,6,0,0,-1 \
+            > output/wave9/world-stage.json
+          ./target/release/rustmotion world \
+            projects/examples/scene-graph-showcase \
+            --scene 0 --frame 45 --tag hero \
+            > output/wave9/world-hero.json
+          ./target/release/rustmotion world \
+            projects/examples/scene-graph-showcase \
+            --scene 1 --frame 30 --stats \
+            > output/wave9/world-encore.json
+          python3 - <<'EOF'
+          import json
+          stage = json.load(open("output/wave9/world-stage.json"))
+          assert stage["event"] == "project.world", stage["event"]
+          assert stage["active_layers"] == ["render:main"], stage["active_layers"]
+          assert stage["prefabs"] == ["lamp", "lamp-pair"], stage["prefabs"]
+          assert stage["node_count"] == 41, stage["node_count"]
+          stats = stage["stats"]
+          assert stats["authored_nodes"] == 27, stats
+          assert stats["expanded_nodes"] == 41, stats
+          assert stats["by_kind"]["mesh"] == 15, stats["by_kind"]
+          assert stats["by_kind"]["light"] == 6, stats["by_kind"]
+          assert stats["by_kind"]["prefab_instance"] == 5, stats["by_kind"]
+          assert stats["by_kind"]["character"] == 1, stats["by_kind"]
+          assert stats["by_kind"]["camera"] == 1, stats["by_kind"]
+          assert stats["renderable_nodes"] >= 15, stats
+          assert len(stage["snapshot_hash"]) == 64, stage["snapshot_hash"]
+          names = [node["name"] for node in stage["nodes"]]
+          for expected in ("set", "arch-beam", "orb", "fox-hero", "lamp-a",
+                           "lamp-b", "lamp-pair-back", "main-camera", "sun",
+                           "hidden-crate", "ghost-sphere", "scripted-prop"):
+              assert expected in names, (expected, names)
+          assert names.count("bulb") == 4, names
+          hidden = next(n for n in stage["nodes"] if n["name"] == "hidden-crate")
+          assert hidden["visible"] is False, hidden
+          ghost = next(n for n in stage["nodes"] if n["name"] == "ghost-sphere")
+          assert ghost["render_enabled"] is False, ghost
+          plinth = next(n for n in stage["nodes"] if n["name"] == "plinth")
+          assert plinth["locked"] is True, plinth
+          pick = stage["pick"]
+          assert pick["hit"] is not None, pick
+          assert pick["hit"]["name"] == "bulb", pick["hit"]
+          assert pick["hit"]["template_uid"], pick["hit"]
+          assert pick["hit"]["source_uid"] != pick["hit"]["uid"], pick["hit"]
+          distances = [hit["distance"] for hit in pick["hits"]]
+          assert distances == sorted(distances), distances
+          hero = json.load(open("output/wave9/world-hero.json"))
+          hero_names = {node["name"] for node in hero["nodes"]}
+          assert {"orb", "fox-hero"} <= hero_names, hero_names
+          encore = json.load(open("output/wave9/world-encore.json"))
+          assert encore["stats"]["authored_nodes"] == 5, encore["stats"]
+          assert encore["node_count"] == 8, encore["node_count"]
+          encore_kinds = {node["name"]: node["kind"] for node in encore["nodes"]}
+          assert encore_kinds["stage-ref"] == "scene_ref", encore_kinds
+          assert "bulb" in encore_kinds, encore_kinds
+          print(
+              "Wave 9 world proof OK: "
+              f"stage authored={stats['authored_nodes']} evaluated={stage['node_count']} "
+              f"renderable={stats['renderable_nodes']} pick={pick['hit']['name']} "
+              f"distance={pick['hit']['distance']:.3f} snapshot={stage['snapshot_hash'][:12]}"
+          )
+          EOF
+          ./target/release/rustmotion render \
+            projects/examples/scene-graph-showcase \
+            --frames 40-49 --output output/wave9/stage-frames \
+            --force-fallback-adapter
+          ./target/release/rustmotion verify-frames output/wave9/stage-frames \
+            --expect-count 10 --width 640 --height 360
+          ./target/release/rustmotion render \
+            projects/examples/scene-graph-showcase \
+            --frames 105-114 --output output/wave9/encore-frames \
+            --force-fallback-adapter
+          ./target/release/rustmotion verify-frames output/wave9/encore-frames \
+            --expect-count 10 --width 640 --height 360
+          ./target/release/rustmotion preview \
+            projects/examples/scene-graph-showcase \
+            --frame 45 --output output/wave9/stills/stage-preview.png \
+            --force-fallback-adapter
+          ./target/release/rustmotion preview \
+            projects/examples/scene-graph-showcase \
+            --frame 120 --output output/wave9/stills/encore-preview.png \
+            --force-fallback-adapter
+          ./target/release/rustmotion export \
+            projects/examples/scene-graph-showcase \
+            --output output/wave9/scene-graph-showcase.mp4 \
+            --quality standard \
+            --frames-dir output/wave9/export-frames \
+            --force-fallback-adapter
+          ffprobe -v error -show_streams -show_format -of json \
+            output/wave9/scene-graph-showcase.mp4 \
+            | tee output/wave9/probe.json
+          python3 - <<'EOF'
+          import json
+          probe = json.load(open("output/wave9/probe.json"))
+          video = [s for s in probe["streams"] if s["codec_type"] == "video"]
+          assert len(video) == 1, probe["streams"]
+          assert video[0]["codec_name"] == "h264", video[0]
+          assert (video[0]["width"], video[0]["height"]) == (640, 360), video[0]
+          duration = float(probe["format"]["duration"])
+          assert 4.8 <= duration <= 5.2, duration
+          print(f"Wave 9 showcase MP4 OK: {duration:.2f}s 640x360 h264")
+          EOF
+          ffmpeg -y -v error -ss 1.5 \
+            -i output/wave9/scene-graph-showcase.mp4 \
+            -frames:v 1 output/wave9/stills/frame_000001.png
+          ffmpeg -y -v error -ss 4.0 \
+            -i output/wave9/scene-graph-showcase.mp4 \
+            -frames:v 1 output/wave9/stills/frame_000002.png
+          ./target/release/rustmotion verify-frames output/wave9/stills \
+            --expect-count 4 --width 640 --height 360
+          ./target/release/rustmotion frame-stats \
+            output/wave9/stills/stage-preview.png \
+            > output/wave9/stage-frame-stats.json
+          cat output/wave9/stage-frame-stats.json
+
+      - name: Upload Wave 9 scene-graph proof
+        uses: actions/upload-artifact@v4
+        with:
+          name: wave9-scene-graph-proof
+          path: |
+            output/wave9/validate.log
+            output/wave9/world-stage.json
+            output/wave9/world-hero.json
+            output/wave9/world-encore.json
+            output/wave9/stills
+            output/wave9/scene-graph-showcase.mp4
+            output/wave9/probe.json
+            output/wave9/stage-frame-stats.json
+            output/wave9/stage-frames/render-manifest.json
+            output/wave9/encore-frames/render-manifest.json
           retention-days: 14
           if-no-files-found: error
 

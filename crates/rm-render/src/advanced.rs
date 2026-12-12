@@ -13,7 +13,7 @@
 
 use std::sync::mpsc;
 
-use rm_core::{FogMode, Project, ToneMapping, Vec3};
+use rm_core::{FogMode, Lights, Project, ToneMapping, Vec3};
 
 use crate::geometry::Vertex;
 use crate::math::{normalize, Mat4};
@@ -702,6 +702,7 @@ pub fn render_advanced(
     renderer: &Renderer,
     project: &Project,
     assets: &LoadedAssets,
+    lights: &Lights,
     frame: u64,
     width: u32,
     height: u32,
@@ -739,7 +740,7 @@ pub fn render_advanced(
     let view_projection = projection * view;
 
     // Directional shadow camera.
-    let directional = project.lights.directional.as_ref();
+    let directional = lights.directional.as_ref();
     let shadow_enabled = directional.is_some_and(|d| d.cast_shadow);
     let shadow_size = profile.shadow_map_size();
     let light_vp = match directional {
@@ -911,6 +912,7 @@ pub fn render_advanced(
             pass.set_pipeline(pipeline);
             let uniforms = pack_uniforms(
                 project,
+                lights,
                 item,
                 view_projection,
                 light_vp,
@@ -1211,6 +1213,7 @@ pub fn render_advanced(
 
 fn pack_uniforms(
     project: &Project,
+    lights: &Lights,
     item: &DrawItem,
     view_projection: Mat4,
     light_vp: Mat4,
@@ -1238,7 +1241,7 @@ fn pack_uniforms(
         if look.pbr_enabled { 1.0 } else { 0.0 },
     ]);
     v.extend_from_slice(&[camera_pos.x, camera_pos.y, camera_pos.z, 1.0]);
-    let (dir, dir_color, dir_intensity, shadow_bias) = match &project.lights.directional {
+    let (dir, dir_color, dir_intensity, shadow_bias) = match &lights.directional {
         Some(light) => (
             normalize(light.direction),
             light.color,
@@ -1254,14 +1257,14 @@ fn pack_uniforms(
     };
     v.extend_from_slice(&[dir.x, dir.y, dir.z, dir_intensity]);
     v.extend_from_slice(&[dir_color.r, dir_color.g, dir_color.b, dir_color.a]);
-    let ambient = &project.lights.ambient;
+    let ambient = &lights.ambient;
     v.extend_from_slice(&[
         ambient.color.r,
         ambient.color.g,
         ambient.color.b,
         ambient.intensity,
     ]);
-    match &project.lights.hemisphere {
+    match &lights.hemisphere {
         Some(hemi) => {
             v.extend_from_slice(&[
                 hemi.sky_color.r,
@@ -1305,11 +1308,11 @@ fn pack_uniforms(
         1.0 / shadow_size as f32,
         0.0,
     ]);
-    let point_count = project.lights.point.len().min(MAX_POINT);
-    let spot_count = project.lights.spot.len().min(MAX_SPOT);
+    let point_count = lights.point.len().min(MAX_POINT);
+    let spot_count = lights.spot.len().min(MAX_SPOT);
     v.extend_from_slice(&[point_count as f32, spot_count as f32, 0.0, 0.0]);
     for i in 0..MAX_POINT {
-        match project.lights.point.get(i) {
+        match lights.point.get(i) {
             Some(light) => {
                 v.extend_from_slice(&[light.position.x, light.position.y, light.position.z, 1.0])
             }
@@ -1317,7 +1320,7 @@ fn pack_uniforms(
         }
     }
     for i in 0..MAX_POINT {
-        match project.lights.point.get(i) {
+        match lights.point.get(i) {
             Some(light) => {
                 v.extend_from_slice(&[light.color.r, light.color.g, light.color.b, light.intensity])
             }
@@ -1325,13 +1328,13 @@ fn pack_uniforms(
         }
     }
     for i in 0..MAX_POINT {
-        match project.lights.point.get(i) {
+        match lights.point.get(i) {
             Some(light) => v.extend_from_slice(&[light.range, 0.0, 0.0, 0.0]),
             None => v.extend_from_slice(&[0.0; 4]),
         }
     }
     for i in 0..MAX_SPOT {
-        match project.lights.spot.get(i) {
+        match lights.spot.get(i) {
             Some(light) => {
                 v.extend_from_slice(&[light.position.x, light.position.y, light.position.z, 1.0])
             }
@@ -1339,7 +1342,7 @@ fn pack_uniforms(
         }
     }
     for i in 0..MAX_SPOT {
-        match project.lights.spot.get(i) {
+        match lights.spot.get(i) {
             Some(light) => {
                 let d = normalize(light.direction);
                 v.extend_from_slice(&[d.x, d.y, d.z, 0.0]);
@@ -1348,7 +1351,7 @@ fn pack_uniforms(
         }
     }
     for i in 0..MAX_SPOT {
-        match project.lights.spot.get(i) {
+        match lights.spot.get(i) {
             Some(light) => {
                 v.extend_from_slice(&[light.color.r, light.color.g, light.color.b, light.intensity])
             }
@@ -1356,7 +1359,7 @@ fn pack_uniforms(
         }
     }
     for i in 0..MAX_SPOT {
-        match project.lights.spot.get(i) {
+        match lights.spot.get(i) {
             Some(light) => v.extend_from_slice(&[
                 light.range,
                 light.inner_cone_degrees.to_radians().cos(),
