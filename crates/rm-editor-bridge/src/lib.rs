@@ -886,7 +886,7 @@ fn scaffold_project(name: &str) -> Project {
     }
 }
 
-fn get_mut<T>(items: &mut [T], index: usize, what: &str) -> Result<&mut T, EditorError> {
+fn get_mut<'a, T>(items: &'a mut [T], index: usize, what: &str) -> Result<&'a mut T, EditorError> {
     let len = items.len();
     items.get_mut(index).ok_or_else(|| {
         EditorError::Edit(format!("{what} index {index} out of range ({len} items)"))
