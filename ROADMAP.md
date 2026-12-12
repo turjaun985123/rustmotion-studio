@@ -44,11 +44,20 @@ verified artifact).
 - Deferred: windowed-sinc resampling, surround downmix,
   multi-scene projects
 
-## Phase 4 — Visual editor
+## Phase 4 — Visual editor (launched 2026-12-12)
 
-- Tauri + React desktop editor: viewport (rendered-frame preview
-  first), scene hierarchy, inspector, timeline editor
+- rm-editor-bridge: pure-Rust editor backend (open/edit with
+  undo/redo/save atomically/preview/export), Tauri-independent
+  and unit-tested, including a real preview render in CI
+- Tauri 2 + React editor: hierarchy, rendered-frame viewport,
+  inspector, multi-track timeline (drag/trim/split/duplicate/
+  delete, snapping, zoom, lock/hide), Bangla UI text via bundled
+  Noto Sans Bengali webfont, browser demo mode with bundled data
+- CI editor job: frontend typecheck + vitest + build, Tauri shell
+  clippy + build, headless-Chrome screenshot artifact
 - Deliverable: create and edit a project visually
+- Deferred: live embedded wgpu viewport, camera preset drag,
+  dialogue split, multi-scene sequencing
 
 ## Phase 5 — Cloud rendering
 

@@ -7,3 +7,11 @@
 !projects/examples/**/assets/*.mp4
 render-manifest.json
 .DS_Store
+
+# Editor (Phase 4)
+editor/node_modules/
+editor/dist/
+editor/src-tauri/target/
+editor/src-tauri/gen/
+!editor/src-tauri/icons/*.png
+!editor/public/fonts/*.ttf

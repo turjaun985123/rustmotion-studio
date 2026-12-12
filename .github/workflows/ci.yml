@@ -164,3 +164,94 @@ jobs:
             output/fox-dialogue/probe.json
           retention-days: 14
           if-no-files-found: error
+
+  editor:
+    name: Editor (Tauri + React) build, tests, screenshot
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Tauri Linux prerequisites + lavapipe + ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev libxdo-dev libssl-dev patchelf build-essential \
+            mesa-vulkan-drivers libvulkan1 ffmpeg
+
+      - name: Install pinned Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+          cache: npm
+          cache-dependency-path: editor/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: editor
+        run: npm ci
+
+      - name: Frontend typecheck
+        working-directory: editor
+        run: npm run typecheck
+
+      - name: Frontend unit tests (vitest)
+        working-directory: editor
+        run: npm test
+
+      - name: Build frontend (demo mode bundle)
+        working-directory: editor
+        run: npm run build
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          components: rustfmt, clippy
+
+      - name: Cache Cargo build (core + Tauri shell)
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: editor
+          workspaces: |
+            . -> target
+            editor/src-tauri -> target
+
+      - name: Editor bridge tests incl. real preview render on lavapipe
+        run: cargo test --locked -p rm-editor-bridge -- --include-ignored
+
+      - name: Tauri shell clippy (warnings denied)
+        run: cargo clippy --manifest-path editor/src-tauri/Cargo.toml --all-targets --locked -- -D warnings
+
+      - name: Build Tauri editor binary
+        run: cargo build --manifest-path editor/src-tauri/Cargo.toml --locked
+
+      - name: Screenshot the editor UI (demo mode, headless Chrome)
+        run: |
+          mkdir -p output/editor
+          python3 -m http.server 4173 --directory editor/dist >/tmp/editor-http.log 2>&1 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID" EXIT
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:4173/ >/dev/null && break
+            sleep 0.5
+          done
+          CHROME="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser)"
+          echo "Chrome: $CHROME"
+          "$CHROME" --headless=new --disable-gpu --no-sandbox \
+            --window-size=1600,1000 --virtual-time-budget=10000 \
+            --screenshot=output/editor/editor.png \
+            http://127.0.0.1:4173/
+          ls -la output/editor/editor.png
+          SIZE=$(stat -c%s output/editor/editor.png)
+          echo "screenshot bytes: $SIZE"
+          test "$SIZE" -gt 30000
+
+      - name: Upload editor screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: editor-screenshot
+          path: output/editor/editor.png
+          retention-days: 14
+          if-no-files-found: error

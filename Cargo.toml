@@ -9,7 +9,12 @@ members = [
     "crates/rm-compositor",
     "crates/rm-encoding",
     "crates/rm-cli",
+    "crates/rm-editor-bridge",
 ]
+# The Tauri shell is its own workspace: it needs WebKitGTK system
+# libraries, so it must not enter the headless core build/test job.
+# CI builds it explicitly in the editor job.
+exclude = ["editor/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"

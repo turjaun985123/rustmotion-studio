@@ -1,0 +1,60 @@
+import type { Edit, InspectReport, PreviewFrame, SessionState } from "./types";
+
+// Frontend bridge abstraction. In the Tauri app every operation
+// goes through invoke() to rm-editor-bridge in Rust. In a plain
+// browser there is no bridge: App runs demo mode with bundled
+// data and the in-memory edit implementation in edits.ts.
+
+export function isTauri(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  const { invoke: tauriInvoke } = await import("@tauri-apps/api/core");
+  return tauriInvoke<T>(command, args);
+}
+
+export interface ExportOutcome {
+  output: string;
+  quality: string;
+  adapter: { name: string; backend: string; device_type: string };
+  probe: {
+    path: string;
+    duration_seconds: number;
+    size_bytes: number;
+    streams: { codec_type: string; codec_name: string }[];
+  };
+  validation_failures: string[];
+}
+
+export interface ExportProgress {
+  stage: string;
+  frame: number;
+  total_frames: number;
+  message: string;
+}
+
+export const bridge = {
+  openProject: (path: string) => invoke<SessionState>("open_project", { path }),
+  createProject: (path: string, name: string) =>
+    invoke<SessionState>("create_project", { path, name }),
+  saveProject: () => invoke<SessionState>("save_project"),
+  saveProjectAs: (path: string) => invoke<SessionState>("save_project_as", { path }),
+  applyEdit: (edit: Edit) => invoke<SessionState>("apply_edit", { edit }),
+  undo: () => invoke<SessionState>("undo"),
+  redo: () => invoke<SessionState>("redo"),
+  validateProject: () => invoke<SessionState>("validate_project"),
+  previewFrame: (frame: number) =>
+    invoke<PreviewFrame>("preview_frame", { frame, forceFallbackAdapter: false }),
+  exportMp4: (output: string, quality: string) =>
+    invoke<ExportOutcome>("export_mp4", { output, quality, forceFallbackAdapter: false }),
+  inspectAsset: (path: string) => invoke<InspectReport>("inspect_asset", { path }),
+  listExamples: (root: string) =>
+    invoke<{ name: string; path: string }[]>("list_examples", { root }),
+
+  /** Subscribe to export progress events; returns an unlisten fn. */
+  async onExportProgress(handler: (progress: ExportProgress) => void): Promise<() => void> {
+    const { listen } = await import("@tauri-apps/api/event");
+    return listen<ExportProgress>("export-progress", (event) => handler(event.payload));
+  },
+};

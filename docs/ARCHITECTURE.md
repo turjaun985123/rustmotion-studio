@@ -7,7 +7,7 @@ Everything controllable through code, editable through visual tools
 authors a project by writing `project.ron`; the CLI validates and
 renders it; frames are verified before anything consumes them.
 
-## Crates (eight, no placeholders)
+## Crates (nine, no placeholders)
 
 - **rm-core** — the versioned project/scene model. Serde + RON,
   typed validation errors with useful messages (bad fps/resolution/
@@ -39,6 +39,12 @@ renders it; frames are verified before anything consumes them.
   Bangla conjuncts shape identically everywhere.
 - **rm-encoding** (Phase 3) — FFmpeg subprocess MP4 encode
   (libx264/AAC/mov_text) plus ffprobe validation reports.
+- **rm-editor-bridge** (Phase 4) — the editor backend, independent
+  of Tauri: open/edit (typed edits validated by rm-core before
+  commit)/undo-redo/atomic save/preview frame/export with
+  progress. The Tauri shell in `editor/` is thin command wrappers;
+  the React frontend mirrors the same edit operations in browser
+  demo mode.
 - **rm-cli** — the `rustmotion` binary: `new`, `validate`, `render`,
   `preview`, `verify-frames`, `inspect` (asset manifest JSON),
   `export`, `subtitles`, `mix`.
@@ -167,3 +173,26 @@ file are rejected. Asset paths must be project-relative and
 stay inside the project directory. Human-readable, diff-friendly,
 agent-authorable. Breaking changes bump `format_version`; loaders
 reject versions they do not understand rather than guessing.
+
+## Phase 4 decisions
+
+- **Editor bridge before editor GUI.** All editor logic lives in
+  `rm-editor-bridge` (no Tauri dependency) so it is unit-tested in
+  the headless core CI job, including an open -> edit -> save ->
+  reopen roundtrip and a real preview render on lavapipe. The
+  Tauri shell is wrappers; the frontend's demo mode mirrors the
+  same edit JSON in TypeScript, vitest-tested.
+- **Rendered-frame preview first.** No live wgpu viewport
+  embedding this phase: the viewport shows the exact frame the
+  renderer+compositor produce at the playhead, so preview pixels
+  equal export pixels. A live viewport is a later optimization,
+  not a correctness path.
+- **Tauri shell is its own Cargo workspace** (`editor/src-tauri`,
+  excluded from the root workspace) because it needs WebKitGTK
+  system libraries; the headless core build/test/render job must
+  never depend on a GUI stack. CI builds the shell in a separate
+  editor job and screenshots the demo-mode UI with headless
+  Chrome.
+- **No decorative controls.** Every visible control performs a
+  real action through the bridge (or the demo mirror) or is
+  labeled planned in the UI.

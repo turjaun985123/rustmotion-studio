@@ -1164,6 +1164,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "rm-editor-bridge"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "rm-animation",
+ "rm-audio",
+ "rm-character",
+ "rm-compositor",
+ "rm-core",
+ "rm-encoding",
+ "rm-render",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "rm-encoding"
 version = "0.1.0"
 dependencies = [

@@ -5,7 +5,7 @@ describe a scene in a declarative project file, animate it with
 deterministic keyframes, and render exact frames headlessly — on a
 local machine or in GitHub Actions CI.
 
-**Status: Phase 3 (video production).** What works today,
+**Status: Phase 4 (visual editor).** What works today,
 proven in CI:
 
 - A versioned RON project format (`project.ron`) an AI coding agent
@@ -42,9 +42,17 @@ proven in CI:
 - MP4 export via FFmpeg subprocess (H.264/AAC), ffprobe-validated
   before success is reported. The 12-second `fox-dialogue`
   example exports end to end in CI.
+- Visual editor: Tauri 2 + React desktop app over the
+  `rm-editor-bridge` backend — scene hierarchy, rendered-frame
+  preview at the playhead, inspector, and a multi-track timeline
+  (drag/trim/split/duplicate/delete, snapping, zoom, lock/hide).
+  The same UI runs in browser demo mode with bundled example
+  data; CI screenshots it on every push. See
+  [docs/EDITOR.md](docs/EDITOR.md).
 
-Not yet (see [ROADMAP.md](ROADMAP.md)): timeline editor, Tauri
-desktop editor, physics/particles, distributed rendering.
+Not yet (see [ROADMAP.md](ROADMAP.md)): live embedded 3D
+viewport (rendered-frame preview first, by design),
+physics/particles, distributed rendering.
 
 ## Quick start
 
@@ -100,13 +108,16 @@ All CLI status output is one JSON object per line. Exit codes:
 | `crates/rm-compositor` | Overlay layers, subtitles, transitions, text shaping |
 | `crates/rm-encoding` | FFmpeg MP4 encode + ffprobe validation |
 | `crates/rm-cli` | The `rustmotion` binary |
+| `crates/rm-editor-bridge` | Editor backend: open/edit/save/preview/export |
+| `editor/` | Tauri 2 + React visual editor (own Cargo workspace for the shell) |
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for design
 decisions, [docs/CHARACTER_ANIMATION.md](docs/CHARACTER_ANIMATION.md)
 and [docs/CAMERA_SYSTEM.md](docs/CAMERA_SYSTEM.md) for the Phase 2
 authoring guides, [docs/AUDIO.md](docs/AUDIO.md),
 [docs/SUBTITLES.md](docs/SUBTITLES.md), and
-[docs/EXPORT.md](docs/EXPORT.md) for Phase 3, [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for exact
+[docs/EXPORT.md](docs/EXPORT.md) for Phase 3,
+[docs/EDITOR.md](docs/EDITOR.md) for Phase 4, [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for exact
 current state, and [ROADMAP.md](ROADMAP.md) for the phase plan.
 
 ## License

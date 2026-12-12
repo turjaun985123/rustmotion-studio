@@ -1,0 +1,21 @@
+[package]
+name = "rm-editor-bridge"
+description = "Editor backend for RustMotion Studio: open/edit/save/preview/export, independent of Tauri"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+rm-core = { path = "../rm-core" }
+rm-animation = { path = "../rm-animation" }
+rm-character = { path = "../rm-character" }
+rm-render = { path = "../rm-render" }
+rm-audio = { path = "../rm-audio" }
+rm-compositor = { path = "../rm-compositor" }
+rm-encoding = { path = "../rm-encoding" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+image.workspace = true

@@ -1,6 +1,6 @@
 # Development Status
 
-Last updated: 2026-12-12 (Phase 3 CI gate green).
+Last updated: 2026-12-12 (Phase 4 launched; CI gate pending).
 
 ## Completed
 
@@ -32,6 +32,18 @@ Last updated: 2026-12-12 (Phase 3 CI gate green).
   artifacts.
 
 ## Current
+
+- **Phase 4 launched by the user 2026-12-12 16:22 +06** (Tauri
+  visual editor). Built: rm-editor-bridge backend (open/edit/
+  undo-redo/atomic save/preview/export, roundtrip-tested),
+  editor/ Tauri 2 + React app (hierarchy, rendered-frame
+  viewport, inspector, multi-track timeline with drag/trim/
+  split/duplicate/delete, snapping, zoom, lock/hide; Bangla UI
+  via bundled webfont; browser demo mode), CI editor job
+  (typecheck/vitest/build, Tauri clippy+build, bridge preview
+  render on lavapipe, headless-Chrome screenshot artifact).
+  Gate: CI green + screenshot visually inspected. Real-display
+  Tauri interaction remains the user's verdict on their PC.
 
 - **Phase 3 CI gate: GREEN.** Run 48961029935 on commit ece122a
   (2026-12-12): fmt, clippy -D warnings, 63 unit tests, release
@@ -82,10 +94,10 @@ Last updated: 2026-12-12 (Phase 3 CI gate green).
 
 ## Outstanding
 
-- Phase 4 (visual editor) — not started; needs its own launch
-  order after the Phase 3 gate.
+- Phase 5 (cloud/distributed rendering) — not started; needs its
+  own launch order after the Phase 4 gate.
 - Morph targets, animation state machines, physics/particles,
-  editor — later phases (see ROADMAP.md).
+  live embedded viewport, multi-scene — later phases.
 
 ## Known limits (honest)
 
@@ -105,5 +117,7 @@ Last updated: 2026-12-12 (Phase 3 CI gate green).
 
 ## Next exact tasks
 
-1. Phase 4 planning (visual editor) — on user order only.
+1. Phase 4 CI gate: editor job green (frontend tests/build,
+   Tauri shell build, bridge preview render, UI screenshot
+   visually inspected), then record the verdict here.
 2. Keep CI green on every push; report every verdict.
