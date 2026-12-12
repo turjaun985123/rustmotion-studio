@@ -353,6 +353,7 @@ fn generate_session_id() -> String {
 
 /// An HTTP-layer error: status plus a short JSON message.
 /// Messages never contain the token or request body.
+#[derive(Debug)]
 struct HttpError {
     status: u16,
     message: String,
