@@ -8,13 +8,14 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 50 / 10,000 items closed.**
+**Total: 54 / 10,000 items closed.**
 
 ## Wave log
 
 | Wave | Scope | Gate | Verdict |
 | --- | --- | --- | --- |
 | 1 | Phase 0 baseline + Phase 1 agent-controlled studio MVP: `rm-session` control plane + `rm-mcp` stdio server | CI green both jobs + MCP conformance test green | **GREEN** — CI run 49003924426 on `c4479e0`, both jobs; 98 core Rust tests (6 rm-session + 3 rm-mcp + 1 conformance new) + 17 vitest; MCP smoke step pass. Two fix rounds preceded it (borrow errors, clippy needless-?) |
+| 3 | Phase 3 production render quality: PBR, shadows, post, profiles, parallel render, codecs/loudnorm/chapters | CI green both jobs + showcase stills inspected + sequential=parallel frame-stats | **GREEN** — CI run 49012081113 on `c968f0d`, both jobs; 123 Rust tests + 44 vitest; showcase MP4 5.00s h264+aac+mov_text loudnorm measured −19.79 LUFS→−14 target, HEVC encode proven, chapters Morning/Forest/Sunset, golden hamming 0 (legacy path unchanged), bench llvmpipe 0.38s/315.79fps/129MiB vs Phase 6 0.37s/324fps/127MiB. Eleven fix rounds preceded it |
 | 2 | Phase 2 project format v4 + multi-scene: scene/sequence container, stable UIDs, groups, hashed assets, migration, cross-scene transitions, editor scene UI | CI green both jobs + 3-scene MP4 + migration golden proof + MCP conformance | **GREEN** — CI run 49007101654 on `88116d3`, both jobs; 107 Rust tests + 38 vitest; three-scene-story MP4 11.00s h264+aac+mov_text, distributed multi-scene MP4 11.00s, fox-dialogue v3→v4 migration frame hamming 0 vs golden. Five fix rounds preceded it (Copy/uid, sha2 hex, slide slice, clippy, conformance discard) |
 
 ## Wave 1 — items closed (41)
@@ -135,3 +136,26 @@ render fast enough on a real GPU, visually reviewed,
 reproducible — with llvmpipe CI proof and golden updates only
 after visual inspection; real-GPU numbers remain the user's
 Vega 7 verdict.
+
+## Wave 3 — items closed (4, honest partials not counted)
+
+Evidence: `crates/rm-render/src/advanced.rs`,
+`projects/examples/render-quality-showcase`, `docs/RENDERING.md`,
+CI showcase/codec/chapter steps.
+
+- RM-0201 versioned material schema shared by renderer/editor/session/import
+- RM-0212 directional + point + spot + ambient/hemisphere lighting model
+- RM-0224 bloom threshold/intensity/radius, multi-pass blur
+- RM-0250 visual-quality invariants documented; unsupported combos typed errors
+
+Implemented but **not counted** (item text not fully met):
+RM-0202 PBR (no normal-map input), RM-0211 alpha modes (no
+premultiplied), RM-0214 shadow mapping (no cascades; directional
+only), RM-0221 tone mapping (no white-point), RM-0222 grading
+(no temperature/tint), RM-0227 vignette only of its four effects,
+RM-0230 fixed-order effect stack, RM-0249 showcase frame-stats
+equality but no committed golden set for the new effects,
+RM-0416 loudnorm (peak normalization is the mix limiter, not a
+separate labeled operation). Also shipped without a roadmap ID
+claim: render profiles, frame-parallel rendering, persistent GPU
+resources, HEVC/AV1 codec choice, chapter metadata.

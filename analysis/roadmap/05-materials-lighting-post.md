@@ -4,7 +4,7 @@ Scope: move visual quality from basic shaded geometry toward a controllable PBR 
 
 Legend: see `analysis/07-upgrade-roadmap-index.md` for priority and effort definitions.
 
-- [ ] **RM-0201** P0/H — Define a versioned material schema shared by the renderer, editor, session API, and import pipeline.
+- [x] **RM-0201** P0/H — Define a versioned material schema shared by the renderer, editor, session API, and import pipeline.
 - [ ] **RM-0202** P0/H — Implement physically based metallic-roughness shading with validated albedo, metallic, roughness, normal, and emissive inputs.
 - [ ] **RM-0203** P1/M — Add material instances and parameter overrides so variants do not duplicate shader graphs or textures.
 - [ ] **RM-0204** P1/M — Add texture transform metadata including tiling, offset, rotation, wrap mode, and color-space intent.
@@ -15,7 +15,7 @@ Legend: see `analysis/07-upgrade-roadmap-index.md` for priority and effort defin
 - [ ] **RM-0209** P2/M — Add subsurface scattering approximations for skin, wax, and soft translucent materials.
 - [ ] **RM-0210** P2/M — Add iridescence and thin-film effects with bounded, deterministic sampling.
 - [ ] **RM-0211** P1/M — Add alpha modes for opaque, cutout, blend, and premultiplied transparency with explicit sorting behavior.
-- [ ] **RM-0212** P0/H — Add a lighting model with directional, point, spot, and ambient lights using physically meaningful units.
+- [x] **RM-0212** P0/H — Add a lighting model with directional, point, spot, and ambient lights using physically meaningful units.
 - [ ] **RM-0213** P1/M — Add light intensity, color temperature, and exposure controls with presets for daylight, studio, and night.
 - [ ] **RM-0214** P1/H — Add shadow mapping with cascade controls, bias tuning, and per-light enable/disable behavior.
 - [ ] **RM-0215** P2/H — Add contact shadows and soft shadow filtering for grounded character and product shots.
@@ -27,7 +27,7 @@ Legend: see `analysis/07-upgrade-roadmap-index.md` for priority and effort defin
 - [ ] **RM-0221** P1/M — Add a tone-mapping stage with selectable operators and exposure/white-point controls.
 - [ ] **RM-0222** P1/M — Add color grading controls for lift, gamma, gain, temperature, tint, saturation, and contrast.
 - [ ] **RM-0223** P2/M — Add LUT import with validation and a deterministic LUT application order.
-- [ ] **RM-0224** P1/M — Add bloom with threshold, intensity, radius, and quality settings that do not alter opaque geometry.
+- [x] **RM-0224** P1/M — Add bloom with threshold, intensity, radius, and quality settings that do not alter opaque geometry.
 - [ ] **RM-0225** P2/M — Add depth of field with focus distance, aperture, and bokeh quality controls.
 - [ ] **RM-0226** P2/M — Add motion blur hooks tied to camera, object, and deformation motion vectors.
 - [ ] **RM-0227** P2/M — Add chromatic aberration, vignette, grain, and lens distortion as compositor effects with safe defaults.
@@ -53,4 +53,4 @@ Legend: see `analysis/07-upgrade-roadmap-index.md` for priority and effort defin
 - [ ] **RM-0247** P2/M — Add deterministic sample sequences for stochastic effects so repeated renders converge identically.
 - [ ] **RM-0248** P2/L — Add a post-effect plugin contract with CPU-safe fallbacks and capability declarations.
 - [ ] **RM-0249** P1/M — Add golden-image tests for exposure, transparency, shadows, bloom, and color grading.
-- [ ] **RM-0250** P0/M — Document visual-quality invariants and reject unsupported material or lighting combinations with typed errors.
+- [x] **RM-0250** P0/M — Document visual-quality invariants and reject unsupported material or lighting combinations with typed errors.
