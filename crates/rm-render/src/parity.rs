@@ -624,7 +624,7 @@ fn fixture_project(name: &str, ron_body: &str) -> (String, Project) {
 
 /// Rendered parity fixtures mapping Three.js concepts to
 /// RustMotion equivalents. Each renders in CI with frame stats
-/// + hash; intentional differences are documented in
+/// and hash; intentional differences are documented in
 /// docs/RENDERING.md (clip-space z, light units, sorting).
 pub fn parity_fixtures() -> Vec<(String, Project)> {
     vec![

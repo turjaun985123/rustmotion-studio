@@ -155,7 +155,7 @@ pub struct ScoredAdapter {
 }
 
 /// Deterministic frame hash (RM-1242): SHA-256 over dimensions
-/// + tight RGBA bytes. Same scene/settings/adapter class =>
+/// plus tight RGBA bytes. Same scene/settings/adapter class =>
 /// same hash across runs and parallel/sequential modes.
 pub fn frame_hash(frame: &RenderedFrame) -> String {
     use sha2::{Digest, Sha256};
@@ -604,10 +604,11 @@ impl Renderer {
         // renderer needs) so limit-aware fallbacks see real
         // headroom instead of the WebGPU baseline.
         let adapter_limits = adapter.limits();
-        let mut required_limits = wgpu::Limits::default();
-        required_limits.max_texture_dimension_2d =
-            adapter_limits.max_texture_dimension_2d.min(8192);
-        required_limits.max_bind_groups = adapter_limits.max_bind_groups.min(8);
+        let required_limits = wgpu::Limits {
+            max_texture_dimension_2d: adapter_limits.max_texture_dimension_2d.min(8192),
+            max_bind_groups: adapter_limits.max_bind_groups.min(8),
+            ..wgpu::Limits::default()
+        };
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("rustmotion device"),
