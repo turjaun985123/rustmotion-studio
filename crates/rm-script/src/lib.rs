@@ -1013,7 +1013,11 @@ mod tests {
         assert_eq!(r.edits.len(), 6);
         assert_eq!(r.edits[0]["type"], "addPrefab");
         assert_eq!(r.edits[1]["type"], "addNode");
-        assert_eq!(r.edits[2]["node"]["kind"]["Mesh"]["geometry"], "Sphere");
+        assert_eq!(
+            r.edits[0]["prefab"]["nodes"][0]["kind"]["Mesh"]["geometry"],
+            "Sphere"
+        );
+        assert_eq!(r.edits[2]["node"]["kind"]["Mesh"]["geometry"], "Cube");
         assert_eq!(r.edits[3]["type"], "instantiatePrefab");
         assert_eq!(r.edits[4]["type"], "tagNode");
         assert_eq!(r.edits[5]["type"], "setNodeTransform");
