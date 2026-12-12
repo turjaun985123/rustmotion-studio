@@ -955,7 +955,7 @@ fn lsp_read_message(reader: &mut impl Read) -> Option<serde_json::Value> {
     serde_json::from_slice(&body).ok()
 }
 
-fn lsp_write_message(writer: &mut impl Write, value: &serde_json::Value) {
+fn lsp_write_message(writer: &mut (impl Write + ?Sized), value: &serde_json::Value) {
     let body = value.to_string();
     let _ = write!(writer, "Content-Length: {}\r\n\r\n{}", body.len(), body);
     let _ = writer.flush();
