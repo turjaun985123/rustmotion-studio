@@ -556,7 +556,7 @@ mod tests {
 
     #[test]
     fn blank_frame_has_zero_stddev_and_no_motion() {
-        let blank = vec![10u8, 20, 30, 255].repeat(100);
+        let blank = [10u8, 20, 30, 255].repeat(100);
         assert_eq!(luminance_stddev(&blank), 0.0);
         assert_eq!(mean_abs_diff(&blank, &blank), 0.0);
         let mut varied = blank.clone();
