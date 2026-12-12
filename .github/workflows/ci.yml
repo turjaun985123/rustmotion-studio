@@ -936,10 +936,10 @@ jobs:
           grep -q '"saved":true' output/script-run.log
           ./target/release/rustmotion validate output/scripted-scene
           ./target/release/rustmotion render output/scripted-scene \
-            --frames 30-32 --output output/scripted-scene-frames \
+            --frames 40-69 --output output/scripted-scene-frames \
             --force-fallback-adapter
           ./target/release/rustmotion verify-frames output/scripted-scene-frames \
-            --expect-count 3 --width 640 --height 360
+            --expect-count 30 --width 640 --height 360
           ./target/release/rustmotion export output/scripted-scene \
             --output output/scripted-scene.mp4 \
             --quality standard \
