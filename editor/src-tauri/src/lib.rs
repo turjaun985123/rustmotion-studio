@@ -8,8 +8,10 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use rm_editor_bridge::{
-    inspect_asset as bridge_inspect, list_examples as bridge_list_examples, Edit, EditorSession,
-    ExampleProject, ExportOutcome, InspectReport, PreviewFrame, SessionState,
+    inspect_asset as bridge_inspect, list_examples as bridge_list_examples,
+    list_recent as bridge_list_recent, AssetInfo, Edit, EditorSession, ExampleProject,
+    ExportOutcome, ImportOutcome, InspectReport, PreviewFrame, RecentProject, RenderProfile,
+    SessionState,
 };
 use tauri::{AppHandle, Emitter, State};
 
@@ -98,11 +100,61 @@ fn preview_frame(
     state: State<'_, EditorState>,
     frame: u64,
     force_fallback_adapter: bool,
+    profile: Option<String>,
 ) -> Result<PreviewFrame, String> {
+    let profile = match profile.as_deref() {
+        None | Some("") => None,
+        Some(name) => Some(RenderProfile::parse(name)?),
+    };
     with_session(&state, |s| {
-        s.preview_frame(frame, force_fallback_adapter)
+        s.preview_frame_with_profile(frame, force_fallback_adapter, profile)
             .map_err(|e| e.to_string())
     })
+}
+
+#[tauri::command]
+fn list_assets(state: State<'_, EditorState>) -> Result<Vec<AssetInfo>, String> {
+    with_session(&state, |s| Ok(s.list_assets()))
+}
+
+#[tauri::command]
+fn import_asset(state: State<'_, EditorState>, source: String) -> Result<ImportOutcome, String> {
+    with_session(&state, |s| {
+        s.import_asset(&PathBuf::from(&source))
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[tauri::command]
+fn relink_asset(
+    state: State<'_, EditorState>,
+    asset_path: String,
+    source: String,
+) -> Result<ImportOutcome, String> {
+    with_session(&state, |s| {
+        s.relink_asset(&asset_path, &PathBuf::from(&source))
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[tauri::command]
+fn write_autosave(state: State<'_, EditorState>) -> Result<String, String> {
+    with_session(&state, |s| s.write_autosave().map_err(|e| e.to_string()))
+}
+
+#[tauri::command]
+fn restore_recovery(state: State<'_, EditorState>) -> Result<SessionState, String> {
+    with_session(&state, |s| s.restore_recovery().map_err(|e| e.to_string()))
+}
+
+#[tauri::command]
+fn discard_recovery(state: State<'_, EditorState>) -> Result<SessionState, String> {
+    with_session(&state, |s| s.discard_recovery().map_err(|e| e.to_string()))
+}
+
+#[tauri::command]
+fn list_recent() -> Result<Vec<RecentProject>, String> {
+    Ok(bridge_list_recent())
 }
 
 #[tauri::command]
@@ -151,6 +203,13 @@ pub fn run() {
             redo,
             validate_project,
             preview_frame,
+            list_assets,
+            import_asset,
+            relink_asset,
+            write_autosave,
+            restore_recovery,
+            discard_recovery,
+            list_recent,
             export_mp4,
             inspect_asset,
             list_examples,

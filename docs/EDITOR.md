@@ -88,16 +88,65 @@ playhead's global frame (including cross-scene blends). Entity
 edits are addressed by stable uid where available, otherwise
 scene-locally. Undo/redo cover scene edits like any other edit.
 
+## Wave 4: editor that humans choose
+
+- **Typed command/event store.** Every mutation flows through a
+  typed command dispatch (edit / undo / redo / select / seek /
+  play …) with a session-activity log of human-readable edit
+  summaries. The same `Edit` contract is what rm-session and the
+  MCP server apply, so UI and agent edits share semantics.
+- **Command palette** (Ctrl/Cmd+K, fuzzy) over all major actions;
+  `?` opens the shortcuts overlay. Keys: space play/pause,
+  arrows step, ctrl+z / ctrl+shift+z / ctrl+y, ctrl+s, M add
+  marker, I/O in/out points, L loop region, [ ] prev/next marker.
+- **Viewport.** Rendered-frame preview with an LRU frame cache
+  (keyed by frame + profile + project revision), neighbour
+  prefetch, request coalescing (stale responses dropped),
+  measured fps + dropped-frame counter during play, preview
+  profile selector (Preview/Standard/Film, Wave 3 profiles),
+  safe-frame/guides overlay, zoom/pan/reset, and a stale badge
+  when the project changed since the shown frame rendered. This
+  is frame streaming through the final render path, not an
+  embedded GPU viewport — preview latency on a real GPU remains
+  the user's to judge on their PC.
+- **Asset browser.** Type/size/SHA-256/status per asset
+  (ok / missing / modified / unhashed), search + kind filter,
+  import (always copies into `assets/`, collision-suffixed,
+  identical content reused, hashed inventory updated), relink
+  for missing/modified assets (rewrites every reference), drag
+  an asset onto the timeline to place a character / audio clip /
+  image layer at the drop frame, OS file drop imports in the
+  Tauri app. Save-as now copies asset files to the new directory.
+- **Keyframe curve editor.** Per-object Position/Rotation/Scale
+  tracks as x/y/z SVG curves sampled with the same easing math
+  as the engine (Linear/Step/Smoothstep/Cubic/Bezier with numeric
+  handles); drag keys (commit on release), double-click adds,
+  Delete removes, loop mode selectable. Edits are `setTrackKeys`
+  commands — undoable and MCP-visible.
+- **Markers and regions.** Project-level markers (global frames;
+  they also become export chapters) and regions on the ruler;
+  add at playhead, rename, delete, click to jump, loop-region
+  playback.
+- **Inspector completeness.** PBR material, lights (directional
+  incl. shadow controls, ambient, hemisphere, point/spot
+  add/remove), fog, tone mapping/grading/bloom/vignette, render
+  profile, scene transitions — every Wave 2/3 model type is
+  editable, validated before commit, with a structured error
+  panel for rejections.
+- **Reliability.** Autosave every 30 s while dirty (atomic,
+  `.rustmotion-autosave.ron` beside the project) with an honest
+  Saved / Autosaved HH:MM:SS / Unsaved indicator, crash-recovery
+  banner on open (restore/discard), recent projects list.
+- **Language.** English / বাংলা UI toggle for the main panels
+  (persisted); aria labels and focus-visible states on controls.
+
 ## Planned (marked in the UI)
 
-- Live embedded 3D viewport — Phase 4 is rendered-frame preview
-  first, by design (see ROADMAP). Preview latency on a real GPU
-  is the user's to judge on their PC.
+- Live embedded 3D viewport — rendered-frame preview first, by
+  design (see ROADMAP).
 - Camera preset (orbit/dolly/follow) drag editing; static camera
   fields edit today.
-- Dialogue split; physics/particles.
-- Save-as does not copy asset files to the new directory yet —
-  the validation report flags missing assets there.
+- Dialogue split; physics/particles; gizmos in the viewport.
 
 ## Layout
 

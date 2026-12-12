@@ -132,6 +132,17 @@ pub fn stable_uid(kind: &str, seed: &str) -> String {
     format!("rm-{kind}-{z:016x}")
 }
 
+/// Lowercase hex SHA-256 of `bytes` (asset inventory hashes).
+/// Shared so the editor bridge needs no hashing dependency of
+/// its own.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
 impl Color {
     pub fn new(r: f32, g: f32, b: f32, a: f32) -> Self {
         Self { r, g, b, a }
@@ -1428,6 +1439,36 @@ pub struct AssetRef {
     pub kind: String,
 }
 
+/// Timeline marker (Wave 4): a named point on the project-global
+/// timeline (frame is in sequence frames for multi-scene
+/// projects). Markers become MP4 chapters on export (see
+/// [`Project::chapters`]). Additive field: projects without
+/// markers serialize exactly as before.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Marker {
+    #[serde(default, skip_serializing_if = "uid_is_empty")]
+    pub uid: String,
+    pub name: String,
+    pub frame: u64,
+    #[serde(default)]
+    pub color: Color,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
+}
+
+/// Timeline region (Wave 4): a named frame range on the
+/// project-global timeline, `start_frame < end_frame <= duration`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Region {
+    #[serde(default, skip_serializing_if = "uid_is_empty")]
+    pub uid: String,
+    pub name: String,
+    pub start_frame: u64,
+    pub end_frame: u64,
+    #[serde(default)]
+    pub color: Color,
+}
+
 /// Cross-scene transition effect (format v4+). The transition
 /// overlaps the end of the outgoing scene with the start of the
 /// incoming scene: total duration = sum of scene durations minus
@@ -1612,6 +1653,13 @@ pub struct Project {
     /// projects carry look per scene).
     #[serde(default)]
     pub look: LookSettings,
+    /// Timeline markers (Wave 4), project-global: frames are
+    /// sequence frames in multi-scene projects.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub markers: Vec<Marker>,
+    /// Timeline regions (Wave 4), project-global like markers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub regions: Vec<Region>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -1688,10 +1736,55 @@ impl Project {
                 "scenes, sequence_transitions, assets, and groups require format_version 4".into(),
             );
         }
+        // Markers/regions are project-global and checked here, at
+        // the top level only: `duration_frames` is the sequence
+        // total for multi-scene projects, while a materialized
+        // scene view carries the same markers against the scene's
+        // shorter duration and must not re-check them.
+        self.validate_markers_regions()?;
         if self.format_version >= 4 && !self.scenes.is_empty() {
             return self.validate_v4();
         }
         self.validate_single_scene()
+    }
+
+    fn validate_markers_regions(&self) -> Result<(), ProjectError> {
+        let bad = |msg: String| Err(ProjectError::Validation(msg));
+        for marker in &self.markers {
+            if marker.name.trim().is_empty() {
+                return bad("marker name must not be empty".into());
+            }
+            if marker.frame >= self.duration_frames {
+                return bad(format!(
+                    "marker '{}' frame {} is outside the {}-frame project",
+                    marker.name, marker.frame, self.duration_frames
+                ));
+            }
+            if !marker.color.is_valid() {
+                return bad(format!(
+                    "marker '{}' color components must be in [0, 1]",
+                    marker.name
+                ));
+            }
+        }
+        for region in &self.regions {
+            if region.name.trim().is_empty() {
+                return bad("region name must not be empty".into());
+            }
+            if region.start_frame >= region.end_frame || region.end_frame > self.duration_frames {
+                return bad(format!(
+                    "region '{}' range {}..{} is invalid for a {}-frame project (need start < end <= duration)",
+                    region.name, region.start_frame, region.end_frame, self.duration_frames
+                ));
+            }
+            if !region.color.is_valid() {
+                return bad(format!(
+                    "region '{}' color components must be in [0, 1]",
+                    region.name
+                ));
+            }
+        }
+        Ok(())
     }
 
     fn validate_v4(&self) -> Result<(), ProjectError> {
@@ -2736,28 +2829,49 @@ impl Project {
             sequence_transitions: Vec::new(),
             assets: self.assets.clone(),
             look: scene.look,
+            // Markers/regions are project-global (sequence
+            // frames); the materialized view carries them so
+            // preview/chapter code sees them. They are validated
+            // only at the top level (see validate()).
+            markers: self.markers.clone(),
+            regions: self.regions.clone(),
         }
     }
 
-    /// Chapter markers from scene boundaries (Wave 3): one per
-    /// scene at its global start time. Single-scene projects
-    /// return one chapter at 0 with the project name.
+    /// Chapter markers for export: scene boundaries (Wave 3)
+    /// merged with timeline markers (Wave 4). Markers win ties at
+    /// the same frame (an authored marker replaces the automatic
+    /// scene/project chapter there), and the result is sorted by
+    /// frame with strictly increasing starts, as the encoder
+    /// requires. Projects without markers behave exactly as in
+    /// Wave 3: one chapter per scene, or one at 0 with the
+    /// project name for single-scene projects.
     pub fn chapters(&self) -> Vec<(f64, String)> {
-        if self.scenes.is_empty() {
-            return vec![(0.0, self.name.clone())];
-        }
-        let starts = self.scene_starts();
-        self.scenes
+        // Markers first so the stable sort + dedupe keeps them on
+        // frame ties against automatic chapters.
+        let mut by_frame: Vec<(u64, String)> = self
+            .markers
             .iter()
-            .enumerate()
-            .map(|(i, scene)| {
+            .map(|marker| (marker.frame, marker.name.clone()))
+            .collect();
+        if self.scenes.is_empty() {
+            by_frame.push((0, self.name.clone()));
+        } else {
+            let starts = self.scene_starts();
+            for (i, scene) in self.scenes.iter().enumerate() {
                 let title = if scene.name.trim().is_empty() {
                     scene.id.clone()
                 } else {
                     scene.name.clone()
                 };
-                (starts[i] as f64 / self.fps as f64, title)
-            })
+                by_frame.push((starts[i], title));
+            }
+        }
+        by_frame.sort_by_key(|(frame, _)| *frame);
+        by_frame.dedup_by(|later, earlier| later.0 == earlier.0);
+        by_frame
+            .into_iter()
+            .map(|(frame, title)| (frame as f64 / self.fps.max(1) as f64, title))
             .collect()
     }
 
@@ -2848,6 +2962,28 @@ impl Project {
         }
         for a in &self.assets {
             collect(&mut out, &a.uid);
+        }
+        for marker in &self.markers {
+            collect(&mut out, &marker.uid);
+        }
+        for region in &self.regions {
+            collect(&mut out, &region.uid);
+        }
+        fn light_uids<'a>(out: &mut Vec<&'a str>, lights: &'a Lights) {
+            for light in &lights.point {
+                if !light.uid.is_empty() {
+                    out.push(&light.uid);
+                }
+            }
+            for light in &lights.spot {
+                if !light.uid.is_empty() {
+                    out.push(&light.uid);
+                }
+            }
+        }
+        light_uids(&mut out, &self.lights);
+        for scene in &self.scenes {
+            light_uids(&mut out, &scene.lights);
         }
         out
     }
@@ -2976,6 +3112,44 @@ impl Project {
         for a in &mut self.assets {
             assign(&mut a.uid, "asset", a.path.clone(), &mut count);
         }
+        for (i, marker) in self.markers.iter_mut().enumerate() {
+            assign(
+                &mut marker.uid,
+                "marker",
+                format!("{}@{}#{}", marker.name, marker.frame, i),
+                &mut count,
+            );
+        }
+        for (i, region) in self.regions.iter_mut().enumerate() {
+            assign(
+                &mut region.uid,
+                "region",
+                format!(
+                    "{}@{}..{}#{}",
+                    region.name, region.start_frame, region.end_frame, i
+                ),
+                &mut count,
+            );
+        }
+        fn light_assign(prefix: &str, lights: &mut Lights, count: &mut usize) {
+            for (i, light) in lights.point.iter_mut().enumerate() {
+                if light.uid.is_empty() {
+                    light.uid = stable_uid("pointlight", &format!("{prefix}/{}#{i}", light.id));
+                    *count += 1;
+                }
+            }
+            for (i, light) in lights.spot.iter_mut().enumerate() {
+                if light.uid.is_empty() {
+                    light.uid = stable_uid("spotlight", &format!("{prefix}/{}#{i}", light.id));
+                    *count += 1;
+                }
+            }
+        }
+        light_assign("main", &mut self.lights, &mut count);
+        for scene in &mut self.scenes {
+            let prefix = scene.id.clone();
+            light_assign(&prefix, &mut scene.lights, &mut count);
+        }
         count
     }
 
@@ -3040,17 +3214,13 @@ impl Project {
     /// asset exists and (when a hash is recorded) matches its
     /// SHA-256. Returns human-readable problems; empty = clean.
     pub fn verify_assets(&self, project_dir: &Path) -> Vec<String> {
-        use sha2::{Digest, Sha256};
         let mut problems = Vec::new();
         for asset in &self.assets {
             let path = project_dir.join(&asset.path);
             match std::fs::read(&path) {
                 Ok(bytes) => {
                     if let Some(expected) = &asset.sha256 {
-                        let actual = Sha256::digest(&bytes)
-                            .iter()
-                            .map(|b| format!("{b:02x}"))
-                            .collect::<String>();
+                        let actual = sha256_hex(&bytes);
                         if &actual != expected {
                             problems.push(format!(
                                 "asset '{}' ({}) SHA-256 mismatch: recorded {expected}, actual {actual}",
@@ -3108,15 +3278,11 @@ impl Project {
         project.duration_frames = project.computed_duration_frames();
         project.ensure_uids();
         if project.assets.is_empty() {
-            use sha2::{Digest, Sha256};
             for path in project.referenced_asset_paths() {
                 let sha256 = project_dir.and_then(|dir| {
-                    std::fs::read(dir.join(&path)).ok().map(|bytes| {
-                        Sha256::digest(&bytes)
-                            .iter()
-                            .map(|b| format!("{b:02x}"))
-                            .collect::<String>()
-                    })
+                    std::fs::read(dir.join(&path))
+                        .ok()
+                        .map(|bytes| sha256_hex(&bytes))
                 });
                 let id = path.rsplit('/').next().unwrap_or(&path).to_string();
                 project.assets.push(AssetRef {
@@ -4065,5 +4231,98 @@ mod tests {
         assert_eq!(RenderProfile::parse("film").unwrap(), RenderProfile::Film);
         assert!(RenderProfile::parse("ultra").is_err());
         assert_eq!(ToneMapping::parse("aces").unwrap(), ToneMapping::Aces);
+    }
+
+    #[test]
+    fn markers_regions_validate_round_trip_and_chapters() {
+        let ron = r#"(
+            format_version: 4, name: "marked", width: 640, height: 360,
+            fps: 30, duration_frames: 90,
+            objects: [(id: "cube", kind: Cube)],
+            markers: [
+                (name: "Intro", frame: 0),
+                (name: "Climax", frame: 60, note: "big reveal",
+                 color: (r: 1.0, g: 0.2, b: 0.2, a: 1.0)),
+            ],
+            regions: [(name: "Act 1", start_frame: 0, end_frame: 90)],
+        )"#;
+        let mut project = Project::from_ron(ron).expect("markers parse");
+        assert_eq!(project.markers.len(), 2);
+        assert_eq!(project.markers[1].note, "big reveal");
+        assert_eq!(project.regions[0].end_frame, 90);
+        project.ensure_uids();
+        assert!(!project.markers[0].uid.is_empty());
+        assert!(!project.regions[0].uid.is_empty());
+        let uids = project.all_uids();
+        let unique: std::collections::HashSet<_> = uids.iter().collect();
+        assert_eq!(uids.len(), unique.len());
+        let text = project.to_ron().expect("serialize");
+        assert_eq!(Project::from_ron(&text).expect("re-parse"), project);
+        // Chapters: markers win the frame-0 tie over the project
+        // name; starts strictly increase.
+        assert_eq!(
+            project.chapters(),
+            vec![(0.0, "Intro".to_string()), (2.0, "Climax".to_string())]
+        );
+        // No markers: Wave 3 chapter behavior unchanged, and the
+        // serialized form carries no markers/regions keys.
+        let plain = Project::from_ron(MINIMAL).expect("minimal");
+        assert_eq!(plain.chapters(), vec![(0.0, "test".to_string())]);
+        let plain_ron = plain.to_ron().expect("serialize plain");
+        assert!(!plain_ron.contains("markers"), "{plain_ron}");
+        assert!(!plain_ron.contains("regions"), "{plain_ron}");
+
+        // Invalid markers/regions are rejected.
+        for bad in [
+            ron.replace("frame: 60", "frame: 90"), // == duration
+            ron.replace("frame: 60", "frame: 91"),
+            ron.replace("name: \"Climax\"", "name: \"  \""),
+            ron.replace("end_frame: 90", "end_frame: 91"),
+            ron.replace(
+                "start_frame: 0, end_frame: 90",
+                "start_frame: 90, end_frame: 90",
+            ),
+            ron.replace("name: \"Act 1\"", "name: \"\""),
+        ] {
+            assert!(Project::from_ron(&bad).is_err(), "should reject: {bad}");
+        }
+    }
+
+    #[test]
+    fn markers_are_project_global_across_scenes() {
+        // Marker in scene 3's global range (155..205) validates
+        // against the sequence total, not any single scene.
+        let text = V4.replace(
+            "assets: [",
+            "markers: [(name: \"Finale\", frame: 200)],\n            regions: [(name: \"Tail\", start_frame: 155, end_frame: 205)],\n            assets: [",
+        );
+        let project = Project::from_ron(&text).expect("global marker validates");
+        // Materialized scene views carry them.
+        let scene = project.materialize_scene(0);
+        assert_eq!(scene.markers.len(), 1);
+        assert_eq!(scene.regions.len(), 1);
+        // Chapters merge scene boundaries + marker, sorted.
+        let chapters = project.chapters();
+        assert_eq!(chapters.len(), 4);
+        assert_eq!(chapters[3].1, "Finale");
+        assert!(chapters.windows(2).all(|w| w[0].0 < w[1].0));
+        // Past the sequence total is rejected.
+        let bad = text.replace("frame: 200", "frame: 205");
+        assert!(Project::from_ron(&bad).is_err());
+        // Migration/downgrade preserve markers.
+        let mut single = Project::from_ron(V3).expect("v3");
+        single.markers.push(Marker {
+            uid: String::new(),
+            name: "Beat".into(),
+            frame: 30,
+            color: Color::default(),
+            note: String::new(),
+        });
+        let migrated = single.migrate_to_v4(None).expect("migrate");
+        assert_eq!(migrated.markers.len(), 1);
+        assert!(!migrated.markers[0].uid.is_empty());
+        let down = migrated.downgrade_to_v3().expect("downgrade");
+        assert_eq!(down.markers.len(), 1);
+        assert_eq!(down.markers[0].name, "Beat");
     }
 }

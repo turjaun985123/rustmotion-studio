@@ -278,6 +278,163 @@ export interface CameraTrack {
   motion: Record<string, unknown>;
   shake: unknown;
 }
+// ---- Wave 4: lights, animation tracks, markers/regions --------
+// Mirrors rm-core Lights/AnimationTrack and rm-animation
+// Easing/LoopMode serde shapes exactly. In project JSON fields
+// with serde defaults may be absent; normalizeLights() fills the
+// rm-core defaults (Color default is 0.8 grey, ambient 0.25).
+
+export interface DirectionalLight {
+  direction: Vec3;
+  color?: Color;
+  intensity?: number;
+  cast_shadow?: boolean;
+  shadow_bias?: number;
+  shadow_extent?: number;
+}
+export interface AmbientLight {
+  color?: Color;
+  intensity?: number;
+}
+export interface PointLight {
+  uid?: string;
+  id?: string;
+  position: Vec3;
+  color?: Color;
+  intensity?: number;
+  range?: number;
+}
+export interface SpotLight {
+  uid?: string;
+  id?: string;
+  position: Vec3;
+  direction: Vec3;
+  color?: Color;
+  intensity?: number;
+  range?: number;
+  inner_cone_degrees?: number;
+  outer_cone_degrees?: number;
+}
+export interface HemisphereLight {
+  sky_color?: Color;
+  ground_color?: Color;
+  intensity?: number;
+}
+/** Lights as stored in project JSON (serde defaults may omit). */
+export interface LightsInput {
+  directional?: DirectionalLight | null;
+  ambient?: AmbientLight;
+  point?: PointLight[];
+  spot?: SpotLight[];
+  hemisphere?: HemisphereLight | null;
+}
+/** Fully-populated lights: the shape setLights edits carry. */
+export interface Lights {
+  directional: Required<DirectionalLight> | null;
+  ambient: Required<AmbientLight>;
+  point: Required<PointLight>[];
+  spot: Required<SpotLight>[];
+  hemisphere: Required<HemisphereLight> | null;
+}
+export function defaultLightColor(): Color {
+  return { r: 0.8, g: 0.8, b: 0.8, a: 1 };
+}
+export function defaultLights(): Lights {
+  return {
+    directional: null,
+    ambient: { color: defaultLightColor(), intensity: 0.25 },
+    point: [],
+    spot: [],
+    hemisphere: null,
+  };
+}
+export function normalizeLights(input?: LightsInput | null): Lights {
+  const d = defaultLights();
+  if (!input) return d;
+  return {
+    directional: input.directional
+      ? {
+          direction: input.directional.direction,
+          color: input.directional.color ?? defaultLightColor(),
+          intensity: input.directional.intensity ?? 1,
+          cast_shadow: input.directional.cast_shadow ?? false,
+          shadow_bias: input.directional.shadow_bias ?? 0.0005,
+          shadow_extent: input.directional.shadow_extent ?? 8,
+        }
+      : null,
+    ambient: {
+      color: input.ambient?.color ?? d.ambient.color,
+      intensity: input.ambient?.intensity ?? d.ambient.intensity,
+    },
+    point: (input.point ?? []).map((p) => ({
+      uid: p.uid ?? "",
+      id: p.id ?? "",
+      position: p.position,
+      color: p.color ?? defaultLightColor(),
+      intensity: p.intensity ?? 1,
+      range: p.range ?? 0,
+    })),
+    spot: (input.spot ?? []).map((s) => ({
+      uid: s.uid ?? "",
+      id: s.id ?? "",
+      position: s.position,
+      direction: s.direction,
+      color: s.color ?? defaultLightColor(),
+      intensity: s.intensity ?? 1,
+      range: s.range ?? 0,
+      inner_cone_degrees: s.inner_cone_degrees ?? 20,
+      outer_cone_degrees: s.outer_cone_degrees ?? 35,
+    })),
+    hemisphere: input.hemisphere
+      ? {
+          sky_color: input.hemisphere.sky_color ?? defaultLightColor(),
+          ground_color: input.hemisphere.ground_color ?? defaultLightColor(),
+          intensity: input.hemisphere.intensity ?? 0.25,
+        }
+      : null,
+  };
+}
+
+export type Easing =
+  | "Linear"
+  | "Step"
+  | "Smoothstep"
+  | "Cubic"
+  | { Bezier: { x1: number; y1: number; x2: number; y2: number } };
+export type LoopMode = "Once" | "Loop" | "PingPong";
+export type AnimatedProperty = "Position" | "RotationEulerDeg" | "Scale";
+export interface Vec3Keyframe {
+  /** Time in seconds (scene-local). */
+  time: number;
+  value: Vec3;
+  easing?: Easing;
+}
+export interface AnimationTrack {
+  uid?: string;
+  /** Id of the target object. */
+  target: string;
+  property: AnimatedProperty;
+  loop_mode?: LoopMode;
+  keys: Vec3Keyframe[];
+}
+
+/** Project-level timeline marker (global frame). */
+export interface Marker {
+  uid?: string;
+  name: string;
+  frame: number;
+  color: Color;
+  note?: string;
+}
+/** Project-level timeline region (global frames, end exclusive). */
+export interface Region {
+  uid?: string;
+  name: string;
+  start_frame: number;
+  end_frame: number;
+  color: Color;
+}
+
 export interface Group {
   uid: string;
   id: string;
@@ -292,6 +449,8 @@ export interface AssetRef {
   id: string;
   path: string;
   sha256?: string | null;
+  /** Free-form kind tag: "model", "audio", "image", "font", ... */
+  kind?: string;
 }
 /**
  * Overlap transition between consecutive scenes: the transition
@@ -314,9 +473,9 @@ export interface Scene {
   duration_frames: number;
   background: Color;
   camera: Camera;
-  lights: unknown;
+  lights: LightsInput;
   objects: SceneObject[];
-  tracks: unknown[];
+  tracks: AnimationTrack[];
   characters: Character[];
   actions: ActionClip[];
   camera_track: CameraTrack | null;
@@ -338,9 +497,9 @@ export interface Project {
   duration_frames: number;
   background: Color;
   camera: Camera;
-  lights: unknown;
+  lights: LightsInput;
   objects: SceneObject[];
-  tracks: unknown[];
+  tracks: AnimationTrack[];
   characters: Character[];
   actions: ActionClip[];
   camera_track: CameraTrack | null;
@@ -354,6 +513,9 @@ export interface Project {
   scenes?: Scene[];
   sequence_transitions?: SequenceTransition[];
   assets?: AssetRef[];
+  /** Wave 4: project-level markers/regions (global frames). */
+  markers?: Marker[];
+  regions?: Region[];
   /** Wave 3 look (single-scene form; multi-scene: per scene). */
   look?: LookSettingsInput;
 }
@@ -371,8 +533,15 @@ export interface ValidationReport {
   layers: number;
   scenes?: number;
 }
+export interface RecoveryInfo {
+  autosave_path: string;
+  saved_at_unix: number;
+  project_name: string;
+}
 export interface SessionState {
   project: Project;
+  /** Wave 4: present when an autosave newer than the last save exists. */
+  recovery?: RecoveryInfo | null;
   project_dir: string;
   project_file: string;
   dirty: boolean;
@@ -411,6 +580,9 @@ export type Selection =
   | { kind: "scene"; index: number }
   | { kind: "subtitleStyle" }
   | { kind: "look" }
+  | { kind: "lights" }
+  | { kind: "marker"; index: number }
+  | { kind: "region"; index: number }
   | { kind: "project" }
   | null;
 
@@ -486,5 +658,32 @@ export type Edit =
   | { type: "renameScene"; index: number; name: string }
   | { type: "setSceneDuration"; index: number; duration_frames: number }
   | { type: "setSequenceTransition"; after_scene: number; kind: string | null; duration_frames: number; direction: string }
+  // Wave 4 edits. Markers/regions are project-level (global
+  // frames, never wrapped); setLights/setTrackKeys/add* are
+  // scene content and take the inScene wrapper in multi-scene
+  // projects, like the other entity edits.
+  | { type: "addMarker"; name: string; frame: number; color: Color }
+  | { type: "updateMarker"; index: number; name: string; frame: number; color: Color }
+  | { type: "deleteMarker"; index: number }
+  | { type: "addRegion"; name: string; start_frame: number; end_frame: number; color: Color }
+  | { type: "updateRegion"; index: number; name: string; start_frame: number; end_frame: number; color: Color }
+  | { type: "deleteRegion"; index: number }
+  | { type: "setLights"; lights: Lights }
+  | {
+      type: "setTrackKeys";
+      target: string;
+      property: AnimatedProperty;
+      keys: Vec3Keyframe[];
+      loop_mode: LoopMode;
+    }
+  | { type: "addCharacter"; id: string; asset: string }
+  | { type: "addAudio"; id: string; file: string; start_frame: number }
+  | {
+      type: "addImageLayer";
+      id: string;
+      asset: string;
+      start_frame: number;
+      duration_frames: number;
+    }
   | { type: "inScene"; scene: number; edit: Edit }
   | { type: "byUid"; uid: string; edit: Edit };

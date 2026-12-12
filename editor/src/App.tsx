@@ -1,7 +1,36 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { bridge, isTauri } from "./bridge";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import {
+  deriveDemoAssets,
+  dropEditForAsset,
+  uniqueEntityId,
+  type AssetInfo,
+} from "./assets";
+import { bridge, isTauri, type RecentProject } from "./bridge";
+import type { CommandDef } from "./commands";
 import { demoFoxInspect, demoProject } from "./demoProject";
 import { applyEditDemo, History } from "./edits";
+import { ColorField, NumField, SliderField, TextField, ToggleField, colorCss } from "./fields";
+import { loadLang, saveLang, translator, type Lang, type Translate } from "./i18n";
+import {
+  ASSET_DRAG_TYPE,
+  AssetBrowser,
+  CommandPalette,
+  ErrorPanel,
+  EventLogPanel,
+  KeyframePanel,
+  LightsInspector,
+  MarkersPanel,
+  ShortcutsOverlay,
+  type PaletteItem,
+} from "./panels";
+import {
+  FpsMeter,
+  PreviewCache,
+  PreviewScheduler,
+  prefetchFrames,
+  previewCacheKey,
+  type FpsStats,
+} from "./preview";
 import {
   hasScenes,
   projectForScene,
@@ -13,6 +42,7 @@ import {
   transitionSpans,
   type TransitionSpan,
 } from "./scenes";
+import { EditorStore, shouldAutosave } from "./store";
 import {
   clampMove,
   clampTrim,
@@ -33,8 +63,10 @@ import {
   type FullMaterial,
   type InspectReport,
   type LookSettings,
+  type Marker,
   type MaterialAlphaMode,
   type Project,
+  type Region,
   type RenderProfile,
   type Selection,
   type SessionState,
@@ -180,163 +212,90 @@ function sameSelection(a: Selection, b: Selection): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-function NumField(props: {
-  label: string;
-  value: number;
-  step?: number;
-  onCommit: (value: number) => void;
-}) {
-  return (
-    <label className="field">
-      <span>{props.label}</span>
-      <input
-        type="number"
-        step={props.step ?? 1}
-        defaultValue={props.value}
-        key={`${props.label}-${props.value}`}
-        onBlur={(e) => {
-          const v = Number(e.target.value);
-          if (Number.isFinite(v) && v !== props.value) props.onCommit(v);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-        }}
-      />
-    </label>
-  );
-}
-
-function TextField(props: {
-  label: string;
-  value: string;
-  multiline?: boolean;
-  onCommit: (value: string) => void;
-}) {
-  const commit = (v: string) => {
-    if (v !== props.value) props.onCommit(v);
-  };
-  return (
-    <label className="field wide">
-      <span>{props.label}</span>
-      {props.multiline ? (
-        <textarea
-          defaultValue={props.value}
-          key={`${props.label}-${props.value}`}
-          rows={3}
-          onBlur={(e) => commit(e.target.value)}
-        />
-      ) : (
-        <input
-          type="text"
-          defaultValue={props.value}
-          key={`${props.label}-${props.value}`}
-          onBlur={(e) => commit(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-          }}
-        />
-      )}
-    </label>
-  );
-}
-
-/** Range slider that previews locally and commits on release. */
-function SliderField(props: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  onCommit: (value: number) => void;
-}) {
-  const [value, setValue] = useState(props.value);
-  useEffect(() => setValue(props.value), [props.value]);
-  const commit = () => {
-    if (value !== props.value) props.onCommit(value);
-  };
-  return (
-    <label className="field slider-field">
-      <span>{props.label}</span>
-      <input
-        type="range"
-        min={props.min}
-        max={props.max}
-        step={props.step}
-        value={value}
-        onChange={(e) => setValue(Number(e.target.value))}
-        onPointerUp={commit}
-        onBlur={commit}
-        onKeyUp={(e) => {
-          if (e.key.startsWith("Arrow")) commit();
-        }}
-      />
-      <output>{value.toFixed(2)}</output>
-    </label>
-  );
-}
-
-function ToggleField(props: {
-  label: string;
-  value: boolean;
-  onCommit: (value: boolean) => void;
-}) {
-  return (
-    <label className="field">
-      <span>{props.label}</span>
-      <input
-        type="checkbox"
-        checked={props.value}
-        onChange={(e) => props.onCommit(e.target.checked)}
-      />
-    </label>
-  );
-}
-
-/** Linear Color <-> sRGB hex picker (sqrt/square approximation,
- * matching the object color swatch). Alpha is preserved. */
-function ColorField(props: {
-  label: string;
-  value: Color;
-  onCommit: (color: Color) => void;
-}) {
-  const c = props.value;
-  const hex = (v: number) =>
-    Math.round(Math.sqrt(Math.max(0, Math.min(1, v))) * 255)
-      .toString(16)
-      .padStart(2, "0");
-  return (
-    <label className="field">
-      <span>{props.label}</span>
-      <input
-        type="color"
-        value={`#${hex(c.r)}${hex(c.g)}${hex(c.b)}`}
-        onChange={(e) => {
-          const n = parseInt(e.target.value.slice(1), 16);
-          const lin = (byte: number) => (byte / 255) ** 2;
-          props.onCommit({
-            r: lin((n >> 16) & 255),
-            g: lin((n >> 8) & 255),
-            b: lin(n & 255),
-            a: c.a,
-          });
-        }}
-      />
-    </label>
-  );
-}
-
 export default function App() {
   const tauri = isTauri();
-  const [project, setProject] = useState<Project>(demoProject);
-  const [dirty, setDirty] = useState(false);
-  const [canUndo, setCanUndo] = useState(false);
-  const [canRedo, setCanRedo] = useState(false);
-  const [validation, setValidation] = useState<ValidationReport | null>(null);
-  const [projectDir, setProjectDir] = useState("");
+  const historyRef = useRef(new History());
+  // Typed command/event store: project, selection, playhead,
+  // playback, dirty/undo state and the session event log all
+  // live here; every mutation dispatches through it. Local UI
+  // state (panel sizes, zoom, snap) stays in React state.
+  const storeRef = useRef<EditorStore | null>(null);
+  if (storeRef.current === null) {
+    const patchFromSession = (state: SessionState) => ({
+      project: state.project,
+      dirty: state.dirty,
+      canUndo: state.can_undo,
+      canRedo: state.can_redo,
+      validation: state.validation,
+      projectDir: state.project_dir,
+      recovery: state.recovery ?? null,
+    });
+    storeRef.current = new EditorStore(demoProject, {
+      applyEdit: async (edit, state) => {
+        if (tauri) return patchFromSession(await bridge.applyEdit(edit));
+        const next = applyEditDemo(state.project, edit);
+        historyRef.current.push(state.project);
+        return {
+          project: next,
+          dirty: true,
+          canUndo: historyRef.current.canUndo,
+          canRedo: historyRef.current.canRedo,
+        };
+      },
+      undo: async (state) => {
+        if (tauri) return patchFromSession(await bridge.undo());
+        const previous = historyRef.current.undo(state.project);
+        if (!previous) return null;
+        return {
+          project: previous,
+          dirty: true,
+          canUndo: historyRef.current.canUndo,
+          canRedo: historyRef.current.canRedo,
+        };
+      },
+      redo: async (state) => {
+        if (tauri) return patchFromSession(await bridge.redo());
+        const next = historyRef.current.redo(state.project);
+        if (!next) return null;
+        return {
+          project: next,
+          dirty: true,
+          canUndo: historyRef.current.canUndo,
+          canRedo: historyRef.current.canRedo,
+        };
+      },
+    });
+  }
+  const store = storeRef.current;
+  const state = useSyncExternalStore(store.subscribe, store.getState);
+  const project = state.project;
+  const dirty = state.dirty;
+  const canUndo = state.canUndo;
+  const canRedo = state.canRedo;
+  const validation = state.validation;
+  const projectDir = state.projectDir;
+  const playhead = state.playhead;
+  const playing = state.playing;
+  const selection = state.selection;
+  const setPlayhead = useCallback(
+    (frame: number) => void store.dispatch({ type: "seek", frame }),
+    [store],
+  );
+  const setSelection = useCallback(
+    (sel: Selection) => void store.dispatch({ type: "select", selection: sel }),
+    [store],
+  );
+  const setPlaying = useCallback(
+    (value: boolean | ((p: boolean) => boolean)) =>
+      void store.dispatch({
+        type: typeof value === "function" ? "togglePlay" : value ? "play" : "pause",
+      }),
+    [store],
+  );
+
+  const [lang, setLang] = useState<Lang>(() => loadLang());
+  const t = useMemo(() => translator(lang), [lang]);
   const [pathInput, setPathInput] = useState("projects/examples/fox-dialogue");
-  const [playhead, setPlayhead] = useState(50);
-  const [playing, setPlaying] = useState(false);
-  const [selection, setSelection] = useState<Selection>({ kind: "dialogue", index: 0 });
   const [selectedScene, setSelectedScene] = useState(0);
   const [zoom, setZoom] = useState(2.2);
   const [snap, setSnap] = useState(true);
@@ -348,16 +307,29 @@ export default function App() {
       : "Demo mode: bundled fox-dialogue data, edits apply in-memory. Open/save/export need the Tauri app.",
   );
   const [previewImg, setPreviewImg] = useState<string | null>(null);
+  const [previewRevision, setPreviewRevision] = useState(-1);
   const [adapterName, setAdapterName] = useState("");
+  const [profile, setProfile] = useState<RenderProfile>("Standard");
+  const [guides, setGuides] = useState(true);
+  const [vpZoom, setVpZoom] = useState(1);
+  const [vpPan, setVpPan] = useState({ x: 0, y: 0 });
+  const [fpsStats, setFpsStats] = useState<FpsStats>({ fps: 0, dropped: 0, frames: 0 });
   const [inspect, setInspect] = useState<InspectReport | null>(null);
   const [exportOutput, setExportOutput] = useState("output/fox-dialogue.mp4");
   const [exportQuality, setExportQuality] = useState("standard");
   const [exportProgress, setExportProgress] = useState("");
-  const [leftWidth, setLeftWidth] = useState(232);
+  const [leftWidth, setLeftWidth] = useState(248);
   const [rightWidth, setRightWidth] = useState(304);
-  const [timelineHeight, setTimelineHeight] = useState(324);
-  const historyRef = useRef(new History());
-  const previewBusy = useRef(false);
+  const [bottomHeight, setBottomHeight] = useState(332);
+  const [bottomTab, setBottomTab] = useState<"keyframes" | "activity" | "markers">("keyframes");
+  const [bottomOpen, setBottomOpen] = useState(true);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [tauriAssets, setTauriAssets] = useState<AssetInfo[] | null>(null);
+  const [recent, setRecent] = useState<RecentProject[]>([]);
+  const previewCacheRef = useRef(new PreviewCache<string>(48));
+  const previewSchedulerRef = useRef(new PreviewScheduler<{ img: string; adapter: string }>());
+  const fpsMeterRef = useRef(new FpsMeter(30));
 
   // Multi-scene (v4): playhead is a global frame; hierarchy,
   // inspector and timeline tracks show the selected scene's
@@ -395,162 +367,229 @@ export default function App() {
     const order: TrackId[] = ["actions", "camera", "audio", "dialogue", "cues", "layers", "transitions"];
     return order.filter((t) => t !== "cues" || viewProject.subtitle_cues.length > 0);
   }, [viewProject]);
+  // Keep backend order: update/delete edits address markers by
+  // index into this array.
+  const markers = project.markers ?? [];
+  const regions = project.regions ?? [];
+  const assets = useMemo(
+    () => (tauri && tauriAssets ? tauriAssets : deriveDemoAssets(project)),
+    [tauri, tauriAssets, project],
+  );
+  const lookProfile = normalizeLook(viewProject.look).render_profile;
+
+  // Preview profile defaults to the scene look's render profile.
+  useEffect(() => {
+    setProfile(lookProfile);
+  }, [lookProfile]);
 
   // Keep scene selection and playhead inside the sequence after
   // edits that shrink it (delete scene, undo, open project...).
   useEffect(() => {
     if (selectedScene > count - 1) setSelectedScene(count - 1);
-    setPlayhead((f) => Math.max(0, Math.min(f, Math.max(0, totalFrames - 1))));
-  }, [count, totalFrames, selectedScene]);
+    if (playhead > Math.max(0, totalFrames - 1)) {
+      setPlayhead(Math.max(0, totalFrames - 1));
+    }
+  }, [count, totalFrames, selectedScene, playhead, setPlayhead]);
 
-  const adoptState = useCallback((state: SessionState) => {
-    setProject(state.project);
-    setDirty(state.dirty);
-    setCanUndo(state.can_undo);
-    setCanRedo(state.can_redo);
-    setValidation(state.validation);
-    setProjectDir(state.project_dir);
-    setPlayhead((f) => Math.min(f, Math.max(0, totalDuration(state.project) - 1)));
-  }, []);
+  const fail = useCallback(
+    (e: unknown, code = "E_EDIT") => {
+      const message = e instanceof Error ? e.message : String(e);
+      setStatus(`Error: ${message}`);
+      void store.dispatch({ type: "reportError", code, message });
+    },
+    [store],
+  );
 
-  const fail = useCallback((e: unknown) => {
-    setStatus(`Error: ${e instanceof Error ? e.message : String(e)}`);
-  }, []);
+  const refreshAssets = useCallback(async () => {
+    if (!tauri) return;
+    try {
+      setTauriAssets(await bridge.listAssets());
+    } catch {
+      // No project open yet; asset browser falls back to derived.
+    }
+  }, [tauri]);
+
+  const adoptState = useCallback(
+    (session: SessionState, summary = "Opened project") => {
+      void store.dispatch({ type: "adoptSession", session, summary });
+      setPlayhead(
+        Math.min(store.getState().playhead, Math.max(0, totalDuration(session.project) - 1)),
+      );
+      void refreshAssets();
+    },
+    [store, setPlayhead, refreshAssets],
+  );
 
   const apply = useCallback(
     async (edit: Edit) => {
       try {
-        if (tauri) {
-          adoptState(await bridge.applyEdit(edit));
-        } else {
-          const next = applyEditDemo(project, edit);
-          historyRef.current.push(project);
-          setProject(next);
-          setPlayhead((f) =>
-            Math.max(0, Math.min(f, Math.max(0, totalDuration(next) - 1))),
-          );
-          setDirty(true);
-          setCanUndo(historyRef.current.canUndo);
-          setCanRedo(historyRef.current.canRedo);
-        }
-        setPreviewImg(null);
+        await store.dispatch({ type: "edit", edit });
         setStatus(`Applied ${edit.type}.`);
+        void refreshAssets();
       } catch (e) {
         fail(e);
       }
     },
-    [tauri, project, adoptState, fail],
+    [store, fail, refreshAssets],
   );
 
   const undo = useCallback(async () => {
     try {
-      if (tauri) adoptState(await bridge.undo());
-      else {
-        const previous = historyRef.current.undo(project);
-        if (previous) {
-          setProject(previous);
-          setCanUndo(historyRef.current.canUndo);
-          setCanRedo(historyRef.current.canRedo);
-        }
-      }
-      setPreviewImg(null);
+      await store.dispatch({ type: "undo" });
     } catch (e) {
       fail(e);
     }
-  }, [tauri, project, adoptState, fail]);
+  }, [store, fail]);
 
   const redo = useCallback(async () => {
     try {
-      if (tauri) adoptState(await bridge.redo());
-      else {
-        const next = historyRef.current.redo(project);
-        if (next) {
-          setProject(next);
-          setCanUndo(historyRef.current.canUndo);
-          setCanRedo(historyRef.current.canRedo);
-        }
-      }
-      setPreviewImg(null);
+      await store.dispatch({ type: "redo" });
     } catch (e) {
       fail(e);
     }
-  }, [tauri, project, adoptState, fail]);
+  }, [store, fail]);
+
+  const downloadDemoJson = useCallback(() => {
+    const blob = new Blob([JSON.stringify(store.getState().project, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${store.getState().project.name}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [store]);
 
   const save = useCallback(async () => {
     try {
       if (tauri) {
-        adoptState(await bridge.saveProject());
+        adoptState(await bridge.saveProject(), "Saved project");
         setStatus("Saved project.ron (atomic write).");
       } else {
-        const blob = new Blob([JSON.stringify(project, null, 2)], { type: "application/json" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `${project.name}.json`;
-        a.click();
-        URL.revokeObjectURL(url);
-        setDirty(false);
+        downloadDemoJson();
         setStatus("Demo save: downloaded project JSON (Tauri saves RON).");
       }
+      await store.dispatch({ type: "markSaved", at: Date.now() });
     } catch (e) {
-      fail(e);
+      fail(e, "E_SAVE");
     }
-  }, [tauri, project, adoptState, fail]);
+  }, [tauri, adoptState, downloadDemoJson, store, fail]);
+
+  const saveAs = useCallback(async () => {
+    if (!tauri) {
+      downloadDemoJson();
+      await store.dispatch({ type: "markSaved", at: Date.now() });
+      setStatus("Demo save-as: downloaded project JSON (Tauri copies the project + assets).");
+      return;
+    }
+    const path = window.prompt("Save project as (directory path; assets are copied):", pathInput);
+    if (!path) return;
+    try {
+      adoptState(await bridge.saveProjectAs(path), `Saved as ${path}`);
+      await store.dispatch({ type: "markSaved", at: Date.now() });
+      setPathInput(path);
+      setStatus(`Saved as ${path} (project + assets copied).`);
+    } catch (e) {
+      fail(e, "E_SAVE");
+    }
+  }, [tauri, downloadDemoJson, store, pathInput, adoptState, fail]);
 
   const requestPreview = useCallback(
-    async (frame: number) => {
-      if (!tauri || previewBusy.current) return;
-      previewBusy.current = true;
+    async (frame: number, prof: RenderProfile = profile) => {
+      if (!tauri) return;
+      const revision = store.getState().revision;
+      const key = previewCacheKey(frame, prof, revision);
+      const cached = previewCacheRef.current.get(key);
+      if (cached) {
+        setPreviewImg(cached);
+        setPreviewRevision(revision);
+        return;
+      }
       try {
-        const preview = await bridge.previewFrame(frame);
-        setPreviewImg(`data:image/png;base64,${preview.png_base64}`);
-        setAdapterName(`${preview.adapter.name} (${preview.adapter.backend})`);
+        const { value, stale } = await previewSchedulerRef.current.request(key, async () => {
+          const preview = await bridge.previewFrame(frame, prof);
+          return {
+            img: `data:image/png;base64,${preview.png_base64}`,
+            adapter: `${preview.adapter.name} (${preview.adapter.backend})`,
+          };
+        });
+        previewCacheRef.current.set(key, value.img);
+        if (!stale) {
+          setPreviewImg(value.img);
+          setAdapterName(value.adapter);
+          setPreviewRevision(revision);
+        }
+        // Prefetch neighbours into the cache (fire and forget).
+        for (const neighbour of prefetchFrames(frame, totalFrames)) {
+          const nKey = previewCacheKey(neighbour, prof, revision);
+          if (!previewCacheRef.current.has(nKey)) {
+            void bridge
+              .previewFrame(neighbour, prof)
+              .then((p) =>
+                previewCacheRef.current.set(
+                  nKey,
+                  `data:image/png;base64,${p.png_base64}`,
+                ),
+              )
+              .catch(() => undefined);
+          }
+        }
       } catch (e) {
-        fail(e);
-      } finally {
-        previewBusy.current = false;
+        fail(e, "E_PREVIEW");
       }
     },
-    [tauri, fail],
+    [tauri, profile, store, totalFrames, fail],
   );
 
+  // Playback: advance through the store (loop region aware) and
+  // measure achieved fps / dropped frames.
   useEffect(() => {
     if (!playing) return;
+    fpsMeterRef.current.setTargetFps(project.fps);
+    fpsMeterRef.current.reset();
     const timer = setInterval(() => {
-      setPlayhead((f) => (f + 1) % Math.max(1, totalFrames));
+      setFpsStats(fpsMeterRef.current.frame(performance.now()));
+      void store.dispatch({ type: "tick", totalFrames });
     }, 1000 / Math.max(1, project.fps));
     return () => clearInterval(timer);
-  }, [playing, project.fps, totalFrames]);
+  }, [playing, project.fps, totalFrames, store]);
 
   useEffect(() => {
     if (tauri && playing) void requestPreview(playhead);
   }, [tauri, playing, playhead, requestPreview]);
 
+  // Autosave every 30s while dirty (Tauri only). The indicator
+  // never claims safety the autosave has not actually provided.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
-        e.preventDefault();
-        void (e.shiftKey ? redo() : undo());
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
-        e.preventDefault();
-        void redo();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-        e.preventDefault();
-        void save();
-      } else if (!typing && e.key === " ") {
-        e.preventDefault();
-        setPlaying((p) => !p);
-      } else if (!typing && e.key === "ArrowRight") {
-        setPlayhead((f) => Math.min(totalFrames - 1, f + (e.shiftKey ? 10 : 1)));
-      } else if (!typing && e.key === "ArrowLeft") {
-        setPlayhead((f) => Math.max(0, f - (e.shiftKey ? 10 : 1)));
+    if (!tauri) return;
+    const timer = setInterval(() => {
+      const s = store.getState();
+      if (
+        shouldAutosave({
+          tauri,
+          dirty: s.dirty,
+          now: Date.now(),
+          lastAutosaveAt: s.lastAutosaveAt,
+        })
+      ) {
+        void bridge
+          .writeAutosave()
+          .then(() => store.dispatch({ type: "markAutosaved", at: Date.now() }))
+          .catch((e: unknown) => fail(e, "E_AUTOSAVE"));
       }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [undo, redo, save, totalFrames]);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [tauri, store, fail]);
+
+  useEffect(() => {
+    if (!tauri) return;
+    void bridge
+      .listRecent()
+      .then(setRecent)
+      .catch(() => undefined);
+    void refreshAssets();
+  }, [tauri, refreshAssets]);
 
   const openProject = async () => {
     if (!tauri) {
@@ -570,13 +609,14 @@ export default function App() {
   const newProject = async () => {
     if (!tauri) {
       historyRef.current.clear();
-      setProject(demoProject);
+      void store.dispatch({
+        type: "resetProject",
+        project: demoProject,
+        summary: "Demo reset to bundled fox-dialogue",
+      });
       setSelectedScene(0);
       setPlayhead(50);
       setSelection({ kind: "dialogue", index: 0 });
-      setDirty(false);
-      setCanUndo(false);
-      setCanRedo(false);
       setStatus("Demo reset to bundled fox-dialogue.");
       return;
     }
@@ -665,6 +705,11 @@ export default function App() {
         "renameScene", "setSceneDuration", "setSequenceTransition",
         "inScene", "byUid", "setProjectSettings",
         "setSubtitleStyle",
+        // Wave 4: markers/regions are project-level (global
+        // frames); setLights/setTrackKeys/add* fall through to
+        // the inScene wrapper like other scene-content edits.
+        "addMarker", "updateMarker", "deleteMarker",
+        "addRegion", "updateRegion", "deleteRegion",
       ];
       if (passthrough.includes(e.type)) return apply(edit);
       let uid: string | undefined;
@@ -797,8 +842,351 @@ export default function App() {
     window.addEventListener("pointerup", up);
   };
 
+  // ---- Wave 4: markers, regions, assets, palette, keys --------
+
+  const addMarkerAtPlayhead = useCallback(() => {
+    const name = `Marker ${(project.markers?.length ?? 0) + 1}`;
+    void apply({
+      type: "addMarker",
+      name,
+      frame: playhead,
+      color: { r: 1, g: 0.7, b: 0.25, a: 1 },
+    });
+    setStatus(`Marker "${name}" at frame ${playhead}.`);
+  }, [apply, playhead, project.markers]);
+
+  const addRegionFromRange = useCallback(() => {
+    const { inPoint, outPoint } = store.getState();
+    const start =
+      inPoint !== null && outPoint !== null && outPoint > inPoint ? inPoint : playhead;
+    const end =
+      inPoint !== null && outPoint !== null && outPoint > inPoint
+        ? outPoint
+        : Math.min(totalFrames, playhead + Math.max(1, project.fps) * 2);
+    if (end <= start) {
+      setStatus("Region needs end after start; move the playhead or set I/O points.");
+      return;
+    }
+    const name = `Region ${regions.length + 1}`;
+    void apply({
+      type: "addRegion",
+      name,
+      start_frame: start,
+      end_frame: end,
+      color: { r: 0.4, g: 0.85, b: 1, a: 1 },
+    });
+  }, [apply, playhead, project.fps, regions.length, store, totalFrames]);
+
+  const toggleLoopRegion = useCallback(() => {
+    const current = store.getState().loopRegion;
+    if (current) {
+      void store.dispatch({ type: "setLoopRegion", region: null });
+      setStatus("Loop region off.");
+      return;
+    }
+    const { inPoint, outPoint } = store.getState();
+    const containing =
+      regions.find((r) => playhead >= r.start_frame && playhead < r.end_frame) ??
+      regions[0];
+    if (containing) {
+      void store.dispatch({
+        type: "setLoopRegion",
+        region: {
+          start: containing.start_frame,
+          end: containing.end_frame,
+          label: containing.name,
+        },
+      });
+      setStatus(`Looping region "${containing.name}".`);
+    } else if (inPoint !== null && outPoint !== null && outPoint > inPoint) {
+      void store.dispatch({
+        type: "setLoopRegion",
+        region: { start: inPoint, end: outPoint, label: "In/Out" },
+      });
+      setStatus("Looping in/out range.");
+    } else {
+      setStatus("No region to loop; add a region or set I/O points first.");
+    }
+  }, [playhead, regions, store]);
+
+  const jumpMarker = useCallback(
+    (direction: -1 | 1) => {
+      const frames = markers.map((m) => m.frame).sort((a, b) => a - b);
+      const target =
+        direction === 1
+          ? frames.find((f) => f > playhead)
+          : [...frames].reverse().find((f) => f < playhead);
+      if (target === undefined) {
+        setStatus(direction === 1 ? "No later marker." : "No earlier marker.");
+        return;
+      }
+      setPlayhead(target);
+    },
+    [markers, playhead, setPlayhead],
+  );
+
+  const importAssetPrompt = useCallback(async () => {
+    if (!tauri) {
+      setStatus(
+        "Demo mode: importing copies a file into the project — that needs the Tauri app. Drag an asset onto the timeline to place it.",
+      );
+      return;
+    }
+    const source = window.prompt("Import asset (source file path; it is copied into the project):");
+    if (!source) return;
+    try {
+      const outcome = await bridge.importAsset(source);
+      adoptState(outcome.state, `Imported ${outcome.asset.path}`);
+      setStatus(`Imported ${outcome.asset.path} (copied into project).`);
+    } catch (e) {
+      fail(e, "E_ASSET");
+    }
+  }, [tauri, adoptState, fail]);
+
+  const relinkAssetPrompt = useCallback(
+    async (asset: AssetInfo) => {
+      if (!tauri) {
+        setStatus("Demo mode: relinking needs the Tauri app (real files on disk).");
+        return;
+      }
+      const source = window.prompt(`Relink ${asset.path} to which file? (copied into project)`);
+      if (!source) return;
+      try {
+        const outcome = await bridge.relinkAsset(asset.path, source);
+        adoptState(outcome.state, `Relinked ${asset.path}`);
+        setStatus(`Relinked ${asset.path}.`);
+      } catch (e) {
+        fail(e, "E_ASSET");
+      }
+    },
+    [tauri, adoptState, fail],
+  );
+
+  /** Asset dropped on the timeline at a global frame. */
+  const dropAssetOnTimeline = useCallback(
+    (payload: { id: string; path: string; kind: string }, globalFrame: number) => {
+      const localFrame = Math.max(0, globalFrame - (starts[sceneIndex] ?? 0));
+      const taken = [
+        ...viewProject.characters.map((c) => c.id),
+        ...viewProject.audio_clips.map((c) => c.id),
+        ...viewProject.layers.map((l) => l.id),
+      ];
+      const edit = dropEditForAsset(
+        { id: payload.id, path: payload.path, kind: payload.kind },
+        localFrame,
+        {
+          id: uniqueEntityId(payload.id, taken),
+          durationFrames: Math.max(1, project.fps) * 3,
+        },
+      );
+      if (!edit) {
+        setStatus(`Assets of kind "${payload.kind}" have no timeline placement.`);
+        return;
+      }
+      void applyInScene(edit);
+    },
+    [applyInScene, project.fps, sceneIndex, starts, viewProject],
+  );
+
+  /** OS files dropped on the window. */
+  const onWindowDrop = useCallback(
+    async (e: ReactDragEvent) => {
+      e.preventDefault();
+      const files = [...e.dataTransfer.files];
+      if (files.length === 0) return;
+      const paths = files
+        .map((f) => (f as File & { path?: string }).path)
+        .filter((p): p is string => typeof p === "string" && p.length > 0);
+      if (tauri && paths.length === files.length) {
+        for (const path of paths) {
+          try {
+            const outcome = await bridge.importAsset(path);
+            adoptState(outcome.state, `Imported ${outcome.asset.path}`);
+          } catch (err) {
+            fail(err, "E_ASSET");
+          }
+        }
+        setStatus(`Imported ${paths.length} dropped file(s) (copied into project).`);
+      } else if (tauri) {
+        setStatus(
+          `Dropped: ${files.map((f) => f.name).join(", ")} — the webview did not expose file paths, so use Import and paste the path.`,
+        );
+      } else {
+        setStatus(
+          `Demo mode: dropped ${files.map((f) => f.name).join(", ")} (import needs Tauri).`,
+        );
+      }
+    },
+    [tauri, adoptState, fail],
+  );
+
+  const toggleLanguage = useCallback(() => {
+    setLang((current) => {
+      const next: Lang = current === "en" ? "bn" : "en";
+      saveLang(next);
+      return next;
+    });
+  }, []);
+
+  // Keyboard: existing shortcuts plus Wave 4 (palette, markers,
+  // in/out, loop, marker jump, shortcuts overlay, delete).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((open) => !open);
+      } else if (mod && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        void (e.shiftKey ? redo() : undo());
+      } else if (mod && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        void redo();
+      } else if (mod && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        void (e.shiftKey ? saveAs() : save());
+      } else if (e.key === "Escape") {
+        setPaletteOpen(false);
+        setShortcutsOpen(false);
+      } else if (!typing && e.key === " ") {
+        e.preventDefault();
+        setPlaying((p) => !p);
+      } else if (!typing && e.key === "ArrowRight") {
+        void store.dispatch({ type: "step", delta: e.shiftKey ? 10 : 1, totalFrames });
+      } else if (!typing && e.key === "ArrowLeft") {
+        void store.dispatch({ type: "step", delta: e.shiftKey ? -10 : -1, totalFrames });
+      } else if (!typing && e.key === "?") {
+        setShortcutsOpen((open) => !open);
+      } else if (!typing && (e.key === "m" || e.key === "M")) {
+        addMarkerAtPlayhead();
+      } else if (!typing && (e.key === "i" || e.key === "I")) {
+        void store.dispatch({ type: "setInPoint", frame: playhead });
+        setStatus(`In point ${playhead}f.`);
+      } else if (!typing && (e.key === "o" || e.key === "O")) {
+        void store.dispatch({ type: "setOutPoint", frame: playhead });
+        setStatus(`Out point ${playhead}f.`);
+      } else if (!typing && (e.key === "l" || e.key === "L")) {
+        toggleLoopRegion();
+      } else if (!typing && e.key === "[") {
+        jumpMarker(-1);
+      } else if (!typing && e.key === "]") {
+        jumpMarker(1);
+      } else if (!typing && (e.key === "Delete" || e.key === "Backspace")) {
+        deleteSelection();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  // Command palette registry: every major action, one place.
+  const commandCtx = {
+    open: () => void openProject(),
+    save: () => void save(),
+    saveAs: () => void saveAs(),
+    undo: () => void undo(),
+    redo: () => void redo(),
+    playPause: () => setPlaying((p) => !p),
+    stepForward: () => void store.dispatch({ type: "step", delta: 1, totalFrames }),
+    stepBack: () => void store.dispatch({ type: "step", delta: -1, totalFrames }),
+    addMarker: addMarkerAtPlayhead,
+    addRegion: addRegionFromRange,
+    split: splitAtPlayhead,
+    duplicate: duplicateSelection,
+    deleteSelection,
+    exportMp4: () => void exportMp4(),
+    validate: () => void validate(),
+    togglePanels: () => setBottomOpen((open) => !open),
+    toggleLanguage,
+    shortcuts: () => setShortcutsOpen(true),
+    toggleLoop: toggleLoopRegion,
+    prevMarker: () => jumpMarker(-1),
+    nextMarker: () => jumpMarker(1),
+    importAsset: () => void importAssetPrompt(),
+    preview: () => {
+      if (tauri) void requestPreview(playhead);
+      else setStatus("Demo preview is schematic; Tauri renders the real frame here.");
+    },
+    addScene,
+    showKeyframes: () => {
+      setBottomOpen(true);
+      setBottomTab("keyframes");
+    },
+    showActivity: () => {
+      setBottomOpen(true);
+      setBottomTab("activity");
+    },
+    showMarkers: () => {
+      setBottomOpen(true);
+      setBottomTab("markers");
+    },
+    selectLights: () => setSelection({ kind: "lights" }),
+    selectLook: () => setSelection({ kind: "look" }),
+  };
+  type CommandCtx = typeof commandCtx;
+  const commands: CommandDef<CommandCtx>[] = [
+    { id: "open", title: "Open project", keywords: "load directory", run: (c) => c.open() },
+    { id: "save", title: "Save project", shortcut: "Ctrl+S", run: (c) => c.save() },
+    { id: "save-as", title: "Save project as (copies assets)", shortcut: "Ctrl+Shift+S", keywords: "copy duplicate project", run: (c) => c.saveAs() },
+    { id: "undo", title: "Undo", shortcut: "Ctrl+Z", run: (c) => c.undo() },
+    { id: "redo", title: "Redo", shortcut: "Ctrl+Shift+Z", run: (c) => c.redo() },
+    { id: "play-pause", title: "Play / pause", shortcut: "Space", run: (c) => c.playPause() },
+    { id: "step-forward", title: "Step one frame forward", shortcut: "→", run: (c) => c.stepForward() },
+    { id: "step-back", title: "Step one frame back", shortcut: "←", run: (c) => c.stepBack() },
+    { id: "add-marker", title: "Add marker at playhead", shortcut: "M", run: (c) => c.addMarker() },
+    { id: "add-region", title: "Add region (in/out or playhead)", run: (c) => c.addRegion() },
+    { id: "prev-marker", title: "Jump to previous marker", shortcut: "[", run: (c) => c.prevMarker() },
+    { id: "next-marker", title: "Jump to next marker", shortcut: "]", run: (c) => c.nextMarker() },
+    { id: "toggle-loop", title: "Toggle loop region", shortcut: "L", run: (c) => c.toggleLoop() },
+    { id: "split", title: "Split selected clip at playhead", run: (c) => c.split() },
+    { id: "duplicate", title: "Duplicate selection", run: (c) => c.duplicate() },
+    { id: "delete", title: "Delete selection", shortcut: "Delete", run: (c) => c.deleteSelection() },
+    { id: "export", title: "Export MP4", keywords: "render video", run: (c) => c.exportMp4() },
+    { id: "validate", title: "Validate project", run: (c) => c.validate() },
+    { id: "preview", title: "Render preview frame", run: (c) => c.preview() },
+    { id: "import-asset", title: "Import asset (copies into project)", run: (c) => c.importAsset() },
+    { id: "add-scene", title: "Add scene", run: (c) => c.addScene() },
+    { id: "toggle-panels", title: "Toggle bottom panels", keywords: "keyframes activity markers hide show", run: (c) => c.togglePanels() },
+    { id: "show-keyframes", title: "Show keyframe curve panel", run: (c) => c.showKeyframes() },
+    { id: "show-activity", title: "Show session activity log", run: (c) => c.showActivity() },
+    { id: "show-markers", title: "Show markers & regions panel", run: (c) => c.showMarkers() },
+    { id: "lights", title: "Edit lights", keywords: "directional point spot hemisphere ambient shadow", run: (c) => c.selectLights() },
+    { id: "look", title: "Edit look / render settings", keywords: "fog bloom vignette grading tone mapping profile", run: (c) => c.selectLook() },
+    { id: "language", title: "Toggle language (English / বাংলা)", run: (c) => c.toggleLanguage() },
+    { id: "shortcuts", title: "Keyboard shortcuts help", shortcut: "?", run: (c) => c.shortcuts() },
+  ];
+  const paletteItems: PaletteItem[] = [
+    ...commands.map((command) => ({
+      id: command.id,
+      title: command.title,
+      keywords: command.keywords,
+      shortcut: command.shortcut,
+      run: () => command.run(commandCtx),
+    })),
+    ...markers.map((marker, index) => ({
+      id: `jump-marker-${index}`,
+      title: `Jump to marker "${marker.name}" (frame ${marker.frame})`,
+      keywords: "marker goto",
+      run: () => setPlayhead(marker.frame),
+    })),
+  ];
+
+  const autosaveLabel = !dirty
+    ? t("saved")
+    : state.lastAutosaveAt !== null &&
+        state.lastEditAt !== null &&
+        state.lastAutosaveAt >= state.lastEditAt
+      ? `${t("autosaved")} ${new Date(state.lastAutosaveAt).toLocaleTimeString()}`
+      : t("unsaved");
+
   return (
-    <div className="app">
+    <div
+      className="app"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => void onWindowDrop(e)}
+    >
       <header className="toolbar">
         <div className="brand">
           RustMotion <span>Studio</span>
@@ -812,32 +1200,138 @@ export default function App() {
             {project.format_version} · {count} scene{count === 1 ? "" : "s"}
           </span>
         </div>
+        <span
+          className={dirty ? "autosave-state unsaved" : "autosave-state saved"}
+          aria-label={`Save state: ${autosaveLabel}`}
+        >
+          {autosaveLabel}
+        </span>
         <input
           className="path-input"
           value={pathInput}
           onChange={(e) => setPathInput(e.target.value)}
           aria-label="Project path"
         />
-        <button onClick={() => void openProject()}>Open</button>
-        <button onClick={() => void newProject()}>New</button>
-        <button onClick={() => void save()}>Save</button>
-        <button onClick={() => void undo()} disabled={!canUndo}>
-          Undo
-        </button>
-        <button onClick={() => void redo()} disabled={!canRedo}>
-          Redo
-        </button>
-        <button onClick={() => void validate()}>Validate</button>
+        <button onClick={() => void openProject()} aria-label={t("open")}>{t("open")}</button>
+        <select
+          className="recent-select"
+          aria-label={t("recent")}
+          value=""
+          onChange={(e) => {
+            const path = e.target.value;
+            if (!path) return;
+            if (!tauri) {
+              setStatus("Demo mode: recent projects need the Tauri app.");
+              return;
+            }
+            setPathInput(path);
+            void bridge
+              .openProject(path)
+              .then((session) => {
+                adoptState(session, `Opened ${path}`);
+                setSelectedScene(0);
+                setStatus(`Opened ${path}.`);
+              })
+              .catch((err: unknown) => fail(err, "E_OPEN"));
+          }}
+        >
+          <option value="">{t("recent")}…</option>
+          {tauri ? (
+            recent.map((r) => (
+              <option key={r.path} value={r.path} disabled={!r.exists}>
+                {r.name}
+                {r.exists ? "" : " (missing)"}
+              </option>
+            ))
+          ) : (
+            <option value="projects/examples/fox-dialogue">fox-dialogue (demo)</option>
+          )}
+        </select>
+        <button onClick={() => void newProject()} aria-label={t("new")}>{t("new")}</button>
+        <button onClick={() => void save()} aria-label={t("save")}>{t("save")}</button>
         <button
+          onClick={() => void saveAs()}
+          aria-label={t("saveAs")}
+          title="Save as a new project directory (assets are copied)"
+        >
+          {t("saveAs")}
+        </button>
+        <button onClick={() => void undo()} disabled={!canUndo} aria-label={t("undo")}>
+          {t("undo")}
+        </button>
+        <button onClick={() => void redo()} disabled={!canRedo} aria-label={t("redo")}>
+          {t("redo")}
+        </button>
+        <button onClick={() => void validate()} aria-label={t("validate")}>{t("validate")}</button>
+        <button
+          aria-label={t("previewFrame")}
           onClick={() => {
             if (tauri) void requestPreview(playhead);
             else setStatus("Demo preview is schematic; Tauri renders the real frame here.");
           }}
         >
-          Preview frame
+          {t("previewFrame")}
+        </button>
+        <button
+          onClick={() => setPaletteOpen(true)}
+          aria-label={`${t("palette")} (Ctrl+K)`}
+          title="Command palette (Ctrl/Cmd+K)"
+        >
+          {t("palette")} ⌘K
+        </button>
+        <button
+          onClick={toggleLanguage}
+          aria-label="Toggle language English / Bangla"
+          title="Language / ভাষা"
+        >
+          {t("language")}
+        </button>
+        <button
+          onClick={() => setShortcutsOpen(true)}
+          aria-label={t("shortcuts")}
+          title={t("shortcuts")}
+        >
+          ?
         </button>
         <span className={tauri ? "badge live" : "badge demo"}>{tauri ? "TAURI" : "DEMO MODE"}</span>
       </header>
+
+      {state.recovery && (
+        <div className="recovery-banner" role="alert">
+          <span>
+            {t("recovery")} ({state.recovery.project_name} ·{" "}
+            {new Date(state.recovery.saved_at_unix * 1000).toLocaleString()})
+          </span>
+          <button
+            aria-label={t("restore")}
+            onClick={() =>
+              void bridge
+                .restoreRecovery()
+                .then((session) => {
+                  adoptState(session, "Restored autosave");
+                  setStatus("Restored autosaved project.");
+                })
+                .catch((err: unknown) => fail(err, "E_RECOVERY"))
+            }
+          >
+            {t("restore")}
+          </button>
+          <button
+            aria-label={t("discard")}
+            onClick={() =>
+              void bridge
+                .discardRecovery()
+                .then((session) => {
+                  adoptState(session, "Discarded autosave");
+                  setStatus("Discarded autosave.");
+                })
+                .catch((err: unknown) => fail(err, "E_RECOVERY"))
+            }
+          >
+            {t("discard")}
+          </button>
+        </div>
+      )}
 
       <div
         className="workspace"
@@ -853,6 +1347,7 @@ export default function App() {
             onDuplicate={duplicateSceneAt}
             onDelete={deleteSceneAt}
             onMove={moveScene}
+            t={t}
           />
           <Hierarchy
             project={viewProject}
@@ -860,6 +1355,14 @@ export default function App() {
             groups={project.scenes?.[sceneIndex]?.groups ?? []}
             selection={selection}
             onSelect={setSelection}
+            t={t}
+          />
+          <AssetBrowser
+            assets={assets}
+            tauri={tauri}
+            t={t}
+            onImport={() => void importAssetPrompt()}
+            onRelink={(asset) => void relinkAssetPrompt(asset)}
             onInspect={(asset) => void inspectAsset(asset)}
           />
           {inspect && (
@@ -878,20 +1381,12 @@ export default function App() {
               </ul>
             </section>
           )}
-          <section className="panel planned">
-            <h3>Planned</h3>
-            <ul className="plain muted">
-              <li>Live 3D viewport</li>
-              <li>Physics / particles</li>
-              <li>Camera preset drag</li>
-            </ul>
-          </section>
         </aside>
         <div
           className="divider vertical"
           onPointerDown={(e) => {
             const start = leftWidth;
-            startPanelDrag(e, (dx) => setLeftWidth(Math.max(160, Math.min(420, start + dx))));
+            startPanelDrag(e, (dx) => setLeftWidth(Math.max(190, Math.min(440, start + dx))));
           }}
         />
         <main className="center">
@@ -911,24 +1406,48 @@ export default function App() {
             }`}
             playing={playing}
             previewImg={previewImg}
+            previewStale={previewImg !== null && previewRevision < state.revision}
             adapterName={adapterName}
             tauri={tauri}
+            profile={profile}
+            onProfile={(p) => {
+              setProfile(p);
+              if (tauri) void requestPreview(playhead, p);
+            }}
+            guides={guides}
+            onGuides={setGuides}
+            vpZoom={vpZoom}
+            vpPan={vpPan}
+            onVpZoom={setVpZoom}
+            onVpPan={setVpPan}
+            fpsStats={fpsStats}
+            t={t}
             onTogglePlay={() => setPlaying((p) => !p)}
             onStep={(delta) =>
-              setPlayhead((f) => Math.max(0, Math.min(totalFrames - 1, f + delta)))
+              void store.dispatch({ type: "step", delta, totalFrames })
             }
           />
           <section className="exportbar">
             <label>
-              Export MP4
-              <input value={exportOutput} onChange={(e) => setExportOutput(e.target.value)} />
+              {t("exportMp4")}
+              <input
+                value={exportOutput}
+                aria-label="Export output path"
+                onChange={(e) => setExportOutput(e.target.value)}
+              />
             </label>
-            <select value={exportQuality} onChange={(e) => setExportQuality(e.target.value)}>
+            <select
+              value={exportQuality}
+              aria-label="Export quality"
+              onChange={(e) => setExportQuality(e.target.value)}
+            >
               <option value="draft">draft</option>
               <option value="standard">standard</option>
               <option value="high">high</option>
             </select>
-            <button onClick={() => void exportMp4()}>{tauri ? "Export" : "Export (Tauri only)"}</button>
+            <button onClick={() => void exportMp4()} aria-label={t("exportMp4")}>
+              {tauri ? "Export" : "Export (Tauri only)"}
+            </button>
             {exportProgress && <span className="muted">{exportProgress}</span>}
           </section>
         </main>
@@ -952,6 +1471,7 @@ export default function App() {
             sceneStart={starts[sceneIndex] ?? 0}
             totalFrames={totalFrames}
             isV4={hasScenes(project)}
+            transition={transitionAfter(project, sceneIndex)}
           />
         </aside>
       </div>
@@ -959,47 +1479,119 @@ export default function App() {
       <div
         className="divider horizontal"
         onPointerDown={(e) => {
-          const start = timelineHeight;
+          const start = bottomHeight;
           startPanelDrag(e, (_dx, dy) =>
-            setTimelineHeight(Math.max(150, Math.min(520, start - dy))),
+            setBottomHeight(Math.max(180, Math.min(560, start - dy))),
           );
         }}
       />
-      <section className="timeline" style={{ height: timelineHeight }}>
-        <Timeline
-          project={viewProject}
-          totalFrames={totalFrames}
-          clipOffset={starts[sceneIndex] ?? 0}
-          clipLimit={viewProject.duration_frames}
-          sceneBands={
-            hasScenes(project)
-              ? sceneRows.map((row, index) => ({ ...row, index }))
-              : []
-          }
-          selectedScene={sceneIndex}
-          onSelectScene={selectScene}
-          transitions={transitionSpans(project)}
-          playheadLocal={atPlayhead.localFrame}
-          playheadScene={sceneRows[atPlayhead.sceneIndex]?.name ?? ""}
-          clips={clips}
-          tracks={tracks}
-          playhead={playhead}
-          setPlayhead={setPlayhead}
-          zoom={zoom}
-          setZoom={setZoom}
-          snap={snap}
-          setSnap={setSnap}
-          locked={locked}
-          setLocked={setLocked}
-          hidden={hidden}
-          setHidden={setHidden}
-          selection={selection}
-          onSelect={setSelection}
-          apply={applyInScene}
-          onSplit={splitAtPlayhead}
-          onDuplicate={duplicateSelection}
-          onDelete={deleteSelection}
-        />
+      <section className="bottom" style={{ height: bottomOpen ? bottomHeight : 34 }}>
+        <div className="timeline-column">
+          <Timeline
+            project={viewProject}
+            totalFrames={totalFrames}
+            clipOffset={starts[sceneIndex] ?? 0}
+            clipLimit={viewProject.duration_frames}
+            sceneBands={
+              hasScenes(project)
+                ? sceneRows.map((row, index) => ({ ...row, index }))
+                : []
+            }
+            selectedScene={sceneIndex}
+            onSelectScene={selectScene}
+            transitions={transitionSpans(project)}
+            playheadLocal={atPlayhead.localFrame}
+            playheadScene={sceneRows[atPlayhead.sceneIndex]?.name ?? ""}
+            clips={clips}
+            tracks={tracks}
+            playhead={playhead}
+            setPlayhead={setPlayhead}
+            zoom={zoom}
+            setZoom={setZoom}
+            snap={snap}
+            setSnap={setSnap}
+            locked={locked}
+            setLocked={setLocked}
+            hidden={hidden}
+            setHidden={setHidden}
+            selection={selection}
+            onSelect={setSelection}
+            apply={applyInScene}
+            onSplit={splitAtPlayhead}
+            onDuplicate={duplicateSelection}
+            onDelete={deleteSelection}
+            markers={markers}
+            regions={regions}
+            inPoint={state.inPoint}
+            outPoint={state.outPoint}
+            loopRegion={state.loopRegion}
+            onDropAsset={dropAssetOnTimeline}
+            t={t}
+          />
+        </div>
+        <div className="bottom-panel">
+          <div className="bottom-tabs" role="tablist" aria-label="Bottom panels">
+            {(
+              [
+                ["keyframes", t("keyframes")],
+                ["markers", t("markers")],
+                ["activity", t("activity")],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                role="tab"
+                aria-selected={bottomOpen && bottomTab === id}
+                className={bottomOpen && bottomTab === id ? "tab active" : "tab"}
+                onClick={() => {
+                  setBottomTab(id);
+                  setBottomOpen(true);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+            <button
+              className="mini tab-collapse"
+              aria-label={bottomOpen ? "Collapse bottom panel" : "Expand bottom panel"}
+              onClick={() => setBottomOpen((open) => !open)}
+            >
+              {bottomOpen ? "▾" : "▴"}
+            </button>
+          </div>
+          {bottomOpen && bottomTab === "keyframes" && (
+            <KeyframePanel
+              project={viewProject}
+              fps={project.fps}
+              sceneDurationFrames={viewProject.duration_frames}
+              playheadLocal={atPlayhead.localFrame}
+              apply={applyInScene}
+              onStatus={setStatus}
+              t={t}
+            />
+          )}
+          {bottomOpen && bottomTab === "markers" && (
+            <MarkersPanel
+              markers={markers}
+              regions={regions}
+              playhead={playhead}
+              loopRegion={state.loopRegion}
+              inPoint={state.inPoint}
+              outPoint={state.outPoint}
+              apply={apply}
+              onJump={setPlayhead}
+              onAddMarker={addMarkerAtPlayhead}
+              onAddRegion={addRegionFromRange}
+              onSetLoop={(region) =>
+                void store.dispatch({ type: "setLoopRegion", region })
+              }
+              t={t}
+            />
+          )}
+          {bottomOpen && bottomTab === "activity" && (
+            <EventLogPanel events={state.events} />
+          )}
+        </div>
       </section>
       <footer className="statusbar">
         <span>{status}</span>
@@ -1007,12 +1599,29 @@ export default function App() {
           frame {playhead} · {frameToTimecode(playhead, project.fps)} · scene{" "}
           {atPlayhead.sceneIndex + 1}/{count} {sceneRows[atPlayhead.sceneIndex]?.name} ·
           local {atPlayhead.localFrame}
+          {state.loopRegion
+            ? ` · loop ${state.loopRegion.label} ${state.loopRegion.start}..${state.loopRegion.end}`
+            : ""}
           {atPlayhead.transition
             ? ` · ${atPlayhead.transition.kind} ${Math.round(atPlayhead.transition.progress * 100)}%`
             : ""}
           {validation ? (validation.valid ? " · valid" : " · INVALID") : ""}
         </span>
       </footer>
+      <ErrorPanel
+        errors={state.errors}
+        onDismiss={(seq) => void store.dispatch({ type: "dismissError", seq })}
+      />
+      {paletteOpen && (
+        <CommandPalette
+          items={paletteItems}
+          placeholder={t("palettePlaceholder")}
+          onClose={() => setPaletteOpen(false)}
+        />
+      )}
+      {shortcutsOpen && (
+        <ShortcutsOverlay t={t} onClose={() => setShortcutsOpen(false)} />
+      )}
     </div>
   );
 }
@@ -1026,11 +1635,12 @@ function ScenePanel(props: {
   onDuplicate: (index: number) => void;
   onDelete: (index: number) => void;
   onMove: (index: number, direction: -1 | 1) => void;
+  t: Translate;
 }) {
   return (
     <section className="panel scene-panel">
       <h3>
-        Scenes
+        {props.t("scenes")}
         <button className="mini scene-add" onClick={props.onAdd} title="Add scene after selected">
           + Add
         </button>
@@ -1094,7 +1704,7 @@ function Hierarchy(props: {
   groups: { uid: string; id: string; visible: boolean; locked: boolean }[];
   selection: Selection;
   onSelect: (s: Selection) => void;
-  onInspect: (asset: string) => void;
+  t: Translate;
 }) {
   const { project, selection, onSelect } = props;
   const item = (label: string, sel: Selection, sub?: string) => (
@@ -1108,19 +1718,12 @@ function Hierarchy(props: {
       </button>
     </li>
   );
-  const assets = [
-    ...(project.assets ?? []).map((a) => a.path),
-    ...project.characters.map((c) => c.asset),
-    ...project.audio_clips.map((c) => c.file),
-    ...project.dialogue.flatMap((d) => (d.audio ? [d.audio] : [])),
-    ...project.layers.flatMap((l) => ("Image" in l.kind ? [l.kind.Image.asset] : [])),
-  ].filter((asset, index, all) => all.indexOf(asset) === index);
   return (
     <>
       <section className="panel">
-        <h3>Scene hierarchy</h3>
+        <h3>{props.t("hierarchy")}</h3>
         <p className="muted hierarchy-scene">{props.sceneName}</p>
-        <h4>Objects</h4>
+        <h4>{props.t("objects")}</h4>
         <ul className="plain">
           {project.objects.map((o) =>
             item(
@@ -1130,7 +1733,7 @@ function Hierarchy(props: {
             ),
           )}
         </ul>
-        <h4>Characters</h4>
+        <h4>{props.t("characters")}</h4>
         <ul className="plain">
           {project.characters.map((c) =>
             item(
@@ -1156,34 +1759,16 @@ function Hierarchy(props: {
             </ul>
           </>
         )}
-        <h4>Layers</h4>
+        <h4>{props.t("layers")}</h4>
         <ul className="plain">
           {project.layers.map((l, index) => item(l.id, { kind: "layer", index }))}
         </ul>
         <ul className="plain">
-          {item("Camera", { kind: "camera" }, project.camera_track ? "track" : "static")}
-          {item("Look / render", { kind: "look" }, normalizeLook(project.look).render_profile.toLowerCase())}
-          {item("Subtitle style", { kind: "subtitleStyle" })}
-          {item("Project settings", { kind: "project" })}
-        </ul>
-      </section>
-      <section className="panel">
-        <h3>Assets</h3>
-        <ul className="plain">
-          {assets.map((asset) => (
-            <li key={asset}>
-              <button
-                className="tree"
-                title={asset.endsWith(".glb") ? "Inspect GLB" : asset}
-                onClick={() => {
-                  if (asset.endsWith(".glb")) props.onInspect(asset);
-                }}
-              >
-                {asset}
-                {asset.endsWith(".glb") && <span className="muted"> inspect</span>}
-              </button>
-            </li>
-          ))}
+          {item(props.t("camera"), { kind: "camera" }, project.camera_track ? "track" : "static")}
+          {item(props.t("lights"), { kind: "lights" }, `${(project.lights.point?.length ?? 0)} point · ${(project.lights.spot?.length ?? 0)} spot`)}
+          {item(props.t("look"), { kind: "look" }, normalizeLook(project.look).render_profile.toLowerCase())}
+          {item(props.t("subtitleStyle"), { kind: "subtitleStyle" })}
+          {item(props.t("projectSettings"), { kind: "project" })}
         </ul>
       </section>
     </>
@@ -1199,12 +1784,23 @@ function Viewport(props: {
   sceneLabel: string;
   playing: boolean;
   previewImg: string | null;
+  previewStale: boolean;
   adapterName: string;
   tauri: boolean;
+  profile: RenderProfile;
+  onProfile: (p: RenderProfile) => void;
+  guides: boolean;
+  onGuides: (g: boolean) => void;
+  vpZoom: number;
+  vpPan: { x: number; y: number };
+  onVpZoom: (z: number) => void;
+  onVpPan: (p: { x: number; y: number }) => void;
+  fpsStats: FpsStats;
+  t: Translate;
   onTogglePlay: () => void;
   onStep: (delta: number) => void;
 }) {
-  const { project, playhead } = props;
+  const { project, playhead, t } = props;
   const activeDialogue = project.dialogue.find(
     (d) => playhead >= d.start_frame && playhead < d.start_frame + d.duration_frames,
   );
@@ -1230,49 +1826,154 @@ function Viewport(props: {
     (w) => playhead >= w.start_frame && playhead < w.end_frame,
   );
 
+  const startPan = (e: ReactPointerEvent) => {
+    if (props.vpZoom <= 1) return;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const origin = props.vpPan;
+    const move = (ev: PointerEvent) =>
+      props.onVpPan({ x: origin.x + ev.clientX - startX, y: origin.y + ev.clientY - startY });
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
   return (
     <section className="viewport-wrap">
-      <div className="viewport">
-        {props.previewImg ? (
-          <img src={props.previewImg} alt={`Rendered frame ${props.globalFrame}`} />
-        ) : (
-          <div className="schematic" aria-label="Schematic demo preview">
-            <div className="sky" />
-            <div className="ground" />
-            <div className="fox" style={{ transform: `translateX(${Math.sin(playhead / 9) * 14}px)` }}>
-              <div className="fox-body" />
-              <div className="fox-head" />
-              <div className="fox-tail" />
-              <div className="fox-legs" />
-            </div>
-            {titleLayer && "Text" in titleLayer.kind && (
-              <div className="vp-title">{titleLayer.kind.Text.text}</div>
-            )}
-            {lowerThird && "LowerThird" in lowerThird.kind && (
-              <div className="vp-lower">
-                <strong>{lowerThird.kind.LowerThird.title}</strong>
-                <span>{lowerThird.kind.LowerThird.subtitle}</span>
-              </div>
-            )}
-            {activeDialogue && (
-              <div className="vp-subtitle">
-                {activeDialogue.words.length > 0
-                  ? activeDialogue.words.map((w) => (
-                      <span key={w.start_frame} className={karaokeWord === w ? "karaoke" : ""}>
-                        {w.text}{" "}
-                      </span>
-                    ))
-                  : activeDialogue.text}
-              </div>
-            )}
-            <div className="vp-badge">
-              {props.tauri ? "Press Preview frame for a real render" : "Demo schematic preview"}
-              {` · ${props.sceneLabel}`}
-              {activeAction ? ` · ${activeAction.clip}` : ""}
-              {orbit ? ` · orbit ${angle.toFixed(0)}°` : ""}
-            </div>
-          </div>
+      <div className="viewport-tools">
+        <label>
+          {t("profile")}
+          <select
+            value={props.profile}
+            aria-label="Preview render profile"
+            onChange={(e) => props.onProfile(e.target.value as RenderProfile)}
+          >
+            <option value="Preview">Preview</option>
+            <option value="Standard">Standard</option>
+            <option value="Film">Film</option>
+          </select>
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={props.guides}
+            aria-label={t("guides")}
+            onChange={(e) => props.onGuides(e.target.checked)}
+          />{" "}
+          {t("guides")}
+        </label>
+        <span className="vp-zoom-controls">
+          <button
+            className="mini"
+            aria-label="Zoom preview out"
+            onClick={() => props.onVpZoom(Math.max(0.5, props.vpZoom / 1.25))}
+          >
+            −
+          </button>
+          <span aria-label="Preview zoom">{Math.round(props.vpZoom * 100)}%</span>
+          <button
+            className="mini"
+            aria-label="Zoom preview in"
+            onClick={() => props.onVpZoom(Math.min(4, props.vpZoom * 1.25))}
+          >
+            +
+          </button>
+          <button
+            className="mini"
+            aria-label="Reset preview zoom and pan"
+            onClick={() => {
+              props.onVpZoom(1);
+              props.onVpPan({ x: 0, y: 0 });
+            }}
+          >
+            reset
+          </button>
+        </span>
+        {props.previewStale && (
+          <span className="stale-badge" role="status">
+            {t("stale")}
+          </span>
         )}
+        <span className="muted fps-meter" aria-label="Playback frame rate">
+          {props.playing || props.fpsStats.frames > 0
+            ? `${props.fpsStats.fps.toFixed(0)} fps · dropped ${props.fpsStats.dropped}`
+            : ""}
+        </span>
+      </div>
+      <div
+        className="viewport"
+        onWheel={(e) => {
+          if (e.ctrlKey || e.metaKey) {
+            e.preventDefault();
+            props.onVpZoom(
+              Math.max(0.5, Math.min(4, props.vpZoom * (e.deltaY < 0 ? 1.1 : 0.9))),
+            );
+          }
+        }}
+        onPointerDown={startPan}
+      >
+        <div
+          className="vp-stage"
+          style={{
+            transform: `translate(${props.vpPan.x}px, ${props.vpPan.y}px) scale(${props.vpZoom})`,
+          }}
+        >
+          {props.previewImg ? (
+            <img src={props.previewImg} alt={`Rendered frame ${props.globalFrame}`} />
+          ) : (
+            <div className="schematic" aria-label="Schematic demo preview">
+              <div className="sky" />
+              <div className="ground" />
+              <div className="fox" style={{ transform: `translateX(${Math.sin(playhead / 9) * 14}px)` }}>
+                <div className="fox-body" />
+                <div className="fox-head" />
+                <div className="fox-tail" />
+                <div className="fox-legs" />
+              </div>
+              {titleLayer && "Text" in titleLayer.kind && (
+                <div className="vp-title">{titleLayer.kind.Text.text}</div>
+              )}
+              {lowerThird && "LowerThird" in lowerThird.kind && (
+                <div className="vp-lower">
+                  <strong>{lowerThird.kind.LowerThird.title}</strong>
+                  <span>{lowerThird.kind.LowerThird.subtitle}</span>
+                </div>
+              )}
+              {activeDialogue && (
+                <div className="vp-subtitle">
+                  {activeDialogue.words.length > 0
+                    ? activeDialogue.words.map((w) => (
+                        <span key={w.start_frame} className={karaokeWord === w ? "karaoke" : ""}>
+                          {w.text}{" "}
+                        </span>
+                      ))
+                    : activeDialogue.text}
+                </div>
+              )}
+              <div className="vp-badge">
+                {props.tauri ? "Press Preview frame for a real render" : "Demo schematic preview"}
+                {` · ${props.sceneLabel}`}
+                {activeAction ? ` · ${activeAction.clip}` : ""}
+                {orbit ? ` · orbit ${angle.toFixed(0)}°` : ""}
+              </div>
+            </div>
+          )}
+          {props.guides && (
+            <div className="safe-guides" aria-hidden="true">
+              <div className="safe-action">
+                <span>action safe</span>
+              </div>
+              <div className="safe-title">
+                <span>title safe</span>
+              </div>
+              <div className="safe-cross-h" />
+              <div className="safe-cross-v" />
+            </div>
+          )}
+        </div>
         <div className="vp-frame">
           frame {props.globalFrame} / {props.totalFrames - 1} · local {playhead} ·{" "}
           {frameToTimecode(props.globalFrame, project.fps)}
@@ -1280,14 +1981,14 @@ function Viewport(props: {
         </div>
       </div>
       <div className="transport">
-        <button onClick={() => props.onStep(-10)}>|◀◀</button>
-        <button onClick={() => props.onStep(-1)}>◀</button>
-        <button className="play" onClick={props.onTogglePlay}>
-          {props.playing ? "Pause" : "Play"}
+        <button onClick={() => props.onStep(-10)} aria-label="Back 10 frames">|◀◀</button>
+        <button onClick={() => props.onStep(-1)} aria-label="Previous frame">◀</button>
+        <button className="play" onClick={props.onTogglePlay} aria-label={props.playing ? t("pause") : t("play")}>
+          {props.playing ? t("pause") : t("play")}
         </button>
-        <button onClick={() => props.onStep(1)}>▶</button>
-        <button onClick={() => props.onStep(10)}>▶▶|</button>
-        <span className="muted">space play/pause · ←/→ step · ctrl+z/y/s</span>
+        <button onClick={() => props.onStep(1)} aria-label="Next frame">▶</button>
+        <button onClick={() => props.onStep(10)} aria-label="Forward 10 frames">▶▶|</button>
+        <span className="muted">space · ←/→ · M marker · I/O · L loop · Ctrl+K</span>
       </div>
     </section>
   );
@@ -1334,6 +2035,8 @@ function Inspector(props: {
   sceneStart: number;
   totalFrames: number;
   isV4: boolean;
+  /** Sequence transition after this scene, if any. */
+  transition?: { kind: string; duration_frames: number; direction: string };
 }) {
   const { project, selection, apply } = props;
   let body: ReactNode = <p className="muted">Select a clip or scene item.</p>;
@@ -1370,6 +2073,72 @@ function Inspector(props: {
           Add / duplicate / delete / reorder scenes in the Scenes panel. Hierarchy,
           inspector and timeline tracks show this scene.
         </p>
+        {props.sceneIndex < props.sceneCount - 1 && (
+          <>
+            <h4>Transition to next scene</h4>
+            <label className="field">
+              <span>kind</span>
+              <select
+                value={props.transition?.kind ?? "None"}
+                aria-label="Sequence transition kind"
+                onChange={(e) =>
+                  void apply({
+                    type: "setSequenceTransition",
+                    after_scene: props.sceneIndex,
+                    kind: e.target.value === "None" ? null : e.target.value,
+                    duration_frames: props.transition?.duration_frames ?? 15,
+                    direction: props.transition?.direction ?? "Left",
+                  })
+                }
+              >
+                <option>None</option>
+                <option>Fade</option>
+                <option>Dissolve</option>
+                <option>Slide</option>
+                <option>Wipe</option>
+                <option>Zoom</option>
+              </select>
+            </label>
+            {props.transition && (
+              <>
+                <NumField
+                  label="overlap frames"
+                  value={props.transition.duration_frames}
+                  onCommit={(v) =>
+                    void apply({
+                      type: "setSequenceTransition",
+                      after_scene: props.sceneIndex,
+                      kind: props.transition?.kind ?? "Dissolve",
+                      duration_frames: Math.max(1, Math.round(v)),
+                      direction: props.transition?.direction ?? "Left",
+                    })
+                  }
+                />
+                <label className="field">
+                  <span>direction</span>
+                  <select
+                    value={props.transition.direction}
+                    aria-label="Sequence transition direction"
+                    onChange={(e) =>
+                      void apply({
+                        type: "setSequenceTransition",
+                        after_scene: props.sceneIndex,
+                        kind: props.transition?.kind ?? "Dissolve",
+                        duration_frames: props.transition?.duration_frames ?? 15,
+                        direction: e.target.value,
+                      })
+                    }
+                  >
+                    <option>Left</option>
+                    <option>Right</option>
+                    <option>Up</option>
+                    <option>Down</option>
+                  </select>
+                </label>
+              </>
+            )}
+          </>
+        )}
       </>
     );
   } else if (selection?.kind === "action" && project.actions[selection.index]) {
@@ -1630,6 +2399,16 @@ function Inspector(props: {
     ) : (
       <p className="muted">No subtitle style in this project (defaults apply).</p>
     );
+  } else if (selection?.kind === "lights") {
+    title = `Lights · ${props.sceneName}`;
+    body = (
+      <>
+        <LightsInspector lights={project.lights} apply={apply} />
+        <p className="muted">
+          Applies to {props.isV4 ? `scene ${props.sceneIndex + 1} (${props.sceneName})` : "this project"}.
+        </p>
+      </>
+    );
   } else if (selection?.kind === "look") {
     title = `Look / render · ${props.sceneName}`;
     const look = normalizeLook(project.look);
@@ -1794,6 +2573,16 @@ function Timeline(props: {
   onSplit: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  markers: Marker[];
+  regions: Region[];
+  inPoint: number | null;
+  outPoint: number | null;
+  loopRegion: { start: number; end: number; label: string } | null;
+  onDropAsset: (
+    payload: { id: string; path: string; kind: string },
+    globalFrame: number,
+  ) => void;
+  t: Translate;
 }) {
   const { project, zoom } = props;
   const [drag, setDrag] = useState<{ clip: TimelineClip; span: ClipSpan } | null>(null);
@@ -1926,22 +2715,22 @@ function Timeline(props: {
   return (
     <>
       <div className="timeline-toolbar">
-        <strong>Timeline</strong>
-        <button onClick={props.onSplit} title="Split selected clip at playhead">
-          Split
+        <strong>{props.t("timeline")}</strong>
+        <button onClick={props.onSplit} title="Split selected clip at playhead" aria-label={props.t("split")}>
+          {props.t("split")}
         </button>
-        <button onClick={props.onDuplicate}>Duplicate</button>
-        <button onClick={props.onDelete}>Delete</button>
+        <button onClick={props.onDuplicate} aria-label={props.t("duplicate")}>{props.t("duplicate")}</button>
+        <button onClick={props.onDelete} aria-label={props.t("delete")}>{props.t("delete")}</button>
         <label>
           <input
             type="checkbox"
             checked={props.snap}
             onChange={(e) => props.setSnap(e.target.checked)}
           />{" "}
-          Snap
+          {props.t("snap")}
         </label>
         <label>
-          Zoom
+          {props.t("zoom")}
           <input
             type="range"
             min={0.4}
@@ -1993,6 +2782,32 @@ function Timeline(props: {
                   {f} · {frameToTimecode(f, project.fps)}
                 </span>
               ))}
+              {props.regions.map((region, index) => (
+                <span
+                  key={`region-${region.uid ?? index}`}
+                  className="ruler-region"
+                  style={{
+                    left: frameToPx(region.start_frame, zoom),
+                    width: Math.max(4, frameToPx(region.end_frame - region.start_frame, zoom)),
+                    background: colorCss(region.color),
+                  }}
+                  title={`Region ${region.name} · ${region.start_frame}..${region.end_frame}`}
+                />
+              ))}
+              {props.markers.map((marker, index) => (
+                <button
+                  key={`marker-${marker.uid ?? index}`}
+                  className="ruler-marker"
+                  style={{
+                    left: frameToPx(marker.frame, zoom),
+                    background: colorCss(marker.color),
+                  }}
+                  title={`Marker ${marker.name} · frame ${marker.frame}${marker.note ? ` · ${marker.note}` : ""}`}
+                  aria-label={`Jump to marker ${marker.name} at frame ${marker.frame}`}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={() => props.setPlayhead(marker.frame)}
+                />
+              ))}
             </div>
             {props.sceneBands.length > 0 && (
               <div className="scene-band-row">
@@ -2021,6 +2836,25 @@ function Timeline(props: {
                 className={`lane lane-${track}`}
                 key={track}
                 style={{ height: props.hidden.has(track) ? 22 : 38 }}
+                onDragOver={(e) => {
+                  if (e.dataTransfer.types.includes(ASSET_DRAG_TYPE)) e.preventDefault();
+                }}
+                onDrop={(e) => {
+                  const raw = e.dataTransfer.getData(ASSET_DRAG_TYPE);
+                  if (!raw) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                  const frame = pxToFrame(e.clientX - rect.left, zoom);
+                  try {
+                    props.onDropAsset(
+                      JSON.parse(raw) as { id: string; path: string; kind: string },
+                      frame,
+                    );
+                  } catch {
+                    // Malformed drag payload: ignore the drop.
+                  }
+                }}
               >
                 {!props.hidden.has(track) &&
                   props.clips
@@ -2070,6 +2904,36 @@ function Timeline(props: {
                 title={`Scene ${band.index + 1} starts at ${band.start}`}
               />
             ))}
+            {props.regions.map((region, index) => (
+              <div
+                key={`region-band-${region.uid ?? index}`}
+                className={
+                  props.loopRegion &&
+                  props.loopRegion.start === region.start_frame &&
+                  props.loopRegion.end === region.end_frame
+                    ? "region-band looping"
+                    : "region-band"
+                }
+                style={{
+                  left: frameToPx(region.start_frame, zoom),
+                  width: Math.max(2, frameToPx(region.end_frame - region.start_frame, zoom)),
+                  borderColor: colorCss(region.color),
+                }}
+                title={`Region ${region.name} · ${region.start_frame}..${region.end_frame}`}
+              >
+                <span>{region.name}</span>
+              </div>
+            ))}
+            {props.inPoint !== null && props.outPoint !== null && props.outPoint > props.inPoint && (
+              <div
+                className="inout-band"
+                style={{
+                  left: frameToPx(props.inPoint, zoom),
+                  width: frameToPx(props.outPoint - props.inPoint, zoom),
+                }}
+                title={`In ${props.inPoint} · Out ${props.outPoint}`}
+              />
+            )}
             <div className="playhead" style={{ left: frameToPx(props.playhead, zoom) }} />
           </div>
         </div>

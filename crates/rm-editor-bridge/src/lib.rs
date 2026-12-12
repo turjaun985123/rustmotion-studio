@@ -23,10 +23,14 @@ use rm_character::Model;
 /// dependency for the inspect command's return type.
 pub use rm_character::InspectReport;
 use rm_compositor::{render_global_frame, subtitles, Compositor};
+/// Re-exported so the Tauri shell can parse the preview profile
+/// parameter without a direct rm-core dependency.
+pub use rm_core::RenderProfile;
 use rm_core::{
-    Camera, Color, CrossTransitionKind, LookSettings, MaterialAlphaMode, Project, ProjectError,
-    RenderProfile, Scene, SequenceTransition, SlideDirection, SubtitleStyle, Transform,
-    CURRENT_FORMAT_VERSION, PROJECT_FILE_NAME,
+    canonical_asset_path, sha256_hex, AnimatedProperty, AnimationTrack, AssetRef, AudioClip,
+    Camera, Character, Color, CrossTransitionKind, Layer, LayerKind, Lights, LookSettings, Marker,
+    MaterialAlphaMode, Project, ProjectError, Region, Scene, SequenceTransition, SlideDirection,
+    SubtitleStyle, Transform, Vec2, Vec3Keyframe, CURRENT_FORMAT_VERSION, PROJECT_FILE_NAME,
 };
 use rm_render::{AdapterInfo, LoadedAssets, Renderer};
 use serde::{Deserialize, Serialize};
@@ -74,6 +78,17 @@ pub struct ValidationReport {
     pub scenes: usize,
 }
 
+/// A crash-recovery autosave newer than the project file
+/// (Wave 4). Present in [`SessionState`] when an autosave exists
+/// and is newer than the project file (or the project file is
+/// missing); the frontend offers restore/discard.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RecoveryInfo {
+    pub autosave_path: String,
+    pub saved_at_unix: u64,
+    pub project_name: String,
+}
+
 /// Everything the frontend needs to redraw after any operation.
 #[derive(Debug, Clone, Serialize)]
 pub struct SessionState {
@@ -84,6 +99,9 @@ pub struct SessionState {
     pub can_undo: bool,
     pub can_redo: bool,
     pub validation: ValidationReport,
+    /// Crash-recovery autosave awaiting a restore/discard
+    /// decision, when one exists (Wave 4).
+    pub recovery: Option<RecoveryInfo>,
 }
 
 /// One preview frame as PNG bytes (base64 for the webview) plus
@@ -330,6 +348,76 @@ pub enum Edit {
         duration_frames: u64,
         direction: SlideDirection,
     },
+    /// Timeline markers (Wave 4), project-global frames.
+    AddMarker {
+        name: String,
+        frame: u64,
+        color: Color,
+    },
+    UpdateMarker {
+        index: usize,
+        name: String,
+        frame: u64,
+        color: Color,
+    },
+    DeleteMarker {
+        index: usize,
+    },
+    /// Timeline regions (Wave 4), project-global frames.
+    AddRegion {
+        name: String,
+        start_frame: u64,
+        end_frame: u64,
+        color: Color,
+    },
+    UpdateRegion {
+        index: usize,
+        name: String,
+        start_frame: u64,
+        end_frame: u64,
+        color: Color,
+    },
+    DeleteRegion {
+        index: usize,
+    },
+    /// Wave 4 lights (directional/ambient/point/spot/hemisphere)
+    /// as one whole-struct edit, like SetLook: single-scene sets
+    /// Project.lights; multi-scene must wrap in InScene (a bare
+    /// SetLights is rejected there).
+    SetLights {
+        lights: Lights,
+    },
+    /// Create or replace the animation track for
+    /// (target, property); empty `keys` removes the track. Key
+    /// times must be strictly increasing and >= 0 (unsorted keys
+    /// are rejected, never silently reordered).
+    SetTrackKeys {
+        target: String,
+        property: AnimatedProperty,
+        keys: Vec<Vec3Keyframe>,
+        loop_mode: rm_animation::LoopMode,
+    },
+    /// Append a character with default transform; ensures an
+    /// asset inventory entry for `asset`.
+    AddCharacter {
+        id: String,
+        asset: String,
+    },
+    /// Append an audio clip with defaults; ensures an asset
+    /// inventory entry for `file`.
+    AddAudio {
+        id: String,
+        file: String,
+        start_frame: u64,
+    },
+    /// Append a full-frame image layer; ensures an asset
+    /// inventory entry for `asset`.
+    AddImageLayer {
+        id: String,
+        asset: String,
+        start_frame: u64,
+        duration_frames: u64,
+    },
     /// Apply an inner edit inside one scene of a multi-scene
     /// project. Inner index/id addressing is scene-local.
     InScene {
@@ -379,6 +467,7 @@ impl EditorSession {
             .map(|p| p.to_path_buf())
             .unwrap_or_else(|| PathBuf::from("."));
         let validation = validate_assets(&project, &project_dir);
+        record_recent(&project_dir, &project.name);
         Ok(EditorSession {
             project,
             project_dir,
@@ -426,6 +515,7 @@ impl EditorSession {
             can_undo: !self.undo_stack.is_empty(),
             can_redo: !self.redo_stack.is_empty(),
             validation: self.validation.clone(),
+            recovery: self.recovery_info(),
         }
     }
 
@@ -457,6 +547,15 @@ impl EditorSession {
     pub fn apply(&mut self, edit: &Edit) -> Result<SessionState, EditorError> {
         let mut next = self.project.clone();
         apply_edit(&mut next, edit)?;
+        self.commit(next)
+    }
+
+    /// Validate-before-commit shared by edits and asset
+    /// import/relink: the candidate model must pass
+    /// `Project::validate`, then it becomes the current model as
+    /// one undo step. A rejected candidate leaves the session
+    /// untouched.
+    fn commit(&mut self, next: Project) -> Result<SessionState, EditorError> {
         next.validate()
             .map_err(|e| EditorError::Edit(e.to_string()))?;
         self.undo_stack.push(self.project.clone());
@@ -481,16 +580,7 @@ impl EditorSession {
         for edit in edits {
             apply_edit(&mut next, edit)?;
         }
-        next.validate()
-            .map_err(|e| EditorError::Edit(e.to_string()))?;
-        self.undo_stack.push(self.project.clone());
-        if self.undo_stack.len() > HISTORY_CAP {
-            self.undo_stack.remove(0);
-        }
-        self.redo_stack.clear();
-        self.project = next;
-        self.after_model_change();
-        Ok(self.state())
+        self.commit(next)
     }
 
     pub fn undo_depth(&self) -> usize {
@@ -538,30 +628,69 @@ impl EditorSession {
 
     /// Save back to the opened project file, atomically (write to
     /// a sibling temp file, then rename over the original).
+    /// Clears any crash-recovery autosave: the saved file is now
+    /// the newest copy.
     pub fn save(&mut self) -> Result<SessionState, EditorError> {
         self.project.validate()?;
         let text = self.project.to_ron()?;
         atomic_write(&self.project_file, text.as_bytes())?;
         self.dirty = false;
+        clear_autosave(&self.project_dir);
         Ok(self.state())
     }
 
     /// Save into another directory (created if needed) and switch
-    /// the session to it. Assets are NOT copied — documented in
-    /// docs/EDITOR.md; the validation report will flag missing
-    /// asset files in the new location.
+    /// the session to it. Every existing referenced/inventory
+    /// asset file is copied to the new directory preserving its
+    /// relative path (Wave 4); missing assets stay missing and
+    /// are flagged by the validation report.
     pub fn save_as(&mut self, dir: &Path) -> Result<SessionState, EditorError> {
         std::fs::create_dir_all(dir)
             .map_err(|e| io_err(&format!("cannot create {}", dir.display()), e))?;
         self.project.validate()?;
+        // Copy assets first: a copy failure leaves the session
+        // pointing at the old location, untouched.
+        let mut paths: Vec<String> = self
+            .project
+            .assets
+            .iter()
+            .map(|a| canonical_asset_path(&a.path))
+            .collect();
+        paths.extend(self.project.referenced_asset_paths());
+        paths.sort();
+        paths.dedup();
+        for relative in &paths {
+            let source = self.project_dir.join(relative);
+            let dest = dir.join(relative);
+            if !source.is_file() || same_file(&source, &dest) {
+                continue;
+            }
+            if let Some(parent) = dest.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| io_err(&format!("cannot create {}", parent.display()), e))?;
+            }
+            std::fs::copy(&source, &dest).map_err(|e| {
+                io_err(
+                    &format!(
+                        "cannot copy asset {} to {}",
+                        source.display(),
+                        dest.display()
+                    ),
+                    e,
+                )
+            })?;
+        }
         let file = dir.join(PROJECT_FILE_NAME);
         atomic_write(&file, self.project.to_ron()?.as_bytes())?;
+        clear_autosave(&self.project_dir);
         self.project_dir = dir.to_path_buf();
         self.project_file = file;
         self.dirty = false;
         self.assets = None;
         self.compositor = None;
         self.validation = validate_assets(&self.project, &self.project_dir);
+        clear_autosave(&self.project_dir);
+        record_recent(&self.project_dir, &self.project.name);
         Ok(self.state())
     }
 
@@ -916,12 +1045,23 @@ fn validate_assets(project: &Project, project_dir: &Path) -> ValidationReport {
 }
 
 fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), EditorError> {
-    let tmp = path.with_extension("ron.tmp");
+    let mut tmp_name = path.as_os_str().to_owned();
+    tmp_name.push(".tmp");
+    let tmp = PathBuf::from(tmp_name);
     std::fs::write(&tmp, bytes)
         .map_err(|e| io_err(&format!("cannot write {}", tmp.display()), e))?;
     std::fs::rename(&tmp, path)
         .map_err(|e| io_err(&format!("cannot replace {}", path.display()), e))?;
     Ok(())
+}
+
+/// True when both paths resolve to the same file (canonical
+/// comparison; false when either cannot be canonicalized).
+fn same_file(a: &Path, b: &Path) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
 }
 
 fn encode_png(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>, EditorError> {
@@ -1056,6 +1196,8 @@ fn scaffold_project(name: &str) -> Project {
         sequence_transitions: Vec::new(),
         assets: Vec::new(),
         look: Default::default(),
+        markers: Vec::new(),
+        regions: Vec::new(),
     }
 }
 
@@ -1082,6 +1224,77 @@ fn shift_words(words: &mut [rm_core::WordTiming], delta: i64) {
         word.start_frame = (word.start_frame as i64 + delta).max(0) as u64;
         word.end_frame = (word.end_frame as i64 + delta).max(0) as u64;
     }
+}
+
+/// A stable UID for a newly created entity that cannot collide
+/// with an existing one (delete-then-re-add of an identical
+/// marker/track would otherwise regenerate the same seed UID).
+fn fresh_uid(project: &Project, kind: &str, seed: &str) -> String {
+    let taken: std::collections::HashSet<&str> = project.all_uids().into_iter().collect();
+    let base = rm_core::stable_uid(kind, seed);
+    if !taken.contains(base.as_str()) {
+        return base;
+    }
+    for n in 2.. {
+        let candidate = rm_core::stable_uid(kind, &format!("{seed}#{n}"));
+        if !taken.contains(candidate.as_str()) {
+            return candidate;
+        }
+    }
+    unreachable!("infinite uid space")
+}
+
+/// Guess an asset kind tag from a path extension.
+fn guess_asset_kind(path: &str) -> &'static str {
+    let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    match ext.as_str() {
+        "glb" | "gltf" => "model",
+        "wav" | "mp3" | "ogg" | "flac" => "audio",
+        "png" | "jpg" | "jpeg" | "webp" => "image",
+        "ttf" | "otf" => "font",
+        _ => "file",
+    }
+}
+
+/// Ensure the asset inventory has an entry for `path` (canonical
+/// form). Adding an entry to a pre-v4 project bumps the format
+/// version to 4, since the inventory is a v4 feature (the same
+/// precedent as SetSubtitleStyle bumping to v3).
+fn ensure_asset_inventory(project: &mut Project, path: &str, kind: &str) {
+    let canonical = canonical_asset_path(path);
+    if let Some(entry) = project
+        .assets
+        .iter_mut()
+        .find(|a| canonical_asset_path(&a.path) == canonical)
+    {
+        if entry.kind.is_empty() {
+            entry.kind = kind.to_string();
+        }
+        return;
+    }
+    if project.format_version < CURRENT_FORMAT_VERSION {
+        project.format_version = CURRENT_FORMAT_VERSION;
+    }
+    let base_id = canonical
+        .rsplit('/')
+        .next()
+        .unwrap_or(&canonical)
+        .to_string();
+    let mut id = base_id.clone();
+    for n in 2.. {
+        if !project.assets.iter().any(|a| a.id == id) {
+            break;
+        }
+        id = format!("{base_id}-{n}");
+    }
+    let uid = fresh_uid(project, "asset", &canonical);
+    project.assets.push(AssetRef {
+        uid,
+        id,
+        path: canonical,
+        sha256: None,
+        kind: kind.to_string(),
+    });
 }
 
 fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
@@ -1544,6 +1757,205 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
             }
             project.duration_frames = project.computed_duration_frames();
         }
+        Edit::AddMarker { name, frame, color } => {
+            let uid = fresh_uid(project, "marker", &format!("{name}@{frame}"));
+            project.markers.push(Marker {
+                uid,
+                name: name.clone(),
+                frame: *frame,
+                color: *color,
+                note: String::new(),
+            });
+        }
+        Edit::UpdateMarker {
+            index,
+            name,
+            frame,
+            color,
+        } => {
+            let marker = get_mut(&mut project.markers, *index, "marker")?;
+            marker.name = name.clone();
+            marker.frame = *frame;
+            marker.color = *color;
+        }
+        Edit::DeleteMarker { index } => {
+            check_index(project.markers.len(), *index, "marker")?;
+            project.markers.remove(*index);
+        }
+        Edit::AddRegion {
+            name,
+            start_frame,
+            end_frame,
+            color,
+        } => {
+            let uid = fresh_uid(
+                project,
+                "region",
+                &format!("{name}@{start_frame}..{end_frame}"),
+            );
+            project.regions.push(Region {
+                uid,
+                name: name.clone(),
+                start_frame: *start_frame,
+                end_frame: *end_frame,
+                color: *color,
+            });
+        }
+        Edit::UpdateRegion {
+            index,
+            name,
+            start_frame,
+            end_frame,
+            color,
+        } => {
+            let region = get_mut(&mut project.regions, *index, "region")?;
+            region.name = name.clone();
+            region.start_frame = *start_frame;
+            region.end_frame = *end_frame;
+            region.color = *color;
+        }
+        Edit::DeleteRegion { index } => {
+            check_index(project.regions.len(), *index, "region")?;
+            project.regions.remove(*index);
+        }
+        Edit::SetLights { lights } => {
+            if project.is_multi_scene() {
+                return Err(EditorError::Edit(
+                    "setLights on a multi-scene project must be wrapped in inScene (each scene carries its own lights)"
+                        .into(),
+                ));
+            }
+            project.lights = lights.clone();
+        }
+        Edit::SetTrackKeys {
+            target,
+            property,
+            keys,
+            loop_mode,
+        } => {
+            if !project.objects.iter().any(|o| &o.id == target) {
+                return Err(EditorError::Edit(format!(
+                    "animation track targets unknown object '{target}'"
+                )));
+            }
+            let existing = project
+                .tracks
+                .iter()
+                .position(|t| &t.target == target && t.property == *property);
+            if keys.is_empty() {
+                if let Some(index) = existing {
+                    project.tracks.remove(index);
+                }
+            } else {
+                // Reject unsorted/duplicate/negative times and
+                // out-of-range bezier x with a clear error rather
+                // than silently reordering authored keys.
+                for pair in keys.windows(2) {
+                    if pair[1].time <= pair[0].time {
+                        return Err(EditorError::Edit(format!(
+                            "track keys for '{target}' must be sorted by strictly increasing time ({}s follows {}s)",
+                            pair[1].time, pair[0].time
+                        )));
+                    }
+                }
+                let track = AnimationTrack {
+                    uid: String::new(),
+                    target: target.clone(),
+                    property: *property,
+                    loop_mode: *loop_mode,
+                    keys: keys.clone(),
+                };
+                track
+                    .to_track()
+                    .validate()
+                    .map_err(|e| EditorError::Edit(format!("track keys for '{target}': {e}")))?;
+                if keys.iter().any(|k| !k.value.is_finite()) {
+                    return Err(EditorError::Edit(format!(
+                        "track keys for '{target}' have a non-finite value"
+                    )));
+                }
+                match existing {
+                    Some(index) => {
+                        let uid = project.tracks[index].uid.clone();
+                        project.tracks[index] = AnimationTrack { uid, ..track };
+                    }
+                    None => {
+                        let uid = fresh_uid(project, "track", &format!("{target}/{property:?}"));
+                        project.tracks.push(AnimationTrack { uid, ..track });
+                    }
+                }
+            }
+        }
+        Edit::AddCharacter { id, asset } => {
+            if project.objects.iter().any(|o| &o.id == id)
+                || project.characters.iter().any(|c| &c.id == id)
+            {
+                return Err(EditorError::Edit(format!("duplicate id '{id}'")));
+            }
+            let uid = fresh_uid(project, "character", id);
+            project.characters.push(Character {
+                uid,
+                id: id.clone(),
+                parent: None,
+                visible: true,
+                locked: false,
+                asset: asset.clone(),
+                transform: Transform::default(),
+                root_motion: false,
+            });
+            ensure_asset_inventory(project, asset, "model");
+        }
+        Edit::AddAudio {
+            id,
+            file,
+            start_frame,
+        } => {
+            if project.audio_clips.iter().any(|c| &c.id == id) {
+                return Err(EditorError::Edit(format!("duplicate audio clip id '{id}'")));
+            }
+            let uid = fresh_uid(project, "audio", id);
+            project.audio_clips.push(AudioClip {
+                uid,
+                id: id.clone(),
+                file: file.clone(),
+                start_frame: *start_frame,
+                trim_start_seconds: 0.0,
+                duration_frames: None,
+                gain_db: 0.0,
+                fade_in_frames: 0,
+                fade_out_frames: 0,
+                loop_clip: false,
+            });
+            ensure_asset_inventory(project, file, "audio");
+        }
+        Edit::AddImageLayer {
+            id,
+            asset,
+            start_frame,
+            duration_frames,
+        } => {
+            if project.layers.iter().any(|l| &l.id == id) {
+                return Err(EditorError::Edit(format!("duplicate layer id '{id}'")));
+            }
+            let uid = fresh_uid(project, "layer", id);
+            project.layers.push(Layer {
+                uid,
+                id: id.clone(),
+                start_frame: *start_frame,
+                duration_frames: *duration_frames,
+                position: Vec2::new(0.0, 0.0),
+                size: Some(Vec2::new(1.0, 1.0)),
+                opacity: 1.0,
+                fade_in_frames: 0,
+                fade_out_frames: 0,
+                offset_keys: Vec::new(),
+                scale_keys: Vec::new(),
+                kind: LayerKind::Image {
+                    asset: asset.clone(),
+                },
+            });
+            ensure_asset_inventory(project, asset, "image");
+        }
         Edit::InScene { scene, edit } => {
             ensure_multi_scene(project)?;
             check_index(project.scenes.len(), *scene, "scene")?;
@@ -1640,6 +2052,15 @@ fn write_back_scene(project: &mut Project, index: usize, scene_project: Project)
     if scene_project.subtitle_style.is_some() {
         project.subtitle_style = scene_project.subtitle_style;
     }
+    // Project-global data the materialized view carries: asset
+    // inventory (AddCharacter/AddAudio/AddImageLayer inside a
+    // scene ensure entries) and markers/regions.
+    project.assets = scene_project.assets;
+    project.markers = scene_project.markers;
+    project.regions = scene_project.regions;
+    if scene_project.format_version > project.format_version {
+        project.format_version = scene_project.format_version;
+    }
 }
 
 /// Resolve a ByUid edit: find the entity, rewrite the inner edit's
@@ -1656,8 +2077,8 @@ fn resolve_uid_edit(project: &Project, uid: &str, edit: &Edit) -> Result<Edit, E
     }
     for (scene_index, view) in &views {
         let found = find_uid(view, uid);
-        if let Some((kind, index, id)) = found {
-            let rewritten = rewrite_edit_index(edit, kind, index, &id)?;
+        if let Some((kind, index, id, property)) = found {
+            let rewritten = rewrite_edit_index(edit, kind, index, &id, property)?;
             return Ok(match scene_index {
                 Some(scene) => Edit::InScene {
                     scene: *scene,
@@ -1670,40 +2091,58 @@ fn resolve_uid_edit(project: &Project, uid: &str, edit: &Edit) -> Result<Edit, E
     Err(EditorError::Edit(format!("unknown entity uid '{uid}'")))
 }
 
-fn find_uid(project: &Project, uid: &str) -> Option<(&'static str, usize, String)> {
+fn find_uid(
+    project: &Project,
+    uid: &str,
+) -> Option<(&'static str, usize, String, Option<AnimatedProperty>)> {
     for (i, e) in project.actions.iter().enumerate() {
         if e.uid == uid {
-            return Some(("action", i, String::new()));
+            return Some(("action", i, String::new(), None));
         }
     }
     for (i, e) in project.audio_clips.iter().enumerate() {
         if e.uid == uid {
-            return Some(("audio", i, e.id.clone()));
+            return Some(("audio", i, e.id.clone(), None));
         }
     }
     for (i, e) in project.dialogue.iter().enumerate() {
         if e.uid == uid {
-            return Some(("dialogue", i, String::new()));
+            return Some(("dialogue", i, String::new(), None));
         }
     }
     for (i, e) in project.subtitle_cues.iter().enumerate() {
         if e.uid == uid {
-            return Some(("cue", i, String::new()));
+            return Some(("cue", i, String::new(), None));
         }
     }
     for (i, e) in project.layers.iter().enumerate() {
         if e.uid == uid {
-            return Some(("layer", i, e.id.clone()));
+            return Some(("layer", i, e.id.clone(), None));
         }
     }
     for (i, e) in project.objects.iter().enumerate() {
         if e.uid == uid {
-            return Some(("object", i, e.id.clone()));
+            return Some(("object", i, e.id.clone(), None));
         }
     }
     for (i, e) in project.characters.iter().enumerate() {
         if e.uid == uid {
-            return Some(("character", i, e.id.clone()));
+            return Some(("character", i, e.id.clone(), None));
+        }
+    }
+    for (i, e) in project.tracks.iter().enumerate() {
+        if e.uid == uid {
+            return Some(("track", i, e.target.clone(), Some(e.property)));
+        }
+    }
+    for (i, e) in project.markers.iter().enumerate() {
+        if e.uid == uid {
+            return Some(("marker", i, e.name.clone(), None));
+        }
+    }
+    for (i, e) in project.regions.iter().enumerate() {
+        if e.uid == uid {
+            return Some(("region", i, e.name.clone(), None));
         }
     }
     None
@@ -1714,6 +2153,7 @@ fn rewrite_edit_index(
     kind: &str,
     index: usize,
     id: &str,
+    property: Option<AnimatedProperty>,
 ) -> Result<Edit, EditorError> {
     let mut edit = edit.clone();
     match &mut edit {
@@ -1798,6 +2238,37 @@ fn rewrite_edit_index(
             }
             *target = id.to_string();
         }
+        Edit::UpdateMarker { index: i, .. } | Edit::DeleteMarker { index: i } => {
+            if kind != "marker" {
+                return Err(EditorError::Edit(format!(
+                    "uid addresses a {kind}, not a marker"
+                )));
+            }
+            *i = index;
+        }
+        Edit::UpdateRegion { index: i, .. } | Edit::DeleteRegion { index: i } => {
+            if kind != "region" {
+                return Err(EditorError::Edit(format!(
+                    "uid addresses a {kind}, not a region"
+                )));
+            }
+            *i = index;
+        }
+        Edit::SetTrackKeys {
+            target,
+            property: edit_property,
+            ..
+        } => {
+            if kind != "track" {
+                return Err(EditorError::Edit(format!(
+                    "uid addresses a {kind}, not an animation track"
+                )));
+            }
+            *target = id.to_string();
+            if let Some(resolved) = property {
+                *edit_property = resolved;
+            }
+        }
         _ => {
             return Err(EditorError::Edit(
                 "this edit cannot be addressed by uid".into(),
@@ -1824,6 +2295,510 @@ fn unique_id(base: &str, project: &Project) -> String {
         }
     }
     unreachable!("infinite id space")
+}
+
+/// One asset as the editor's asset panel sees it (Wave 4):
+/// inventory entries merged with referenced paths that have no
+/// inventory entry yet. `status` is one of "ok" (present, hash
+/// matches), "missing", "modified" (present, hash differs from
+/// the inventory), or "unhashed" (present, no recorded hash).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AssetInfo {
+    pub uid: String,
+    pub id: String,
+    /// Canonical project-relative path.
+    pub path: String,
+    pub kind: String,
+    pub exists: bool,
+    pub size_bytes: u64,
+    /// Actual SHA-256 of the file on disk, when present.
+    pub sha256: Option<String>,
+    /// SHA-256 recorded in the inventory, when any.
+    pub expected_sha256: Option<String>,
+    pub status: String,
+}
+
+/// Result of importing or relinking an asset: the new session
+/// state plus the asset's info.
+#[derive(Debug, Clone, Serialize)]
+pub struct ImportOutcome {
+    pub state: SessionState,
+    pub asset: AssetInfo,
+}
+
+/// One entry of the recent-projects list (Wave 4).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RecentProject {
+    pub path: String,
+    pub name: String,
+    pub last_opened_unix: u64,
+    /// Computed when listing; not authoritative in the store.
+    #[serde(default)]
+    pub exists: bool,
+}
+
+const AUTOSAVE_FILE_NAME: &str = ".rustmotion-autosave.ron";
+const AUTOSAVE_META_NAME: &str = ".rustmotion-autosave.json";
+const RECENT_CAP: usize = 12;
+
+#[derive(Debug, Serialize, Deserialize)]
+struct AutosaveMeta {
+    saved_at_unix: u64,
+    // Recorded for humans/debugging; recovery detection itself
+    // uses file mtimes.
+    #[allow(dead_code)]
+    project_file: String,
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn clear_autosave(project_dir: &Path) {
+    let _ = std::fs::remove_file(project_dir.join(AUTOSAVE_FILE_NAME));
+    let _ = std::fs::remove_file(project_dir.join(AUTOSAVE_META_NAME));
+}
+
+/// Rewrite every entity reference from one canonical asset path
+/// to another (characters, audio, dialogue voice, image layers,
+/// subtitle font; top level and every scene).
+fn rewrite_asset_references(project: &mut Project, old: &str, new: &str) {
+    fn rewrite(path: &mut String, old: &str, new: &str) {
+        if canonical_asset_path(path) == old {
+            *path = new.to_string();
+        }
+    }
+    fn scene_refs(
+        characters: &mut [Character],
+        audio: &mut [AudioClip],
+        dialogue: &mut [rm_core::DialogueLine],
+        layers: &mut [Layer],
+        old: &str,
+        new: &str,
+    ) {
+        for character in characters {
+            rewrite(&mut character.asset, old, new);
+        }
+        for clip in audio {
+            rewrite(&mut clip.file, old, new);
+        }
+        for line in dialogue {
+            if let Some(audio) = &mut line.audio {
+                rewrite(audio, old, new);
+            }
+        }
+        for layer in layers {
+            if let LayerKind::Image { asset } = &mut layer.kind {
+                rewrite(asset, old, new);
+            }
+        }
+    }
+    scene_refs(
+        &mut project.characters,
+        &mut project.audio_clips,
+        &mut project.dialogue,
+        &mut project.layers,
+        old,
+        new,
+    );
+    for scene in &mut project.scenes {
+        scene_refs(
+            &mut scene.characters,
+            &mut scene.audio_clips,
+            &mut scene.dialogue,
+            &mut scene.layers,
+            old,
+            new,
+        );
+    }
+    if let Some(font) = project
+        .subtitle_style
+        .as_mut()
+        .and_then(|style| style.font_file.as_mut())
+    {
+        rewrite(font, old, new);
+    }
+}
+
+/// Upsert the inventory entry for `path` with a known content
+/// hash (import/relink).
+fn upsert_asset_hash(project: &mut Project, path: &str, sha256: &str, kind: &str) {
+    ensure_asset_inventory(project, path, kind);
+    let canonical = canonical_asset_path(path);
+    if let Some(entry) = project
+        .assets
+        .iter_mut()
+        .find(|a| canonical_asset_path(&a.path) == canonical)
+    {
+        entry.sha256 = Some(sha256.to_string());
+        if entry.kind.is_empty() {
+            entry.kind = kind.to_string();
+        }
+    }
+}
+
+impl EditorSession {
+    /// All assets: inventory merged with referenced paths not in
+    /// the inventory, sorted by path, with on-disk status.
+    pub fn list_assets(&self) -> Vec<AssetInfo> {
+        let mut by_path: std::collections::BTreeMap<String, AssetInfo> =
+            std::collections::BTreeMap::new();
+        for entry in &self.project.assets {
+            let path = canonical_asset_path(&entry.path);
+            by_path.insert(
+                path.clone(),
+                AssetInfo {
+                    uid: if entry.uid.is_empty() {
+                        rm_core::stable_uid("asset", &path)
+                    } else {
+                        entry.uid.clone()
+                    },
+                    id: entry.id.clone(),
+                    kind: if entry.kind.is_empty() {
+                        guess_asset_kind(&path).to_string()
+                    } else {
+                        entry.kind.clone()
+                    },
+                    path,
+                    exists: false,
+                    size_bytes: 0,
+                    sha256: None,
+                    expected_sha256: entry.sha256.clone(),
+                    status: "missing".to_string(),
+                },
+            );
+        }
+        for path in self.project.referenced_asset_paths() {
+            by_path.entry(path.clone()).or_insert_with(|| AssetInfo {
+                uid: rm_core::stable_uid("asset", &path),
+                id: path.rsplit('/').next().unwrap_or(&path).to_string(),
+                kind: guess_asset_kind(&path).to_string(),
+                path,
+                exists: false,
+                size_bytes: 0,
+                sha256: None,
+                expected_sha256: None,
+                status: "missing".to_string(),
+            });
+        }
+        for info in by_path.values_mut() {
+            let file = self.project_dir.join(&info.path);
+            match std::fs::read(&file) {
+                Ok(bytes) => {
+                    info.exists = true;
+                    info.size_bytes = bytes.len() as u64;
+                    let actual = sha256_hex(&bytes);
+                    info.status = match &info.expected_sha256 {
+                        Some(expected) if expected == &actual => "ok".to_string(),
+                        Some(_) => "modified".to_string(),
+                        None => "unhashed".to_string(),
+                    };
+                    info.sha256 = Some(actual);
+                }
+                Err(_) => {
+                    info.exists = false;
+                    info.size_bytes = 0;
+                    info.sha256 = None;
+                    info.status = "missing".to_string();
+                }
+            }
+        }
+        by_path.into_values().collect()
+    }
+
+    /// Copy `source` into `project_dir/assets/`. A name collision
+    /// with different content gets a `-2`, `-3`, ... suffix; a
+    /// collision with identical content reuses the existing
+    /// file. Returns (project-relative path, SHA-256).
+    fn copy_into_assets(&self, source: &Path) -> Result<(String, String), EditorError> {
+        if !source.is_file() {
+            return Err(EditorError::Asset(format!(
+                "cannot import {}: not a file",
+                source.display()
+            )));
+        }
+        let bytes = std::fs::read(source)
+            .map_err(|e| io_err(&format!("cannot read {}", source.display()), e))?;
+        let hash = sha256_hex(&bytes);
+        let file_name = source
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .filter(|name| !name.is_empty())
+            .ok_or_else(|| {
+                EditorError::Asset(format!("cannot import {}: no file name", source.display()))
+            })?;
+        let assets_dir = self.project_dir.join("assets");
+        std::fs::create_dir_all(&assets_dir)
+            .map_err(|e| io_err(&format!("cannot create {}", assets_dir.display()), e))?;
+        let (stem, extension) = match file_name.rsplit_once('.') {
+            Some((stem, ext)) if !stem.is_empty() && !ext.is_empty() => {
+                (stem.to_string(), Some(ext.to_string()))
+            }
+            _ => (file_name.clone(), None),
+        };
+        for n in 1.. {
+            let candidate = if n == 1 {
+                file_name.clone()
+            } else {
+                match &extension {
+                    Some(ext) => format!("{stem}-{n}.{ext}"),
+                    None => format!("{stem}-{n}"),
+                }
+            };
+            let dest = assets_dir.join(&candidate);
+            if dest.exists() {
+                let existing = std::fs::read(&dest)
+                    .map_err(|e| io_err(&format!("cannot read {}", dest.display()), e))?;
+                if sha256_hex(&existing) == hash {
+                    return Ok((format!("assets/{candidate}"), hash));
+                }
+                continue;
+            }
+            std::fs::write(&dest, &bytes)
+                .map_err(|e| io_err(&format!("cannot write {}", dest.display()), e))?;
+            return Ok((format!("assets/{candidate}"), hash));
+        }
+        unreachable!("infinite candidate names")
+    }
+
+    /// Import an external file into the project's `assets/`
+    /// directory and inventory (with content hash). Undoable as
+    /// a model change; note the copied file itself is NOT
+    /// deleted on undo — it stays in `assets/` as an unreferenced
+    /// file, which is harmless and avoids destroying data.
+    pub fn import_asset(&mut self, source: &Path) -> Result<ImportOutcome, EditorError> {
+        let (relative, hash) = self.copy_into_assets(source)?;
+        let kind = guess_asset_kind(&relative).to_string();
+        let mut next = self.project.clone();
+        upsert_asset_hash(&mut next, &relative, &hash, &kind);
+        let state = self.commit(next)?;
+        let asset = self
+            .list_assets()
+            .into_iter()
+            .find(|info| info.path == relative)
+            .ok_or_else(|| EditorError::Asset(format!("imported asset {relative} not listed")))?;
+        Ok(ImportOutcome { state, asset })
+    }
+
+    /// Relink a (usually missing/modified) asset to a new source
+    /// file: the source is copied into `assets/` (same collision
+    /// rules as import), every reference and the inventory entry
+    /// are rewritten to the new relative path, and the hash is
+    /// updated. Undoable as a model change (the copied file is
+    /// not deleted on undo, as with import).
+    pub fn relink_asset(
+        &mut self,
+        asset_path: &str,
+        source: &Path,
+    ) -> Result<ImportOutcome, EditorError> {
+        let old = canonical_asset_path(asset_path);
+        let known = self
+            .project
+            .assets
+            .iter()
+            .any(|a| canonical_asset_path(&a.path) == old)
+            || self.project.referenced_asset_paths().contains(&old);
+        if !known {
+            return Err(EditorError::Asset(format!(
+                "unknown asset path '{asset_path}'"
+            )));
+        }
+        let (relative, hash) = self.copy_into_assets(source)?;
+        let kind = guess_asset_kind(&relative).to_string();
+        let mut next = self.project.clone();
+        rewrite_asset_references(&mut next, &old, &relative);
+        if old != relative {
+            // Merge inventory: drop the old entry when a new-path
+            // entry already exists, else rename it in place.
+            let has_new = next
+                .assets
+                .iter()
+                .any(|a| canonical_asset_path(&a.path) == relative);
+            if has_new {
+                next.assets.retain(|a| canonical_asset_path(&a.path) != old);
+            } else if let Some(entry) = next
+                .assets
+                .iter_mut()
+                .find(|a| canonical_asset_path(&a.path) == old)
+            {
+                entry.path = relative.clone();
+            }
+        }
+        upsert_asset_hash(&mut next, &relative, &hash, &kind);
+        let state = self.commit(next)?;
+        let asset = self
+            .list_assets()
+            .into_iter()
+            .find(|info| info.path == relative)
+            .ok_or_else(|| EditorError::Asset(format!("relinked asset {relative} not listed")))?;
+        Ok(ImportOutcome { state, asset })
+    }
+
+    fn autosave_path(&self) -> PathBuf {
+        self.project_dir.join(AUTOSAVE_FILE_NAME)
+    }
+
+    /// Write the crash-recovery autosave (project RON + meta
+    /// JSON), atomically. Meaningful when dirty, but allowed
+    /// always. Returns the autosave file path.
+    pub fn write_autosave(&mut self) -> Result<String, EditorError> {
+        let path = self.autosave_path();
+        atomic_write(&path, self.project.to_ron()?.as_bytes())?;
+        let meta = AutosaveMeta {
+            saved_at_unix: unix_now(),
+            project_file: self.project_file.display().to_string(),
+        };
+        let meta_text = serde_json::to_string(&meta)
+            .map_err(|e| EditorError::Io(format!("cannot serialize autosave meta: {e}")))?;
+        atomic_write(
+            &self.project_dir.join(AUTOSAVE_META_NAME),
+            meta_text.as_bytes(),
+        )?;
+        Ok(path.display().to_string())
+    }
+
+    /// Recovery info when an autosave exists and is newer than
+    /// the project file (or the project file is missing).
+    fn recovery_info(&self) -> Option<RecoveryInfo> {
+        let autosave = self.autosave_path();
+        let autosave_mtime = std::fs::metadata(&autosave).ok()?.modified().ok()?;
+        let newer = match std::fs::metadata(&self.project_file).and_then(|meta| meta.modified()) {
+            Ok(project_mtime) => autosave_mtime > project_mtime,
+            Err(_) => true,
+        };
+        if !newer {
+            return None;
+        }
+        let saved_at_unix = std::fs::read_to_string(self.project_dir.join(AUTOSAVE_META_NAME))
+            .ok()
+            .and_then(|text| serde_json::from_str::<AutosaveMeta>(&text).ok())
+            .map(|meta| meta.saved_at_unix)
+            .unwrap_or_else(|| {
+                autosave_mtime
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0)
+            });
+        let project_name = std::fs::read_to_string(&autosave)
+            .ok()
+            .and_then(|text| Project::from_ron(&text).ok())
+            .map(|project| project.name)
+            .unwrap_or_else(|| self.project.name.clone());
+        Some(RecoveryInfo {
+            autosave_path: autosave.display().to_string(),
+            saved_at_unix,
+            project_name,
+        })
+    }
+
+    /// Load the autosave into the session as the working copy:
+    /// dirty, history and caches cleared, autosave files removed
+    /// (the next autosave/save supersedes them).
+    pub fn restore_recovery(&mut self) -> Result<SessionState, EditorError> {
+        let autosave = self.autosave_path();
+        let text = std::fs::read_to_string(&autosave).map_err(|e| {
+            EditorError::Edit(format!(
+                "no autosave recovery available at {}: {e}",
+                autosave.display()
+            ))
+        })?;
+        let mut project = Project::from_ron(&text)?;
+        project.ensure_uids();
+        self.project = project;
+        self.undo_stack.clear();
+        self.redo_stack.clear();
+        self.assets = None;
+        self.compositor = None;
+        self.dirty = true;
+        self.validation = validate_assets(&self.project, &self.project_dir);
+        clear_autosave(&self.project_dir);
+        Ok(self.state())
+    }
+
+    /// Delete the autosave files, keeping the current model.
+    pub fn discard_recovery(&mut self) -> Result<SessionState, EditorError> {
+        clear_autosave(&self.project_dir);
+        Ok(self.state())
+    }
+}
+
+/// Recent-projects store file: `$RUSTMOTION_RECENT_FILE`, else
+/// `$XDG_CONFIG_HOME/rustmotion-studio/recent.json`, else
+/// `~/.config/rustmotion-studio/recent.json`.
+fn recent_file_path() -> Option<PathBuf> {
+    if let Ok(path) = std::env::var("RUSTMOTION_RECENT_FILE") {
+        if !path.trim().is_empty() {
+            return Some(PathBuf::from(path));
+        }
+    }
+    if let Ok(config) = std::env::var("XDG_CONFIG_HOME") {
+        if !config.trim().is_empty() {
+            return Some(PathBuf::from(config).join("rustmotion-studio/recent.json"));
+        }
+    }
+    std::env::var("HOME")
+        .ok()
+        .filter(|home| !home.trim().is_empty())
+        .map(|home| PathBuf::from(home).join(".config/rustmotion-studio/recent.json"))
+}
+
+fn list_recent_from(file: &Path) -> Vec<RecentProject> {
+    let mut recent: Vec<RecentProject> = std::fs::read_to_string(file)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    recent.truncate(RECENT_CAP);
+    for entry in &mut recent {
+        entry.exists = Path::new(&entry.path).exists();
+    }
+    recent
+}
+
+fn record_recent_to(file: &Path, path: &Path, name: &str) {
+    let stored = std::fs::canonicalize(path)
+        .unwrap_or_else(|_| path.to_path_buf())
+        .display()
+        .to_string();
+    let mut recent = list_recent_from(file);
+    recent.retain(|entry| entry.path != stored);
+    recent.insert(
+        0,
+        RecentProject {
+            path: stored,
+            name: name.to_string(),
+            last_opened_unix: unix_now(),
+            exists: true,
+        },
+    );
+    recent.truncate(RECENT_CAP);
+    if let Some(parent) = file.parent() {
+        if !parent.as_os_str().is_empty() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+    }
+    if let Ok(text) = serde_json::to_string_pretty(&recent) {
+        let _ = std::fs::write(file, text);
+    }
+}
+
+/// Recent projects, newest first (max 12). A missing or corrupt
+/// store yields an empty list, never an error.
+pub fn list_recent() -> Vec<RecentProject> {
+    recent_file_path()
+        .map(|file| list_recent_from(&file))
+        .unwrap_or_default()
+}
+
+/// Record a project in the recent list (deduplicated by path,
+/// newest first, capped at 12). Best-effort: all errors are
+/// ignored, this must never block opening a project.
+pub fn record_recent(path: &Path, name: &str) {
+    if let Some(file) = recent_file_path() {
+        record_recent_to(&file, path, name);
+    }
 }
 
 #[cfg(test)]
@@ -2361,6 +3336,756 @@ mod tests {
                 .metallic,
             0.5
         );
+    }
+
+    #[test]
+    fn marker_region_edits_validation_and_undo() {
+        let dir = temp_dir("markers").join("film");
+        let mut session = EditorSession::create(&dir, "film").expect("create");
+        // Scaffold is 60 frames.
+        session
+            .apply(&Edit::AddMarker {
+                name: "Intro".into(),
+                frame: 0,
+                color: Color::new(1.0, 0.2, 0.2, 1.0),
+            })
+            .expect("add marker");
+        session
+            .apply(&Edit::AddRegion {
+                name: "Act 1".into(),
+                start_frame: 0,
+                end_frame: 60,
+                color: Color::default(),
+            })
+            .expect("add region");
+        assert_eq!(session.project().markers.len(), 1);
+        assert!(!session.project().markers[0].uid.is_empty());
+        assert!(!session.project().regions[0].uid.is_empty());
+        let marker_uid = session.project().markers[0].uid.clone();
+        session
+            .apply(&Edit::UpdateMarker {
+                index: 0,
+                name: "Cold open".into(),
+                frame: 10,
+                color: Color::default(),
+            })
+            .expect("update marker");
+        assert_eq!(session.project().markers[0].name, "Cold open");
+        assert_eq!(session.project().markers[0].uid, marker_uid, "uid stable");
+        session
+            .apply(&Edit::UpdateRegion {
+                index: 0,
+                name: "Act One".into(),
+                start_frame: 5,
+                end_frame: 55,
+                color: Color::default(),
+            })
+            .expect("update region");
+        // Invalid edits rejected, model untouched.
+        let before = session.project().clone();
+        for edit in [
+            Edit::AddMarker {
+                name: "End".into(),
+                frame: 60,
+                color: Color::default(),
+            },
+            Edit::AddMarker {
+                name: " ".into(),
+                frame: 1,
+                color: Color::default(),
+            },
+            Edit::AddRegion {
+                name: "Too far".into(),
+                start_frame: 0,
+                end_frame: 61,
+                color: Color::default(),
+            },
+            Edit::AddRegion {
+                name: "Empty".into(),
+                start_frame: 10,
+                end_frame: 10,
+                color: Color::default(),
+            },
+            Edit::DeleteMarker { index: 9 },
+            Edit::DeleteRegion { index: 9 },
+        ] {
+            assert!(session.apply(&edit).is_err(), "{edit:?} should reject");
+        }
+        assert_eq!(session.project(), &before);
+        // ByUid update resolves the marker.
+        session
+            .apply(&Edit::ByUid {
+                uid: marker_uid,
+                edit: Box::new(Edit::UpdateMarker {
+                    index: 99,
+                    name: "Opening".into(),
+                    frame: 12,
+                    color: Color::default(),
+                }),
+            })
+            .expect("by-uid marker update");
+        assert_eq!(session.project().markers[0].frame, 12);
+        session
+            .apply(&Edit::DeleteRegion { index: 0 })
+            .expect("delete region");
+        assert!(session.project().regions.is_empty());
+        session.undo().expect("undo delete region");
+        assert_eq!(session.project().regions.len(), 1);
+        session
+            .apply(&Edit::DeleteMarker { index: 0 })
+            .expect("delete marker");
+        assert!(session.project().markers.is_empty());
+        session.undo().expect("undo delete marker");
+        assert_eq!(session.project().markers.len(), 1);
+        // Frontend JSON shapes.
+        let edit: Edit = serde_json::from_str(
+            r#"{"type":"addMarker","name":"Intro","frame":0,"color":{"r":1.0,"g":0.2,"b":0.2,"a":1.0}}"#,
+        )
+        .expect("addMarker JSON parses");
+        assert!(matches!(edit, Edit::AddMarker { frame: 0, .. }));
+        let edit: Edit = serde_json::from_str(
+            r#"{"type":"addRegion","name":"Act 1","start_frame":0,"end_frame":60,"color":{"r":0.8,"g":0.8,"b":0.8,"a":1.0}}"#,
+        )
+        .expect("addRegion JSON parses");
+        assert!(matches!(edit, Edit::AddRegion { end_frame: 60, .. }));
+        let _ = std::fs::remove_dir_all(dir.parent().expect("parent"));
+    }
+
+    #[test]
+    fn set_lights_single_scene_and_multi_scene_rules() {
+        use rm_core::{
+            AmbientLight, DirectionalLight, HemisphereLight, Lights, PointLight, SpotLight, Vec3,
+        };
+        let lights = Lights {
+            directional: Some(DirectionalLight {
+                direction: Vec3::new(0.0, 1.0, 0.5),
+                color: Color::default(),
+                intensity: 1.2,
+                cast_shadow: true,
+                shadow_bias: 0.001,
+                shadow_extent: 10.0,
+            }),
+            ambient: AmbientLight {
+                color: Color::default(),
+                intensity: 0.3,
+            },
+            point: vec![PointLight {
+                uid: String::new(),
+                id: "lamp".into(),
+                position: Vec3::new(1.0, 2.0, 0.0),
+                color: Color::default(),
+                intensity: 5.0,
+                range: 6.0,
+            }],
+            spot: vec![SpotLight {
+                uid: String::new(),
+                id: "key".into(),
+                position: Vec3::new(0.0, 3.0, 2.0),
+                direction: Vec3::new(0.0, -1.0, 0.0),
+                color: Color::default(),
+                intensity: 8.0,
+                range: 0.0,
+                inner_cone_degrees: 15.0,
+                outer_cone_degrees: 30.0,
+            }],
+            hemisphere: Some(HemisphereLight {
+                sky_color: Color::default(),
+                ground_color: Color::default(),
+                intensity: 0.4,
+            }),
+        };
+        let dir = temp_dir("lights").join("film");
+        let mut session = EditorSession::create(&dir, "film").expect("create");
+        session
+            .apply(&Edit::SetLights {
+                lights: lights.clone(),
+            })
+            .expect("set lights");
+        assert_eq!(session.project().lights.point.len(), 1);
+        assert!(!session.project().lights.point[0].uid.is_empty());
+        assert!(!session.project().lights.spot[0].uid.is_empty());
+        assert!(session.project().lights.hemisphere.is_some());
+        session.undo().expect("undo lights");
+        assert!(session.project().lights.point.is_empty());
+        // Invalid lights rejected by validation.
+        let mut bad = lights.clone();
+        bad.point[0].intensity = -1.0;
+        assert!(session.apply(&Edit::SetLights { lights: bad }).is_err());
+
+        // Multi-scene: bare rejected, InScene targets one scene.
+        let mut multi = EditorSession::open(&examples_root().join("three-scene-story"))
+            .expect("three-scene opens");
+        assert!(multi
+            .apply(&Edit::SetLights {
+                lights: lights.clone()
+            })
+            .is_err());
+        multi
+            .apply(&Edit::InScene {
+                scene: 1,
+                edit: Box::new(Edit::SetLights {
+                    lights: lights.clone(),
+                }),
+            })
+            .expect("in-scene lights");
+        assert_eq!(multi.project().scenes[1].lights.point.len(), 1);
+        assert!(multi.project().scenes[0].lights.point.is_empty());
+        multi.undo().expect("undo in-scene lights");
+        assert!(multi.project().scenes[1].lights.point.is_empty());
+        // Frontend JSON shape.
+        let edit: Edit =
+            serde_json::from_str(r#"{"type":"setLights","lights":{"ambient":{"intensity":0.3}}}"#)
+                .expect("setLights JSON parses");
+        assert!(matches!(edit, Edit::SetLights { .. }));
+        let _ = std::fs::remove_dir_all(dir.parent().expect("parent"));
+    }
+
+    #[test]
+    fn set_track_keys_create_replace_delete_and_reject() {
+        use rm_animation::{Easing, LoopMode};
+        use rm_core::{AnimatedProperty, Vec3, Vec3Keyframe};
+        let key = |time: f64, x: f32| Vec3Keyframe {
+            time,
+            value: Vec3::new(x, 0.0, 0.0),
+            easing: Easing::Linear,
+        };
+        let dir = temp_dir("tracks").join("film");
+        let mut session = EditorSession::create(&dir, "film").expect("create");
+        // Scaffold has one RotationEulerDeg track for cube.
+        assert_eq!(session.project().tracks.len(), 1);
+        session
+            .apply(&Edit::SetTrackKeys {
+                target: "cube".into(),
+                property: AnimatedProperty::Position,
+                keys: vec![key(0.0, 0.0), key(1.0, 2.0)],
+                loop_mode: LoopMode::PingPong,
+            })
+            .expect("create position track");
+        assert_eq!(session.project().tracks.len(), 2);
+        let track_uid = session.project().tracks[1].uid.clone();
+        assert!(!track_uid.is_empty());
+        // Replace keeps the uid.
+        session
+            .apply(&Edit::SetTrackKeys {
+                target: "cube".into(),
+                property: AnimatedProperty::Position,
+                keys: vec![key(0.0, 1.0), key(0.5, 3.0), key(2.0, 1.0)],
+                loop_mode: LoopMode::Once,
+            })
+            .expect("replace track keys");
+        assert_eq!(session.project().tracks.len(), 2);
+        assert_eq!(session.project().tracks[1].keys.len(), 3);
+        assert_eq!(session.project().tracks[1].uid, track_uid);
+        // Invalid: unknown target, unsorted, duplicate time,
+        // negative time, bezier x out of [0, 1].
+        let before = session.project().clone();
+        for edit in [
+            Edit::SetTrackKeys {
+                target: "ghost".into(),
+                property: AnimatedProperty::Position,
+                keys: vec![key(0.0, 0.0)],
+                loop_mode: LoopMode::Once,
+            },
+            Edit::SetTrackKeys {
+                target: "cube".into(),
+                property: AnimatedProperty::Position,
+                keys: vec![key(1.0, 0.0), key(0.0, 1.0)],
+                loop_mode: LoopMode::Once,
+            },
+            Edit::SetTrackKeys {
+                target: "cube".into(),
+                property: AnimatedProperty::Position,
+                keys: vec![key(0.5, 0.0), key(0.5, 1.0)],
+                loop_mode: LoopMode::Once,
+            },
+            Edit::SetTrackKeys {
+                target: "cube".into(),
+                property: AnimatedProperty::Position,
+                keys: vec![key(-1.0, 0.0)],
+                loop_mode: LoopMode::Once,
+            },
+            Edit::SetTrackKeys {
+                target: "cube".into(),
+                property: AnimatedProperty::Position,
+                keys: vec![Vec3Keyframe {
+                    time: 0.0,
+                    value: Vec3::ZERO,
+                    easing: Easing::Bezier {
+                        x1: 1.5,
+                        y1: 0.0,
+                        x2: 0.5,
+                        y2: 1.0,
+                    },
+                }],
+                loop_mode: LoopMode::Once,
+            },
+        ] {
+            assert!(session.apply(&edit).is_err(), "{edit:?} should reject");
+        }
+        assert_eq!(session.project(), &before);
+        // ByUid replaces the addressed track (target/property
+        // rewritten from the uid).
+        session
+            .apply(&Edit::ByUid {
+                uid: track_uid,
+                edit: Box::new(Edit::SetTrackKeys {
+                    target: "stale".into(),
+                    property: AnimatedProperty::Scale,
+                    keys: vec![key(0.0, 5.0)],
+                    loop_mode: LoopMode::Loop,
+                }),
+            })
+            .expect("by-uid track keys");
+        assert_eq!(session.project().tracks[1].keys.len(), 1);
+        assert_eq!(
+            session.project().tracks[1].property,
+            AnimatedProperty::Position
+        );
+        // Empty keys delete the track; undo restores it.
+        session
+            .apply(&Edit::SetTrackKeys {
+                target: "cube".into(),
+                property: AnimatedProperty::Position,
+                keys: Vec::new(),
+                loop_mode: LoopMode::Once,
+            })
+            .expect("delete track via empty keys");
+        assert_eq!(session.project().tracks.len(), 1);
+        session.undo().expect("undo track delete");
+        assert_eq!(session.project().tracks.len(), 2);
+        // InScene works on a multi-scene project.
+        let mut multi = EditorSession::open(&examples_root().join("three-scene-story"))
+            .expect("three-scene opens");
+        multi
+            .apply(&Edit::InScene {
+                scene: 0,
+                edit: Box::new(Edit::SetTrackKeys {
+                    target: "tree-left".into(),
+                    property: AnimatedProperty::Position,
+                    keys: vec![key(0.0, 0.0), key(1.0, 1.0)],
+                    loop_mode: LoopMode::Once,
+                }),
+            })
+            .expect("in-scene track keys");
+        assert!(multi.project().scenes[0]
+            .tracks
+            .iter()
+            .any(|t| t.target == "tree-left"));
+        // Frontend JSON shape.
+        let edit: Edit = serde_json::from_str(
+            r#"{"type":"setTrackKeys","target":"cube","property":"Position","keys":[{"time":0.0,"value":{"x":0.0,"y":0.0,"z":0.0},"easing":"Linear"}],"loop_mode":"Once"}"#,
+        )
+        .expect("setTrackKeys JSON parses");
+        assert!(matches!(edit, Edit::SetTrackKeys { .. }));
+        let _ = std::fs::remove_dir_all(dir.parent().expect("parent"));
+    }
+
+    #[test]
+    fn add_character_audio_image_layer_and_duplicates() {
+        let dir = temp_dir("add-entities").join("film");
+        let mut session = EditorSession::create(&dir, "film").expect("create");
+        session
+            .apply(&Edit::AddCharacter {
+                id: "hero".into(),
+                asset: "assets/Hero.glb".into(),
+            })
+            .expect("add character");
+        session
+            .apply(&Edit::AddAudio {
+                id: "music".into(),
+                file: "audio/music.wav".into(),
+                start_frame: 5,
+            })
+            .expect("add audio");
+        session
+            .apply(&Edit::AddImageLayer {
+                id: "logo".into(),
+                asset: "assets/logo.png".into(),
+                start_frame: 0,
+                duration_frames: 30,
+            })
+            .expect("add image layer");
+        let project = session.project();
+        assert_eq!(project.characters.len(), 1);
+        assert_eq!(project.audio_clips[0].start_frame, 5);
+        assert_eq!(project.layers.len(), 1);
+        assert!(matches!(
+            project.layers[0].kind,
+            rm_core::LayerKind::Image { .. }
+        ));
+        // Inventory entries ensured with kinds.
+        let kinds: Vec<(&str, &str)> = project
+            .assets
+            .iter()
+            .map(|a| (a.path.as_str(), a.kind.as_str()))
+            .collect();
+        assert!(kinds.contains(&("assets/Hero.glb", "model")), "{kinds:?}");
+        assert!(kinds.contains(&("audio/music.wav", "audio")), "{kinds:?}");
+        assert!(kinds.contains(&("assets/logo.png", "image")), "{kinds:?}");
+        // Duplicate ids rejected (including character vs object).
+        for edit in [
+            Edit::AddCharacter {
+                id: "hero".into(),
+                asset: "assets/Other.glb".into(),
+            },
+            Edit::AddCharacter {
+                id: "cube".into(),
+                asset: "assets/Other.glb".into(),
+            },
+            Edit::AddAudio {
+                id: "music".into(),
+                file: "audio/other.wav".into(),
+                start_frame: 0,
+            },
+            Edit::AddImageLayer {
+                id: "logo".into(),
+                asset: "assets/other.png".into(),
+                start_frame: 0,
+                duration_frames: 10,
+            },
+            Edit::AddAudio {
+                id: "late".into(),
+                file: "audio/late.wav".into(),
+                start_frame: 60,
+            },
+            Edit::AddImageLayer {
+                id: "zero".into(),
+                asset: "assets/zero.png".into(),
+                start_frame: 0,
+                duration_frames: 0,
+            },
+        ] {
+            assert!(session.apply(&edit).is_err(), "{edit:?} should reject");
+        }
+        session.undo().expect("undo image layer");
+        assert!(session.project().layers.is_empty());
+
+        // Adding to a v3 project bumps it to v4 (inventory).
+        let mut fox = open_fox();
+        assert_eq!(fox.project().format_version, 3);
+        fox.apply(&Edit::AddAudio {
+            id: "sting".into(),
+            file: "audio/sting.wav".into(),
+            start_frame: 0,
+        })
+        .expect("add audio to v3 project");
+        assert_eq!(fox.project().format_version, 4);
+        assert!(fox
+            .project()
+            .assets
+            .iter()
+            .any(|a| a.path == "audio/sting.wav"));
+        fox.project().validate().expect("bumped project validates");
+        // Frontend JSON shapes.
+        for json in [
+            r#"{"type":"addCharacter","id":"hero","asset":"assets/Hero.glb"}"#,
+            r#"{"type":"addAudio","id":"music","file":"audio/music.wav","start_frame":5}"#,
+            r#"{"type":"addImageLayer","id":"logo","asset":"assets/logo.png","start_frame":0,"duration_frames":30}"#,
+        ] {
+            serde_json::from_str::<Edit>(json).expect("edit JSON parses");
+        }
+        let _ = std::fs::remove_dir_all(dir.parent().expect("parent"));
+    }
+
+    #[test]
+    fn list_assets_reports_ok_missing_modified_unhashed() {
+        let root = temp_dir("asset-status");
+        let dir = root.join("film");
+        let mut session = EditorSession::create(&dir, "film").expect("create");
+        // Imported + hashed -> ok, then tampered -> modified.
+        let source = root.join("hero.png");
+        std::fs::write(&source, b"png-bytes").expect("write source");
+        let outcome = session.import_asset(&source).expect("import");
+        assert_eq!(outcome.asset.path, "assets/hero.png");
+        assert_eq!(outcome.asset.status, "ok");
+        assert_eq!(outcome.asset.kind, "image");
+        assert!(outcome.asset.sha256.is_some());
+        assert_eq!(outcome.asset.sha256, outcome.asset.expected_sha256);
+        std::fs::write(dir.join("assets/hero.png"), b"tampered").expect("tamper");
+        // Referenced + inventoried but absent -> missing.
+        session
+            .apply(&Edit::AddAudio {
+                id: "gone".into(),
+                file: "audio/gone.wav".into(),
+                start_frame: 0,
+            })
+            .expect("add missing audio");
+        // Present but unhashed -> unhashed.
+        std::fs::create_dir_all(dir.join("assets")).expect("assets dir");
+        std::fs::write(dir.join("assets/manual.png"), b"manual").expect("write manual");
+        session
+            .apply(&Edit::AddImageLayer {
+                id: "manual".into(),
+                asset: "assets/manual.png".into(),
+                start_frame: 0,
+                duration_frames: 10,
+            })
+            .expect("add manual layer");
+        let assets = session.list_assets();
+        let status = |path: &str| {
+            assets
+                .iter()
+                .find(|a| a.path == path)
+                .unwrap_or_else(|| panic!("{path} listed in {assets:?}"))
+                .status
+                .clone()
+        };
+        assert_eq!(status("assets/hero.png"), "modified");
+        assert_eq!(status("audio/gone.wav"), "missing");
+        assert_eq!(status("assets/manual.png"), "unhashed");
+        let hero = assets
+            .iter()
+            .find(|a| a.path == "assets/hero.png")
+            .expect("hero listed");
+        assert!(hero.exists);
+        assert_eq!(hero.size_bytes, 8);
+        assert_ne!(hero.sha256, hero.expected_sha256);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn import_collision_suffix_and_identical_reuse() {
+        let root = temp_dir("import-collision");
+        let dir = root.join("film");
+        let mut session = EditorSession::create(&dir, "film").expect("create");
+        let first = root.join("a/hero.png");
+        std::fs::create_dir_all(first.parent().expect("parent")).expect("mkdir a");
+        std::fs::write(&first, b"one").expect("write first");
+        let outcome = session.import_asset(&first).expect("import first");
+        assert_eq!(outcome.asset.path, "assets/hero.png");
+        // Identical content, same name: reused, no suffix, one
+        // inventory entry.
+        let outcome = session.import_asset(&first).expect("re-import identical");
+        assert_eq!(outcome.asset.path, "assets/hero.png");
+        assert_eq!(
+            session
+                .project()
+                .assets
+                .iter()
+                .filter(|a| a.path == "assets/hero.png")
+                .count(),
+            1
+        );
+        // Same name, different content: suffixed.
+        let second = root.join("b/hero.png");
+        std::fs::create_dir_all(second.parent().expect("parent")).expect("mkdir b");
+        std::fs::write(&second, b"two").expect("write second");
+        let outcome = session.import_asset(&second).expect("import collision");
+        assert_eq!(outcome.asset.path, "assets/hero-2.png");
+        assert_eq!(outcome.asset.status, "ok");
+        assert_eq!(
+            std::fs::read(dir.join("assets/hero.png")).expect("read original"),
+            b"one"
+        );
+        // Undo removes the inventory change; the copied file stays
+        // (documented behavior).
+        session.undo().expect("undo import");
+        assert!(!session
+            .project()
+            .assets
+            .iter()
+            .any(|a| a.path == "assets/hero-2.png"));
+        assert!(dir.join("assets/hero-2.png").is_file());
+        // Importing a missing source is an error.
+        assert!(session.import_asset(&root.join("nope.png")).is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn relink_rewrites_references_and_inventory() {
+        let root = temp_dir("relink");
+        let dir = root.join("film");
+        let mut session = EditorSession::create(&dir, "film").expect("create");
+        session
+            .apply(&Edit::AddAudio {
+                id: "music".into(),
+                file: "audio/music.wav".into(),
+                start_frame: 0,
+            })
+            .expect("add audio");
+        session
+            .apply(&Edit::AddCharacter {
+                id: "hero".into(),
+                asset: "assets/Gone.glb".into(),
+            })
+            .expect("add character");
+        let song = root.join("song.wav");
+        std::fs::write(&song, b"wav-bytes").expect("write song");
+        let outcome = session
+            .relink_asset("audio/music.wav", &song)
+            .expect("relink audio");
+        assert_eq!(outcome.asset.path, "assets/song.wav");
+        assert_eq!(outcome.asset.status, "ok");
+        assert_eq!(session.project().audio_clips[0].file, "assets/song.wav");
+        assert!(session
+            .project()
+            .assets
+            .iter()
+            .any(|a| a.path == "assets/song.wav" && a.sha256.is_some()));
+        assert!(!session
+            .project()
+            .assets
+            .iter()
+            .any(|a| a.path == "audio/music.wav"));
+        // Undo restores the old reference.
+        session.undo().expect("undo relink");
+        assert_eq!(session.project().audio_clips[0].file, "audio/music.wav");
+        session.redo().expect("redo relink");
+        // Character relink.
+        let model = root.join("Hero.glb");
+        std::fs::write(&model, b"glb-bytes").expect("write model");
+        session
+            .relink_asset("assets/Gone.glb", &model)
+            .expect("relink character");
+        assert_eq!(session.project().characters[0].asset, "assets/Hero.glb");
+        // Unknown asset path is an error.
+        assert!(session.relink_asset("audio/unknown.wav", &song).is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn autosave_recovery_detect_restore_discard_and_save_clears() {
+        let root = temp_dir("autosave");
+        let dir = root.join("film");
+        let mut session = EditorSession::create(&dir, "film").expect("create");
+        assert!(session.state().recovery.is_none());
+        session
+            .apply(&Edit::AddMarker {
+                name: "Beat".into(),
+                frame: 10,
+                color: Color::default(),
+            })
+            .expect("add marker");
+        // Ensure the autosave mtime is strictly newer than the
+        // project file even on coarse-timestamp filesystems.
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        let autosave = session.write_autosave().expect("write autosave");
+        assert!(Path::new(&autosave).is_file());
+        assert!(dir.join(AUTOSAVE_META_NAME).is_file());
+        let recovery = session.state().recovery.expect("recovery detected");
+        assert_eq!(recovery.project_name, "film");
+        assert!(recovery.saved_at_unix > 0);
+        // Discard removes the files and the recovery offer.
+        let state = session.discard_recovery().expect("discard");
+        assert!(state.recovery.is_none());
+        assert!(!dir.join(AUTOSAVE_FILE_NAME).exists());
+        // Reopen flow: autosave survives, saved file does not have
+        // the marker, recovery is offered on open.
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        session.write_autosave().expect("write autosave again");
+        drop(session);
+        let mut reopened = EditorSession::open(&dir).expect("reopen");
+        assert!(reopened.project().markers.is_empty(), "not saved yet");
+        assert!(reopened.state().recovery.is_some());
+        let state = reopened.restore_recovery().expect("restore");
+        assert_eq!(reopened.project().markers.len(), 1);
+        assert!(state.dirty);
+        assert!(state.recovery.is_none());
+        assert!(!state.can_undo, "history cleared on restore");
+        // Save clears any autosave.
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        reopened.write_autosave().expect("autosave before save");
+        assert!(dir.join(AUTOSAVE_FILE_NAME).exists());
+        let state = reopened.save().expect("save");
+        assert!(!state.dirty);
+        assert!(state.recovery.is_none());
+        assert!(!dir.join(AUTOSAVE_FILE_NAME).exists());
+        assert!(!dir.join(AUTOSAVE_META_NAME).exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn recent_projects_dedupe_cap_corrupt_and_env_override() {
+        let root = temp_dir("recent");
+        let store = root.join("recent.json");
+        for i in 0..14 {
+            record_recent_to(&store, &root.join(format!("proj-{i}")), &format!("P{i}"));
+        }
+        let recent = list_recent_from(&store);
+        assert_eq!(recent.len(), RECENT_CAP);
+        assert_eq!(recent[0].name, "P13", "newest first");
+        // Re-recording dedupes and moves to front.
+        record_recent_to(&store, &root.join("proj-5"), "P5 again");
+        let recent = list_recent_from(&store);
+        assert_eq!(recent.len(), RECENT_CAP);
+        assert_eq!(recent[0].name, "P5 again");
+        assert_eq!(
+            recent.iter().filter(|r| r.name.starts_with("P5")).count(),
+            1
+        );
+        // Exists flag reflects the filesystem.
+        std::fs::create_dir_all(root.join("proj-5")).expect("mkdir proj");
+        record_recent_to(&store, &root.join("proj-5"), "P5 again");
+        let recent = list_recent_from(&store);
+        assert!(recent[0].exists);
+        assert!(!recent[1].exists);
+        // Corrupt store -> empty list, never fatal.
+        std::fs::write(&store, b"{not json").expect("corrupt store");
+        assert!(list_recent_from(&store).is_empty());
+        record_recent_to(&store, &root.join("proj-5"), "P5");
+        assert_eq!(list_recent_from(&store).len(), 1);
+
+        // Env override end-to-end (serialized: env is global).
+        static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = ENV_LOCK.lock().expect("env lock");
+        let env_store = root.join("env-recent.json");
+        std::env::set_var("RUSTMOTION_RECENT_FILE", &env_store);
+        record_recent(&root.join("proj-5"), "EnvProj");
+        let listed = list_recent();
+        std::env::remove_var("RUSTMOTION_RECENT_FILE");
+        assert!(
+            listed.iter().any(|r| r.name == "EnvProj"),
+            "env store listed: {listed:?}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn save_as_copies_assets_and_missing_stay_missing() {
+        let root = temp_dir("save-as-assets");
+        let dir = root.join("film");
+        let mut session = EditorSession::create(&dir, "film").expect("create");
+        let source = root.join("logo.png");
+        std::fs::write(&source, b"logo-bytes").expect("write logo");
+        session.import_asset(&source).expect("import logo");
+        session
+            .apply(&Edit::AddImageLayer {
+                id: "logo".into(),
+                asset: "assets/logo.png".into(),
+                start_frame: 0,
+                duration_frames: 30,
+            })
+            .expect("add layer");
+        session
+            .apply(&Edit::AddAudio {
+                id: "gone".into(),
+                file: "audio/gone.wav".into(),
+                start_frame: 0,
+            })
+            .expect("add missing audio");
+        let dest = root.join("copy");
+        session.save_as(&dest).expect("save as");
+        assert_eq!(
+            std::fs::read(dest.join("assets/logo.png")).expect("copied asset"),
+            b"logo-bytes"
+        );
+        assert!(
+            !dest.join("audio/gone.wav").exists(),
+            "missing stays missing"
+        );
+        let reopened = EditorSession::open(&dest).expect("reopen copy");
+        let assets = reopened.list_assets();
+        let logo = assets
+            .iter()
+            .find(|a| a.path == "assets/logo.png")
+            .expect("logo listed");
+        assert_eq!(logo.status, "ok");
+        let gone = assets
+            .iter()
+            .find(|a| a.path == "audio/gone.wav")
+            .expect("gone listed");
+        assert_eq!(gone.status, "missing");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// Real preview render through wgpu. Ignored by default because

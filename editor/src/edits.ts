@@ -1,5 +1,15 @@
+import { validateKeys } from "./curves";
 import { hasScenes, totalDuration } from "./scenes";
-import { normalizeLook, type Edit, type LookSettings, type Project, type Scene, type WordTiming } from "./types";
+import {
+  normalizeLights,
+  normalizeLook,
+  type Edit,
+  type Lights,
+  type LookSettings,
+  type Project,
+  type Scene,
+  type WordTiming,
+} from "./types";
 
 // Demo-mode edit application: mirrors rm-editor-bridge::apply_edit
 // operation for operation, in-memory. The Tauri app never uses
@@ -415,8 +425,178 @@ function validateLook(look: LookSettings): void {
   }
 }
 
+// ---- Wave 4: markers/regions, lights, tracks, add* --------------
+
+function checkFrame(frame: number, what: string): number {
+  const rounded = Math.round(frame);
+  if (!Number.isFinite(frame) || rounded < 0) {
+    throw new Error(`${what} frame must be >= 0`);
+  }
+  return rounded;
+}
+function checkName(name: string, what: string): string {
+  const trimmed = name.trim();
+  if (trimmed.length === 0) throw new Error(`${what} name must not be empty`);
+  return trimmed;
+}
+
+type MarkerRegionEdit = Extract<
+  Edit,
+  {
+    type:
+      | "addMarker"
+      | "updateMarker"
+      | "deleteMarker"
+      | "addRegion"
+      | "updateRegion"
+      | "deleteRegion";
+  }
+>;
+
+function isMarkerRegionEdit(edit: Edit): edit is MarkerRegionEdit {
+  return (
+    edit.type === "addMarker" ||
+    edit.type === "updateMarker" ||
+    edit.type === "deleteMarker" ||
+    edit.type === "addRegion" ||
+    edit.type === "updateRegion" ||
+    edit.type === "deleteRegion"
+  );
+}
+
+/** Markers/regions live on the project (global frames), never in a scene. */
+function applyMarkerRegionEdit(next: Project, edit: MarkerRegionEdit): void {
+  next.markers = next.markers ?? [];
+  next.regions = next.regions ?? [];
+  switch (edit.type) {
+    case "addMarker":
+      checkColor(edit.color, "marker color");
+      next.markers.push({
+        uid: newUid(next, "marker"),
+        name: checkName(edit.name, "marker"),
+        frame: checkFrame(edit.frame, "marker"),
+        color: edit.color,
+        note: "",
+      });
+      break;
+    case "updateMarker": {
+      checkIndex(next.markers.length, edit.index, "marker");
+      checkColor(edit.color, "marker color");
+      const marker = next.markers[edit.index];
+      marker.name = checkName(edit.name, "marker");
+      marker.frame = checkFrame(edit.frame, "marker");
+      marker.color = edit.color;
+      break;
+    }
+    case "deleteMarker":
+      checkIndex(next.markers.length, edit.index, "marker");
+      next.markers.splice(edit.index, 1);
+      break;
+    case "addRegion": {
+      checkColor(edit.color, "region color");
+      const start = checkFrame(edit.start_frame, "region start");
+      const end = checkFrame(edit.end_frame, "region end");
+      if (end <= start) throw new Error("region end_frame must be after start_frame");
+      next.regions.push({
+        uid: newUid(next, "region"),
+        name: checkName(edit.name, "region"),
+        start_frame: start,
+        end_frame: end,
+        color: edit.color,
+      });
+      break;
+    }
+    case "updateRegion": {
+      checkIndex(next.regions.length, edit.index, "region");
+      checkColor(edit.color, "region color");
+      const start = checkFrame(edit.start_frame, "region start");
+      const end = checkFrame(edit.end_frame, "region end");
+      if (end <= start) throw new Error("region end_frame must be after start_frame");
+      const region = next.regions[edit.index];
+      region.name = checkName(edit.name, "region");
+      region.start_frame = start;
+      region.end_frame = end;
+      region.color = edit.color;
+      break;
+    }
+    case "deleteRegion":
+      checkIndex(next.regions.length, edit.index, "region");
+      next.regions.splice(edit.index, 1);
+      break;
+  }
+}
+
+/** Add an asset inventory entry if the path is not tracked yet. */
+function ensureAssetInventory(next: Project, path: string, kind: string): void {
+  next.assets = next.assets ?? [];
+  if (next.assets.some((a) => a.path === path)) return;
+  const base = path.split(/[\\/]/).pop() ?? path;
+  const id = base.replace(/\.[^.]+$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  next.assets.push({ uid: newUid(next, "asset"), id: id || "asset", path, kind });
+}
+
+function validateLights(lights: Lights): void {
+  const checkIntensity = (value: number, what: string) => {
+    if (!Number.isFinite(value) || value < 0) {
+      throw new Error(`${what} intensity must be >= 0`);
+    }
+  };
+  const checkVec = (v: { x: number; y: number; z: number }, what: string) => {
+    if (![v.x, v.y, v.z].every(Number.isFinite)) {
+      throw new Error(`${what} must be finite`);
+    }
+  };
+  if (lights.directional) {
+    checkVec(lights.directional.direction, "directional direction");
+    checkColor(lights.directional.color, "directional color");
+    checkIntensity(lights.directional.intensity, "directional");
+    if (!Number.isFinite(lights.directional.shadow_extent) || lights.directional.shadow_extent <= 0) {
+      throw new Error("shadow_extent must be > 0");
+    }
+    if (!Number.isFinite(lights.directional.shadow_bias)) {
+      throw new Error("shadow_bias must be finite");
+    }
+  }
+  checkColor(lights.ambient.color, "ambient color");
+  checkIntensity(lights.ambient.intensity, "ambient");
+  for (const point of lights.point) {
+    checkVec(point.position, "point light position");
+    checkColor(point.color, "point light color");
+    checkIntensity(point.intensity, "point light");
+    if (!Number.isFinite(point.range) || point.range < 0) {
+      throw new Error("point light range must be >= 0");
+    }
+  }
+  for (const spot of lights.spot) {
+    checkVec(spot.position, "spot light position");
+    checkVec(spot.direction, "spot light direction");
+    checkColor(spot.color, "spot light color");
+    checkIntensity(spot.intensity, "spot light");
+    if (!Number.isFinite(spot.range) || spot.range < 0) {
+      throw new Error("spot light range must be >= 0");
+    }
+    if (
+      !(spot.inner_cone_degrees >= 0) ||
+      !(spot.outer_cone_degrees >= spot.inner_cone_degrees) ||
+      spot.outer_cone_degrees > 180
+    ) {
+      throw new Error("spot cone angles need 0 <= inner <= outer <= 180");
+    }
+  }
+  if (lights.hemisphere) {
+    checkColor(lights.hemisphere.sky_color, "hemisphere sky color");
+    checkColor(lights.hemisphere.ground_color, "hemisphere ground color");
+    checkIntensity(lights.hemisphere.intensity, "hemisphere");
+  }
+}
+
 export function applyEditDemo(project: Project, editInput: Edit): Project {
   const next = clone(project);
+  if (editInput.type === "setLights" && hasScenes(next)) {
+    throw new Error(
+      "setLights on a multi-scene project must be wrapped in inScene (each scene carries its own lights)",
+    );
+  }
   if (editInput.type === "setLook" && hasScenes(next)) {
     throw new Error(
       "setLook on a multi-scene project must be wrapped in inScene (each scene carries its own look)",
@@ -425,6 +605,12 @@ export function applyEditDemo(project: Project, editInput: Edit): Project {
   if (isSceneEdit(editInput)) {
     applySceneEdit(next, editInput);
     syncMirror(next);
+    return next;
+  }
+  const unwrapped = editInput.type === "inScene" ? editInput.edit : editInput;
+  if (isMarkerRegionEdit(unwrapped)) {
+    applyMarkerRegionEdit(next, unwrapped);
+    if (hasScenes(next)) syncMirror(next);
     return next;
   }
   // Route entity edits into the addressed scene: point the
@@ -743,6 +929,115 @@ export function applyEditDemo(project: Project, editInput: Edit): Project {
       next.fps = edit.fps;
       next.duration_frames = edit.duration_frames;
       break;
+    case "setLights": {
+      const lights = normalizeLights(edit.lights);
+      validateLights(lights);
+      next.lights = lights;
+      if (scene) scene.lights = lights;
+      break;
+    }
+    case "setTrackKeys": {
+      if (!next.objects.some((o) => o.id === edit.target)) {
+        throw new Error(`unknown object '${edit.target}' for animation track`);
+      }
+      const existing = next.tracks.findIndex(
+        (t) => t.target === edit.target && t.property === edit.property,
+      );
+      if (edit.keys.length === 0) {
+        // Empty keys removes the track (mirrors the Rust bridge).
+        if (existing >= 0) next.tracks.splice(existing, 1);
+        if (scene) scene.tracks = next.tracks;
+        break;
+      }
+      validateKeys(edit.keys);
+      const track = {
+        uid: existing >= 0 ? next.tracks[existing].uid : newUid(next, "track"),
+        target: edit.target,
+        property: edit.property,
+        loop_mode: edit.loop_mode,
+        keys: edit.keys,
+      };
+      if (existing >= 0) next.tracks[existing] = track;
+      else next.tracks.push(track);
+      if (scene) scene.tracks = next.tracks;
+      break;
+    }
+    case "addCharacter": {
+      const id = checkName(edit.id, "character id");
+      if (!edit.asset.trim()) throw new Error("character asset must not be empty");
+      if (
+        next.characters.some((c) => c.id === id) ||
+        next.objects.some((o) => o.id === id)
+      ) {
+        throw new Error(`duplicate id '${id}'`);
+      }
+      next.characters.push({
+        uid: newUid(next, "char"),
+        id,
+        visible: true,
+        locked: false,
+        parent: null,
+        asset: edit.asset,
+        transform: {
+          position: { x: 0, y: 0, z: 0 },
+          rotation_euler_deg: { x: 0, y: 0, z: 0 },
+          scale: { x: 1, y: 1, z: 1 },
+        },
+        root_motion: false,
+      });
+      ensureAssetInventory(next, edit.asset, "model");
+      break;
+    }
+    case "addAudio": {
+      const id = checkName(edit.id, "audio id");
+      if (!edit.file.trim()) throw new Error("audio file must not be empty");
+      if (next.audio_clips.some((c) => c.id === id)) {
+        throw new Error(`audio id '${id}' already exists`);
+      }
+      next.audio_clips.push({
+        uid: newUid(next, "audio"),
+        id,
+        file: edit.file,
+        start_frame: checkFrame(edit.start_frame, "audio start"),
+        trim_start_seconds: 0,
+        duration_frames: null,
+        gain_db: 0,
+        fade_in_frames: 0,
+        fade_out_frames: 0,
+        loop: false,
+      });
+      ensureAssetInventory(next, edit.file, "audio");
+      break;
+    }
+    case "addImageLayer": {
+      const id = checkName(edit.id, "layer id");
+      if (!edit.asset.trim()) throw new Error("image layer asset must not be empty");
+      if (next.layers.some((l) => l.id === id)) {
+        throw new Error(`layer id '${id}' already exists`);
+      }
+      const duration = Math.round(edit.duration_frames);
+      if (duration < 1) throw new Error("image layer duration must be at least 1 frame");
+      next.layers.push({
+        uid: newUid(next, "layer"),
+        id,
+        start_frame: checkFrame(edit.start_frame, "layer start"),
+        duration_frames: duration,
+        position: { x: 0, y: 0 },
+        size: { x: 1, y: 1 },
+        opacity: 1,
+        fade_in_frames: 0,
+        fade_out_frames: 0,
+        offset_keys: [],
+        scale_keys: [],
+        kind: { Image: { asset: edit.asset } },
+      });
+      ensureAssetInventory(next, edit.asset, "image");
+      break;
+    }
+    default:
+      // Marker/region edits are routed above; anything else here
+      // is a programming error, not user input.
+      throw new Error(`unhandled edit type '${(edit as Edit).type}'`);
   }
   // v4: scene arrays are authoritative; refresh the scene-0
   // mirror and the computed total (this also makes a v4

@@ -1,4 +1,19 @@
-import type { Edit, InspectReport, PreviewFrame, SessionState } from "./types";
+import type { AssetInfo } from "./assets";
+import type { Edit, InspectReport, PreviewFrame, RenderProfile, SessionState } from "./types";
+
+export type { AssetInfo };
+
+export interface RecentProject {
+  path: string;
+  name: string;
+  last_opened_unix: number;
+  exists: boolean;
+}
+
+export interface ImportOutcome {
+  state: SessionState;
+  asset: AssetInfo;
+}
 
 // Frontend bridge abstraction. In the Tauri app every operation
 // goes through invoke() to rm-editor-bridge in Rust. In a plain
@@ -52,8 +67,22 @@ export const bridge = {
   undo: () => invoke<SessionState>("undo"),
   redo: () => invoke<SessionState>("redo"),
   validateProject: () => invoke<SessionState>("validate_project"),
-  previewFrame: (frame: number) =>
-    invoke<PreviewFrame>("preview_frame", { frame, forceFallbackAdapter: false }),
+  previewFrame: (frame: number, profile: RenderProfile | null = null) =>
+    invoke<PreviewFrame>("preview_frame", {
+      frame,
+      profile,
+      forceFallbackAdapter: false,
+    }),
+  // Wave 4: assets, autosave/recovery, recent projects.
+  listAssets: () => invoke<AssetInfo[]>("list_assets"),
+  importAsset: (source: string) =>
+    invoke<ImportOutcome>("import_asset", { source }),
+  relinkAsset: (assetPath: string, source: string) =>
+    invoke<ImportOutcome>("relink_asset", { assetPath, source }),
+  writeAutosave: () => invoke<string>("write_autosave"),
+  restoreRecovery: () => invoke<SessionState>("restore_recovery"),
+  discardRecovery: () => invoke<SessionState>("discard_recovery"),
+  listRecent: () => invoke<RecentProject[]>("list_recent"),
   exportMp4: (output: string, quality: string) =>
     invoke<ExportOutcome>("export_mp4", { output, quality, forceFallbackAdapter: false }),
   inspectAsset: (path: string) => invoke<InspectReport>("inspect_asset", { path }),

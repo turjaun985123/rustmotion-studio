@@ -23,7 +23,33 @@ const foxScene: Scene = {
     near: 0.1,
     far: 100,
   },
-  lights: {},
+  lights: {
+    directional: {
+      direction: { x: -0.4, y: 1, z: 0.35 },
+      color: { r: 1, g: 0.92, b: 0.8, a: 1 },
+      intensity: 1.1,
+      cast_shadow: true,
+      shadow_bias: 0.0005,
+      shadow_extent: 8,
+    },
+    ambient: { color: { r: 0.55, g: 0.65, b: 0.85, a: 1 }, intensity: 0.3 },
+    point: [
+      {
+        uid: "light-lantern",
+        id: "lantern-glow",
+        position: { x: 1.1, y: 0.7, z: 0.4 },
+        color: { r: 1, g: 0.62, b: 0.25, a: 1 },
+        intensity: 1.6,
+        range: 4,
+      },
+    ],
+    spot: [],
+    hemisphere: {
+      sky_color: { r: 0.45, g: 0.6, b: 0.9, a: 1 },
+      ground_color: { r: 0.2, g: 0.28, b: 0.16, a: 1 },
+      intensity: 0.35,
+    },
+  },
   objects: [
     {
       uid: "obj-ground",
@@ -49,8 +75,50 @@ const foxScene: Scene = {
         receive_shadow: true,
       },
     },
+    {
+      uid: "obj-lantern",
+      id: "lantern",
+      visible: true,
+      locked: false,
+      parent: null,
+      kind: "Cube",
+      transform: {
+        position: { x: 1.1, y: 0.7, z: 0.4 },
+        rotation_euler_deg: { x: 0, y: 20, z: 0 },
+        scale: { x: 0.16, y: 0.22, z: 0.16 },
+      },
+      material: {
+        base_color: { r: 0.9, g: 0.5, b: 0.15, a: 1 },
+        metallic: 0,
+        roughness: 0.5,
+        emissive: { r: 0.8, g: 0.42, b: 0.1, a: 1 },
+        alpha_mode: "Opaque",
+        alpha_cutoff: 0.5,
+        double_sided: false,
+        cast_shadow: true,
+        receive_shadow: true,
+      },
+    },
   ],
-  tracks: [],
+  // Wave 4: keyframed lantern bob so the curve editor has a
+  // real track to show (times in seconds, 30fps scene).
+  tracks: [
+    {
+      uid: "track-lantern-pos",
+      target: "lantern",
+      property: "Position",
+      loop_mode: "PingPong",
+      keys: [
+        { time: 0, value: { x: 1.1, y: 0.55, z: 0.4 }, easing: "Smoothstep" },
+        { time: 2, value: { x: 0.85, y: 0.95, z: 0.4 }, easing: { Bezier: { x1: 0.42, y1: 0, x2: 0.58, y2: 1 } } },
+        { time: 4, value: { x: 1.35, y: 0.6, z: 0.4 }, easing: "Cubic" },
+        { time: 6, value: { x: 1.1, y: 1.05, z: 0.4 }, easing: "Smoothstep" },
+        { time: 8, value: { x: 0.9, y: 0.65, z: 0.4 }, easing: "Linear" },
+        { time: 10, value: { x: 1.25, y: 0.9, z: 0.4 }, easing: "Smoothstep" },
+        { time: 12, value: { x: 1.1, y: 0.55, z: 0.4 }, easing: "Linear" },
+      ],
+    },
+  ],
   characters: [
     {
       uid: "char-fox",
@@ -273,6 +341,16 @@ export const demoProject: Project = {
   look: mirror(foxScene.look),
   scenes: [foxScene],
   sequence_transitions: [],
+  markers: [
+    { uid: "marker-start", name: "শুরু", frame: 0, color: { r: 1, g: 0.7, b: 0.25, a: 1 } },
+    { uid: "marker-dialogue", name: "সংলাপ", frame: 114, color: { r: 0.4, g: 0.85, b: 1, a: 1 } },
+    { uid: "marker-run", name: "Run", frame: 190, color: { r: 0.55, g: 1, b: 0.6, a: 1 } },
+    { uid: "marker-end", name: "শেষ", frame: 342, color: { r: 1, g: 0.45, b: 0.45, a: 1 } },
+  ],
+  regions: [
+    { uid: "region-opening", name: "Opening", start_frame: 0, end_frame: 114, color: { r: 1, g: 0.7, b: 0.25, a: 1 } },
+    { uid: "region-walk", name: "Forest walk", start_frame: 190, end_frame: 290, color: { r: 0.4, g: 0.85, b: 1, a: 1 } },
+  ],
   assets: [
     { uid: "asset-fox-glb", id: "fox-glb", path: "assets/Fox.glb" },
     { uid: "asset-music", id: "music", path: "audio/music.wav" },

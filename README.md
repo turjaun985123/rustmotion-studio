@@ -133,7 +133,7 @@ Every command and flag: [docs/CLI_REFERENCE.md](docs/CLI_REFERENCE.md).
   scale are approximate; camera follow tracks placement, not root
   motion; linear colors, no tone mapping; audio resampling is
   linear interpolation and >2-channel sources use the first two
-  channels; editor save-as does not copy asset files yet.
+  channels. Editor save-as copies asset files (Wave 4).
 - Frame rendering is sequential (one frame in flight, streamed
   to disk). `--workers` bounds FFmpeg threads and recommended
   chunk concurrency — it is not frame parallelism.
