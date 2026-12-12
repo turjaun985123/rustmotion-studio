@@ -37,6 +37,110 @@ export interface Transform {
   rotation_euler_deg: Vec3;
   scale: Vec3;
 }
+export type MaterialAlphaMode = "Opaque" | "Mask" | "Blend";
+/**
+ * Wave 3 material. In project JSON every field but `base_color`
+ * may be absent (rm-core skips serializing defaults); use
+ * normalizeMaterial() before reading/editing.
+ */
+export interface Material {
+  base_color: Color;
+  metallic?: number;
+  roughness?: number;
+  emissive?: Color;
+  alpha_mode?: MaterialAlphaMode;
+  alpha_cutoff?: number;
+  double_sided?: boolean;
+  cast_shadow?: boolean;
+  receive_shadow?: boolean;
+}
+export type FullMaterial = Required<Material>;
+export function normalizeMaterial(material: Material): FullMaterial {
+  return {
+    base_color: material.base_color,
+    metallic: material.metallic ?? 0,
+    roughness: material.roughness ?? 0.85,
+    emissive: material.emissive ?? { r: 0, g: 0, b: 0, a: 1 },
+    alpha_mode: material.alpha_mode ?? "Opaque",
+    alpha_cutoff: material.alpha_cutoff ?? 0.5,
+    double_sided: material.double_sided ?? false,
+    cast_shadow: material.cast_shadow ?? true,
+    receive_shadow: material.receive_shadow ?? true,
+  };
+}
+export type ToneMapping = "None" | "Aces" | "Reinhard";
+export type RenderProfile = "Preview" | "Standard" | "Film";
+export type FogMode = "Linear" | "Exponential";
+export interface BloomSettings {
+  enabled: boolean;
+  threshold: number;
+  intensity: number;
+  radius: number;
+}
+export interface Fog {
+  mode: FogMode;
+  color: Color;
+  near: number;
+  far: number;
+  density: number;
+}
+export function defaultFog(): Fog {
+  return { mode: "Linear", color: { r: 0.5, g: 0.6, b: 0.7, a: 1 }, near: 8, far: 40, density: 0.03 };
+}
+/**
+ * Wave 3 look (PBR / tone mapping / grading / bloom / vignette /
+ * fog / render profile). This is the full shape setLook edits
+ * carry; in project JSON `pbr_enabled`/`fog` (and bloom.enabled)
+ * may be absent when default, and pre-Wave-3 projects have no
+ * `look` at all — normalizeLook() fills the rm-core defaults,
+ * which reproduce the legacy image.
+ */
+export interface LookSettings {
+  pbr_enabled: boolean;
+  tone_mapping: ToneMapping;
+  exposure: number;
+  saturation: number;
+  contrast: number;
+  lift: Vec3;
+  gamma: Vec3;
+  gain: Vec3;
+  bloom: BloomSettings;
+  vignette: number;
+  fog: Fog | null;
+  render_profile: RenderProfile;
+}
+export type LookSettingsInput = Partial<Omit<LookSettings, "bloom">> & {
+  bloom?: Partial<BloomSettings>;
+};
+export function defaultLook(): LookSettings {
+  return {
+    pbr_enabled: false,
+    tone_mapping: "None",
+    exposure: 1,
+    saturation: 1,
+    contrast: 1,
+    lift: { x: 0, y: 0, z: 0 },
+    gamma: { x: 1, y: 1, z: 1 },
+    gain: { x: 1, y: 1, z: 1 },
+    bloom: { enabled: false, threshold: 0.8, intensity: 0.6, radius: 3 },
+    vignette: 0,
+    fog: null,
+    render_profile: "Standard",
+  };
+}
+export function normalizeLook(look?: LookSettingsInput | null): LookSettings {
+  const d = defaultLook();
+  if (!look) return d;
+  return {
+    ...d,
+    ...look,
+    lift: { ...d.lift, ...look.lift },
+    gamma: { ...d.gamma, ...look.gamma },
+    gain: { ...d.gain, ...look.gain },
+    bloom: { ...d.bloom, ...look.bloom },
+    fog: look.fog ? { ...defaultFog(), ...look.fog } : null,
+  };
+}
 export interface SceneObject {
   uid?: string;
   id: string;
@@ -46,7 +150,7 @@ export interface SceneObject {
   parent?: string | null;
   kind: "Cube" | "Plane" | "Sphere";
   transform: Transform;
-  material: { base_color: Color };
+  material: Material;
 }
 export interface Character {
   uid?: string;
@@ -222,6 +326,8 @@ export interface Scene {
   layers: Layer[];
   transitions: Transition[];
   groups: Group[];
+  /** Wave 3 look for this scene. */
+  look?: LookSettingsInput;
 }
 export interface Project {
   format_version: number;
@@ -248,6 +354,8 @@ export interface Project {
   scenes?: Scene[];
   sequence_transitions?: SequenceTransition[];
   assets?: AssetRef[];
+  /** Wave 3 look (single-scene form; multi-scene: per scene). */
+  look?: LookSettingsInput;
 }
 
 export interface ValidationReport {
@@ -302,6 +410,7 @@ export type Selection =
   | { kind: "character"; id: string }
   | { kind: "scene"; index: number }
   | { kind: "subtitleStyle" }
+  | { kind: "look" }
   | { kind: "project" }
   | null;
 
@@ -337,6 +446,23 @@ export type Edit =
   | { type: "deleteLayer"; index: number; uid?: string }
   | { type: "setObjectTransform"; id: string; transform: Transform }
   | { type: "setObjectColor"; id: string; color: Color }
+  // Wave 3: PBR material fields (base color keeps setObjectColor)
+  // and the whole-struct look edit. setLook targets Project.look
+  // on single-scene projects; multi-scene projects wrap it in
+  // inScene (bare setLook is rejected there, mirroring Rust).
+  | {
+      type: "setObjectMaterial";
+      id: string;
+      metallic: number;
+      roughness: number;
+      emissive: Color;
+      alpha_mode: MaterialAlphaMode;
+      alpha_cutoff: number;
+      double_sided: boolean;
+      cast_shadow: boolean;
+      receive_shadow: boolean;
+    }
+  | { type: "setLook"; look: LookSettings }
   | { type: "setCharacterTransform"; id: string; transform: Transform; root_motion: boolean }
   | { type: "setCamera"; camera: Camera }
   | { type: "setSubtitleStyle"; style: SubtitleStyle }

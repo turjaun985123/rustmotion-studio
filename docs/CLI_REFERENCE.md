@@ -67,6 +67,10 @@ fps, characters, adapter, effective resource limits, frame list).
 - `--width N` / `--height N` — override project resolution.
 - `--force-fallback-adapter` — require the software (lavapipe)
   adapter; CI proof mode.
+- `--parallel N` — frame-parallel workers (bounded by governance
+  `--workers`); output identical to sequential rendering.
+- `--render-profile preview|standard|film` — render quality
+  profile override (see [RENDERING.md](RENDERING.md)).
 - Governance flags (below).
 
 Events: `render.start` (includes adapter + `resources`),
@@ -102,7 +106,13 @@ soft subtitles), ffprobe-validate before success. Requires
 - `--keep-frames` — keep the temp frame directory.
 - `--no-soft-subtitles` — skip the `mov_text` track; burned-in
   subtitles are unaffected.
-- `--force-fallback-adapter`, governance flags.
+- `--codec h264|hevc|av1` — video codec (typed error if ffmpeg
+  lacks the encoder).
+- `--loudnorm` — two-pass loudness normalization to −14 LUFS;
+  measured values are reported in `export.complete`.
+- `--render-profile preview|standard|film`, `--force-fallback-adapter`,
+  governance flags. Multi-scene projects get chapter metadata
+  from scene boundaries.
 
 Events: `export.start` (adapter, ffmpeg version, audio stats,
 resources), `export.complete` (probe report,

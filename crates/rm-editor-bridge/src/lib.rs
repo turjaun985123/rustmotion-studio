@@ -24,9 +24,10 @@ use rm_character::Model;
 pub use rm_character::InspectReport;
 use rm_compositor::{render_global_frame, subtitles, Compositor};
 use rm_core::{
-    Camera, Color, CrossTransitionKind, Project, ProjectError, Scene, SequenceTransition,
-    SlideDirection, SubtitleStyle, Transform, CURRENT_FORMAT_VERSION, PROJECT_FILE_NAME,
-};
+    Camera, Color, CrossTransitionKind, LookSettings, MaterialAlphaMode, Project, ProjectError,
+    Scene, SequenceTransition, SlideDirection, SubtitleStyle, Transform, CURRENT_FORMAT_VERSION,
+    PROJECT_FILE_NAME,
+, RenderProfile};
 use rm_render::{AdapterInfo, LoadedAssets, Renderer};
 use serde::{Deserialize, Serialize};
 
@@ -253,6 +254,32 @@ pub enum Edit {
     SetObjectColor {
         id: String,
         color: Color,
+    },
+    /// Wave 3 PBR material fields for one object (base color keeps
+    /// its own SetObjectColor edit). Addressed by object id like
+    /// SetObjectTransform/SetObjectColor, so InScene/ByUid wrap it
+    /// for multi-scene projects. Range checks live in
+    /// Project::validate (metallic/roughness/alpha_cutoff in
+    /// [0, 1], emissive a valid color).
+    SetObjectMaterial {
+        id: String,
+        metallic: f32,
+        roughness: f32,
+        emissive: Color,
+        alpha_mode: MaterialAlphaMode,
+        alpha_cutoff: f32,
+        double_sided: bool,
+        cast_shadow: bool,
+        receive_shadow: bool,
+    },
+    /// Wave 3 look (PBR, tone mapping, grading, bloom, vignette,
+    /// fog, render profile) as one whole-struct edit, like
+    /// SetCamera/SetSubtitleStyle. Single-scene projects: sets
+    /// Project.look. Multi-scene projects: wrap in InScene to set
+    /// that scene's look (a bare SetLook is rejected there rather
+    /// than silently writing the ignored top-level look).
+    SetLook {
+        look: LookSettings,
     },
     SetCharacterTransform {
         id: String,
@@ -546,6 +573,17 @@ impl EditorSession {
         frame: u64,
         force_fallback_adapter: bool,
     ) -> Result<PreviewFrame, EditorError> {
+        self.preview_frame_with_profile(frame, force_fallback_adapter, None)
+    }
+
+    /// Preview with a render-profile override (Wave 3); the
+    /// project itself is not mutated.
+    pub fn preview_frame_with_profile(
+        &mut self,
+        frame: u64,
+        force_fallback_adapter: bool,
+        render_profile: Option<RenderProfile>,
+    ) -> Result<PreviewFrame, EditorError> {
         if frame >= self.project.duration_frames {
             return Err(EditorError::Edit(format!(
                 "frame {frame} is outside the project ({} frames)",
@@ -580,15 +618,22 @@ impl EditorSession {
             .compositor
             .as_mut()
             .ok_or_else(|| EditorError::Render("compositor unavailable".into()))?;
+        let mut project = self.project.clone();
+        if let Some(profile) = render_profile {
+            project.look.render_profile = profile;
+            for scene in &mut project.scenes {
+                scene.look.render_profile = profile;
+            }
+        }
         let rendered = render_global_frame(
             renderer,
             assets,
             compositors,
-            &self.project,
+            &project,
             &self.project_dir,
             frame,
-            self.project.width,
-            self.project.height,
+            project.width,
+            project.height,
         )
         .map_err(EditorError::Render)?;
         let png = encode_png(&rendered.rgba, rendered.width, rendered.height)?;
@@ -755,7 +800,14 @@ impl EditorSession {
             subtitles_srt: srt_path,
             output: output.to_path_buf(),
             quality,
+            chapters: self
+                .project
+                .chapters()
+                .into_iter()
+                .map(|(start_seconds, title)| rm_encoding::Chapter { start_seconds, title })
+                .collect(),
             threads: 4,
+            ..Default::default()
         })
         .map_err(|e| EditorError::Export(e.to_string()))?;
 
@@ -948,6 +1000,7 @@ fn scaffold_project(name: &str) -> Project {
                 },
                 material: Material {
                     base_color: Color::new(0.10, 0.14, 0.12, 1.0),
+                    ..Material::default()
                 },
             },
             SceneObject {
@@ -964,6 +1017,7 @@ fn scaffold_project(name: &str) -> Project {
                 },
                 material: Material {
                     base_color: Color::new(0.85, 0.30, 0.05, 1.0),
+                    ..Material::default()
                 },
             },
         ],
@@ -998,6 +1052,7 @@ fn scaffold_project(name: &str) -> Project {
         scenes: Vec::new(),
         sequence_transitions: Vec::new(),
         assets: Vec::new(),
+        look: Default::default(),
     }
 }
 
@@ -1296,6 +1351,40 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
                 .ok_or_else(|| EditorError::Edit(format!("unknown object '{id}'")))?;
             object.material.base_color = *color;
         }
+        Edit::SetObjectMaterial {
+            id,
+            metallic,
+            roughness,
+            emissive,
+            alpha_mode,
+            alpha_cutoff,
+            double_sided,
+            cast_shadow,
+            receive_shadow,
+        } => {
+            let object = project
+                .objects
+                .iter_mut()
+                .find(|o| &o.id == id)
+                .ok_or_else(|| EditorError::Edit(format!("unknown object '{id}'")))?;
+            object.material.metallic = *metallic;
+            object.material.roughness = *roughness;
+            object.material.emissive = *emissive;
+            object.material.alpha_mode = *alpha_mode;
+            object.material.alpha_cutoff = *alpha_cutoff;
+            object.material.double_sided = *double_sided;
+            object.material.cast_shadow = *cast_shadow;
+            object.material.receive_shadow = *receive_shadow;
+        }
+        Edit::SetLook { look } => {
+            if project.is_multi_scene() {
+                return Err(EditorError::Edit(
+                    "setLook on a multi-scene project must be wrapped in inScene (each scene carries its own look)"
+                        .into(),
+                ));
+            }
+            project.look = *look;
+        }
         Edit::SetCharacterTransform {
             id,
             transform,
@@ -1544,6 +1633,7 @@ fn write_back_scene(project: &mut Project, index: usize, scene_project: Project)
     scene.layers = scene_project.layers;
     scene.transitions = scene_project.transitions;
     scene.groups = scene_project.groups;
+    scene.look = scene_project.look;
     if scene_project.subtitle_style.is_some() {
         project.subtitle_style = scene_project.subtitle_style;
     }
@@ -1687,7 +1777,9 @@ fn rewrite_edit_index(
             }
             *i = index;
         }
-        Edit::SetObjectTransform { id: target, .. } | Edit::SetObjectColor { id: target, .. } => {
+        Edit::SetObjectTransform { id: target, .. }
+        | Edit::SetObjectColor { id: target, .. }
+        | Edit::SetObjectMaterial { id: target, .. } => {
             if kind != "object" {
                 return Err(EditorError::Edit(format!(
                     "uid addresses a {kind}, not an object"
@@ -2085,6 +2177,186 @@ mod tests {
         let edit: Edit = serde_json::from_str(r#"{"type":"reorderScene","from":2,"to":0}"#)
             .expect("reorderScene JSON parses");
         assert!(matches!(edit, Edit::ReorderScene { from: 2, to: 0 }));
+    }
+
+    #[test]
+    fn material_and_look_edits_apply_undo_and_reject_invalid() {
+        use rm_core::{BloomSettings, Fog, RenderProfile, ToneMapping};
+        let dir = temp_dir("material-look").join("film");
+        let mut session = EditorSession::create(&dir, "film").expect("create scaffold");
+        let material_edit = Edit::SetObjectMaterial {
+            id: "cube".into(),
+            metallic: 0.9,
+            roughness: 0.25,
+            emissive: Color::new(0.1, 0.2, 0.3, 1.0),
+            alpha_mode: MaterialAlphaMode::Blend,
+            alpha_cutoff: 0.4,
+            double_sided: true,
+            cast_shadow: false,
+            receive_shadow: true,
+        };
+        session.apply(&material_edit).expect("material edit");
+        let cube = &session.project().objects[1];
+        assert_eq!(cube.id, "cube");
+        assert_eq!(cube.material.metallic, 0.9);
+        assert_eq!(cube.material.roughness, 0.25);
+        assert_eq!(cube.material.emissive, Color::new(0.1, 0.2, 0.3, 1.0));
+        assert_eq!(cube.material.alpha_mode, MaterialAlphaMode::Blend);
+        assert_eq!(cube.material.alpha_cutoff, 0.4);
+        assert!(cube.material.double_sided);
+        assert!(!cube.material.cast_shadow);
+        assert!(cube.material.receive_shadow);
+        // Base color is not part of this edit and survives.
+        assert_eq!(cube.material.base_color, Color::new(0.85, 0.30, 0.05, 1.0));
+
+        let look = LookSettings {
+            pbr_enabled: true,
+            tone_mapping: ToneMapping::Aces,
+            exposure: 1.4,
+            saturation: 1.2,
+            contrast: 1.1,
+            vignette: 0.35,
+            bloom: BloomSettings {
+                enabled: true,
+                threshold: 0.7,
+                intensity: 0.9,
+                radius: 4.0,
+            },
+            fog: Some(Fog::default()),
+            render_profile: RenderProfile::Film,
+            ..LookSettings::default()
+        };
+        session.apply(&Edit::SetLook { look }).expect("look edit");
+        assert_eq!(session.project().look, look);
+
+        // Undo walks both edits back; redo replays the material.
+        session.undo().expect("undo look");
+        assert_eq!(session.project().look, LookSettings::default());
+        session.undo().expect("undo material");
+        assert_eq!(session.project().objects[1].material.metallic, 0.0);
+        assert_eq!(
+            session.project().objects[1].material.alpha_mode,
+            MaterialAlphaMode::Opaque
+        );
+        session.redo().expect("redo material");
+        assert_eq!(session.project().objects[1].material.metallic, 0.9);
+
+        // Invalid values are rejected by Project::validate and
+        // leave the model untouched.
+        let before = session.project().clone();
+        let mut bad_material = material_edit.clone();
+        if let Edit::SetObjectMaterial { metallic, .. } = &mut bad_material {
+            *metallic = 1.5;
+        }
+        assert!(session.apply(&bad_material).is_err(), "metallic > 1");
+        assert!(session
+            .apply(&Edit::SetObjectMaterial {
+                id: "nope".into(),
+                metallic: 0.0,
+                roughness: 0.5,
+                emissive: Color::new(0.0, 0.0, 0.0, 1.0),
+                alpha_mode: MaterialAlphaMode::Opaque,
+                alpha_cutoff: 0.5,
+                double_sided: false,
+                cast_shadow: true,
+                receive_shadow: true,
+            })
+            .is_err());
+        for bad_look in [
+            LookSettings {
+                exposure: 0.0,
+                ..LookSettings::default()
+            },
+            LookSettings {
+                vignette: 1.5,
+                ..LookSettings::default()
+            },
+            LookSettings {
+                fog: Some(Fog {
+                    near: 10.0,
+                    far: 5.0,
+                    ..Fog::default()
+                }),
+                ..LookSettings::default()
+            },
+        ] {
+            assert!(session.apply(&Edit::SetLook { look: bad_look }).is_err());
+        }
+        assert_eq!(session.project(), &before);
+
+        // Frontend JSON shapes for the new variants.
+        let edit: Edit = serde_json::from_str(
+            r#"{"type":"setObjectMaterial","id":"cube","metallic":0.9,"roughness":0.25,"emissive":{"r":0.1,"g":0.2,"b":0.3,"a":1.0},"alpha_mode":"Blend","alpha_cutoff":0.4,"double_sided":true,"cast_shadow":false,"receive_shadow":true}"#,
+        )
+        .expect("setObjectMaterial JSON parses");
+        assert!(matches!(edit, Edit::SetObjectMaterial { .. }));
+        let edit: Edit = serde_json::from_str(
+            r#"{"type":"setLook","look":{"pbr_enabled":true,"tone_mapping":"Aces","exposure":1.4,"saturation":1.0,"contrast":1.0,"lift":{"x":0.0,"y":0.0,"z":0.0},"gamma":{"x":1.0,"y":1.0,"z":1.0},"gain":{"x":1.0,"y":1.0,"z":1.0},"bloom":{"enabled":true,"threshold":0.8,"intensity":0.6,"radius":3.0},"vignette":0.2,"fog":null,"render_profile":"Film"}}"#,
+        )
+        .expect("setLook JSON parses");
+        assert!(matches!(edit, Edit::SetLook { .. }));
+        let _ = std::fs::remove_dir_all(dir.parent().expect("parent"));
+    }
+
+    #[test]
+    fn look_and_material_edits_target_scenes() {
+        let mut session = EditorSession::open(&examples_root().join("three-scene-story"))
+            .expect("three-scene example opens");
+        // Bare SetLook on a multi-scene project is rejected, not a
+        // silent write to the ignored top-level look.
+        assert!(session
+            .apply(&Edit::SetLook {
+                look: LookSettings::default()
+            })
+            .is_err());
+        // InScene sets only that scene's look.
+        let look = LookSettings {
+            pbr_enabled: true,
+            exposure: 1.25,
+            ..LookSettings::default()
+        };
+        session
+            .apply(&Edit::InScene {
+                scene: 1,
+                edit: Box::new(Edit::SetLook { look }),
+            })
+            .expect("in-scene look edit");
+        assert_eq!(session.project().scenes[1].look, look);
+        assert_eq!(session.project().scenes[0].look, LookSettings::default());
+        session.undo().expect("undo in-scene look");
+        assert_eq!(session.project().scenes[1].look, LookSettings::default());
+
+        // ByUid material edit lands on the addressed object.
+        let (scene_index, uid) = session
+            .project()
+            .scenes
+            .iter()
+            .enumerate()
+            .find_map(|(i, scene)| scene.objects.first().map(|object| (i, object.uid.clone())))
+            .expect("some scene has an object");
+        assert!(!uid.is_empty());
+        session
+            .apply(&Edit::ByUid {
+                uid,
+                edit: Box::new(Edit::SetObjectMaterial {
+                    id: "stale".into(),
+                    metallic: 0.5,
+                    roughness: 0.5,
+                    emissive: Color::new(0.0, 0.0, 0.0, 1.0),
+                    alpha_mode: MaterialAlphaMode::Mask,
+                    alpha_cutoff: 0.5,
+                    double_sided: false,
+                    cast_shadow: true,
+                    receive_shadow: true,
+                }),
+            })
+            .expect("by-uid material edit");
+        assert_eq!(
+            session.project().scenes[scene_index].objects[0]
+                .material
+                .metallic,
+            0.5
+        );
     }
 
     /// Real preview render through wgpu. Ignored by default because

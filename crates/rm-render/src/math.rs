@@ -131,6 +131,20 @@ impl Mat4 {
     /// Transform a point (w = 1), returning clip-space xyzw.
     /// Test-only for now; the renderer uploads matrices to the GPU.
     #[cfg(test)]
+    /// Orthographic projection for wgpu clip space (z in [0, 1]),
+    /// used by the directional shadow camera.
+    pub fn orthographic(left: f32, right: f32, bottom: f32, top: f32, near: f32, far: f32) -> Mat4 {
+        let mut m = Mat4([0.0; 16]);
+        m.0[0] = 2.0 / (right - left);
+        m.0[5] = 2.0 / (top - bottom);
+        m.0[10] = -1.0 / (far - near);
+        m.0[12] = -(right + left) / (right - left);
+        m.0[13] = -(top + bottom) / (top - bottom);
+        m.0[14] = -near / (far - near);
+        m.0[15] = 1.0;
+        m
+    }
+
     pub fn transform_point(self, p: Vec3) -> [f32; 4] {
         let m = self.0;
         [

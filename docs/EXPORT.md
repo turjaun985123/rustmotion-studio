@@ -2,8 +2,12 @@
 
 `rustmotion export` renders every frame (3D + compositing +
 subtitle burn-in), mixes the audio timeline to WAV, and encodes
-with an **FFmpeg subprocess** (`rm-encoding`): H.264 video
-(libx264, yuv420p, faststart), AAC audio at 48 kHz stereo, and an
+with an **FFmpeg subprocess** (`rm-encoding`): H.264 video by
+default (libx264, yuv420p, faststart; `--codec hevc|av1` when
+ffmpeg provides the encoder, typed error otherwise), AAC audio
+at 48 kHz stereo, optional `--loudnorm` two-pass loudness
+normalization to −14 LUFS (measured values reported), chapter
+metadata from scene boundaries, and an
 optional `mov_text` soft subtitle track. The result is probed
 with ffprobe and validated (codec, resolution, fps, duration,
 audio presence) before success is reported.

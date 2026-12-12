@@ -24,14 +24,23 @@ import {
   snapFrame,
   type ClipSpan,
 } from "./timeline";
-import type {
-  Edit,
-  InspectReport,
-  Project,
-  Selection,
-  SessionState,
-  Transform,
-  ValidationReport,
+import {
+  defaultFog,
+  normalizeLook,
+  normalizeMaterial,
+  type Color,
+  type Edit,
+  type FullMaterial,
+  type InspectReport,
+  type LookSettings,
+  type MaterialAlphaMode,
+  type Project,
+  type RenderProfile,
+  type Selection,
+  type SessionState,
+  type ToneMapping,
+  type Transform,
+  type ValidationReport,
 } from "./types";
 
 type TrackId = "actions" | "camera" | "audio" | "dialogue" | "cues" | "layers" | "transitions";
@@ -227,6 +236,91 @@ function TextField(props: {
           }}
         />
       )}
+    </label>
+  );
+}
+
+/** Range slider that previews locally and commits on release. */
+function SliderField(props: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onCommit: (value: number) => void;
+}) {
+  const [value, setValue] = useState(props.value);
+  useEffect(() => setValue(props.value), [props.value]);
+  const commit = () => {
+    if (value !== props.value) props.onCommit(value);
+  };
+  return (
+    <label className="field slider-field">
+      <span>{props.label}</span>
+      <input
+        type="range"
+        min={props.min}
+        max={props.max}
+        step={props.step}
+        value={value}
+        onChange={(e) => setValue(Number(e.target.value))}
+        onPointerUp={commit}
+        onBlur={commit}
+        onKeyUp={(e) => {
+          if (e.key.startsWith("Arrow")) commit();
+        }}
+      />
+      <output>{value.toFixed(2)}</output>
+    </label>
+  );
+}
+
+function ToggleField(props: {
+  label: string;
+  value: boolean;
+  onCommit: (value: boolean) => void;
+}) {
+  return (
+    <label className="field">
+      <span>{props.label}</span>
+      <input
+        type="checkbox"
+        checked={props.value}
+        onChange={(e) => props.onCommit(e.target.checked)}
+      />
+    </label>
+  );
+}
+
+/** Linear Color <-> sRGB hex picker (sqrt/square approximation,
+ * matching the object color swatch). Alpha is preserved. */
+function ColorField(props: {
+  label: string;
+  value: Color;
+  onCommit: (color: Color) => void;
+}) {
+  const c = props.value;
+  const hex = (v: number) =>
+    Math.round(Math.sqrt(Math.max(0, Math.min(1, v))) * 255)
+      .toString(16)
+      .padStart(2, "0");
+  return (
+    <label className="field">
+      <span>{props.label}</span>
+      <input
+        type="color"
+        value={`#${hex(c.r)}${hex(c.g)}${hex(c.b)}`}
+        onChange={(e) => {
+          const n = parseInt(e.target.value.slice(1), 16);
+          const lin = (byte: number) => (byte / 255) ** 2;
+          props.onCommit({
+            r: lin((n >> 16) & 255),
+            g: lin((n >> 8) & 255),
+            b: lin(n & 255),
+            a: c.a,
+          });
+        }}
+      />
     </label>
   );
 }
@@ -586,7 +680,7 @@ export default function App() {
           uid = list[e.index]?.uid;
         }
       }
-      if (e.type === "setObjectTransform" || e.type === "setObjectColor") {
+      if (e.type === "setObjectTransform" || e.type === "setObjectColor" || e.type === "setObjectMaterial") {
         uid = viewProject.objects.find((o) => o.id === e.id)?.uid;
       }
       if (e.type === "setCharacterTransform") {
@@ -1068,6 +1162,7 @@ function Hierarchy(props: {
         </ul>
         <ul className="plain">
           {item("Camera", { kind: "camera" }, project.camera_track ? "track" : "static")}
+          {item("Look / render", { kind: "look" }, normalizeLook(project.look).render_profile.toLowerCase())}
           {item("Subtitle style", { kind: "subtitleStyle" })}
           {item("Project settings", { kind: "project" })}
         </ul>
@@ -1362,6 +1457,22 @@ function Inspector(props: {
     if (object) {
       title = `Object · ${object.id}`;
       const c = object.material.base_color;
+      const material = normalizeMaterial(object.material);
+      const setMaterial = (patch: Partial<FullMaterial>) => {
+        const m = { ...material, ...patch };
+        void apply({
+          type: "setObjectMaterial",
+          id: object.id,
+          metallic: m.metallic,
+          roughness: m.roughness,
+          emissive: m.emissive,
+          alpha_mode: m.alpha_mode,
+          alpha_cutoff: m.alpha_cutoff,
+          double_sided: m.double_sided,
+          cast_shadow: m.cast_shadow,
+          receive_shadow: m.receive_shadow,
+        });
+      };
       const swatch = `rgb(${Math.round(Math.sqrt(c.r) * 255)},${Math.round(Math.sqrt(c.g) * 255)},${Math.round(Math.sqrt(c.b) * 255)})`;
       body = (
         <>
@@ -1389,6 +1500,27 @@ function Inspector(props: {
             ))}
           </div>
           <p className="muted">{object.kind} · linear color</p>
+          <h4>Material (PBR)</h4>
+          <SliderField label="metallic" value={material.metallic} min={0} max={1} step={0.01} onCommit={(v) => setMaterial({ metallic: v })} />
+          <SliderField label="roughness" value={material.roughness} min={0} max={1} step={0.01} onCommit={(v) => setMaterial({ roughness: v })} />
+          <ColorField label="emissive" value={material.emissive} onCommit={(emissive) => setMaterial({ emissive })} />
+          <label className="field">
+            <span>alpha mode</span>
+            <select
+              value={material.alpha_mode}
+              onChange={(e) => setMaterial({ alpha_mode: e.target.value as MaterialAlphaMode })}
+            >
+              <option>Opaque</option>
+              <option>Mask</option>
+              <option>Blend</option>
+            </select>
+          </label>
+          {material.alpha_mode === "Mask" && (
+            <SliderField label="alpha cutoff" value={material.alpha_cutoff} min={0} max={1} step={0.01} onCommit={(v) => setMaterial({ alpha_cutoff: v })} />
+          )}
+          <ToggleField label="double-sided" value={material.double_sided} onCommit={(v) => setMaterial({ double_sided: v })} />
+          <ToggleField label="cast shadow" value={material.cast_shadow} onCommit={(v) => setMaterial({ cast_shadow: v })} />
+          <ToggleField label="receive shadow" value={material.receive_shadow} onCommit={(v) => setMaterial({ receive_shadow: v })} />
         </>
       );
     }
@@ -1497,6 +1629,90 @@ function Inspector(props: {
       </>
     ) : (
       <p className="muted">No subtitle style in this project (defaults apply).</p>
+    );
+  } else if (selection?.kind === "look") {
+    title = `Look / render · ${props.sceneName}`;
+    const look = normalizeLook(project.look);
+    const setLook = (patch: Partial<LookSettings>) =>
+      void apply({ type: "setLook", look: { ...look, ...patch } });
+    const fog = look.fog;
+    body = (
+      <>
+        <label className="field">
+          <span>render profile</span>
+          <select
+            value={look.render_profile}
+            onChange={(e) => setLook({ render_profile: e.target.value as RenderProfile })}
+          >
+            <option value="Preview">preview</option>
+            <option value="Standard">standard</option>
+            <option value="Film">film</option>
+          </select>
+        </label>
+        <ToggleField label="PBR" value={look.pbr_enabled} onCommit={(v) => setLook({ pbr_enabled: v })} />
+        <label className="field">
+          <span>tone mapping</span>
+          <select
+            value={look.tone_mapping}
+            onChange={(e) => setLook({ tone_mapping: e.target.value as ToneMapping })}
+          >
+            <option value="None">none</option>
+            <option value="Aces">ACES</option>
+            <option value="Reinhard">Reinhard</option>
+          </select>
+        </label>
+        <SliderField label="exposure" value={look.exposure} min={0.1} max={3} step={0.01} onCommit={(v) => setLook({ exposure: v })} />
+        <SliderField label="saturation" value={look.saturation} min={0} max={2} step={0.01} onCommit={(v) => setLook({ saturation: v })} />
+        <SliderField label="contrast" value={look.contrast} min={0} max={2} step={0.01} onCommit={(v) => setLook({ contrast: v })} />
+        <SliderField label="vignette" value={look.vignette} min={0} max={1} step={0.01} onCommit={(v) => setLook({ vignette: v })} />
+        {(["lift", "gamma", "gain"] as const).map((group) => (
+          <div className="field-row" key={group}>
+            <span className="field-group">{group}</span>
+            {(["x", "y", "z"] as const).map((axis) => (
+              <NumField
+                key={axis}
+                label={axis}
+                value={look[group][axis]}
+                step={0.05}
+                onCommit={(v) => setLook({ [group]: { ...look[group], [axis]: v } } as Partial<LookSettings>)}
+              />
+            ))}
+          </div>
+        ))}
+        <h4>Bloom</h4>
+        <ToggleField label="bloom" value={look.bloom.enabled} onCommit={(v) => setLook({ bloom: { ...look.bloom, enabled: v } })} />
+        {look.bloom.enabled && (
+          <>
+            <SliderField label="threshold" value={look.bloom.threshold} min={0} max={2} step={0.01} onCommit={(v) => setLook({ bloom: { ...look.bloom, threshold: v } })} />
+            <SliderField label="intensity" value={look.bloom.intensity} min={0} max={2} step={0.01} onCommit={(v) => setLook({ bloom: { ...look.bloom, intensity: v } })} />
+            <SliderField label="radius" value={look.bloom.radius} min={0.5} max={8} step={0.1} onCommit={(v) => setLook({ bloom: { ...look.bloom, radius: v } })} />
+          </>
+        )}
+        <h4>Fog</h4>
+        <ToggleField label="fog" value={fog !== null} onCommit={(v) => setLook({ fog: v ? defaultFog() : null })} />
+        {fog && (
+          <>
+            <label className="field">
+              <span>fog mode</span>
+              <select
+                value={fog.mode}
+                onChange={(e) => setLook({ fog: { ...fog, mode: e.target.value as "Linear" | "Exponential" } })}
+              >
+                <option>Linear</option>
+                <option>Exponential</option>
+              </select>
+            </label>
+            <ColorField label="fog color" value={fog.color} onCommit={(color) => setLook({ fog: { ...fog, color } })} />
+            <NumField label="fog near" value={fog.near} step={0.5} onCommit={(v) => setLook({ fog: { ...fog, near: v } })} />
+            <NumField label="fog far" value={fog.far} step={0.5} onCommit={(v) => setLook({ fog: { ...fog, far: v } })} />
+            <NumField label="fog density" value={fog.density} step={0.01} onCommit={(v) => setLook({ fog: { ...fog, density: v } })} />
+          </>
+        )}
+        <p className="muted">
+          Applies to {props.isV4 ? `scene ${props.sceneIndex + 1} (${props.sceneName})` : "this project"}.
+          Preview profile skips post-processing.
+        </p>
+      </>
     );
   } else if (selection?.kind === "project") {
     title = "Project settings";

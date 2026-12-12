@@ -92,6 +92,8 @@ pub struct Node {
 pub enum AlphaMode {
     Opaque,
     Mask { cutoff: f32 },
+    /// Wave 3: alpha-blend transparency, sorted back-to-front.
+    Blend,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -103,6 +105,11 @@ pub struct Material {
     pub base_color_texture: Option<usize>,
     pub double_sided: bool,
     pub alpha_mode: AlphaMode,
+    /// Wave 3 PBR factors (glTF defaults metallic 1, roughness 1
+    /// when the file omits them; Fox ships 0 / 0.58).
+    pub metallic: f32,
+    pub roughness: f32,
+    pub emissive: [f32; 3],
 }
 
 #[derive(Debug, Clone, PartialEq)]

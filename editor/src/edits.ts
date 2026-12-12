@@ -1,5 +1,5 @@
 import { hasScenes, totalDuration } from "./scenes";
-import type { Edit, Project, Scene, WordTiming } from "./types";
+import { normalizeLook, type Edit, type LookSettings, type Project, type Scene, type WordTiming } from "./types";
 
 // Demo-mode edit application: mirrors rm-editor-bridge::apply_edit
 // operation for operation, in-memory. The Tauri app never uses
@@ -169,6 +169,7 @@ function ensureScenes(next: Project): Scene[] {
     layers: next.layers,
     transitions: next.transitions,
     groups: [],
+    look: next.look,
   };
   next.scenes = [scene];
   next.sequence_transitions = next.sequence_transitions ?? [];
@@ -194,6 +195,7 @@ function syncMirror(next: Project): void {
   next.subtitle_cues = first.subtitle_cues;
   next.layers = first.layers;
   next.transitions = first.transitions;
+  next.look = first.look;
   next.duration_frames = totalDuration(next);
   if (next.format_version < 4) next.format_version = 4;
 }
@@ -234,6 +236,7 @@ function applySceneEdit(next: Project, edit: SceneEdit): void {
         layers: [],
         transitions: [],
         groups: [],
+        look: JSON.parse(JSON.stringify(source.look ?? normalizeLook())) as Scene["look"],
       };
       scenes.push(scene);
       break;
@@ -360,7 +363,7 @@ function resolveByUid(
         if (index >= 0) return { scene, edit: { ...inner, index } as Edit };
       }
     }
-    if (e.type === "setObjectTransform" || e.type === "setObjectColor") {
+    if (e.type === "setObjectTransform" || e.type === "setObjectColor" || e.type === "setObjectMaterial") {
       const object = view.objects.find((o) => o.uid === uid);
       if (object) return { scene, edit: { ...inner, id: object.id } as Edit };
     }
@@ -372,8 +375,53 @@ function resolveByUid(
   throw new Error(`unknown entity uid '${uid}'`);
 }
 
+// Wave 3 range checks, mirroring rm-core Project::validate so
+// demo mode rejects what the Rust bridge would reject.
+function checkUnit(value: number, what: string): void {
+  if (!Number.isFinite(value) || value < 0 || value > 1) {
+    throw new Error(`${what} must be in [0, 1]`);
+  }
+}
+function checkColor(color: { r: number; g: number; b: number; a: number }, what: string): void {
+  for (const c of [color.r, color.g, color.b, color.a]) checkUnit(c, what);
+}
+function validateLook(look: LookSettings): void {
+  const bad = () => {
+    throw new Error("look settings out of range (exposure/saturation/contrast/gamma/vignette/bloom)");
+  };
+  if (!Number.isFinite(look.exposure) || look.exposure <= 0) bad();
+  if (!Number.isFinite(look.saturation) || look.saturation < 0) bad();
+  if (!Number.isFinite(look.contrast) || look.contrast < 0) bad();
+  for (const v of [look.lift, look.gain]) {
+    if (![v.x, v.y, v.z].every(Number.isFinite)) bad();
+  }
+  if (![look.gamma.x, look.gamma.y, look.gamma.z].every((c) => Number.isFinite(c) && c > 0)) bad();
+  checkUnit(look.vignette, "vignette");
+  if (!Number.isFinite(look.bloom.threshold) || look.bloom.threshold < 0) bad();
+  if (!Number.isFinite(look.bloom.intensity) || look.bloom.intensity < 0) bad();
+  if (!Number.isFinite(look.bloom.radius) || look.bloom.radius < 0.5 || look.bloom.radius > 8) bad();
+  if (look.fog) {
+    checkColor(look.fog.color, "fog color");
+    if (
+      !Number.isFinite(look.fog.near) ||
+      !Number.isFinite(look.fog.far) ||
+      look.fog.near < 0 ||
+      look.fog.far <= look.fog.near ||
+      !Number.isFinite(look.fog.density) ||
+      look.fog.density < 0
+    ) {
+      throw new Error("fog settings invalid (need 0 <= near < far, density >= 0)");
+    }
+  }
+}
+
 export function applyEditDemo(project: Project, editInput: Edit): Project {
   const next = clone(project);
+  if (editInput.type === "setLook" && hasScenes(next)) {
+    throw new Error(
+      "setLook on a multi-scene project must be wrapped in inScene (each scene carries its own look)",
+    );
+  }
   if (isSceneEdit(editInput)) {
     applySceneEdit(next, editInput);
     syncMirror(next);
@@ -413,6 +461,7 @@ export function applyEditDemo(project: Project, editInput: Edit): Project {
     next.subtitle_cues = scene.subtitle_cues;
     next.layers = scene.layers;
     next.transitions = scene.transitions;
+    next.look = scene.look;
   } else if (sceneIndex !== undefined && sceneIndex !== 0) {
     throw new Error(`scene index ${sceneIndex} out of range (1 items)`);
   }
@@ -644,6 +693,32 @@ export function applyEditDemo(project: Project, editInput: Edit): Project {
       const object = next.objects.find((o) => o.id === edit.id);
       if (!object) throw new Error(`unknown object '${edit.id}'`);
       object.material.base_color = edit.color;
+      break;
+    }
+    case "setObjectMaterial": {
+      const object = next.objects.find((o) => o.id === edit.id);
+      if (!object) throw new Error(`unknown object '${edit.id}'`);
+      checkUnit(edit.metallic, "metallic");
+      checkUnit(edit.roughness, "roughness");
+      checkUnit(edit.alpha_cutoff, "alpha_cutoff");
+      checkColor(edit.emissive, "emissive");
+      Object.assign(object.material, {
+        metallic: edit.metallic,
+        roughness: edit.roughness,
+        emissive: edit.emissive,
+        alpha_mode: edit.alpha_mode,
+        alpha_cutoff: edit.alpha_cutoff,
+        double_sided: edit.double_sided,
+        cast_shadow: edit.cast_shadow,
+        receive_shadow: edit.receive_shadow,
+      });
+      break;
+    }
+    case "setLook": {
+      const look = normalizeLook(edit.look);
+      validateLook(look);
+      next.look = look;
+      if (scene) scene.look = look;
       break;
     }
     case "setCharacterTransform": {

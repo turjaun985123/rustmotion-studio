@@ -193,6 +193,74 @@ pub struct DirectionalLight {
     pub color: Color,
     #[serde(default = "one")]
     pub intensity: f32,
+    /// Wave 3: directional shadow mapping (off by default so
+    /// pre-Wave-3 projects render byte-identically).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub cast_shadow: bool,
+    #[serde(default = "default_shadow_bias", skip_serializing_if = "is_default_shadow_bias")]
+    pub shadow_bias: f32,
+    /// Half-extent (world units) of the orthographic shadow camera.
+    #[serde(default = "default_shadow_extent", skip_serializing_if = "is_default_shadow_extent")]
+    pub shadow_extent: f32,
+}
+fn is_false(v: &bool) -> bool { !*v }
+fn default_shadow_bias() -> f32 { 0.0005 }
+fn is_default_shadow_bias(v: &f32) -> bool { *v == default_shadow_bias() }
+fn default_shadow_extent() -> f32 { 8.0 }
+fn is_default_shadow_extent(v: &f32) -> bool { *v == default_shadow_extent() }
+
+/// Wave 3 point light: position, color, intensity, range
+/// (distance at which contribution reaches zero; 0 = infinite
+/// with inverse-square falloff only).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PointLight {
+    #[serde(default, skip_serializing_if = "uid_is_empty")]
+    pub uid: String,
+    #[serde(default)]
+    pub id: String,
+    pub position: Vec3,
+    #[serde(default)]
+    pub color: Color,
+    #[serde(default = "one")]
+    pub intensity: f32,
+    #[serde(default)]
+    pub range: f32,
+}
+
+/// Wave 3 spot light: cone around `direction` (direction the
+/// light shines toward), angles in degrees.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SpotLight {
+    #[serde(default, skip_serializing_if = "uid_is_empty")]
+    pub uid: String,
+    #[serde(default)]
+    pub id: String,
+    pub position: Vec3,
+    pub direction: Vec3,
+    #[serde(default)]
+    pub color: Color,
+    #[serde(default = "one")]
+    pub intensity: f32,
+    #[serde(default)]
+    pub range: f32,
+    #[serde(default = "default_inner_cone")]
+    pub inner_cone_degrees: f32,
+    #[serde(default = "default_outer_cone")]
+    pub outer_cone_degrees: f32,
+}
+fn default_inner_cone() -> f32 { 20.0 }
+fn default_outer_cone() -> f32 { 35.0 }
+
+/// Wave 3 hemisphere ambient: sky color from above, ground
+/// color from below, blended by the surface normal.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HemisphereLight {
+    #[serde(default)]
+    pub sky_color: Color,
+    #[serde(default)]
+    pub ground_color: Color,
+    #[serde(default = "default_ambient_intensity")]
+    pub intensity: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -222,6 +290,12 @@ pub struct Lights {
     pub directional: Option<DirectionalLight>,
     #[serde(default)]
     pub ambient: AmbientLight,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub point: Vec<PointLight>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spot: Vec<SpotLight>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hemisphere: Option<HemisphereLight>,
 }
 
 /// Primitive geometry kinds in the data model. Cube, plane, and
@@ -258,10 +332,230 @@ impl Default for Transform {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+/// Material alpha behavior (Wave 3). `Blend` draws in the
+/// transparent pass, sorted back-to-front, depth-write off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum MaterialAlphaMode {
+    #[default]
+    Opaque,
+    Mask,
+    Blend,
+}
+
+/// Versioned material schema (RM-0201): legacy diffuse by
+/// default; metallic/roughness/emissive feed the PBR path when
+/// the project look enables it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Material {
     #[serde(default)]
     pub base_color: Color,
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub metallic: f32,
+    #[serde(default = "default_roughness", skip_serializing_if = "is_default_roughness")]
+    pub roughness: f32,
+    #[serde(default = "black_color", skip_serializing_if = "is_black")]
+    pub emissive: Color,
+    #[serde(default, skip_serializing_if = "is_opaque")]
+    pub alpha_mode: MaterialAlphaMode,
+    #[serde(default = "default_alpha_cutoff", skip_serializing_if = "is_default_alpha_cutoff")]
+    pub alpha_cutoff: f32,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub double_sided: bool,
+    #[serde(default = "default_true", skip_serializing_if = "is_true")]
+    pub cast_shadow: bool,
+    #[serde(default = "default_true", skip_serializing_if = "is_true")]
+    pub receive_shadow: bool,
+}
+fn is_zero_f32(v: &f32) -> bool { *v == 0.0 }
+fn default_roughness() -> f32 { 0.85 }
+fn is_default_roughness(v: &f32) -> bool { *v == default_roughness() }
+fn black_color() -> Color { Color::new(0.0, 0.0, 0.0, 1.0) }
+fn is_black(c: &Color) -> bool { c.r == 0.0 && c.g == 0.0 && c.b == 0.0 }
+fn is_opaque(m: &MaterialAlphaMode) -> bool { *m == MaterialAlphaMode::Opaque }
+fn default_alpha_cutoff() -> f32 { 0.5 }
+fn is_default_alpha_cutoff(v: &f32) -> bool { *v == default_alpha_cutoff() }
+fn is_true(v: &bool) -> bool { *v }
+impl Default for Material {
+    fn default() -> Self {
+        Material {
+            base_color: Color::default(),
+            metallic: 0.0,
+            roughness: default_roughness(),
+            emissive: black_color(),
+            alpha_mode: MaterialAlphaMode::Opaque,
+            alpha_cutoff: default_alpha_cutoff(),
+            double_sided: false,
+            cast_shadow: true,
+            receive_shadow: true,
+        }
+    }
+}
+
+/// Fog model (Wave 3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum FogMode {
+    #[default]
+    Linear,
+    Exponential,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Fog {
+    #[serde(default)]
+    pub mode: FogMode,
+    #[serde(default)]
+    pub color: Color,
+    #[serde(default = "default_fog_near")]
+    pub near: f32,
+    #[serde(default = "default_fog_far")]
+    pub far: f32,
+    #[serde(default = "default_fog_density")]
+    pub density: f32,
+}
+fn default_fog_near() -> f32 { 8.0 }
+fn default_fog_far() -> f32 { 40.0 }
+fn default_fog_density() -> f32 { 0.03 }
+impl Default for Fog {
+    fn default() -> Self {
+        Fog { mode: FogMode::Linear, color: Color::new(0.5, 0.6, 0.7, 1.0),
+              near: default_fog_near(), far: default_fog_far(), density: default_fog_density() }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum ToneMapping {
+    #[default]
+    None,
+    Aces,
+    Reinhard,
+}
+impl ToneMapping {
+    pub fn parse(text: &str) -> Result<ToneMapping, String> {
+        match text.to_ascii_lowercase().as_str() {
+            "none" => Ok(ToneMapping::None),
+            "aces" => Ok(ToneMapping::Aces),
+            "reinhard" => Ok(ToneMapping::Reinhard),
+            other => Err(format!("unknown tone mapping '{other}' (expected none|aces|reinhard)")),
+        }
+    }
+    pub fn as_str(&self) -> &'static str {
+        match self { ToneMapping::None => "none", ToneMapping::Aces => "aces", ToneMapping::Reinhard => "reinhard" }
+    }
+}
+
+/// Render quality profile (Wave 3): preview/standard/film map
+/// to resolution scale, shadow-map size, MSAA samples, and
+/// whether post-processing runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum RenderProfile {
+    Preview,
+    #[default]
+    Standard,
+    Film,
+}
+impl RenderProfile {
+    pub fn parse(text: &str) -> Result<RenderProfile, String> {
+        match text.to_ascii_lowercase().as_str() {
+            "preview" => Ok(RenderProfile::Preview),
+            "standard" => Ok(RenderProfile::Standard),
+            "film" => Ok(RenderProfile::Film),
+            other => Err(format!("unknown render profile '{other}' (expected preview|standard|film)")),
+        }
+    }
+    pub fn as_str(&self) -> &'static str {
+        match self { RenderProfile::Preview => "preview", RenderProfile::Standard => "standard", RenderProfile::Film => "film" }
+    }
+    pub fn resolution_scale(&self) -> f32 {
+        match self { RenderProfile::Preview => 0.5, _ => 1.0 }
+    }
+    pub fn shadow_map_size(&self) -> u32 {
+        match self { RenderProfile::Preview => 512, RenderProfile::Standard => 1024, RenderProfile::Film => 2048 }
+    }
+    pub fn msaa_samples(&self) -> u32 {
+        match self { RenderProfile::Film => 4, _ => 1 }
+    }
+    pub fn post_enabled(&self) -> bool {
+        !matches!(self, RenderProfile::Preview)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct BloomSettings {
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub enabled: bool,
+    #[serde(default = "default_bloom_threshold")]
+    pub threshold: f32,
+    #[serde(default = "default_bloom_intensity")]
+    pub intensity: f32,
+    /// Blur radius in half-resolution texels (1..=8).
+    #[serde(default = "default_bloom_radius")]
+    pub radius: f32,
+}
+fn default_bloom_threshold() -> f32 { 0.8 }
+fn default_bloom_intensity() -> f32 { 0.6 }
+fn default_bloom_radius() -> f32 { 3.0 }
+impl Default for BloomSettings {
+    fn default() -> Self {
+        BloomSettings { enabled: false, threshold: default_bloom_threshold(),
+                        intensity: default_bloom_intensity(), radius: default_bloom_radius() }
+    }
+}
+
+/// Project/scene look (Wave 3): PBR toggle, tone mapping,
+/// exposure, lift/gamma/gain + saturation/contrast grading,
+/// bloom, vignette, fog, render profile. Defaults reproduce
+/// the pre-Wave-3 legacy image exactly.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct LookSettings {
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub pbr_enabled: bool,
+    #[serde(default)]
+    pub tone_mapping: ToneMapping,
+    #[serde(default = "one")]
+    pub exposure: f32,
+    #[serde(default = "one")]
+    pub saturation: f32,
+    #[serde(default = "one")]
+    pub contrast: f32,
+    #[serde(default)]
+    pub lift: Vec3,
+    #[serde(default = "default_gamma")]
+    pub gamma: Vec3,
+    #[serde(default = "default_gamma")]
+    pub gain: Vec3,
+    #[serde(default)]
+    pub bloom: BloomSettings,
+    #[serde(default)]
+    pub vignette: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fog: Option<Fog>,
+    #[serde(default)]
+    pub render_profile: RenderProfile,
+}
+fn default_gamma() -> Vec3 { Vec3::ONE }
+impl Default for LookSettings {
+    fn default() -> Self {
+        LookSettings {
+            pbr_enabled: false, tone_mapping: ToneMapping::None, exposure: 1.0,
+            saturation: 1.0, contrast: 1.0, lift: Vec3::ZERO, gamma: Vec3::ONE,
+            gain: Vec3::ONE, bloom: BloomSettings::default(), vignette: 0.0,
+            fog: None, render_profile: RenderProfile::Standard,
+        }
+    }
+}
+impl LookSettings {
+    /// True when any Wave 3 advanced path is requested; false
+    /// keeps the exact legacy pipeline (golden-stable).
+    pub fn advanced(&self, lights: &Lights) -> bool {
+        self.pbr_enabled
+            || self.tone_mapping != ToneMapping::None
+            || self.exposure != 1.0 || self.saturation != 1.0 || self.contrast != 1.0
+            || self.lift != Vec3::ZERO || self.gamma != Vec3::ONE || self.gain != Vec3::ONE
+            || self.bloom.enabled || self.vignette != 0.0 || self.fog.is_some()
+            || !lights.point.is_empty() || !lights.spot.is_empty()
+            || lights.hemisphere.is_some()
+            || lights.directional.as_ref().is_some_and(|d| d.cast_shadow)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1096,6 +1390,9 @@ pub struct Scene {
     pub transitions: Vec<Transition>,
     #[serde(default)]
     pub groups: Vec<Group>,
+    /// Wave 3 look (PBR/post/fog/profile).
+    #[serde(default)]
+    pub look: LookSettings,
 }
 
 impl Scene {
@@ -1119,6 +1416,7 @@ impl Scene {
             layers: Vec::new(),
             transitions: Vec::new(),
             groups: Vec::new(),
+            look: LookSettings::default(),
         }
     }
 }
@@ -1206,6 +1504,10 @@ pub struct Project {
     /// Explicit asset inventory with content hashes (format v4+).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub assets: Vec<AssetRef>,
+    /// Wave 3 look for the single-scene form (multi-scene
+    /// projects carry look per scene).
+    #[serde(default)]
+    pub look: LookSettings,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -1482,6 +1784,49 @@ impl Project {
         if !ambient.color.is_valid() || !ambient.intensity.is_finite() || ambient.intensity < 0.0 {
             return bad("ambient light color/intensity invalid".into());
         }
+        for light in &self.lights.point {
+            if !light.position.is_finite() || !light.color.is_valid()
+                || !light.intensity.is_finite() || light.intensity < 0.0
+                || !light.range.is_finite() || light.range < 0.0 {
+                return bad(format!("point light '{}' invalid (position/color/intensity/range)", light.id));
+            }
+        }
+        for light in &self.lights.spot {
+            if !light.position.is_finite() || !light.direction.is_finite()
+                || (light.direction.x == 0.0 && light.direction.y == 0.0 && light.direction.z == 0.0)
+                || !light.color.is_valid() || !light.intensity.is_finite() || light.intensity < 0.0
+                || !light.range.is_finite() || light.range < 0.0
+                || !(0.0..=90.0).contains(&light.inner_cone_degrees)
+                || !(0.0..=90.0).contains(&light.outer_cone_degrees)
+                || light.inner_cone_degrees > light.outer_cone_degrees {
+                return bad(format!("spot light '{}' invalid (direction/cone/range)", light.id));
+            }
+        }
+        if let Some(dir) = &self.lights.directional {
+            if !dir.shadow_bias.is_finite() || dir.shadow_bias < 0.0
+                || !dir.shadow_extent.is_finite() || dir.shadow_extent <= 0.0 {
+                return bad("directional shadow_bias/shadow_extent invalid".into());
+            }
+        }
+        let look = &self.look;
+        if !look.exposure.is_finite() || look.exposure <= 0.0
+            || !look.saturation.is_finite() || look.saturation < 0.0
+            || !look.contrast.is_finite() || look.contrast < 0.0
+            || !look.lift.is_finite() || !look.gain.is_finite()
+            || !look.gamma.is_finite() || look.gamma.x <= 0.0 || look.gamma.y <= 0.0 || look.gamma.z <= 0.0
+            || !(0.0..=1.0).contains(&look.vignette)
+            || !look.bloom.threshold.is_finite() || look.bloom.threshold < 0.0
+            || !look.bloom.intensity.is_finite() || look.bloom.intensity < 0.0
+            || !(0.5..=8.0).contains(&look.bloom.radius) {
+            return bad("look settings out of range (exposure/saturation/contrast/gamma/vignette/bloom)".into());
+        }
+        if let Some(fog) = &look.fog {
+            if !fog.color.is_valid() || !fog.near.is_finite() || !fog.far.is_finite()
+                || fog.near < 0.0 || fog.far <= fog.near
+                || !fog.density.is_finite() || fog.density < 0.0 {
+                return bad("fog settings invalid (need 0 <= near < far, density >= 0)".into());
+            }
+        }
 
         let mut ids = HashSet::new();
         for object in &self.objects {
@@ -1505,6 +1850,15 @@ impl Project {
             if !object.material.base_color.is_valid() {
                 return bad(format!(
                     "object '{}' base_color components must be in [0, 1]",
+                    object.id
+                ));
+            }
+            let m = &object.material;
+            if !(0.0..=1.0).contains(&m.metallic) || !(0.0..=1.0).contains(&m.roughness)
+                || !(0.0..=1.0).contains(&m.alpha_cutoff)
+                || ![m.emissive.r, m.emissive.g, m.emissive.b].iter().all(|c| c.is_finite() && *c >= 0.0) {
+                return bad(format!(
+                    "object '{}' material metallic/roughness/alpha_cutoff must be in [0, 1] and emissive valid",
                     object.id
                 ));
             }
@@ -2235,7 +2589,30 @@ impl Project {
             scenes: Vec::new(),
             sequence_transitions: Vec::new(),
             assets: self.assets.clone(),
+            look: scene.look,
         }
+    }
+
+    /// Chapter markers from scene boundaries (Wave 3): one per
+    /// scene at its global start time. Single-scene projects
+    /// return one chapter at 0 with the project name.
+    pub fn chapters(&self) -> Vec<(f64, String)> {
+        if self.scenes.is_empty() {
+            return vec![(0.0, self.name.clone())];
+        }
+        let starts = self.scene_starts();
+        self.scenes
+            .iter()
+            .enumerate()
+            .map(|(i, scene)| {
+                let title = if scene.name.trim().is_empty() {
+                    scene.id.clone()
+                } else {
+                    scene.name.clone()
+                };
+                (starts[i] as f64 / self.fps as f64, title)
+            })
+            .collect()
     }
 
     /// Every non-empty entity UID in the project.
@@ -2578,6 +2955,7 @@ impl Project {
                 layers: std::mem::take(&mut project.layers),
                 transitions: std::mem::take(&mut project.transitions),
                 groups: std::mem::take(&mut project.groups),
+                look: project.look,
             };
             project.scenes = vec![scene];
         }
@@ -3476,5 +3854,69 @@ mod tests {
         project.assets[0].path = "audio/gone.wav".to_string();
         assert!(!project.verify_assets(&dir).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn wave3_look_and_material_defaults_are_legacy() {
+        // Pre-Wave-3 RON (no look/material fields) parses with
+        // legacy defaults: advanced() must be false so golden
+        // frames stay byte-identical.
+        let project = Project::from_ron(V3).expect("v3 parses");
+        assert!(!project.look.advanced(&project.lights));
+        assert_eq!(project.look.render_profile, RenderProfile::Standard);
+        let material = Material::default();
+        assert_eq!(material.metallic, 0.0);
+        assert_eq!(material.alpha_mode, MaterialAlphaMode::Opaque);
+        assert!(material.cast_shadow && material.receive_shadow);
+    }
+
+    #[test]
+    fn wave3_look_material_lights_round_trip_and_validate() {
+        let ron = r#"(
+            format_version: 4, name: "look", width: 640, height: 360,
+            fps: 30, duration_frames: 30,
+            lights: (
+                directional: Some((direction: (x: 0.0, y: 1.0, z: 0.0), cast_shadow: true)),
+                ambient: (intensity: 0.2),
+                point: [(id: "p", position: (x: 1.0, y: 2.0, z: 3.0), intensity: 10.0, range: 8.0)],
+                spot: [(id: "s", position: (x: 0.0, y: 3.0, z: 0.0),
+                        direction: (x: 0.0, y: -1.0, z: 0.0), intensity: 20.0)],
+                hemisphere: Some((intensity: 0.3)),
+            ),
+            look: (
+                pbr_enabled: true, tone_mapping: Aces, exposure: 1.2,
+                bloom: (enabled: true, threshold: 0.8, intensity: 0.6, radius: 3.0),
+                vignette: 0.2,
+                fog: Some((mode: Exponential, density: 0.04)),
+                render_profile: Film,
+            ),
+            objects: [(
+                id: "glass", kind: Cube,
+                material: (base_color: (r: 0.5, g: 0.7, b: 0.9, a: 0.3),
+                           metallic: 0.1, roughness: 0.1,
+                           emissive: (r: 1.5, g: 0.5, b: 0.0, a: 1.0),
+                           alpha_mode: Blend, double_sided: true),
+            )],
+        )"#;
+        let project = Project::from_ron(ron).expect("wave3 project parses");
+        assert!(project.look.advanced(&project.lights));
+        assert_eq!(project.look.render_profile.msaa_samples(), 4);
+        assert_eq!(project.lights.point.len(), 1);
+        assert_eq!(project.objects[0].material.alpha_mode, MaterialAlphaMode::Blend);
+        let text = project.to_ron().expect("serialize");
+        let reparsed = Project::from_ron(&text).expect("round trip");
+        assert_eq!(reparsed.look, project.look);
+        assert_eq!(reparsed.objects[0].material, project.objects[0].material);
+
+        // Invalid values are rejected, never clamped.
+        let bad = ron.replace("metallic: 0.1", "metallic: 1.5");
+        assert!(Project::from_ron(&bad).is_err());
+        let bad = ron.replace("exposure: 1.2", "exposure: 0.0");
+        assert!(Project::from_ron(&bad).is_err());
+        let bad = ron.replace("inner_cone_degrees", "inner_cone_degrees");
+        let _ = bad;
+        assert_eq!(RenderProfile::parse("film").unwrap(), RenderProfile::Film);
+        assert!(RenderProfile::parse("ultra").is_err());
+        assert_eq!(ToneMapping::parse("aces").unwrap(), ToneMapping::Aces);
     }
 }

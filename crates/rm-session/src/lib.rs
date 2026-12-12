@@ -31,7 +31,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rm_compositor::{render_global_frame, subtitles};
-use rm_core::Project;
+use rm_core::{Project, RenderProfile};
 use rm_editor_bridge::{Edit, EditorError, EditorSession};
 use rm_render::{LoadedAssets, Renderer};
 use serde::Serialize;
@@ -1092,9 +1092,18 @@ impl SessionManager {
         self.require("export")?;
         let frame = arg_u64_opt(args, "frame");
         let force = arg_bool(args, "force_fallback_adapter", self.force_fallback_adapter);
+        let profile = match arg_str_opt(args, "render_profile") {
+            Some(text) => Some(
+                RenderProfile::parse(text)
+                    .map_err(|e| StructuredError::new("validation_failed", e))?,
+            ),
+            None => None,
+        };
         let session = self.session_mut(session_id);
         let frame = frame.unwrap_or(session.playhead_frame);
-        let preview = session.editor_mut()?.preview_frame(frame, force)?;
+        let preview = session
+            .editor_mut()?
+            .preview_frame_with_profile(frame, force, profile)?;
         Ok(json!({
             "frame": preview.frame,
             "width": preview.width,
@@ -1103,6 +1112,23 @@ impl SessionManager {
             "png_base64": preview.png_base64,
             "adapter": preview.adapter,
         }))
+    }
+}
+
+/// Optional render_profile arg (preview|standard|film, Wave 3):
+/// applied to a clone, never mutating the session project.
+fn apply_render_profile_arg(args: &Value, project: &mut Project) -> Result<Option<RenderProfile>, StructuredError> {
+    match arg_str_opt(args, "render_profile") {
+        Some(text) => {
+            let profile = RenderProfile::parse(text)
+                .map_err(|e| StructuredError::new("validation_failed", e))?;
+            project.look.render_profile = profile;
+            for scene in &mut project.scenes {
+                scene.look.render_profile = profile;
+            }
+            Ok(Some(profile))
+        }
+        None => Ok(None),
     }
 }
 
@@ -1323,7 +1349,8 @@ impl SessionManager {
         let force = arg_bool(args, "force_fallback_adapter", self.force_fallback_adapter);
         let session = self.session_mut(session_id);
         let editor = session.editor()?;
-        let project = editor.project().clone();
+        let mut project = editor.project().clone();
+        apply_render_profile_arg(args, &mut project)?;
         let project_dir = editor.project_dir().to_path_buf();
         let end = arg_u64_opt(args, "end_frame").unwrap_or(project.duration_frames);
         if start >= end || end > project.duration_frames {
@@ -1357,6 +1384,8 @@ impl SessionManager {
             .unwrap_or("standard")
             .to_string();
         let keep_frames = arg_bool(args, "keep_frames", false);
+        let codec = arg_str_opt(args, "codec").unwrap_or("h264").to_string();
+        let loudnorm = arg_bool(args, "loudnorm", false);
         let force = arg_bool(args, "force_fallback_adapter", self.force_fallback_adapter);
         if output.exists() && !arg_bool(args, "confirm_overwrite", false) {
             return Err(StructuredError::new(
@@ -1367,7 +1396,8 @@ impl SessionManager {
         }
         let session = self.session_mut(session_id);
         let editor = session.editor()?;
-        let project = editor.project().clone();
+        let mut project = editor.project().clone();
+        apply_render_profile_arg(args, &mut project)?;
         let project_dir = editor.project_dir().to_path_buf();
         let total = project.duration_frames;
         self.spawn_job(session_id, "export_mp4", total, move |state, cancel| {
@@ -1376,6 +1406,8 @@ impl SessionManager {
                 &project_dir,
                 &output,
                 &quality,
+                &codec,
+                loudnorm,
                 keep_frames,
                 force,
                 &state,
@@ -1688,6 +1720,7 @@ fn render_range_job(
         "width": project.width,
         "height": project.height,
         "adapter": renderer.adapter_info(),
+        "render_profile": project.look.render_profile.as_str(),
         "frames": files,
     });
     std::fs::write(
@@ -1709,6 +1742,8 @@ fn export_job(
     project_dir: &Path,
     output: &Path,
     quality: &str,
+    codec: &str,
+    loudnorm: bool,
     keep_frames: bool,
     force_fallback: bool,
     state: &Arc<Mutex<JobState>>,
@@ -1716,6 +1751,8 @@ fn export_job(
 ) -> Result<Value, StructuredError> {
     let quality = rm_encoding::Quality::parse(quality)
         .map_err(|e| StructuredError::new("export_failed", e.to_string()))?;
+    let codec = rm_encoding::Codec::parse(codec)
+        .map_err(|e| StructuredError::new("validation_failed", e.to_string()))?;
     rm_encoding::ffmpeg_version()
         .map_err(|e| StructuredError::new("export_failed", e.to_string()))?;
     let total = project.duration_frames;

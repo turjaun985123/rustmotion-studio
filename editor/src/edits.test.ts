@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { demoProject } from "./demoProject";
 import { applyEditDemo, History } from "./edits";
+import { defaultFog, defaultLook, normalizeLook, normalizeMaterial } from "./types";
 
 describe("demo project", () => {
   it("carries the fox-dialogue timeline with Bangla cues", () => {
@@ -256,5 +257,136 @@ describe("scene edits (format v4)", () => {
     const forward = history.redo(backToOne!);
     expect(forward?.scenes).toHaveLength(2);
     expect(forward?.duration_frames).toBe(510);
+  });
+});
+
+describe("material and look edits (Wave 3)", () => {
+  const materialEdit = {
+    type: "setObjectMaterial",
+    id: "ground",
+    metallic: 0.9,
+    roughness: 0.25,
+    emissive: { r: 0.1, g: 0.2, b: 0.3, a: 1 },
+    alpha_mode: "Blend",
+    alpha_cutoff: 0.4,
+    double_sided: true,
+    cast_shadow: false,
+    receive_shadow: true,
+  } as const;
+
+  it("applies a material edit in-scene and by uid, base color untouched", () => {
+    const next = applyEditDemo(demoProject, {
+      type: "inScene",
+      scene: 0,
+      edit: materialEdit,
+    });
+    const ground = next.scenes?.[0].objects[0];
+    expect(ground?.material.metallic).toBe(0.9);
+    expect(ground?.material.roughness).toBe(0.25);
+    expect(ground?.material.emissive).toEqual({ r: 0.1, g: 0.2, b: 0.3, a: 1 });
+    expect(ground?.material.alpha_mode).toBe("Blend");
+    expect(ground?.material.double_sided).toBe(true);
+    expect(ground?.material.cast_shadow).toBe(false);
+    expect(ground?.material.base_color).toEqual(demoProject.objects[0].material.base_color);
+    // Scene-0 mirror follows; original untouched.
+    expect(next.objects[0].material.metallic).toBe(0.9);
+    expect(demoProject.objects[0].material.metallic).toBe(0);
+
+    const byUid = applyEditDemo(demoProject, {
+      type: "byUid",
+      uid: "obj-ground",
+      edit: { ...materialEdit, id: "stale", metallic: 0.5 },
+    });
+    expect(byUid.scenes?.[0].objects[0].material.metallic).toBe(0.5);
+  });
+
+  it("rejects out-of-range material values and unknown objects", () => {
+    expect(() =>
+      applyEditDemo(demoProject, { ...materialEdit, metallic: 1.5 }),
+    ).toThrow(/metallic must be in/);
+    expect(() =>
+      applyEditDemo(demoProject, { ...materialEdit, roughness: -0.1 }),
+    ).toThrow(/roughness must be in/);
+    expect(() =>
+      applyEditDemo(demoProject, {
+        ...materialEdit,
+        emissive: { r: 2, g: 0, b: 0, a: 1 },
+      }),
+    ).toThrow(/emissive must be in/);
+    expect(() =>
+      applyEditDemo(demoProject, { ...materialEdit, id: "nope" }),
+    ).toThrow(/unknown object/);
+  });
+
+  it("applies a look edit to the addressed scene only, with undo", () => {
+    const two = applyEditDemo(demoProject, { type: "duplicateScene", index: 0 });
+    const look = {
+      ...defaultLook(),
+      pbr_enabled: true,
+      tone_mapping: "Aces",
+      exposure: 1.4,
+      vignette: 0.35,
+      bloom: { enabled: true, threshold: 0.7, intensity: 0.9, radius: 4 },
+      fog: defaultFog(),
+      render_profile: "Film",
+    } as const;
+    const next = applyEditDemo(two, {
+      type: "inScene",
+      scene: 1,
+      edit: { type: "setLook", look },
+    });
+    expect(next.scenes?.[1].look).toEqual(look);
+    expect(normalizeLook(next.scenes?.[0].look)).toEqual(defaultLook());
+    // Mirror follows scene 0, so top-level look stays default.
+    expect(normalizeLook(next.look)).toEqual(defaultLook());
+
+    const history = new History();
+    history.push(two);
+    const back = history.undo(next);
+    expect(normalizeLook(back?.scenes?.[1].look)).toEqual(defaultLook());
+    expect(history.redo(back!)?.scenes?.[1].look).toEqual(look);
+  });
+
+  it("bare setLook works single-scene and is rejected multi-scene", () => {
+    const v3 = { ...demoProject, format_version: 3, scenes: undefined };
+    const next = applyEditDemo(v3, {
+      type: "setLook",
+      look: { ...defaultLook(), exposure: 1.25 },
+    });
+    expect(next.look?.exposure).toBe(1.25);
+    expect(() =>
+      applyEditDemo(demoProject, { type: "setLook", look: defaultLook() }),
+    ).toThrow(/wrapped in inScene/);
+  });
+
+  it("rejects invalid look values like rm-core validate", () => {
+    const inScene = (look: ReturnType<typeof defaultLook>) => () =>
+      applyEditDemo(demoProject, { type: "inScene", scene: 0, edit: { type: "setLook", look } });
+    expect(inScene({ ...defaultLook(), exposure: 0 })).toThrow(/look settings out of range/);
+    expect(inScene({ ...defaultLook(), vignette: 1.5 })).toThrow(/vignette must be in/);
+    expect(
+      inScene({ ...defaultLook(), bloom: { enabled: true, threshold: 0.8, intensity: 0.6, radius: 99 } }),
+    ).toThrow(/look settings out of range/);
+    expect(
+      inScene({ ...defaultLook(), fog: { ...defaultFog(), near: 10, far: 5 } }),
+    ).toThrow(/fog settings invalid/);
+  });
+
+  it("new scenes inherit the look; defaults normalize", () => {
+    const edited = applyEditDemo(demoProject, {
+      type: "inScene",
+      scene: 0,
+      edit: { type: "setLook", look: { ...defaultLook(), exposure: 1.6 } },
+    });
+    const two = applyEditDemo(edited, { type: "addScene", id: "scene-2", duration_frames: 60 });
+    expect(two.scenes?.[1].look?.exposure).toBe(1.6);
+    expect(normalizeLook()).toEqual(defaultLook());
+    expect(normalizeLook({ exposure: 2 }).bloom).toEqual(defaultLook().bloom);
+    expect(normalizeMaterial({ base_color: { r: 1, g: 1, b: 1, a: 1 } })).toMatchObject({
+      metallic: 0,
+      roughness: 0.85,
+      alpha_mode: "Opaque",
+      cast_shadow: true,
+    });
   });
 });

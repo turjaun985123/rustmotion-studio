@@ -12,6 +12,7 @@
 //! performs the sRGB encode on store. PNG bytes are sRGB.
 #![forbid(unsafe_code)]
 
+mod advanced;
 mod geometry;
 mod math;
 
@@ -21,7 +22,7 @@ use std::path::Path;
 use std::sync::mpsc;
 
 use rm_character::{AlphaMode, Model};
-use rm_core::{Project, Vec3};
+use rm_core::{MaterialAlphaMode, Project, Vec3};
 use serde::Serialize;
 
 use geometry::{primitive, Vertex};
@@ -223,27 +224,44 @@ impl LoadedAssets {
 }
 
 /// One draw call prepared on the CPU for a frame.
-struct DrawItem {
-    vertices: Vec<Vertex>,
-    indices: Vec<u32>,
-    model: Mat4,
-    base_color: [f32; 4],
+pub(crate) struct DrawItem {
+    pub(crate) vertices: Vec<Vertex>,
+    pub(crate) indices: Vec<u32>,
+    pub(crate) model: Mat4,
+    pub(crate) base_color: [f32; 4],
     /// Negative disables alpha-mask discard.
-    alpha_cutoff: f32,
-    double_sided: bool,
+    pub(crate) alpha_cutoff: f32,
+    pub(crate) double_sided: bool,
     /// (character id, texture index) into the texture cache.
-    texture_key: Option<(String, usize)>,
+    pub(crate) texture_key: Option<(String, usize)>,
+    // Wave 3 material/render state.
+    pub(crate) metallic: f32,
+    pub(crate) roughness: f32,
+    pub(crate) emissive: [f32; 3],
+    pub(crate) transparent: bool,
+    pub(crate) cast_shadow: bool,
+    pub(crate) receive_shadow: bool,
+    /// World-space centroid (model translation) for sorting.
+    pub(crate) centroid: Vec3,
 }
 
 pub struct Renderer {
-    device: wgpu::Device,
-    queue: wgpu::Queue,
+    pub(crate) device: wgpu::Device,
+    pub(crate) queue: wgpu::Queue,
     pipeline: wgpu::RenderPipeline,
     pipeline_double_sided: wgpu::RenderPipeline,
-    bind_group_layout: wgpu::BindGroupLayout,
-    white_texture_view: wgpu::TextureView,
-    sampler: wgpu::Sampler,
+    pipeline_blend: wgpu::RenderPipeline,
+    pipeline_blend_double_sided: wgpu::RenderPipeline,
+    pub(crate) bind_group_layout: wgpu::BindGroupLayout,
+    pub(crate) white_texture_view: wgpu::TextureView,
+    pub(crate) sampler: wgpu::Sampler,
     texture_cache: RefCell<HashMap<(String, usize, u64), wgpu::TextureView>>,
+    /// Wave 3 persistent GPU resources: render targets keyed by
+    /// (width, height, format tag, samples) and a buffer pool,
+    /// reused across frames instead of recreated per frame.
+    pub(crate) target_cache: RefCell<HashMap<(u32, u32, u32, u32), wgpu::Texture>>,
+    pub(crate) buffer_pool: RefCell<Vec<wgpu::Buffer>>,
+    pub(crate) advanced_pipelines: RefCell<Option<advanced::AdvancedPipelines>>,
     adapter: AdapterInfo,
 }
 
@@ -375,7 +393,7 @@ impl Renderer {
             },
         ];
 
-        let make_pipeline = |label: &str, cull_mode: Option<wgpu::Face>| {
+        let make_pipeline = |label: &str, cull_mode: Option<wgpu::Face>, blend: bool| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 cache: None,
                 label: Some(label),
@@ -395,7 +413,11 @@ impl Renderer {
                     entry_point: Some("fs_main"),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: TARGET_FORMAT,
-                        blend: None,
+                        blend: if blend {
+                            Some(wgpu::BlendState::ALPHA_BLENDING)
+                        } else {
+                            None
+                        },
                         write_mask: wgpu::ColorWrites::ALL,
                     })],
                     compilation_options: Default::default(),
@@ -408,7 +430,7 @@ impl Renderer {
                 },
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: DEPTH_FORMAT,
-                    depth_write_enabled: Some(true),
+                    depth_write_enabled: Some(!blend),
                     depth_compare: Some(wgpu::CompareFunction::Less),
                     stencil: Default::default(),
                     bias: Default::default(),
@@ -417,8 +439,13 @@ impl Renderer {
                 multiview_mask: None,
             })
         };
-        let pipeline = make_pipeline("rustmotion pipeline", Some(wgpu::Face::Back));
-        let pipeline_double_sided = make_pipeline("rustmotion pipeline double-sided", None);
+        let pipeline = make_pipeline("rustmotion pipeline", Some(wgpu::Face::Back), false);
+        let pipeline_double_sided =
+            make_pipeline("rustmotion pipeline double-sided", None, false);
+        let pipeline_blend =
+            make_pipeline("rustmotion pipeline blend", Some(wgpu::Face::Back), true);
+        let pipeline_blend_double_sided =
+            make_pipeline("rustmotion pipeline blend double-sided", None, true);
 
         // 1x1 white texture bound for untextured draws.
         let white_texture = device.create_texture(&wgpu::TextureDescriptor {
@@ -470,10 +497,15 @@ impl Renderer {
             queue,
             pipeline,
             pipeline_double_sided,
+            pipeline_blend,
+            pipeline_blend_double_sided,
             bind_group_layout,
             white_texture_view,
             sampler,
             texture_cache: RefCell::new(HashMap::new()),
+            target_cache: RefCell::new(HashMap::new()),
+            buffer_pool: RefCell::new(Vec::new()),
+            advanced_pipelines: RefCell::new(None),
             adapter: adapter_info,
         })
     }
@@ -559,6 +591,7 @@ impl Renderer {
             let transform = project.evaluated_transform(object, frame);
             let mesh = primitive(object.kind);
             let base = object.material.base_color;
+            let m = &object.material;
             items.push(DrawItem {
                 vertices: mesh.vertices,
                 indices: mesh.indices,
@@ -568,9 +601,19 @@ impl Renderer {
                     transform.scale,
                 ),
                 base_color: [base.r, base.g, base.b, base.a],
-                alpha_cutoff: -1.0,
-                double_sided: false,
+                alpha_cutoff: match m.alpha_mode {
+                    MaterialAlphaMode::Mask => m.alpha_cutoff,
+                    _ => -1.0,
+                },
+                double_sided: m.double_sided,
                 texture_key: None,
+                metallic: m.metallic,
+                roughness: m.roughness,
+                emissive: [m.emissive.r, m.emissive.g, m.emissive.b],
+                transparent: m.alpha_mode == MaterialAlphaMode::Blend,
+                cast_shadow: m.cast_shadow,
+                receive_shadow: m.receive_shadow,
+                centroid: transform.position,
             });
         }
         for character in &project.characters {
@@ -597,20 +640,25 @@ impl Renderer {
                 let material = primitive
                     .material
                     .and_then(|index| model.materials.get(index));
-                let (base_color, alpha_cutoff, double_sided, texture_key) = match material {
-                    Some(material) => (
-                        material.base_color,
-                        match material.alpha_mode {
-                            AlphaMode::Opaque => -1.0,
-                            AlphaMode::Mask { cutoff } => cutoff,
-                        },
-                        material.double_sided,
-                        material
-                            .base_color_texture
-                            .map(|index| (character.id.clone(), index)),
-                    ),
-                    None => ([1.0, 1.0, 1.0, 1.0], -1.0, false, None),
-                };
+                let (base_color, alpha_cutoff, double_sided, texture_key, metallic, roughness, emissive, transparent) =
+                    match material {
+                        Some(material) => (
+                            material.base_color,
+                            match material.alpha_mode {
+                                AlphaMode::Opaque | AlphaMode::Blend => -1.0,
+                                AlphaMode::Mask { cutoff } => cutoff,
+                            },
+                            material.double_sided,
+                            material
+                                .base_color_texture
+                                .map(|index| (character.id.clone(), index)),
+                            material.metallic,
+                            material.roughness,
+                            material.emissive,
+                            material.alpha_mode == AlphaMode::Blend,
+                        ),
+                        None => ([1.0, 1.0, 1.0, 1.0], -1.0, false, None, 0.0, 0.85, [0.0; 3], false),
+                    };
                 items.push(DrawItem {
                     vertices: primitive
                         .vertices
@@ -628,10 +676,93 @@ impl Renderer {
                     alpha_cutoff,
                     double_sided,
                     texture_key,
+                    metallic,
+                    roughness,
+                    emissive,
+                    transparent,
+                    cast_shadow: true,
+                    receive_shadow: true,
+                    centroid: world.position,
                 });
             }
         }
         Ok(items)
+    }
+
+    /// Persistent render target from the cache (Wave 3): same
+    /// size/format/samples reuses the GPU texture across frames.
+    pub(crate) fn cached_target(
+        &self,
+        width: u32,
+        height: u32,
+        format: wgpu::TextureFormat,
+        format_tag: u32,
+        samples: u32,
+        usage: wgpu::TextureUsages,
+    ) -> wgpu::Texture {
+        let key = (width, height, format_tag, samples);
+        if let Some(texture) = self.target_cache.borrow().get(&key) {
+            return texture.clone();
+        }
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("rustmotion cached target"),
+            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: samples,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage,
+            view_formats: &[],
+        });
+        self.target_cache.borrow_mut().insert(key, texture.clone());
+        texture
+    }
+
+    /// Buffer from the pool (Wave 3), filled with `data`. Return
+    /// it with `return_buffer` after submit.
+    pub(crate) fn pooled_buffer(&self, usage: wgpu::BufferUsages, data: &[u8]) -> wgpu::Buffer {
+        let needed = (data.len() as u64).max(4);
+        let mut pool = self.buffer_pool.borrow_mut();
+        let index = pool.iter().position(|b| b.size() >= needed && b.usage() == usage);
+        let buffer = match index {
+            Some(i) => pool.swap_remove(i),
+            None => self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("rustmotion pooled buffer"),
+                size: needed,
+                usage,
+                mapped_at_creation: false,
+            }),
+        };
+        drop(pool);
+        self.queue.write_buffer(&buffer, 0, data);
+        buffer
+    }
+
+    pub(crate) fn return_buffer(&self, buffer: wgpu::Buffer) {
+        let mut pool = self.buffer_pool.borrow_mut();
+        if pool.len() < 64 {
+            pool.push(buffer);
+        }
+    }
+
+    pub(crate) fn texture_view_pub(
+        &self,
+        assets: &LoadedAssets,
+        key: &Option<(String, usize)>,
+    ) -> wgpu::TextureView {
+        match key {
+            Some(key) => self.texture_view(assets, key),
+            None => self.white_texture_view.clone(),
+        }
+    }
+
+    pub(crate) fn prepare_items_pub(
+        &self,
+        project: &Project,
+        assets: &LoadedAssets,
+        frame: u64,
+    ) -> Result<Vec<DrawItem>, RenderError> {
+        self.prepare_draw_items(project, assets, frame)
     }
 
     /// Render one exact frame at the given resolution. Projects
@@ -655,39 +786,31 @@ impl Renderer {
         width: u32,
         height: u32,
     ) -> Result<RenderedFrame, RenderError> {
+        if project.look.advanced(&project.lights) {
+            return advanced::render_advanced(self, project, assets, frame, width, height);
+        }
         let device = &self.device;
-        let items = self.prepare_draw_items(project, assets, frame)?;
-
-        let target = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("rustmotion color target"),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: TARGET_FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
+        let mut items = self.prepare_draw_items(project, assets, frame)?;
+        // Transparent items draw after opaque, back-to-front.
+        let camera_pos = project.evaluated_camera(frame).position;
+        items.sort_by(|a, b| {
+            let da = dist2(a.centroid, camera_pos);
+            let db = dist2(b.centroid, camera_pos);
+            a.transparent
+                .cmp(&b.transparent)
+                .then_with(|| db.partial_cmp(&da).unwrap_or(std::cmp::Ordering::Equal))
         });
+
+        let target = self.cached_target(
+            width, height, TARGET_FORMAT, 1, 1,
+            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        );
         let target_view = target.create_view(&wgpu::TextureViewDescriptor::default());
 
-        let depth = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("rustmotion depth target"),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: DEPTH_FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            view_formats: &[],
-        });
+        let depth = self.cached_target(
+            width, height, DEPTH_FORMAT, 2, 1,
+            wgpu::TextureUsages::RENDER_ATTACHMENT,
+        );
         let depth_view = depth.create_view(&wgpu::TextureViewDescriptor::default());
 
         let camera = project.evaluated_camera(frame);
@@ -706,6 +829,7 @@ impl Renderer {
             label: Some("rustmotion frame encoder"),
         });
 
+        let mut used_buffers: Vec<wgpu::Buffer> = Vec::new();
         {
             let bg = project.background;
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -741,10 +865,11 @@ impl Renderer {
                 if item.indices.is_empty() || item.vertices.is_empty() {
                     continue;
                 }
-                pass.set_pipeline(if item.double_sided {
-                    &self.pipeline_double_sided
-                } else {
-                    &self.pipeline
+                pass.set_pipeline(match (item.transparent, item.double_sided) {
+                    (true, true) => &self.pipeline_blend_double_sided,
+                    (true, false) => &self.pipeline_blend,
+                    (false, true) => &self.pipeline_double_sided,
+                    (false, false) => &self.pipeline,
                 });
                 let mvp = view_projection * item.model;
 
@@ -777,13 +902,10 @@ impl Renderer {
                     uniforms.extend_from_slice(&v.to_le_bytes());
                 }
 
-                let uniform_buffer = device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("rustmotion uniforms"),
-                    size: uniforms.len() as u64,
-                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                    mapped_at_creation: false,
-                });
-                self.queue.write_buffer(&uniform_buffer, 0, &uniforms);
+                let uniform_buffer = self.pooled_buffer(
+                    wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    &uniforms,
+                );
                 let texture_view = match &item.texture_key {
                     Some(key) => self.texture_view(assets, key),
                     None => self.white_texture_view.clone(),
@@ -811,30 +933,27 @@ impl Renderer {
                 for vertex in &item.vertices {
                     vertex.write_bytes(&mut vertex_bytes);
                 }
-                let vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("rustmotion vertices"),
-                    size: vertex_bytes.len() as u64,
-                    usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-                    mapped_at_creation: false,
-                });
-                self.queue.write_buffer(&vertex_buffer, 0, &vertex_bytes);
+                let vertex_buffer = self.pooled_buffer(
+                    wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                    &vertex_bytes,
+                );
 
                 let mut index_bytes = Vec::with_capacity(item.indices.len() * 4);
                 for index in &item.indices {
                     index_bytes.extend_from_slice(&index.to_le_bytes());
                 }
-                let index_buffer = device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("rustmotion indices"),
-                    size: index_bytes.len() as u64,
-                    usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
-                    mapped_at_creation: false,
-                });
-                self.queue.write_buffer(&index_buffer, 0, &index_bytes);
+                let index_buffer = self.pooled_buffer(
+                    wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
+                    &index_bytes,
+                );
 
                 pass.set_bind_group(0, &bind_group, &[]);
                 pass.set_vertex_buffer(0, vertex_buffer.slice(..));
                 pass.set_index_buffer(index_buffer.slice(..), wgpu::IndexFormat::Uint32);
                 pass.draw_indexed(0..item.indices.len() as u32, 0, 0..1);
+                used_buffers.push(uniform_buffer);
+                used_buffers.push(vertex_buffer);
+                used_buffers.push(index_buffer);
             }
         }
 
@@ -868,6 +987,9 @@ impl Renderer {
             },
         );
         self.queue.submit(Some(encoder.finish()));
+        for buffer in used_buffers {
+            self.return_buffer(buffer);
+        }
 
         let slice = readback.slice(..);
         let (tx, rx) = mpsc::channel();
@@ -897,6 +1019,11 @@ impl Renderer {
             rgba,
         })
     }
+}
+
+pub(crate) fn dist2(a: Vec3, b: Vec3) -> f32 {
+    let d = a - b;
+    d.x * d.x + d.y * d.y + d.z * d.z
 }
 
 /// Row stride `copy_texture_to_buffer` requires for RGBA8:

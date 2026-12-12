@@ -1,0 +1,282 @@
+// RustMotion Studio Wave 3 example: production render quality.
+//
+// PBR metallic-roughness spheres, directional shadow mapping
+// (fox + objects cast onto the ground), alpha-blend glass,
+// point + spot + hemisphere lights, linear fog, ACES tone
+// mapping, bloom on the emissive sphere, vignette, and a Bangla
+// dialogue line. Render/export with:
+//   rustmotion export projects/examples/render-quality-showcase \
+//     --output output/showcase.mp4 --quality standard
+//   rustmotion render projects/examples/render-quality-showcase \
+//     --frames 0-149 --output output/showcase-frames \
+//     --parallel 2 --workers 2
+//
+// Audio is the procedurally generated placeholder from
+// fox-dialogue (not voice acting). Fox license: assets/LICENSE.md.
+(
+    format_version: 4,
+    name: "render-quality-showcase",
+    width: 640,
+    height: 360,
+    fps: 30,
+    duration_frames: 150,
+    background: (r: 0.02, g: 0.035, b: 0.07, a: 1.0),
+    camera: (
+        position: (x: -3.4, y: 2.2, z: 6.2),
+        look_at: (x: 0.0, y: 0.55, z: 0.0),
+        fov_degrees: 42.0,
+        near: 0.1,
+        far: 100.0,
+    ),
+    lights: (
+        directional: Some((
+            direction: (x: -0.55, y: 1.0, z: 0.35),
+            color: (r: 1.0, g: 0.94, b: 0.85, a: 1.0),
+            intensity: 2.6,
+            cast_shadow: true,
+            shadow_bias: 0.0008,
+            shadow_extent: 7.0,
+        )),
+        ambient: (
+            color: (r: 0.55, g: 0.65, b: 0.85, a: 1.0),
+            intensity: 0.22,
+        ),
+        point: [
+            (
+                id: "warm-point",
+                position: (x: -3.2, y: 1.6, z: 1.8),
+                color: (r: 1.0, g: 0.55, b: 0.25, a: 1.0),
+                intensity: 14.0,
+                range: 12.0,
+            ),
+        ],
+        spot: [
+            (
+                id: "cool-spot",
+                position: (x: 3.4, y: 3.6, z: 2.4),
+                direction: (x: -0.45, y: -1.0, z: -0.3),
+                color: (r: 0.45, g: 0.7, b: 1.0, a: 1.0),
+                intensity: 30.0,
+                range: 16.0,
+                inner_cone_degrees: 18.0,
+                outer_cone_degrees: 34.0,
+            ),
+        ],
+        hemisphere: Some((
+            sky_color: (r: 0.35, g: 0.5, b: 0.8, a: 1.0),
+            ground_color: (r: 0.12, g: 0.1, b: 0.07, a: 1.0),
+            intensity: 0.35,
+        )),
+    ),
+    look: (
+        pbr_enabled: true,
+        tone_mapping: Aces,
+        exposure: 1.15,
+        saturation: 1.1,
+        contrast: 1.03,
+        bloom: (enabled: true, threshold: 0.75, intensity: 0.7, radius: 3.0),
+        vignette: 0.25,
+        fog: Some((
+            mode: Linear,
+            color: (r: 0.03, g: 0.05, b: 0.09, a: 1.0),
+            near: 10.0,
+            far: 28.0,
+            density: 0.03,
+        )),
+        render_profile: Standard,
+    ),
+    objects: [
+        (
+            id: "ground",
+            kind: Plane,
+            transform: (
+                position: (x: 0.0, y: 0.0, z: 0.0),
+                scale: (x: 40.0, y: 1.0, z: 40.0),
+            ),
+            material: (
+                base_color: (r: 0.10, g: 0.13, b: 0.11, a: 1.0),
+                metallic: 0.0,
+                roughness: 0.92,
+                cast_shadow: false,
+                receive_shadow: true,
+            ),
+        ),
+        // PBR sphere row: gold metal, chrome metal, glossy red
+        // dielectric, matte blue dielectric, emissive orange.
+        (
+            id: "gold",
+            kind: Sphere,
+            transform: (position: (x: -2.5, y: 0.55, z: -0.9), scale: (x: 1.1, y: 1.1, z: 1.1)),
+            material: (
+                base_color: (r: 0.83, g: 0.55, b: 0.12, a: 1.0),
+                metallic: 1.0,
+                roughness: 0.22,
+            ),
+        ),
+        (
+            id: "chrome",
+            kind: Sphere,
+            transform: (position: (x: -1.25, y: 0.55, z: -0.9), scale: (x: 1.1, y: 1.1, z: 1.1)),
+            material: (
+                base_color: (r: 0.9, g: 0.92, b: 0.95, a: 1.0),
+                metallic: 1.0,
+                roughness: 0.06,
+            ),
+        ),
+        (
+            id: "glossy-red",
+            kind: Sphere,
+            transform: (position: (x: 0.0, y: 0.55, z: -0.9), scale: (x: 1.1, y: 1.1, z: 1.1)),
+            material: (
+                base_color: (r: 0.65, g: 0.05, b: 0.04, a: 1.0),
+                metallic: 0.0,
+                roughness: 0.18,
+            ),
+        ),
+        (
+            id: "matte-blue",
+            kind: Sphere,
+            transform: (position: (x: 1.25, y: 0.55, z: -0.9), scale: (x: 1.1, y: 1.1, z: 1.1)),
+            material: (
+                base_color: (r: 0.05, g: 0.18, b: 0.65, a: 1.0),
+                metallic: 0.0,
+                roughness: 0.85,
+            ),
+        ),
+        (
+            id: "emissive",
+            kind: Sphere,
+            transform: (position: (x: 2.5, y: 0.55, z: -0.9), scale: (x: 1.1, y: 1.1, z: 1.1)),
+            material: (
+                base_color: (r: 0.2, g: 0.08, b: 0.02, a: 1.0),
+                metallic: 0.0,
+                roughness: 0.4,
+                emissive: (r: 1.6, g: 0.55, b: 0.1, a: 1.0),
+            ),
+        ),
+        // Back pillars for fog + shadow depth.
+        (
+            id: "pillar-left",
+            kind: Cube,
+            transform: (
+                position: (x: -3.4, y: 1.1, z: -3.2),
+                rotation_euler_deg: (x: 0.0, y: 18.0, z: 0.0),
+                scale: (x: 0.8, y: 2.2, z: 0.8),
+            ),
+            material: (
+                base_color: (r: 0.22, g: 0.24, b: 0.3, a: 1.0),
+                metallic: 0.1,
+                roughness: 0.6,
+            ),
+        ),
+        (
+            id: "pillar-right",
+            kind: Cube,
+            transform: (
+                position: (x: 3.4, y: 1.1, z: -3.6),
+                rotation_euler_deg: (x: 0.0, y: -14.0, z: 0.0),
+                scale: (x: 0.8, y: 2.2, z: 0.8),
+            ),
+            material: (
+                base_color: (r: 0.26, g: 0.22, b: 0.3, a: 1.0),
+                metallic: 0.1,
+                roughness: 0.6,
+            ),
+        ),
+        // Alpha-blend glass cube in front of the spheres.
+        (
+            id: "glass",
+            kind: Cube,
+            transform: (
+                position: (x: -0.7, y: 0.62, z: 1.15),
+                rotation_euler_deg: (x: 0.0, y: 24.0, z: 0.0),
+                scale: (x: 1.05, y: 1.05, z: 1.05),
+            ),
+            material: (
+                base_color: (r: 0.45, g: 0.75, b: 0.95, a: 0.32),
+                metallic: 0.0,
+                roughness: 0.08,
+                alpha_mode: Blend,
+                double_sided: true,
+                cast_shadow: false,
+                receive_shadow: false,
+            ),
+        ),
+    ],
+    tracks: [
+        (
+            target: "glass",
+            property: RotationEulerDeg,
+            loop_mode: Once,
+            keys: [
+                (time: 0.0, value: (x: 0.0, y: 24.0, z: 0.0), easing: Linear),
+                (time: 5.0, value: (x: 0.0, y: 204.0, z: 0.0), easing: Linear),
+            ],
+        ),
+    ],
+    characters: [
+        (
+            id: "fox",
+            asset: "assets/Fox.glb",
+            transform: (
+                position: (x: 1.15, y: 0.0, z: 0.85),
+                rotation_euler_deg: (x: 0.0, y: 115.0, z: 0.0),
+                scale: (x: 0.01, y: 0.01, z: 0.01),
+            ),
+            root_motion: false,
+        ),
+    ],
+    actions: [
+        (character: "fox", clip: "Walk", start_frame: 0,
+         duration_frames: 150, blend_in_frames: 0, loop_mode: Loop),
+    ],
+    camera_track: Some((
+        start_frame: 0,
+        duration_frames: Some(150),
+        motion: Orbit(
+            center: (x: 0.0, y: 0.55, z: 0.0),
+            radius_start: 7.2,
+            radius_end: Some(6.0),
+            height_start: 2.3,
+            height_end: Some(1.7),
+            angle_start_deg: -32.0,
+            angle_end_deg: 32.0,
+        ),
+    )),
+    audio_clips: [
+        (
+            id: "music",
+            file: "audio/music.wav",
+            start_frame: 0,
+            duration_frames: Some(150),
+            gain_db: -22.0,
+            fade_in_frames: 20,
+            fade_out_frames: 30,
+        ),
+    ],
+    dialogue: [
+        (
+            character: Some("fox"),
+            text: "ক্ষমা করো, ছায়া আর আলো এখন সত্যিকারের!",
+            audio: Some("audio/line2.wav"),
+            gain_db: -8.0,
+            start_frame: 30,
+            duration_frames: 90,
+            language: "bn",
+            emotion: Some("proud"),
+        ),
+    ],
+    subtitle_style: Some((
+        font_size_px: 26.0,
+        color: (r: 255, g: 255, b: 255),
+        bold: true,
+        outline_color: (r: 0, g: 0, b: 0),
+        outline_width_px: 2.0,
+        background: (r: 0, g: 0, b: 0, a: 140),
+        padding_px: 10.0,
+        position: Bottom,
+        margin_px: 20.0,
+        align: Center,
+        highlight_color: (r: 255, g: 210, b: 64),
+    )),
+)

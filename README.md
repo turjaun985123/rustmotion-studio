@@ -39,15 +39,16 @@ bundle step attached one) are listed on the
 | Audio timeline + dialogue: WAV/MP3/OGG/FLAC decode, deterministic 48 kHz stereo mix, soft limiter with reported peaks | ✅ CI-proven (example audio is WAV; placeholder tones, not voice acting) |
 | Subtitles: Bangla + English burn-in with real conjunct shaping (bundled OFL Noto fonts), karaoke, SRT/VTT/JSON, soft `mov_text` | ✅ CI-proven, stills visually inspected |
 | Compositing: text/rect/image/lower-third layers, fade/dissolve/slide/wipe/zoom transitions (single scene) | ✅ CI-proven |
-| MP4 export via FFmpeg (H.264/AAC), ffprobe-validated | ✅ CI-proven (12 s fox-dialogue example) |
+| MP4 export via FFmpeg (H.264/HEVC/AV1, AAC, loudnorm, chapters), ffprobe-validated | ✅ CI-proven (12 s fox-dialogue example) |
 | Visual editor: Tauri 2 + React, hierarchy, rendered-frame preview, inspector, multi-track timeline; browser demo mode | ⚠️ Built + screenshotted in CI; real-display use unverified |
 | Distributed rendering: `plan` / `render-chunk` / `assemble`, hash-sealed plans, verified assembly, `render-video.yml` matrix | ✅ Dispatch-proven in CI (proof/preview only) |
 | Resource governance: `--profile standard\|low-resource`, `--workers`, `--memory-budget-mb`, env + `rustmotion.toml`, invalid values exit 2 | 🆕 Phase 6 |
 | Golden-image tests: `frame-stats` statistics vs `tests/golden/stats.json` tolerances | 🆕 Phase 6 |
 | Live MCP control: `rustmotion-mcp` stdio server, session commands, typed edits, preview image blocks, async jobs, workspace scope + audit log ([docs/MCP.md](docs/MCP.md)) | ✅ Wave 1, conformance-tested in CI (run 49003924426) |
 | Real-GPU rendering performance | ❓ Unverified (CI is software Vulkan) |
-| PBR / shadows / transparency / post-processing | ❌ Not yet (alpha-blend/morph/Draco are typed errors) |
-| Multi-scene projects, physics, particles, live 3D viewport | ❌ Not yet |
+| PBR metallic-roughness, directional shadows (PCF), alpha-blend, point/spot/hemisphere lights, fog, ACES/Reinhard, bloom, vignette, render profiles ([docs/RENDERING.md](docs/RENDERING.md)) | 🆕 Wave 3, showcase example in CI |
+| Multi-scene projects (format v4, transitions, hashed assets) | ✅ Wave 2, CI-proven |
+| Physics, particles, live 3D viewport | ❌ Not yet |
 
 ## Quick start
 
@@ -112,12 +113,11 @@ Every command and flag: [docs/CLI_REFERENCE.md](docs/CLI_REFERENCE.md).
 
 ## Limitations, honestly
 
-- **Diffuse-only shading.** No PBR, shadows, transparency, or
-  post-processing. Alpha-blend materials, morph targets, and
-  Draco/meshopt are typed load errors — never silent wrong
-  rendering. Metallic/roughness factors are not shaded yet.
-- **Single scene + overlays.** No multi-scene projects;
-  transitions operate at one scene's boundaries.
+- **Render quality limits.** PBR is direct-light only (no IBL,
+  normal maps, or clearcoat/transmission); shadows are
+  directional-only; transparency sorts per-object. Morph
+  targets and Draco/meshopt remain typed load errors — never
+  silent wrong rendering.
 - **No physics, particles, animation state machines, or live
   embedded 3D viewport.** Editor preview is rendered frames by
   design (preview pixels equal export pixels).

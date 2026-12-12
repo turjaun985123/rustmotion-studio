@@ -246,3 +246,9 @@ input, select, textarea {
   position: absolute; top: 2px; left: 3px; font-size: 10px;
   color: #ffd240; white-space: nowrap;
 }
+
+/* Wave 3: material + look inspector controls */
+.slider-field input[type="range"] { flex: 1; min-width: 0; accent-color: #ffb35c; padding: 0; }
+.slider-field output { width: 36px; text-align: right; color: #c9d8ee; font-variant-numeric: tabular-nums; }
+.field input[type="color"] { width: 52px; height: 26px; padding: 2px; cursor: pointer; }
+.inspector-panel h4 { margin: 12px 0 4px; font-size: 12px; color: #7e93b1; }

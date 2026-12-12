@@ -87,6 +87,24 @@ Example: `projects/examples/three-scene-story/project.ron`
 Nested sequences (a sequence inside a scene) are not part of v4;
 the container is one level deep.
 
+### Wave 3 additive fields (still format v4)
+
+All optional with legacy defaults — a project without them
+renders exactly as before (see [RENDERING.md](RENDERING.md)).
+
+| Field | Meaning |
+| --- | --- |
+| `look` | Per project/scene: `pbr_enabled`, `tone_mapping` (`None`/`Aces`/`Reinhard`), `exposure`, `saturation`, `contrast`, `lift`/`gamma`/`gain`, `bloom`, `vignette`, `fog`, `render_profile` (`Preview`/`Standard`/`Film`) |
+| `material.metallic` / `roughness` | PBR factors in `[0, 1]` |
+| `material.emissive` | Linear RGB, may exceed 1 for bloom |
+| `material.alpha_mode` | `Opaque` / `Mask` / `Blend` (+ `alpha_cutoff`) |
+| `material.double_sided` / `cast_shadow` / `receive_shadow` | Render state flags |
+| `lights.point` / `lights.spot` | Point/spot light lists (max 8 shaded each) |
+| `lights.hemisphere` | Sky/ground ambient |
+| `lights.directional.cast_shadow` | Shadow mapping (+ `shadow_bias`, `shadow_extent`) |
+
+Example: `projects/examples/render-quality-showcase/project.ron`.
+
 Fields with defaults may be omitted; RON deserialization fills
 them in. Unknown fields are not silently meaningful — if you typo
 a field name, expect a parse or validation error, not a guess.

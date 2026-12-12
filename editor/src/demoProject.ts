@@ -1,4 +1,4 @@
-import type { InspectReport, Project, Scene } from "./types";
+import { defaultLook, type InspectReport, type Project, type Scene } from "./types";
 
 // Bundled demo data: the fox-dialogue example project (same values
 // as projects/examples/fox-dialogue/project.ron) so the editor UI
@@ -37,7 +37,17 @@ const foxScene: Scene = {
         rotation_euler_deg: { x: 0, y: 0, z: 0 },
         scale: { x: 30, y: 1, z: 30 },
       },
-      material: { base_color: { r: 0.08, g: 0.13, b: 0.07, a: 1 } },
+      material: {
+        base_color: { r: 0.08, g: 0.13, b: 0.07, a: 1 },
+        metallic: 0,
+        roughness: 0.85,
+        emissive: { r: 0, g: 0, b: 0, a: 1 },
+        alpha_mode: "Opaque",
+        alpha_cutoff: 0.5,
+        double_sided: false,
+        cast_shadow: true,
+        receive_shadow: true,
+      },
     },
   ],
   tracks: [],
@@ -215,6 +225,7 @@ const foxScene: Scene = {
     { uid: "tr-out", kind: "FadeOut", start_frame: 342, duration_frames: 18, color: { r: 0, g: 0, b: 0, a: 255 }, direction: "Left" },
   ],
   groups: [],
+  look: defaultLook(),
 };
 
 function mirror<T>(value: T): T {
@@ -259,6 +270,7 @@ export const demoProject: Project = {
   },
   layers: mirror(foxScene.layers),
   transitions: mirror(foxScene.transitions),
+  look: mirror(foxScene.look),
   scenes: [foxScene],
   sequence_transitions: [],
   assets: [

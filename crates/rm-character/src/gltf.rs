@@ -494,11 +494,7 @@ fn parse_document(
             "MASK" => AlphaMode::Mask {
                 cutoff: as_f32(get(material, "alphaCutoff")).unwrap_or(0.5),
             },
-            "BLEND" => {
-                return Err(unsupported(format!(
-                    "material {i} alphaMode BLEND (transparency is a later phase)"
-                )))
-            }
+            "BLEND" => AlphaMode::Blend,
             other => return Err(invalid(format!("material {i} alphaMode '{other}'"))),
         };
         materials.push(Material {
@@ -511,6 +507,16 @@ fn parse_document(
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false),
             alpha_mode,
+            metallic: pbr
+                .and_then(|p| as_f32(get(p, "metallicFactor")))
+                .unwrap_or(1.0)
+                .clamp(0.0, 1.0),
+            roughness: pbr
+                .and_then(|p| as_f32(get(p, "roughnessFactor")))
+                .unwrap_or(1.0)
+                .clamp(0.0, 1.0),
+            emissive: f32_array::<3>(get(material, "emissiveFactor"))
+                .unwrap_or([0.0, 0.0, 0.0]),
         });
     }
 

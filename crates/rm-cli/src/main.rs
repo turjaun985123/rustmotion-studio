@@ -15,7 +15,7 @@ use image::GenericImageView;
 use rm_character::Model;
 use rm_compositor::{render_global_frame, subtitles, Compositor};
 use rm_core::governance::{ResourceLimits, ResourceProfile, ResourceSettings};
-use rm_core::Project;
+use rm_core::{Project, RenderProfile};
 use rm_render::{LoadedAssets, Renderer};
 use sha2::{Digest, Sha256};
 
@@ -47,6 +47,11 @@ struct GovernanceArgs {
     /// Governance config file (default: ./rustmotion.toml if present).
     #[arg(long)]
     config: Option<PathBuf>,
+    /// Render quality profile: preview | standard | film
+    /// (resolution scale, shadow size, MSAA, post on/off).
+    /// Overrides the project look's render_profile.
+    #[arg(long)]
+    render_profile: Option<String>,
 }
 
 impl GovernanceArgs {
@@ -83,6 +88,19 @@ impl GovernanceArgs {
         ResourceLimits::resolve(&flags, &env, &config)
             .map_err(|e| CliError::validation(e.to_string()))
     }
+
+    /// Apply --render-profile to the project (and every scene),
+    /// returning the effective profile for logs/manifests.
+    fn apply_render_profile(&self, project: &mut Project) -> Result<RenderProfile, CliError> {
+        if let Some(text) = &self.render_profile {
+            let profile = RenderProfile::parse(text).map_err(CliError::validation)?;
+            project.look.render_profile = profile;
+            for scene in &mut project.scenes {
+                scene.look.render_profile = profile;
+            }
+        }
+        Ok(project.look.render_profile)
+    }
 }
 
 #[derive(Subcommand)]
@@ -116,6 +134,11 @@ enum Command {
         /// Require the software (fallback) adapter — CI proof mode.
         #[arg(long)]
         force_fallback_adapter: bool,
+        /// Frame-parallel workers (1 = sequential). Bounded by
+        /// governance --workers; output is identical to
+        /// sequential rendering (deterministic per frame).
+        #[arg(long)]
+        parallel: Option<usize>,
         #[command(flatten)]
         governance: GovernanceArgs,
     },
@@ -167,6 +190,12 @@ enum Command {
         /// subtitles are unaffected).
         #[arg(long)]
         no_soft_subtitles: bool,
+        /// Video codec: h264 | hevc | av1.
+        #[arg(long, default_value = "h264")]
+        codec: String,
+        /// Two-pass loudness normalization to -14 LUFS.
+        #[arg(long)]
+        loudnorm: bool,
         #[command(flatten)]
         governance: GovernanceArgs,
     },
@@ -269,6 +298,12 @@ enum Command {
         /// Do not embed a mov_text soft subtitle track.
         #[arg(long)]
         no_soft_subtitles: bool,
+        /// Video codec: h264 | hevc | av1.
+        #[arg(long, default_value = "h264")]
+        codec: String,
+        /// Two-pass loudness normalization to -14 LUFS.
+        #[arg(long)]
+        loudnorm: bool,
         #[command(flatten)]
         governance: GovernanceArgs,
     },
@@ -607,10 +642,12 @@ fn cmd_render(
     width: Option<u32>,
     height: Option<u32>,
     force_fallback_adapter: bool,
+    parallel: Option<usize>,
     governance: &GovernanceArgs,
 ) -> Result<(), CliError> {
     let limits = governance.resolve()?;
-    let (project, file) = load_project(path)?;
+    let (mut project, file) = load_project(path)?;
+    let render_profile = governance.apply_render_profile(&mut project)?;
     let (start, end) = parse_frame_range(frames)?;
     let width = width.unwrap_or(project.width);
     let height = height.unwrap_or(project.height);
@@ -635,10 +672,64 @@ fn cmd_render(
         "characters": project.characters.len(),
         "adapter": adapter,
         "resources": limits,
+        "render_profile": render_profile.as_str(),
+        "parallel_workers": parallel.unwrap_or(1),
     }));
 
+    let parallel = parallel.unwrap_or(1);
+    if parallel == 0 || parallel > limits.workers {
+        return Err(CliError::validation(format!(
+            "--parallel {parallel} out of range (1..={} governance workers); raise --workers to allow more",
+            limits.workers
+        )));
+    }
     let mut frame_files = Vec::new();
-    for frame in start..=end {
+    if parallel > 1 {
+        // Frame-parallel: each worker owns a Renderer + assets +
+        // compositor and renders a contiguous slice. Per-frame
+        // evaluation is pure, so output matches sequential.
+        let total = end - start + 1;
+        let workers = (parallel as u64).min(total) as usize;
+        let per = total.div_ceil(workers as u64);
+        let results: Vec<Result<Vec<String>, CliError>> = std::thread::scope(|scope| {
+            let mut handles = Vec::new();
+            for w in 0..workers {
+                let slice_start = start + per * w as u64;
+                if slice_start > end {
+                    break;
+                }
+                let slice_end = (slice_start + per - 1).min(end);
+                let project = &project;
+                let file = &file;
+                let output = output;
+                handles.push(scope.spawn(move || {
+                    let assets = load_assets(project, file)?;
+                    let mut compositor = load_compositor(project, file)?;
+                    let renderer = Renderer::new(force_fallback_adapter)
+                        .map_err(|e| CliError::render(e.to_string()))?;
+                    let mut names = Vec::new();
+                    for frame in slice_start..=slice_end {
+                        let name = format!("frame_{frame:06}.png");
+                        render_one_frame(
+                            &renderer, project, file, &assets, &mut compositor,
+                            frame, width, height, &output.join(&name),
+                        )?;
+                        names.push(name);
+                    }
+                    Ok(names)
+                }));
+            }
+            handles
+                .into_iter()
+                .map(|h| h.join().unwrap_or_else(|_| Err(CliError::render("parallel render worker panicked"))))
+                .collect()
+        });
+        for result in results {
+            frame_files.extend(result?);
+        }
+        frame_files.sort();
+    }
+    for frame in if parallel > 1 { start..start } else { start..=end } {
         let name = format!("frame_{frame:06}.png");
         render_one_frame(
             &renderer,
@@ -676,6 +767,8 @@ fn cmd_render(
         })).collect::<Vec<_>>(),
         "adapter": adapter,
         "resources": limits,
+        "render_profile": render_profile.as_str(),
+        "parallel_workers": parallel,
         "frames": frame_files,
     });
     let manifest_path = output.join("render-manifest.json");
@@ -703,7 +796,8 @@ fn cmd_preview(
     governance: &GovernanceArgs,
 ) -> Result<(), CliError> {
     let limits = governance.resolve()?;
-    let (project, file) = load_project(path)?;
+    let (mut project, file) = load_project(path)?;
+    let render_profile = governance.apply_render_profile(&mut project)?;
     limits
         .check_resolution(project.width, project.height)
         .map_err(|e| CliError::validation(e.to_string()))?;
@@ -734,6 +828,7 @@ fn cmd_preview(
         "output": output.display().to_string(),
         "adapter": renderer.adapter_info(),
         "resources": limits,
+        "render_profile": render_profile.as_str(),
     }));
     Ok(())
 }
@@ -863,10 +958,14 @@ fn cmd_export(
     frames_dir: Option<PathBuf>,
     force_fallback_adapter: bool,
     no_soft_subtitles: bool,
+    codec: &str,
+    loudnorm: bool,
     governance: &GovernanceArgs,
 ) -> Result<(), CliError> {
     let limits = governance.resolve()?;
-    let (project, file) = load_project(project_path)?;
+    let codec = rm_encoding::Codec::parse(codec).map_err(|e| CliError::validation(e.to_string()))?;
+    let (mut project, file) = load_project(project_path)?;
+    governance.apply_render_profile(&mut project)?;
     limits
         .check_resolution(project.width, project.height)
         .map_err(|e| CliError::validation(e.to_string()))?;
@@ -896,6 +995,8 @@ fn cmd_export(
         &frames_dir,
         force_fallback_adapter,
         no_soft_subtitles,
+        codec,
+        loudnorm,
         &ffmpeg_version,
         &limits,
     );
@@ -915,6 +1016,8 @@ fn export_inner(
     frames_dir: &Path,
     force_fallback_adapter: bool,
     no_soft_subtitles: bool,
+    codec: rm_encoding::Codec,
+    loudnorm: bool,
     ffmpeg_version: &str,
     limits: &ResourceLimits,
 ) -> Result<(), CliError> {
@@ -954,12 +1057,15 @@ fn export_inner(
         "height": project.height,
         "fps": project.fps,
         "quality": format!("{quality:?}"),
+        "codec": codec.as_str(),
+        "loudnorm": loudnorm,
         "ffmpeg": ffmpeg_version,
         "adapter": adapter,
         "audio": mix.stats,
         "subtitle_cues": cues.len(),
         "soft_subtitles": srt_path.is_some(),
         "resources": limits,
+        "render_profile": project.look.render_profile.as_str(),
     }));
 
     for frame in 0..project.duration_frames {
@@ -985,7 +1091,15 @@ fn export_inner(
         subtitles_srt: srt_path,
         output: output.to_path_buf(),
         quality,
+        codec,
+        loudnorm,
+        chapters: project
+            .chapters()
+            .into_iter()
+            .map(|(start_seconds, title)| rm_encoding::Chapter { start_seconds, title })
+            .collect(),
         threads: limits.workers,
+        ..Default::default()
     })
     .map_err(|e| CliError::encode(e.to_string()))?;
 
@@ -1118,7 +1232,8 @@ fn cmd_render_chunk(
     governance: &GovernanceArgs,
 ) -> Result<(), CliError> {
     let limits = governance.resolve()?;
-    let (project, file) = load_project(project_path)?;
+    let (mut project, file) = load_project(project_path)?;
+    let render_profile = governance.apply_render_profile(&mut project)?;
     let plan = rm_distributed::RenderPlan::load(plan_path).map_err(distributed_error)?;
     let actual_hash = project_file_sha256(&file)?;
     if actual_hash != plan.project_sha256 {
@@ -1155,6 +1270,7 @@ fn cmd_render_chunk(
         "height": plan.height,
         "adapter": adapter,
         "resources": limits,
+        "render_profile": render_profile.as_str(),
     }));
 
     let mut records = Vec::new();
@@ -1221,10 +1337,14 @@ fn cmd_assemble(
     quality: Option<String>,
     frames_dir: Option<PathBuf>,
     no_soft_subtitles: bool,
+    codec: &str,
+    loudnorm: bool,
     governance: &GovernanceArgs,
 ) -> Result<(), CliError> {
+    let codec = rm_encoding::Codec::parse(codec).map_err(|e| CliError::validation(e.to_string()))?;
     let limits = governance.resolve()?;
-    let (project, file) = load_project(project_path)?;
+    let (mut project, file) = load_project(project_path)?;
+    let render_profile = governance.apply_render_profile(&mut project)?;
     let plan = rm_distributed::RenderPlan::load(plan_path).map_err(distributed_error)?;
     let actual_hash = project_file_sha256(&file)?;
     if actual_hash != plan.project_sha256 {
@@ -1356,10 +1476,13 @@ fn assemble_inner(
         "height": plan.height,
         "fps": plan.fps,
         "quality": format!("{quality:?}"),
+        "codec": codec.as_str(),
+        "loudnorm": loudnorm,
         "ffmpeg": ffmpeg_version,
         "audio": mix.stats,
         "subtitle_cues": cues.len(),
         "soft_subtitles": srt_path.is_some(),
+        "render_profile": render_profile.as_str(),
     }));
 
     let report = rm_encoding::encode_mp4(&rm_encoding::EncodeRequest {
@@ -1371,7 +1494,15 @@ fn assemble_inner(
         subtitles_srt: srt_path,
         output: output.to_path_buf(),
         quality,
+        codec,
+        loudnorm,
+        chapters: project
+            .chapters()
+            .into_iter()
+            .map(|(start_seconds, title)| rm_encoding::Chapter { start_seconds, title })
+            .collect(),
         threads: limits.workers,
+        ..Default::default()
     })
     .map_err(|e| CliError::encode(e.to_string()))?;
 
@@ -1593,6 +1724,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
             width,
             height,
             force_fallback_adapter,
+            parallel,
             governance,
         } => cmd_render(
             &project,
@@ -1601,6 +1733,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
             width,
             height,
             force_fallback_adapter,
+            parallel,
             &governance,
         ),
         Command::Preview {
@@ -1625,6 +1758,8 @@ fn run(cli: Cli) -> Result<(), CliError> {
             frames_dir,
             force_fallback_adapter,
             no_soft_subtitles,
+            codec,
+            loudnorm,
             governance,
         } => cmd_export(
             &project,
@@ -1634,6 +1769,8 @@ fn run(cli: Cli) -> Result<(), CliError> {
             frames_dir,
             force_fallback_adapter,
             no_soft_subtitles,
+            &codec,
+            loudnorm,
             &governance,
         ),
         Command::Subtitles {
@@ -1686,6 +1823,8 @@ fn run(cli: Cli) -> Result<(), CliError> {
             quality,
             frames_dir,
             no_soft_subtitles,
+            codec,
+            loudnorm,
             governance,
         } => cmd_assemble(
             &project,
@@ -1695,6 +1834,8 @@ fn run(cli: Cli) -> Result<(), CliError> {
             quality,
             frames_dir,
             no_soft_subtitles,
+            &codec,
+            loudnorm,
             &governance,
         ),
         Command::FrameStats { file } => cmd_frame_stats(&file),

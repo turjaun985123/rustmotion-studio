@@ -19,10 +19,15 @@ renders it; frames are verified before anything consumes them.
   cubic-Bezier), loop modes (once/loop/ping-pong). Sampling is a pure
   function of exact frame + fps; there is no wall clock in the
   system, which is what makes chunked/parallel rendering safe.
-- **rm-render** — headless wgpu offscreen renderer. Perspective
-  camera with look-at, depth buffer, WGSL directional + ambient
-  shading, cube/plane/sphere geometry, correct 256-byte row-padding
-  handling on readback, PNG via the `image` crate.
+- **rm-render** — headless wgpu offscreen renderer. Two paths:
+  the legacy diffuse pipeline (projects with default look —
+  golden frames byte-identical) and the Wave 3 HDR pipeline
+  (`advanced.rs`): PBR metallic-roughness, point/spot/hemisphere
+  lights, directional shadow mapping with PCF, alpha-blend
+  sorting, fog, bloom, tone mapping/grading/vignette, render
+  profiles (Preview/Standard/Film). Persistent pipelines,
+  cached render targets, and a buffer pool are reused across
+  frames. See [RENDERING.md](RENDERING.md).
 - **rm-character** (Phase 2) — glTF/GLB importing, skeleton and
   clip model, deterministic pose evaluation (clip sampling,
   crossfade blending, root-motion toggle), and CPU linear-blend

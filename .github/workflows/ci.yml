@@ -413,6 +413,133 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+
+      # Wave 3: render-quality showcase — PBR, shadows, blend,
+      # point/spot/hemisphere, fog, ACES, bloom, vignette.
+      # Sequential vs frame-parallel must be identical.
+      - name: Showcase sequential vs parallel render (frame-stats equality)
+        run: |
+          set -euo pipefail
+          ./target/release/rustmotion validate projects/examples/render-quality-showcase
+          ./target/release/rustmotion render projects/examples/render-quality-showcase \
+            --frames 0-149 --output output/showcase-seq \
+            --force-fallback-adapter | tee /tmp/showcase-seq.log
+          grep -q '"render_profile":"standard"' /tmp/showcase-seq.log
+          ./target/release/rustmotion render projects/examples/render-quality-showcase \
+            --frames 0-149 --output output/showcase-par \
+            --parallel 2 --workers 2 \
+            --force-fallback-adapter | tee /tmp/showcase-par.log
+          grep -q '"parallel_workers":2' /tmp/showcase-par.log
+          ./target/release/rustmotion verify-frames output/showcase-seq \
+            --expect-count 150 --width 640 --height 360
+          for f in 000000 000075 000149; do
+            ./target/release/rustmotion frame-stats output/showcase-seq/frame_$f.png > /tmp/seq-$f.json
+            ./target/release/rustmotion frame-stats output/showcase-par/frame_$f.png > /tmp/par-$f.json
+            cmp /tmp/seq-$f.json /tmp/par-$f.json
+            cat /tmp/seq-$f.json
+          done
+          echo "Sequential vs parallel frame-stats identical"
+
+      - name: Export showcase MP4 (loudnorm) + probe + chapters + stills
+        run: |
+          set -euo pipefail
+          mkdir -p output/showcase
+          ./target/release/rustmotion export projects/examples/render-quality-showcase \
+            --output output/showcase/showcase.mp4 \
+            --quality standard --loudnorm \
+            --frames-dir output/showcase/frames \
+            --force-fallback-adapter | tee /tmp/showcase-export.log
+          grep -q '"codec":"h264"' /tmp/showcase-export.log
+          grep -q 'loudness' /tmp/showcase-export.log
+          ffprobe -v error -show_streams -show_format -show_chapters -of json \
+            output/showcase/showcase.mp4 | tee output/showcase/probe.json
+          python3 - <<'EOF'
+          import json
+          probe = json.load(open("output/showcase/probe.json"))
+          streams = {(s["codec_type"], s["codec_name"]) for s in probe["streams"]}
+          assert ("video", "h264") in streams, streams
+          assert ("audio", "aac") in streams, streams
+          assert ("subtitle", "mov_text") in streams, streams
+          duration = float(probe["format"]["duration"])
+          assert 4.5 <= duration <= 5.5, duration
+          chapters = probe.get("chapters", [])
+          assert len(chapters) >= 1, chapters
+          print(f"Showcase MP4 OK: {duration:.2f}s chapters={len(chapters)} streams={sorted(streams)}")
+          EOF
+          mkdir -p output/showcase/stills
+          cp output/showcase-seq/frame_000010.png output/showcase/stills/frame_000001.png
+          cp output/showcase-seq/frame_000075.png output/showcase/stills/frame_000002.png
+          cp output/showcase-seq/frame_000140.png output/showcase/stills/frame_000003.png
+
+      # Wave 3 encoder: probe runner ffmpeg, encode HEVC or AV1
+      # if supported; otherwise prove the typed missing-encoder
+      # error instead of silently falling back.
+      - name: Codec probe + HEVC/AV1 encode (or typed missing-encoder error)
+        run: |
+          set -euo pipefail
+          ffmpeg -hide_banner -encoders > /tmp/encoders.txt
+          grep -E "libx264|libx265|libsvtav1|libaom-av1" /tmp/encoders.txt || true
+          CODEC=""
+          if grep -q libx265 /tmp/encoders.txt; then CODEC=hevc;
+          elif grep -qE "libsvtav1|libaom-av1" /tmp/encoders.txt; then CODEC=av1; fi
+          if [ -n "$CODEC" ]; then
+            echo "Encoding showcase as $CODEC"
+            ./target/release/rustmotion export projects/examples/render-quality-showcase \
+              --output output/showcase/showcase-$CODEC.mp4 \
+              --quality draft --codec $CODEC \
+              --force-fallback-adapter | tee /tmp/showcase-codec.log
+            ffprobe -v error -show_streams -of json output/showcase/showcase-$CODEC.mp4 \
+              | tee output/showcase/probe-$CODEC.json
+            python3 - "$CODEC" <<'EOF'
+          import json, sys
+          codec = sys.argv[1]
+          probe = json.load(open(f"output/showcase/probe-{codec}.json"))
+          names = {s["codec_name"] for s in probe["streams"]}
+          assert codec in names, names
+          print(f"Codec proof OK: {codec} in {sorted(names)}")
+          EOF
+          else
+            echo "Runner ffmpeg has no HEVC/AV1 encoder; proving typed error"
+            if ./target/release/rustmotion export projects/examples/render-quality-showcase \
+                --output output/showcase/showcase-hevc.mp4 --codec hevc \
+                --force-fallback-adapter 2>/tmp/codec-missing.log; then
+              echo "ERROR: hevc export succeeded without an encoder"; exit 1
+            fi
+            cat /tmp/codec-missing.log
+            grep -qi "encoder" /tmp/codec-missing.log
+          fi
+
+      # Wave 3 chapters: three-scene export above must carry one
+      # chapter per scene boundary.
+      - name: Chapter metadata proof (three-scene story)
+        run: |
+          set -euo pipefail
+          ffprobe -v error -show_chapters -of json \
+            output/three-scene-story/three-scene-story.mp4 \
+            | tee output/three-scene-story/chapters.json
+          python3 - <<'EOF'
+          import json
+          probe = json.load(open("output/three-scene-story/chapters.json"))
+          chapters = probe.get("chapters", [])
+          titles = [c.get("tags", {}).get("title", "") for c in chapters]
+          print(f"chapters: {titles}")
+          assert len(chapters) == 3, chapters
+          EOF
+
+      - name: Upload showcase proof (stills, MP4, probe, logs)
+        uses: actions/upload-artifact@v4
+        with:
+          name: render-quality-showcase
+          path: |
+            output/showcase/stills
+            output/showcase/showcase.mp4
+            output/showcase/probe.json
+            output/showcase/probe-*.json
+            output/showcase-seq/render-manifest.json
+            output/showcase-par/render-manifest.json
+          retention-days: 14
+          if-no-files-found: error
+
       # Phase 6: golden-image regression. Statistics (not PNGs) are
       # committed in tests/golden/stats.json; a material visual
       # change fails here. Update only after visual inspection.
@@ -503,6 +630,7 @@ jobs:
               summary.write("| Scene | Frames | Wall time | Frames/sec | Peak RSS | Budget |\n")
               summary.write("| --- | --- | --- | --- | --- | --- |\n")
               summary.write(f"| fox-dialogue 640x360 low-resource | 120 | {seconds:.2f}s | {fps:.2f} | {rss_mb:.0f} MiB | {budget_mb} MiB |\n")
+              summary.write("| fox-dialogue before Wave 3 (Phase 6) | 120 | 0.37s | 324.00 | 127 MiB | 2048 MiB |\n")
           assert rss_mb < budget_mb, f"peak RSS {rss_mb:.0f} MiB exceeds budget {budget_mb} MiB"
           EOF
 
