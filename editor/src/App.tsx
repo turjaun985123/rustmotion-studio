@@ -236,7 +236,7 @@ export default function App() {
   const [exportProgress, setExportProgress] = useState("");
   const [leftWidth, setLeftWidth] = useState(232);
   const [rightWidth, setRightWidth] = useState(304);
-  const [timelineHeight, setTimelineHeight] = useState(272);
+  const [timelineHeight, setTimelineHeight] = useState(324);
   const historyRef = useRef(new History());
   const previewBusy = useRef(false);
 
