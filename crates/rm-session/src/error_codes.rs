@@ -168,6 +168,11 @@ pub const ERROR_CODES: &[ErrorCodeInfo] = &[
         false,
     ),
     info(
+        "workspace_root_invalid",
+        "The configured workspace root cannot be resolved to an existing directory.",
+        false,
+    ),
+    info(
         "world_broken_reference",
         "A scene-graph reference does not resolve: unknown parent, prefab, scene, or override target.",
         false,
@@ -195,11 +200,6 @@ pub const ERROR_CODES: &[ErrorCodeInfo] = &[
     info(
         "world_orphan",
         "A node parent reference points at a node that does not exist in the same scene or prefab template.",
-        false,
-    ),
-    info(
-        "workspace_root_invalid",
-        "The configured workspace root cannot be resolved to an existing directory.",
         false,
     ),
 ];
