@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 rm-core = { path = "../rm-core" }
+rm-character = { path = "../rm-character" }
 serde.workspace = true
 thiserror.workspace = true
 wgpu.workspace = true

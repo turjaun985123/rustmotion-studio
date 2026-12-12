@@ -5,7 +5,8 @@ describe a scene in a declarative project file, animate it with
 deterministic keyframes, and render exact frames headlessly — on a
 local machine or in GitHub Actions CI.
 
-**Status: Phase 1 (foundation).** What works today, proven in CI:
+**Status: Phase 2 (animation & characters).** What works today,
+proven in CI:
 
 - A versioned RON project format (`project.ron`) an AI coding agent
   can author directly.
@@ -19,10 +20,19 @@ local machine or in GitHub Actions CI.
   in the log and in `render-manifest.json`.
 - Frame-sequence verification (count, dimensions, non-blank content,
   motion between frames) — the seed of distributed-render checks.
+- GLB/glTF characters: skeletal animation clips on an action
+  timeline with crossfade blending, speed, loop modes, and a
+  root-motion toggle; deterministic CPU skinning; base-color
+  textures, vertex colors, double-sided and alpha-mask materials.
+- Camera track: keyframed position/look-at/fov, orbit, dolly
+  (push-in/pull-back), follow with frame-exact smoothing, tracking
+  shots, and deterministic seeded shake.
+- `rustmotion inspect model.glb` — joints, clips, meshes as JSON,
+  the asset manifest for AI-agent authoring.
 
-Not yet (see [ROADMAP.md](ROADMAP.md)): GLB characters, timeline
-editor, audio/dialogue, subtitles, MP4 export, Tauri desktop editor.
-Phase 2 is gated on Phase 1 being green in CI.
+Not yet (see [ROADMAP.md](ROADMAP.md)): timeline editor,
+audio/dialogue, subtitles, MP4 export, Tauri desktop editor,
+physics/particles.
 
 ## Quick start
 
@@ -41,6 +51,12 @@ cargo run --release -p rm-cli -- verify-frames output/spinning-cube \
 # Scaffold your own project
 cargo run --release -p rm-cli -- new my-film
 cargo run --release -p rm-cli -- preview my-film --frame 15 --output preview.png
+
+# Character example: inspect the asset, validate, render 90 frames
+cargo run --release -p rm-cli -- inspect projects/examples/character-walk/assets/Fox.glb
+cargo run --release -p rm-cli -- validate projects/examples/character-walk
+cargo run --release -p rm-cli -- render projects/examples/character-walk \
+  --frames 0-89 --output output/character-walk
 ```
 
 A Vulkan driver is required: a real GPU driver, or Mesa lavapipe
@@ -58,11 +74,14 @@ All CLI status output is one JSON object per line. Exit codes:
 | --- | --- |
 | `crates/rm-core` | Versioned project/scene model, RON loading, validation |
 | `crates/rm-animation` | Deterministic keyframe evaluation and easing |
+| `crates/rm-character` | glTF/GLB import, skeletal animation, CPU skinning |
 | `crates/rm-render` | Headless wgpu offscreen renderer, PNG output |
 | `crates/rm-cli` | The `rustmotion` binary |
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for design
-decisions, [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for exact
+decisions, [docs/CHARACTER_ANIMATION.md](docs/CHARACTER_ANIMATION.md)
+and [docs/CAMERA_SYSTEM.md](docs/CAMERA_SYSTEM.md) for the Phase 2
+authoring guides, [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for exact
 current state, and [ROADMAP.md](ROADMAP.md) for the phase plan.
 
 ## License

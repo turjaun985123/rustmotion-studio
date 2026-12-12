@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/rm-core",
     "crates/rm-animation",
+    "crates/rm-character",
     "crates/rm-render",
     "crates/rm-cli",
 ]
@@ -22,7 +23,7 @@ thiserror = "2.0.21"
 clap = { version = "4.6.10", features = ["derive"] }
 wgpu = "30.0.2"
 pollster = "1.0.3"
-image = { version = "0.25.10", default-features = false, features = ["png"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 sha2 = "0.11.3"
 
 [profile.release]

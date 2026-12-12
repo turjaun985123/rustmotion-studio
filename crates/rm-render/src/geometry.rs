@@ -7,12 +7,31 @@ use rm_core::PrimitiveKind;
 pub struct Vertex {
     pub position: [f32; 3],
     pub normal: [f32; 3],
+    pub uv: [f32; 2],
+    /// Linear-space vertex color.
+    pub color: [f32; 4],
 }
 
 impl Vertex {
-    /// Interleaved little-endian bytes: position xyz, normal xyz.
+    pub fn new(position: [f32; 3], normal: [f32; 3]) -> Vertex {
+        Vertex {
+            position,
+            normal,
+            uv: [0.0, 0.0],
+            color: [1.0, 1.0, 1.0, 1.0],
+        }
+    }
+
+    /// Interleaved little-endian bytes:
+    /// position xyz, normal xyz, uv, color rgba (48 bytes).
     pub fn write_bytes(&self, out: &mut Vec<u8>) {
-        for v in self.position.iter().chain(self.normal.iter()) {
+        for v in self
+            .position
+            .iter()
+            .chain(self.normal.iter())
+            .chain(self.uv.iter())
+            .chain(self.color.iter())
+        {
             out.extend_from_slice(&v.to_le_bytes());
         }
     }
@@ -25,7 +44,7 @@ pub struct Mesh {
 
 impl Mesh {
     pub fn vertex_bytes(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(self.vertices.len() * 24);
+        let mut out = Vec::with_capacity(self.vertices.len() * 48);
         for v in &self.vertices {
             v.write_bytes(&mut out);
         }
@@ -119,7 +138,7 @@ fn cube() -> Mesh {
     for (normal, corners) in faces {
         let base = vertices.len() as u32;
         for position in corners {
-            vertices.push(Vertex { position, normal });
+            vertices.push(Vertex::new(position, normal));
         }
         indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
     }
@@ -130,22 +149,10 @@ fn cube() -> Mesh {
 fn plane() -> Mesh {
     let normal = [0.0, 1.0, 0.0];
     let vertices = vec![
-        Vertex {
-            position: [-0.5, 0.0, 0.5],
-            normal,
-        },
-        Vertex {
-            position: [0.5, 0.0, 0.5],
-            normal,
-        },
-        Vertex {
-            position: [0.5, 0.0, -0.5],
-            normal,
-        },
-        Vertex {
-            position: [-0.5, 0.0, -0.5],
-            normal,
-        },
+        Vertex::new([-0.5, 0.0, 0.5], normal),
+        Vertex::new([0.5, 0.0, 0.5], normal),
+        Vertex::new([0.5, 0.0, -0.5], normal),
+        Vertex::new([-0.5, 0.0, -0.5], normal),
     ];
     Mesh {
         vertices,
@@ -164,10 +171,10 @@ fn sphere(longitude_segments: u32, latitude_segments: u32) -> Mesh {
             let phi = 2.0 * std::f32::consts::TAU * lon as f32 / longitude_segments as f32;
             let (sin_phi, cos_phi) = phi.sin_cos();
             let normal = [sin_theta * cos_phi, cos_theta, sin_theta * sin_phi];
-            vertices.push(Vertex {
-                position: [normal[0] * 0.5, normal[1] * 0.5, normal[2] * 0.5],
+            vertices.push(Vertex::new(
+                [normal[0] * 0.5, normal[1] * 0.5, normal[2] * 0.5],
                 normal,
-            });
+            ));
         }
     }
     let row = longitude_segments + 1;
@@ -191,7 +198,7 @@ mod tests {
         assert_eq!(mesh.vertices.len(), 24);
         assert_eq!(mesh.indices.len(), 36);
         assert!(mesh.indices.iter().all(|&i| (i as usize) < 24));
-        assert_eq!(mesh.vertex_bytes().len(), 24 * 24);
+        assert_eq!(mesh.vertex_bytes().len(), 24 * 48);
         assert_eq!(mesh.index_bytes().len(), 36 * 4);
     }
 

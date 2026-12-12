@@ -1,0 +1,896 @@
+//! glTF/GLB character importing, skeletal animation, and
+//! deterministic CPU skinning.
+//!
+//! Phase 2 decision (see docs/ARCHITECTURE.md): RustMotion owns its
+//! glTF pipeline instead of embedding Bevy. One renderer draws
+//! primitives and characters, pose evaluation is a pure function of
+//! exact frame + fps (chunked CI rendering depends on it), and
+//! there is no engine compile weight or wgpu-version coupling.
+//! GPU skinning can replace the CPU path later behind this API.
+//!
+//! Unsupported glTF features (morph targets, Draco, alpha blend,
+//! sparse accessors, unknown required extensions, ...) are typed
+//! errors at load time — the loader never silently renders wrong.
+#![forbid(unsafe_code)]
+
+mod gltf;
+pub mod math;
+
+use std::path::Path;
+
+use rm_animation::LoopMode;
+use rm_core::ActionClip;
+use serde::Serialize;
+
+use math::{lerp3, normalize3, quat_normalize, quat_slerp, Mat4, Quat, QUAT_IDENTITY};
+
+#[derive(Debug, thiserror::Error)]
+pub enum CharacterError {
+    #[error("cannot read model {path}: {source}")]
+    Io {
+        path: String,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("invalid glTF model: {0}")]
+    Invalid(String),
+    #[error("unsupported glTF feature: {0}")]
+    Unsupported(String),
+}
+
+pub(crate) fn invalid(msg: impl Into<String>) -> CharacterError {
+    CharacterError::Invalid(msg.into())
+}
+
+pub(crate) fn unsupported(msg: impl Into<String>) -> CharacterError {
+    CharacterError::Unsupported(msg.into())
+}
+
+/// Node transform: translation, rotation quaternion (xyzw), scale.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Trs {
+    pub translation: [f32; 3],
+    pub rotation: Quat,
+    pub scale: [f32; 3],
+}
+
+impl Default for Trs {
+    fn default() -> Self {
+        Trs {
+            translation: [0.0; 3],
+            rotation: QUAT_IDENTITY,
+            scale: [1.0; 3],
+        }
+    }
+}
+
+impl Trs {
+    pub fn to_mat4(self) -> Mat4 {
+        Mat4::from_trs(self.translation, self.rotation, self.scale)
+    }
+
+    /// Blend two poses: lerp translation/scale, slerp rotation.
+    pub fn blend(self, other: Trs, t: f32) -> Trs {
+        Trs {
+            translation: lerp3(self.translation, other.translation, t),
+            rotation: quat_slerp(self.rotation, other.rotation, t),
+            scale: lerp3(self.scale, other.scale, t),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Node {
+    pub name: String,
+    pub children: Vec<usize>,
+    pub rest: Trs,
+    pub mesh: Option<usize>,
+    pub skin: Option<usize>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum AlphaMode {
+    Opaque,
+    Mask { cutoff: f32 },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Material {
+    pub name: String,
+    /// Linear-space RGBA (glTF baseColorFactor is linear).
+    pub base_color: [f32; 4],
+    /// Index into `Model::textures`.
+    pub base_color_texture: Option<usize>,
+    pub double_sided: bool,
+    pub alpha_mode: AlphaMode,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextureImage {
+    pub width: u32,
+    pub height: u32,
+    /// Tight RGBA8 rows, sRGB-encoded (glTF base color space).
+    pub rgba: Vec<u8>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Primitive {
+    pub positions: Vec<[f32; 3]>,
+    pub normals: Vec<[f32; 3]>,
+    pub uvs: Option<Vec<[f32; 2]>>,
+    /// Linear-space vertex colors.
+    pub colors: Option<Vec<[f32; 4]>>,
+    pub joints: Option<Vec<[u16; 4]>>,
+    pub weights: Option<Vec<[f32; 4]>>,
+    pub indices: Vec<u32>,
+    pub material: Option<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Mesh {
+    pub name: String,
+    pub primitives: Vec<Primitive>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Skin {
+    pub joints: Vec<usize>,
+    pub inverse_bind_matrices: Vec<Mat4>,
+    pub skeleton: Option<usize>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Interpolation {
+    Linear,
+    Step,
+    CubicSpline,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChannelPath {
+    Translation,
+    Rotation,
+    Scale,
+}
+
+/// One animation channel. `values` holds vec4s (translation/scale
+/// use xyz); cubic-spline channels store three values per key
+/// (in-tangent, value, out-tangent) per the glTF specification.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Channel {
+    pub node: usize,
+    pub path: ChannelPath,
+    pub interpolation: Interpolation,
+    pub times: Vec<f32>,
+    pub values: Vec<[f32; 4]>,
+}
+
+impl Channel {
+    fn key_value(&self, key: usize) -> [f32; 4] {
+        match self.interpolation {
+            Interpolation::CubicSpline => self.values[key * 3 + 1],
+            _ => self.values[key],
+        }
+    }
+
+    /// Sample at a clip-local time (clamped to the keyed range).
+    pub fn sample(&self, time: f32) -> [f32; 4] {
+        let keys = self.times.len();
+        if keys == 0 {
+            return [0.0; 4];
+        }
+        if keys == 1 || time <= self.times[0] {
+            return self.key_value(0);
+        }
+        if time >= self.times[keys - 1] {
+            return self.key_value(keys - 1);
+        }
+        let idx = self.times.partition_point(|t| *t <= time);
+        let (t0, t1) = (self.times[idx - 1], self.times[idx]);
+        let dt = t1 - t0;
+        let u = if dt > 0.0 { (time - t0) / dt } else { 0.0 };
+        match self.interpolation {
+            Interpolation::Step => self.key_value(idx - 1),
+            Interpolation::Linear => {
+                let a = self.key_value(idx - 1);
+                let b = self.key_value(idx);
+                if self.path == ChannelPath::Rotation {
+                    quat_slerp(a, b, u)
+                } else {
+                    [
+                        a[0] + (b[0] - a[0]) * u,
+                        a[1] + (b[1] - a[1]) * u,
+                        a[2] + (b[2] - a[2]) * u,
+                        a[3] + (b[3] - a[3]) * u,
+                    ]
+                }
+            }
+            Interpolation::CubicSpline => {
+                // Cubic Hermite per glTF spec: tangents are scaled
+                // by the segment duration.
+                let p0 = self.values[(idx - 1) * 3 + 1];
+                let m0 = self.values[(idx - 1) * 3 + 2];
+                let p1 = self.values[idx * 3 + 1];
+                let m1 = self.values[idx * 3];
+                let u2 = u * u;
+                let u3 = u2 * u;
+                let h00 = 2.0 * u3 - 3.0 * u2 + 1.0;
+                let h10 = u3 - 2.0 * u2 + u;
+                let h01 = -2.0 * u3 + 3.0 * u2;
+                let h11 = u3 - u2;
+                let mut out = [0.0f32; 4];
+                for i in 0..4 {
+                    out[i] = h00 * p0[i] + h10 * dt * m0[i] + h01 * p1[i] + h11 * dt * m1[i];
+                }
+                if self.path == ChannelPath::Rotation {
+                    quat_normalize(out)
+                } else {
+                    out
+                }
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Clip {
+    pub name: String,
+    /// Duration in seconds (max channel end time).
+    pub duration: f32,
+    pub channels: Vec<Channel>,
+}
+
+/// A loaded character model: hierarchy, meshes, materials, skins,
+/// and animation clips, ready for deterministic pose evaluation.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Model {
+    pub nodes: Vec<Node>,
+    /// Scene root node indices.
+    pub roots: Vec<usize>,
+    /// Parent of each node (None for roots / unreferenced).
+    pub parents: Vec<Option<usize>>,
+    pub meshes: Vec<Mesh>,
+    pub materials: Vec<Material>,
+    pub textures: Vec<TextureImage>,
+    pub skins: Vec<Skin>,
+    pub clips: Vec<Clip>,
+}
+
+/// One posed vertex in model space, ready for the renderer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DrawVertex {
+    pub position: [f32; 3],
+    pub normal: [f32; 3],
+    pub uv: [f32; 2],
+    /// Linear-space vertex color (white when the mesh has none).
+    pub color: [f32; 4],
+}
+
+/// One posed primitive in model space. The renderer applies the
+/// character placement transform on top.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DrawPrimitive {
+    pub vertices: Vec<DrawVertex>,
+    pub indices: Vec<u32>,
+    pub material: Option<usize>,
+}
+
+/// Pose of every node at one instant.
+pub type Pose = Vec<Trs>;
+
+impl Model {
+    /// Load a `.glb` or `.gltf` file. External buffers/images of a
+    /// `.gltf` resolve relative to the file's directory.
+    pub fn load(path: &Path) -> Result<Model, CharacterError> {
+        gltf::load(path)
+    }
+
+    pub fn clip(&self, name: &str) -> Option<&Clip> {
+        self.clips.iter().find(|c| c.name == name)
+    }
+
+    pub fn rest_pose(&self) -> Pose {
+        self.nodes.iter().map(|n| n.rest).collect()
+    }
+
+    /// Sample one clip at a clip-local time in seconds (clamped).
+    /// Nodes the clip does not drive keep their rest transform.
+    pub fn sample_clip(&self, clip: &Clip, time: f32) -> Pose {
+        let mut pose = self.rest_pose();
+        for channel in &clip.channels {
+            if channel.node >= pose.len() {
+                continue;
+            }
+            let value = channel.sample(time);
+            match channel.path {
+                ChannelPath::Translation => {
+                    pose[channel.node].translation = [value[0], value[1], value[2]]
+                }
+                ChannelPath::Rotation => pose[channel.node].rotation = quat_normalize(value),
+                ChannelPath::Scale => pose[channel.node].scale = [value[0], value[1], value[2]],
+            }
+        }
+        pose
+    }
+
+    /// Map an action-local elapsed time through its loop mode into
+    /// clip-local time.
+    fn map_clip_time(clip: &Clip, elapsed: f32, loop_mode: LoopMode) -> f32 {
+        let duration = clip.duration;
+        if duration <= 0.0 {
+            return 0.0;
+        }
+        match loop_mode {
+            LoopMode::Once => elapsed.clamp(0.0, duration),
+            LoopMode::Loop => elapsed.rem_euclid(duration),
+            LoopMode::PingPong => {
+                let cycle = elapsed.rem_euclid(2.0 * duration);
+                if cycle <= duration {
+                    cycle
+                } else {
+                    2.0 * duration - cycle
+                }
+            }
+        }
+    }
+
+    fn sample_action(&self, action: &ActionClip, frame: u64, fps: u32) -> Pose {
+        let Some(clip) = self.clip(&action.clip) else {
+            // Validation rejects unknown clips before rendering;
+            // stay total here rather than panicking.
+            return self.rest_pose();
+        };
+        // After the action ends, hold its final frame's pose.
+        let effective = frame.min(action.end_frame().saturating_sub(1).max(action.start_frame));
+        let elapsed =
+            (effective.saturating_sub(action.start_frame)) as f32 / fps as f32 * action.speed;
+        let time = Self::map_clip_time(clip, elapsed, action.loop_mode);
+        self.sample_clip(clip, time)
+    }
+
+    /// Evaluate a character's action timeline at an exact frame.
+    ///
+    /// `actions` are this character's actions (any order). The
+    /// active action is the last one that has started; during its
+    /// `blend_in_frames` the pose crossfades from the previous
+    /// action (or rest pose). Before the first action, its opening
+    /// pose holds; after the last, its closing pose holds. With
+    /// `root_motion` false, horizontal translation of scene roots
+    /// and top-level joints is pinned to rest (in-place animation;
+    /// vertical bob and hip sway are preserved).
+    ///
+    /// Pure function of frame: rendering frame 50 alone produces
+    /// the identical pose to frame 50 inside a sequence.
+    pub fn evaluate_actions(
+        &self,
+        actions: &[ActionClip],
+        frame: u64,
+        fps: u32,
+        root_motion: bool,
+    ) -> Pose {
+        let mut sorted: Vec<&ActionClip> = actions.iter().collect();
+        sorted.sort_by_key(|a| a.start_frame);
+        let mut pose = if sorted.is_empty() {
+            self.rest_pose()
+        } else if frame < sorted[0].start_frame {
+            self.sample_action(sorted[0], sorted[0].start_frame, fps)
+        } else {
+            let current_idx = sorted
+                .iter()
+                .rposition(|a| a.start_frame <= frame)
+                .unwrap_or(0);
+            let current = sorted[current_idx];
+            let current_pose = self.sample_action(current, frame, fps);
+            if current.blend_in_frames > 0 && frame < current.start_frame + current.blend_in_frames
+            {
+                let weight = (frame - current.start_frame) as f32 / current.blend_in_frames as f32;
+                let weight = weight.clamp(0.0, 1.0);
+                let weight = weight * weight * (3.0 - 2.0 * weight);
+                let previous_pose = if current_idx == 0 {
+                    self.rest_pose()
+                } else {
+                    self.sample_action(sorted[current_idx - 1], frame, fps)
+                };
+                previous_pose
+                    .iter()
+                    .zip(current_pose.iter())
+                    .map(|(a, b)| a.blend(*b, weight))
+                    .collect()
+            } else {
+                current_pose
+            }
+        };
+
+        if !root_motion {
+            for node in self.root_motion_nodes() {
+                pose[node].translation[0] = self.nodes[node].rest.translation[0];
+                pose[node].translation[2] = self.nodes[node].rest.translation[2];
+            }
+        }
+        pose
+    }
+
+    /// Nodes whose horizontal translation counts as root motion:
+    /// scene roots and joints whose parent is not itself a joint.
+    fn root_motion_nodes(&self) -> Vec<usize> {
+        let mut nodes: Vec<usize> = self.roots.clone();
+        for skin in &self.skins {
+            for &joint in &skin.joints {
+                let parent_is_joint = self.parents[joint]
+                    .map(|p| skin.joints.contains(&p))
+                    .unwrap_or(false);
+                if !parent_is_joint && !nodes.contains(&joint) {
+                    nodes.push(joint);
+                }
+            }
+        }
+        nodes
+    }
+
+    /// Global transform of every node for a pose.
+    pub fn global_transforms(&self, pose: &Pose) -> Vec<Mat4> {
+        let mut globals = vec![Mat4::identity(); self.nodes.len()];
+        let mut done = vec![false; self.nodes.len()];
+        // Roots first, then children; nodes unreachable from the
+        // scene (e.g. joints under a skeleton root that is in the
+        // scene) are covered because parents chain up to a root.
+        fn visit(
+            model: &Model,
+            pose: &Pose,
+            node: usize,
+            parent: Mat4,
+            globals: &mut [Mat4],
+            done: &mut [bool],
+            depth: usize,
+        ) {
+            if done[node] || depth > model.nodes.len() {
+                return;
+            }
+            let global = parent.multiply(pose[node].to_mat4());
+            globals[node] = global;
+            done[node] = true;
+            for &child in &model.nodes[node].children {
+                if child < model.nodes.len() {
+                    visit(model, pose, child, global, globals, done, depth + 1);
+                }
+            }
+        }
+        for &root in &self.roots {
+            if root < self.nodes.len() {
+                visit(
+                    self,
+                    pose,
+                    root,
+                    Mat4::identity(),
+                    &mut globals,
+                    &mut done,
+                    0,
+                );
+            }
+        }
+        // Any node not reached (defensive): treat as its own root.
+        for node in 0..self.nodes.len() {
+            if !done[node] {
+                visit(
+                    self,
+                    pose,
+                    node,
+                    Mat4::identity(),
+                    &mut globals,
+                    &mut done,
+                    0,
+                );
+            }
+        }
+        globals
+    }
+
+    /// CPU-skin every mesh primitive for a pose into model-space
+    /// draw primitives. Skinned vertices blend up to 4 joints
+    /// (weights renormalized; zero total weight falls back to the
+    /// mesh node's transform). Unskinned primitives use their node
+    /// transform. Normals are transformed and renormalized.
+    pub fn skin(&self, pose: &Pose) -> Vec<DrawPrimitive> {
+        let globals = self.global_transforms(pose);
+        let mut out = Vec::new();
+        for (node_index, node) in self.nodes.iter().enumerate() {
+            let Some(mesh_index) = node.mesh else {
+                continue;
+            };
+            let Some(mesh) = self.meshes.get(mesh_index) else {
+                continue;
+            };
+            let skin = node.skin.and_then(|s| self.skins.get(s));
+            // Joint matrices: global joint transform * inverse bind.
+            let joint_matrices: Vec<Mat4> = match skin {
+                Some(skin) => skin
+                    .joints
+                    .iter()
+                    .zip(skin.inverse_bind_matrices.iter())
+                    .map(|(&joint, inverse_bind)| {
+                        globals
+                            .get(joint)
+                            .copied()
+                            .unwrap_or_else(Mat4::identity)
+                            .multiply(*inverse_bind)
+                    })
+                    .collect(),
+                None => Vec::new(),
+            };
+            for primitive in &mesh.primitives {
+                let vertices = primitive
+                    .positions
+                    .iter()
+                    .enumerate()
+                    .map(|(i, position)| {
+                        let matrix = match (&primitive.joints, &primitive.weights) {
+                            (Some(joints), Some(weights)) if !joint_matrices.is_empty() => {
+                                let w = weights[i];
+                                let total = w[0] + w[1] + w[2] + w[3];
+                                if total > 0.0 {
+                                    let pairs: Vec<(Mat4, f32)> = (0..4)
+                                        .filter(|&k| w[k] > 0.0)
+                                        .map(|k| {
+                                            (
+                                                joint_matrices
+                                                    .get(joints[i][k] as usize)
+                                                    .copied()
+                                                    .unwrap_or_else(Mat4::identity),
+                                                w[k] / total,
+                                            )
+                                        })
+                                        .collect();
+                                    Mat4::blend(&pairs)
+                                } else {
+                                    globals[node_index]
+                                }
+                            }
+                            _ => globals[node_index],
+                        };
+                        DrawVertex {
+                            position: matrix.transform_point(*position),
+                            normal: normalize3(matrix.transform_vector(primitive.normals[i])),
+                            uv: primitive
+                                .uvs
+                                .as_ref()
+                                .map(|uvs| uvs[i])
+                                .unwrap_or([0.0, 0.0]),
+                            color: primitive
+                                .colors
+                                .as_ref()
+                                .map(|colors| colors[i])
+                                .unwrap_or([1.0, 1.0, 1.0, 1.0]),
+                        }
+                    })
+                    .collect();
+                out.push(DrawPrimitive {
+                    vertices,
+                    indices: primitive.indices.clone(),
+                    material: primitive.material,
+                });
+            }
+        }
+        out
+    }
+
+    /// Axis-aligned bounds of the rest pose in model space
+    /// (min, max), or None for a model with no vertices.
+    pub fn rest_bounds(&self) -> Option<([f32; 3], [f32; 3])> {
+        let pose = self.rest_pose();
+        let mut min = [f32::INFINITY; 3];
+        let mut max = [f32::NEG_INFINITY; 3];
+        let mut any = false;
+        for primitive in self.skin(&pose) {
+            for vertex in &primitive.vertices {
+                any = true;
+                for axis in 0..3 {
+                    min[axis] = min[axis].min(vertex.position[axis]);
+                    max[axis] = max[axis].max(vertex.position[axis]);
+                }
+            }
+        }
+        if any {
+            Some((min, max))
+        } else {
+            None
+        }
+    }
+
+    /// Machine-readable asset manifest for AI agents / CLI inspect.
+    pub fn inspect(&self) -> InspectReport {
+        let mut joint_names: Vec<String> = Vec::new();
+        for skin in &self.skins {
+            for &joint in &skin.joints {
+                if let Some(node) = self.nodes.get(joint) {
+                    if !joint_names.contains(&node.name) {
+                        joint_names.push(node.name.clone());
+                    }
+                }
+            }
+        }
+        let (mut vertices, mut triangles) = (0usize, 0usize);
+        for mesh in &self.meshes {
+            for primitive in &mesh.primitives {
+                vertices += primitive.positions.len();
+                triangles += primitive.indices.len() / 3;
+            }
+        }
+        InspectReport {
+            nodes: self.nodes.len(),
+            joints: joint_names,
+            meshes: self.meshes.len(),
+            materials: self.materials.iter().map(|m| m.name.clone()).collect(),
+            textures: self
+                .textures
+                .iter()
+                .map(|t| TextureInfo {
+                    width: t.width,
+                    height: t.height,
+                })
+                .collect(),
+            vertices,
+            triangles,
+            clips: self
+                .clips
+                .iter()
+                .map(|c| ClipInfo {
+                    name: c.name.clone(),
+                    duration_seconds: c.duration,
+                    channels: c.channels.len(),
+                })
+                .collect(),
+            rest_bounds: self.rest_bounds().map(|(min, max)| BoundsInfo { min, max }),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ClipInfo {
+    pub name: String,
+    pub duration_seconds: f32,
+    pub channels: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TextureInfo {
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BoundsInfo {
+    pub min: [f32; 3],
+    pub max: [f32; 3],
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct InspectReport {
+    pub nodes: usize,
+    pub joints: Vec<String>,
+    pub meshes: usize,
+    pub materials: Vec<String>,
+    pub textures: Vec<TextureInfo>,
+    pub vertices: usize,
+    pub triangles: usize,
+    pub clips: Vec<ClipInfo>,
+    pub rest_bounds: Option<BoundsInfo>,
+}
+
+/// Check that every action's clip exists in the model. Called by
+/// `rustmotion validate` so a typo'd clip name fails before render.
+pub fn validate_actions(model: &Model, actions: &[ActionClip]) -> Result<(), CharacterError> {
+    for action in actions {
+        if model.clip(&action.clip).is_none() {
+            let available: Vec<&str> = model.clips.iter().map(|c| c.name.as_str()).collect();
+            return Err(invalid(format!(
+                "character '{}' action references unknown clip '{}' (available: {})",
+                action.character,
+                action.clip,
+                if available.is_empty() {
+                    "none".to_string()
+                } else {
+                    available.join(", ")
+                }
+            )));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rm_animation::LoopMode;
+
+    fn action(clip: &str, start: u64, duration: u64, blend: u64) -> ActionClip {
+        ActionClip {
+            character: "hero".into(),
+            clip: clip.into(),
+            start_frame: start,
+            duration_frames: duration,
+            speed: 1.0,
+            blend_in_frames: blend,
+            loop_mode: LoopMode::Loop,
+        }
+    }
+
+    /// Synthetic two-joint model: root joint at origin, tip joint
+    /// 1 unit up; one vertex fully weighted to the tip.
+    fn synthetic_model() -> Model {
+        let nodes = vec![
+            Node {
+                name: "root".into(),
+                children: vec![1],
+                rest: Trs::default(),
+                mesh: None,
+                skin: None,
+            },
+            Node {
+                name: "tip".into(),
+                children: vec![],
+                rest: Trs {
+                    translation: [0.0, 1.0, 0.0],
+                    ..Trs::default()
+                },
+                mesh: None,
+                skin: None,
+            },
+            Node {
+                name: "mesh".into(),
+                children: vec![],
+                rest: Trs::default(),
+                mesh: Some(0),
+                skin: Some(0),
+            },
+        ];
+        // Inverse bind for tip: translate down 1.
+        let inverse_tip = Mat4::from_trs([0.0, -1.0, 0.0], QUAT_IDENTITY, [1.0; 3]);
+        Model {
+            parents: vec![None, Some(0), None],
+            roots: vec![0, 2],
+            nodes,
+            meshes: vec![Mesh {
+                name: "m".into(),
+                primitives: vec![Primitive {
+                    positions: vec![[0.0, 2.0, 0.0]],
+                    normals: vec![[0.0, 1.0, 0.0]],
+                    uvs: None,
+                    colors: None,
+                    joints: Some(vec![[1, 0, 0, 0]]),
+                    weights: Some(vec![[1.0, 0.0, 0.0, 0.0]]),
+                    indices: vec![],
+                    material: None,
+                }],
+            }],
+            materials: vec![],
+            textures: vec![],
+            skins: vec![Skin {
+                joints: vec![0, 1],
+                inverse_bind_matrices: vec![Mat4::identity(), inverse_tip],
+                skeleton: Some(0),
+            }],
+            clips: vec![Clip {
+                name: "raise".into(),
+                duration: 1.0,
+                channels: vec![Channel {
+                    node: 1,
+                    path: ChannelPath::Translation,
+                    interpolation: Interpolation::Linear,
+                    times: vec![0.0, 1.0],
+                    values: vec![[0.0, 1.0, 0.0, 0.0], [0.0, 3.0, 0.0, 0.0]],
+                }],
+            }],
+        }
+    }
+
+    #[test]
+    fn skinning_moves_vertex_with_joint() {
+        let model = synthetic_model();
+        let rest = model.skin(&model.rest_pose());
+        assert_eq!(rest[0].vertices[0].position, [0.0, 2.0, 0.0]);
+
+        let pose = model.evaluate_actions(&[action("raise", 0, 30, 0)], 15, 30, true);
+        // Tip joint at y=2 at t=0.5s; vertex follows to y=3.
+        let skinned = model.skin(&pose);
+        let y = skinned[0].vertices[0].position[1];
+        assert!((y - 3.0).abs() < 1e-5, "y={y}");
+    }
+
+    #[test]
+    fn frame_evaluation_is_order_independent() {
+        let model = synthetic_model();
+        let actions = [action("raise", 0, 90, 0)];
+        let direct = model.evaluate_actions(&actions, 50, 30, true);
+        for frame in 0..50 {
+            let _ = model.evaluate_actions(&actions, frame, 30, true);
+        }
+        let after_sequence = model.evaluate_actions(&actions, 50, 30, true);
+        assert_eq!(direct, after_sequence);
+        assert_eq!(
+            model.skin(&direct)[0].vertices,
+            model.skin(&after_sequence)[0].vertices
+        );
+    }
+
+    #[test]
+    fn loop_mode_wraps_clip_time() {
+        let model = synthetic_model();
+        let actions = [action("raise", 0, 90, 0)];
+        // Clip is 1s; frame 45 at 30fps = 1.5s -> wraps to 0.5s,
+        // same pose as frame 15.
+        assert_eq!(
+            model.evaluate_actions(&actions, 45, 30, true),
+            model.evaluate_actions(&actions, 15, 30, true)
+        );
+    }
+
+    #[test]
+    fn cubic_spline_channel_matches_hermite() {
+        let channel = Channel {
+            node: 0,
+            path: ChannelPath::Translation,
+            interpolation: Interpolation::CubicSpline,
+            times: vec![0.0, 1.0],
+            values: vec![
+                [0.0; 4],              // in-tangent key 0
+                [0.0, 0.0, 0.0, 0.0],  // value key 0
+                [0.0, 0.0, 0.0, 0.0],  // out-tangent key 0
+                [0.0, 0.0, 0.0, 0.0],  // in-tangent key 1
+                [10.0, 0.0, 0.0, 0.0], // value key 1
+                [0.0; 4],              // out-tangent key 1
+            ],
+        };
+        // Zero tangents = smoothstep: midpoint is half the value.
+        assert!((channel.sample(0.5)[0] - 5.0).abs() < 1e-5);
+        assert_eq!(channel.sample(0.0)[0], 0.0);
+        assert_eq!(channel.sample(1.0)[0], 10.0);
+    }
+
+    #[test]
+    fn step_channel_holds_value() {
+        let channel = Channel {
+            node: 0,
+            path: ChannelPath::Translation,
+            interpolation: Interpolation::Step,
+            times: vec![0.0, 1.0],
+            values: vec![[1.0, 0.0, 0.0, 0.0], [2.0, 0.0, 0.0, 0.0]],
+        };
+        assert_eq!(channel.sample(0.99)[0], 1.0);
+        assert_eq!(channel.sample(1.0)[0], 2.0);
+    }
+
+    #[test]
+    fn committed_fox_asset_parses_and_animates() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../projects/examples/character-walk/assets/Fox.glb");
+        let model = Model::load(&path).expect("Fox.glb loads");
+        let report = model.inspect();
+        assert_eq!(report.joints.len(), 24);
+        let clip_names: Vec<&str> = report.clips.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(clip_names, ["Survey", "Walk", "Run"]);
+        assert!(report.vertices > 1000);
+        assert_eq!(report.textures.len(), 1);
+
+        let actions = [
+            ActionClip {
+                loop_mode: LoopMode::Once,
+                ..action("Survey", 0, 30, 0)
+            },
+            action("Walk", 20, 70, 10),
+        ];
+        validate_actions(&model, &actions).expect("clips exist");
+        let early = model.skin(&model.evaluate_actions(&actions, 5, 30, false));
+        let mid = model.skin(&model.evaluate_actions(&actions, 50, 30, false));
+        let early_pos = &early[0].vertices[0].position;
+        let mid_pos = &mid[0].vertices[0].position;
+        assert_ne!(early_pos, mid_pos, "character must actually move");
+        // Frame-order determinism on the real asset.
+        let direct = model.evaluate_actions(&actions, 50, 30, false);
+        for frame in 0..50 {
+            let _ = model.evaluate_actions(&actions, frame, 30, false);
+        }
+        assert_eq!(model.evaluate_actions(&actions, 50, 30, false), direct);
+        // Unknown clip is a validation error naming the clip.
+        assert!(validate_actions(&model, &[action("Dance", 0, 30, 0)]).is_err());
+    }
+}

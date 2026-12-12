@@ -4,7 +4,7 @@ Phases from the master prompt. **Phase 2 does not start until the
 Phase 1 CI gate is green** (headless cube render → PNG sequence →
 verified artifact).
 
-## Phase 1 — Foundation (current)
+## Phase 1 — Foundation (complete, CI gate green 2026-12-12)
 
 - Cargo workspace, 4 crates: rm-core, rm-animation, rm-render, rm-cli
 - Versioned RON project model with validation
@@ -15,15 +15,20 @@ verified artifact).
   lavapipe, frame verification, artifact upload
 - Deliverable: spinning cube rendered to a verified PNG sequence in CI
 
-## Phase 2 — Animation & characters (gated on Phase 1 green)
+## Phase 2 — Animation & characters (current)
 
-- Bevy as character/glTF adapter behind rm-render
-- GLB importing, skeleton discovery, skeletal animation clips,
-  blending, state machines, morph targets
-- Camera animation presets (push-in, orbit, tracking, dolly zoom)
-- Timeline data model (tracks/clips) in the project format
-- Rapier physics (version-matched to Bevy), deterministic fixed-step
-- Deliverable: short animated character scene
+- Decision: owned glTF import + deterministic CPU skinning
+  (rm-character), not a Bevy adapter — see docs/ARCHITECTURE.md
+- GLB/glTF importing, skeleton discovery, skeletal animation
+  clips, crossfade blending, root-motion toggle
+- Camera system: keyframed tracks, orbit/dolly/follow/tracking
+  presets, seeded shake
+- Timeline data model (character actions + camera track) in
+  project format v2, v1 projects still load
+- Deliverable: animated character scene rendered in CI
+  (projects/examples/character-walk)
+- Deferred: morph targets, animation state machines, Rapier
+  physics (deterministic fixed-step) — later phases
 
 ## Phase 3 — Video production
 

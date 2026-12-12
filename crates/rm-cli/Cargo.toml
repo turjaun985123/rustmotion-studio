@@ -14,6 +14,7 @@ path = "src/main.rs"
 [dependencies]
 rm-core = { path = "../rm-core" }
 rm-render = { path = "../rm-render" }
+rm-character = { path = "../rm-character" }
 serde.workspace = true
 serde_json.workspace = true
 clap.workspace = true

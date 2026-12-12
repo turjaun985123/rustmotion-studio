@@ -11,8 +11,9 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use image::GenericImageView;
+use rm_character::Model;
 use rm_core::Project;
-use rm_render::Renderer;
+use rm_render::{LoadedAssets, Renderer};
 use sha2::{Digest, Sha256};
 
 #[derive(Parser)]
@@ -67,6 +68,12 @@ enum Command {
         /// Require the software (fallback) adapter — CI proof mode.
         #[arg(long)]
         force_fallback_adapter: bool,
+    },
+    /// Inspect a glTF/GLB model: joints, clips, meshes, materials
+    /// as JSON — the AI-agent-facing asset manifest.
+    Inspect {
+        /// Path to a .glb or .gltf file.
+        model: PathBuf,
     },
     /// Verify a rendered frame sequence: count, dimensions,
     /// non-blank content, and motion between first/mid frames.
@@ -124,6 +131,19 @@ fn load_project(path: &Path) -> Result<(Project, PathBuf), CliError> {
     Project::load(path).map_err(|e| CliError::validation(e.to_string()))
 }
 
+/// Directory asset paths resolve against (the project file's dir).
+fn project_dir(file: &Path) -> PathBuf {
+    file.parent()
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// Load character assets, surfacing missing files / unknown clips
+/// as validation errors.
+fn load_assets(project: &Project, file: &Path) -> Result<LoadedAssets, CliError> {
+    LoadedAssets::load(project, &project_dir(file)).map_err(|e| CliError::validation(e.to_string()))
+}
+
 fn parse_frame_range(text: &str) -> Result<(u64, u64), CliError> {
     let bad = || {
         CliError::validation(format!(
@@ -150,7 +170,7 @@ const SCAFFOLD_PROJECT: &str = r#"// RustMotion Studio project. Colors are linea
 // the renderer outputs sRGB PNGs. Render with:
 //   rustmotion render . --frames 0-59 --output output/frames
 (
-    format_version: 1,
+    format_version: 2,
     name: "__NAME__",
     width: 640,
     height: 360,
@@ -244,6 +264,9 @@ fn cmd_new(dir: &Path) -> Result<(), CliError> {
 
 fn cmd_validate(path: &Path) -> Result<(), CliError> {
     let (project, file) = load_project(path)?;
+    // Open referenced GLB assets and check named clips exist, so a
+    // typo fails validation instead of a render at frame 500.
+    let assets = load_assets(&project, &file)?;
     log_event(serde_json::json!({
         "event": "project.valid",
         "path": file.display().to_string(),
@@ -255,6 +278,21 @@ fn cmd_validate(path: &Path) -> Result<(), CliError> {
         "duration_frames": project.duration_frames,
         "objects": project.objects.len(),
         "tracks": project.tracks.len(),
+        "characters": project.characters.len(),
+        "character_assets_loaded": assets.len(),
+        "actions": project.actions.len(),
+        "camera_track": project.camera_track.is_some(),
+    }));
+    Ok(())
+}
+
+fn cmd_inspect(path: &Path) -> Result<(), CliError> {
+    let model = Model::load(path).map_err(|e| CliError::validation(e.to_string()))?;
+    let report = model.inspect();
+    log_event(serde_json::json!({
+        "event": "model.inspect",
+        "path": path.display().to_string(),
+        "report": report,
     }));
     Ok(())
 }
@@ -285,6 +323,7 @@ fn cmd_render(
     std::fs::create_dir_all(output)
         .map_err(|e| CliError::io(format!("cannot create {}: {e}", output.display())))?;
 
+    let assets = load_assets(&project, &file)?;
     let renderer =
         Renderer::new(force_fallback_adapter).map_err(|e| CliError::render(e.to_string()))?;
     let adapter = renderer.adapter_info().clone();
@@ -295,13 +334,14 @@ fn cmd_render(
         "width": width,
         "height": height,
         "fps": project.fps,
+        "characters": project.characters.len(),
         "adapter": adapter,
     }));
 
     let mut frame_files = Vec::new();
     for frame in start..=end {
         let rendered = renderer
-            .render_frame(&project, frame, width, height)
+            .render_frame_with_assets(&project, &assets, frame, width, height)
             .map_err(|e| CliError::render(e.to_string()))?;
         let name = format!("frame_{frame:06}.png");
         rendered
@@ -325,6 +365,11 @@ fn cmd_render(
         "width": width,
         "height": height,
         "fps": project.fps,
+        "characters": project.characters.iter().map(|c| serde_json::json!({
+            "id": c.id,
+            "asset": c.asset,
+            "root_motion": c.root_motion,
+        })).collect::<Vec<_>>(),
         "adapter": adapter,
         "frames": frame_files,
     });
@@ -350,7 +395,8 @@ fn cmd_preview(
     output: &Path,
     force_fallback_adapter: bool,
 ) -> Result<(), CliError> {
-    let (project, _file) = load_project(path)?;
+    let (project, file) = load_project(path)?;
+    let assets = load_assets(&project, &file)?;
     if let Some(parent) = output.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent)
@@ -360,7 +406,7 @@ fn cmd_preview(
     let renderer =
         Renderer::new(force_fallback_adapter).map_err(|e| CliError::render(e.to_string()))?;
     let rendered = renderer
-        .render_frame(&project, frame, project.width, project.height)
+        .render_frame_with_assets(&project, &assets, frame, project.width, project.height)
         .map_err(|e| CliError::render(e.to_string()))?;
     rendered
         .save_png(output)
@@ -510,6 +556,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
             output,
             force_fallback_adapter,
         } => cmd_preview(&project, frame, &output, force_fallback_adapter),
+        Command::Inspect { model } => cmd_inspect(&model),
         Command::VerifyFrames {
             dir,
             expect_count,

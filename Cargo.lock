@@ -475,6 +475,8 @@ dependencies = [
  "moxcms",
  "num-traits",
  "png",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -951,11 +953,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "rm-character"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "rm-animation",
+ "rm-core",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "rm-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
  "image",
+ "rm-character",
  "rm-core",
  "rm-render",
  "serde",
@@ -979,6 +994,7 @@ version = "0.1.0"
 dependencies = [
  "image",
  "pollster",
+ "rm-character",
  "rm-core",
  "serde",
  "thiserror",
@@ -1644,3 +1660,18 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+
+[[package]]
+name = "zune-core"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c1a65ee146f41cb456b005bc898af3ab1495ded4ee61ac3637103f40ccacac18"
+
+[[package]]
+name = "zune-jpeg"
+version = "0.5.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "27bc9d5b815bc103f142aa054f561d9187d191692ec7c2d1e2b4737f8dbd7296"
+dependencies = [
+ "zune-core",
+]

@@ -13,7 +13,7 @@ env:
 
 jobs:
   build-test-render:
-    name: Build, test, and headless-render the example
+    name: Build, test, and headless-render the examples
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -69,5 +69,33 @@ jobs:
         with:
           name: spinning-cube-frames
           path: output/spinning-cube
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Inspect character asset (joints, clips, meshes)
+        run: |
+          ./target/release/rustmotion inspect \
+            projects/examples/character-walk/assets/Fox.glb
+
+      - name: Validate character project (opens GLB, checks clips)
+        run: ./target/release/rustmotion validate projects/examples/character-walk
+
+      - name: Render character walk headlessly (software adapter forced)
+        run: |
+          ./target/release/rustmotion render projects/examples/character-walk \
+            --frames 0-89 \
+            --output output/character-walk \
+            --force-fallback-adapter
+
+      - name: Verify character frames
+        run: |
+          ./target/release/rustmotion verify-frames output/character-walk \
+            --expect-count 90 --width 640 --height 360
+
+      - name: Upload character frames and manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: character-walk-frames
+          path: output/character-walk
           retention-days: 14
           if-no-files-found: error

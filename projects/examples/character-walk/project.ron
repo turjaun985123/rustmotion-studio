@@ -1,0 +1,89 @@
+// RustMotion Studio Phase 2 example: an animated GLB character.
+// The fox surveys, then crossfades into a walk cycle while the
+// camera orbits and pushes in. Colors are linear-space; the
+// renderer outputs sRGB PNGs. Asset license: assets/LICENSE.md.
+(
+    format_version: 2,
+    name: "character-walk",
+    width: 640,
+    height: 360,
+    fps: 30,
+    duration_frames: 90,
+    background: (r: 0.03, g: 0.05, b: 0.09, a: 1.0),
+    camera: (
+        position: (x: 0.0, y: 1.35, z: 3.4),
+        look_at: (x: 0.0, y: 0.35, z: 0.0),
+        fov_degrees: 45.0,
+        near: 0.1,
+        far: 100.0,
+    ),
+    lights: (
+        directional: Some((
+            direction: (x: -0.5, y: 1.0, z: 0.45),
+            color: (r: 1.0, g: 0.95, b: 0.88, a: 1.0),
+            intensity: 1.15,
+        )),
+        ambient: (
+            color: (r: 0.7, g: 0.8, b: 1.0, a: 1.0),
+            intensity: 0.32,
+        ),
+    ),
+    objects: [
+        (
+            id: "ground",
+            kind: Plane,
+            transform: (
+                position: (x: 0.0, y: 0.0, z: 0.0),
+                rotation_euler_deg: (x: 0.0, y: 0.0, z: 0.0),
+                scale: (x: 30.0, y: 1.0, z: 30.0),
+            ),
+            material: (base_color: (r: 0.08, g: 0.13, b: 0.07, a: 1.0)),
+        ),
+    ],
+    tracks: [],
+    characters: [
+        (
+            id: "fox",
+            asset: "assets/Fox.glb",
+            // Fox.glb is authored in centimeters; scale to meters
+            // and turn the body profile-on to the camera.
+            transform: (
+                position: (x: 0.0, y: 0.0, z: 0.0),
+                rotation_euler_deg: (x: 0.0, y: 90.0, z: 0.0),
+                scale: (x: 0.01, y: 0.01, z: 0.01),
+            ),
+            root_motion: false,
+        ),
+    ],
+    actions: [
+        (
+            character: "fox",
+            clip: "Survey",
+            start_frame: 0,
+            duration_frames: 30,
+            blend_in_frames: 0,
+            loop_mode: Once,
+        ),
+        (
+            character: "fox",
+            clip: "Walk",
+            start_frame: 20,
+            duration_frames: 70,
+            blend_in_frames: 10,
+            loop_mode: Loop,
+        ),
+    ],
+    camera_track: Some((
+        start_frame: 0,
+        duration_frames: Some(90),
+        motion: Orbit(
+            center: (x: 0.0, y: 0.35, z: 0.0),
+            radius_start: 3.4,
+            radius_end: Some(2.6),
+            height_start: 1.0,
+            height_end: Some(0.7),
+            angle_start_deg: -40.0,
+            angle_end_deg: 40.0,
+        ),
+    )),
+)

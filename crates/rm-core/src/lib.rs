@@ -12,8 +12,13 @@ use std::path::{Path, PathBuf};
 use rm_animation::{Easing, Keyframe, LoopMode, Track};
 use serde::{Deserialize, Serialize};
 
-/// The only project format version this build reads.
-pub const CURRENT_FORMAT_VERSION: u32 = 1;
+/// Newest project format version this build writes/reads.
+/// Version 2 adds characters, action clips, and camera tracks;
+/// version 1 projects (Phase 1) still load and render unchanged.
+pub const CURRENT_FORMAT_VERSION: u32 = 2;
+
+/// Oldest project format version this build reads.
+pub const MIN_FORMAT_VERSION: u32 = 1;
 
 /// File name expected inside a project directory.
 pub const PROJECT_FILE_NAME: &str = "project.ron";
@@ -51,6 +56,26 @@ impl Vec3 {
 
     fn is_finite(self) -> bool {
         self.x.is_finite() && self.y.is_finite() && self.z.is_finite()
+    }
+
+    pub fn add(self, other: Vec3) -> Vec3 {
+        Vec3::new(self.x + other.x, self.y + other.y, self.z + other.z)
+    }
+
+    pub fn sub(self, other: Vec3) -> Vec3 {
+        Vec3::new(self.x - other.x, self.y - other.y, self.z - other.z)
+    }
+
+    pub fn scale(self, factor: f32) -> Vec3 {
+        Vec3::new(self.x * factor, self.y * factor, self.z * factor)
+    }
+
+    pub fn lerp(self, other: Vec3, t: f32) -> Vec3 {
+        self.add(other.sub(self).scale(t))
+    }
+
+    pub fn length(self) -> f32 {
+        (self.x * self.x + self.y * self.y + self.z * self.z).sqrt()
     }
 }
 
@@ -252,11 +277,176 @@ impl AnimationTrack {
     }
 }
 
+/// One scalar keyframe (used for camera fov tracks).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct ScalarKeyframe {
+    /// Time in seconds.
+    pub time: f64,
+    pub value: f32,
+    #[serde(default)]
+    pub easing: Easing,
+}
+
+/// An imported character (glTF/GLB asset) placed in the scene.
+/// Format version 2+.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Character {
+    pub id: String,
+    /// Asset path relative to the project directory, e.g.
+    /// `assets/Fox.glb`. Absolute paths and `..` traversal are
+    /// rejected so projects stay portable.
+    pub asset: String,
+    #[serde(default)]
+    pub transform: Transform,
+    /// When true, animation root translation is applied as-is.
+    /// When false (default), horizontal (XZ) root motion is stripped
+    /// so the character animates in place at its placement; vertical
+    /// bob is kept either way.
+    #[serde(default)]
+    pub root_motion: bool,
+}
+
+fn default_action_loop() -> LoopMode {
+    LoopMode::Loop
+}
+
+/// One character action on the timeline: a named animation clip from
+/// the character's asset, placed at an exact frame. Format v2+.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ActionClip {
+    /// Id of the character this action drives.
+    pub character: String,
+    /// Animation clip name inside the character's GLB asset.
+    pub clip: String,
+    pub start_frame: u64,
+    pub duration_frames: u64,
+    /// Playback speed multiplier (1.0 = authored speed).
+    #[serde(default = "one")]
+    pub speed: f32,
+    /// Crossfade length in frames at the start of this action,
+    /// blending from the previous action's pose (or the rest pose
+    /// for the first action). Overlapping the previous action is
+    /// allowed only when the blend covers the overlap.
+    #[serde(default)]
+    pub blend_in_frames: u64,
+    #[serde(default = "default_action_loop")]
+    pub loop_mode: LoopMode,
+}
+
+impl ActionClip {
+    /// First frame after this action ends.
+    pub fn end_frame(&self) -> u64 {
+        self.start_frame + self.duration_frames
+    }
+}
+
+/// Deterministic seeded camera shake. The offset is a pure function
+/// of frame + seed (value noise), so chunked rendering matches.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct CameraShake {
+    /// Peak offset in world units.
+    pub amplitude: f32,
+    /// Noise cells per second.
+    pub frequency_hz: f32,
+    #[serde(default)]
+    pub seed: u64,
+}
+
+/// How the camera moves. Presets are data, evaluated by exact frame.
+/// Angles are degrees; orbit angle 0 places the camera on +Z from
+/// the center, increasing angle moves it toward +X.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum CameraMotion {
+    /// Keyframed position / look-at / fov tracks. Empty key lists
+    /// keep the project's static camera values.
+    Keyframed {
+        #[serde(default)]
+        position_keys: Vec<Vec3Keyframe>,
+        #[serde(default)]
+        look_at_keys: Vec<Vec3Keyframe>,
+        #[serde(default)]
+        fov_keys: Vec<ScalarKeyframe>,
+    },
+    /// Orbit around a center (or a named target), optionally
+    /// pushing in / pulling back via radius and height change.
+    Orbit {
+        center: Vec3,
+        /// Object/character id to orbit and look at; overrides center.
+        #[serde(default)]
+        look_target: Option<String>,
+        radius_start: f32,
+        #[serde(default)]
+        radius_end: Option<f32>,
+        /// Camera height above the center.
+        height_start: f32,
+        #[serde(default)]
+        height_end: Option<f32>,
+        angle_start_deg: f32,
+        angle_end_deg: f32,
+        #[serde(default)]
+        fov_degrees: Option<f32>,
+    },
+    /// Move from one position to another looking at a fixed point
+    /// or target: push-in when `to` is closer, pull-back when
+    /// farther, establishing shot when both are wide.
+    Dolly {
+        from: Vec3,
+        to: Vec3,
+        look_at: Vec3,
+        #[serde(default)]
+        look_target: Option<String>,
+        #[serde(default)]
+        fov_degrees: Option<f32>,
+    },
+    /// Follow a target object/character at a fixed offset.
+    /// `smoothing` is responsiveness per second: 0 = rigid lock;
+    /// higher = tighter. Smoothing is integrated frame-by-frame
+    /// from frame 0, so any frame evaluates identically regardless
+    /// of render order (cost is O(frame), documented).
+    Follow {
+        target: String,
+        offset: Vec3,
+        #[serde(default)]
+        smoothing: f32,
+        #[serde(default)]
+        look_offset: Vec3,
+        #[serde(default)]
+        fov_degrees: Option<f32>,
+    },
+    /// Tracking shot: camera travels from `from` to `to` while
+    /// looking at a moving target.
+    Tracking {
+        from: Vec3,
+        to: Vec3,
+        target: String,
+        #[serde(default)]
+        look_offset: Vec3,
+        #[serde(default)]
+        fov_degrees: Option<f32>,
+    },
+}
+
+/// The camera track: one motion over a frame range, plus shake.
+/// Progress is clamped outside the range, so frames before
+/// `start_frame` hold the opening framing and frames after the end
+/// hold the closing framing. Format v2+.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CameraTrack {
+    #[serde(default)]
+    pub start_frame: u64,
+    /// Defaults to the project duration.
+    #[serde(default)]
+    pub duration_frames: Option<u64>,
+    pub motion: CameraMotion,
+    #[serde(default)]
+    pub shake: Option<CameraShake>,
+}
+
 fn default_background() -> Color {
     Color::new(0.015, 0.025, 0.06, 1.0)
 }
 
-/// A complete RustMotion project (format version 1).
+/// A complete RustMotion project (format versions 1 and 2).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Project {
     pub format_version: u32,
@@ -275,6 +465,15 @@ pub struct Project {
     pub objects: Vec<SceneObject>,
     #[serde(default)]
     pub tracks: Vec<AnimationTrack>,
+    /// Imported characters (format v2+; empty in v1 projects).
+    #[serde(default)]
+    pub characters: Vec<Character>,
+    /// Character action timeline (format v2+).
+    #[serde(default)]
+    pub actions: Vec<ActionClip>,
+    /// Camera motion track (format v2+; None = static camera).
+    #[serde(default)]
+    pub camera_track: Option<CameraTrack>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -335,11 +534,18 @@ impl Project {
     pub fn validate(&self) -> Result<(), ProjectError> {
         let bad = |msg: String| Err(ProjectError::Validation(msg));
 
-        if self.format_version != CURRENT_FORMAT_VERSION {
+        if !(MIN_FORMAT_VERSION..=CURRENT_FORMAT_VERSION).contains(&self.format_version) {
             return bad(format!(
-                "unsupported format_version {} (this build reads version {})",
-                self.format_version, CURRENT_FORMAT_VERSION
+                "unsupported format_version {} (this build reads versions {}..={})",
+                self.format_version, MIN_FORMAT_VERSION, CURRENT_FORMAT_VERSION
             ));
+        }
+        if self.format_version < 2
+            && (!self.characters.is_empty()
+                || !self.actions.is_empty()
+                || self.camera_track.is_some())
+        {
+            return bad("characters, actions, and camera_track require format_version 2".into());
         }
         if self.name.trim().is_empty() {
             return bad("project name must not be empty".into());
@@ -444,6 +650,264 @@ impl Project {
             })?;
         }
 
+        // Characters share the id namespace with objects so camera
+        // targets are unambiguous.
+        let mut character_ids = HashSet::new();
+        for character in &self.characters {
+            if character.id.trim().is_empty() {
+                return bad("character id must not be empty".into());
+            }
+            if ids.contains(character.id.as_str()) || !character_ids.insert(character.id.as_str()) {
+                return bad(format!("duplicate id '{}'", character.id));
+            }
+            validate_asset_path(&character.asset).map_err(ProjectError::Validation)?;
+            let t = &character.transform;
+            if !t.position.is_finite() || !t.rotation_euler_deg.is_finite() || !t.scale.is_finite()
+            {
+                return bad(format!(
+                    "character '{}' transform must be finite",
+                    character.id
+                ));
+            }
+            if t.scale.x == 0.0 || t.scale.y == 0.0 || t.scale.z == 0.0 {
+                return bad(format!(
+                    "character '{}' scale components must be non-zero",
+                    character.id
+                ));
+            }
+        }
+
+        for action in &self.actions {
+            if !character_ids.contains(action.character.as_str()) {
+                return bad(format!(
+                    "action targets unknown character '{}'",
+                    action.character
+                ));
+            }
+            if action.clip.trim().is_empty() {
+                return bad(format!(
+                    "action for character '{}' has an empty clip name",
+                    action.character
+                ));
+            }
+            if action.duration_frames == 0 {
+                return bad(format!(
+                    "action '{}' for character '{}' has duration_frames 0",
+                    action.clip, action.character
+                ));
+            }
+            if action.start_frame >= self.duration_frames {
+                return bad(format!(
+                    "action '{}' for character '{}' starts at frame {} but the project is {} frames",
+                    action.clip, action.character, action.start_frame, self.duration_frames
+                ));
+            }
+            if !action.speed.is_finite() || action.speed <= 0.0 {
+                return bad(format!(
+                    "action '{}' for character '{}' speed must be finite and > 0",
+                    action.clip, action.character
+                ));
+            }
+            if action.blend_in_frames > action.duration_frames {
+                return bad(format!(
+                    "action '{}' for character '{}' blend_in_frames {} exceeds its duration {}",
+                    action.clip, action.character, action.blend_in_frames, action.duration_frames
+                ));
+            }
+        }
+        // Overlap rule: an action may overlap the previous action of
+        // the same character only when its crossfade covers the
+        // overlap; otherwise two clips would fight over the pose.
+        for character in &self.characters {
+            let mut mine: Vec<&ActionClip> = self
+                .actions
+                .iter()
+                .filter(|a| a.character == character.id)
+                .collect();
+            mine.sort_by_key(|a| a.start_frame);
+            for pair in mine.windows(2) {
+                let (prev, next) = (pair[0], pair[1]);
+                if next.start_frame < prev.end_frame() {
+                    let overlap = prev.end_frame() - next.start_frame;
+                    if next.blend_in_frames < overlap {
+                        return bad(format!(
+                            "actions '{}' and '{}' for character '{}' overlap by {overlap} frames but blend_in_frames is {}; set blend_in_frames >= {overlap} or move the action",
+                            prev.clip, next.clip, character.id, next.blend_in_frames
+                        ));
+                    }
+                }
+            }
+        }
+
+        if let Some(track) = &self.camera_track {
+            self.validate_camera_track(track, &ids, &character_ids)?;
+        }
+
+        Ok(())
+    }
+
+    fn validate_camera_track(
+        &self,
+        track: &CameraTrack,
+        object_ids: &HashSet<&str>,
+        character_ids: &HashSet<&str>,
+    ) -> Result<(), ProjectError> {
+        let bad = |msg: String| Err(ProjectError::Validation(msg));
+        if track.duration_frames == Some(0) {
+            return bad("camera_track duration_frames must be at least 1".into());
+        }
+        let known_target = |id: &str| object_ids.contains(id) || character_ids.contains(id);
+        let check_fov = |fov: Option<f32>| -> Result<(), ProjectError> {
+            if let Some(fov) = fov {
+                if !(1.0..179.0).contains(&fov) {
+                    return bad(format!("camera fov_degrees {fov} out of range (1..179)"));
+                }
+            }
+            Ok(())
+        };
+        match &track.motion {
+            CameraMotion::Keyframed {
+                position_keys,
+                look_at_keys,
+                fov_keys,
+            } => {
+                for (name, keys) in [
+                    ("position_keys", position_keys),
+                    ("look_at_keys", look_at_keys),
+                ] {
+                    if keys.is_empty() {
+                        continue;
+                    }
+                    let track = Track::new(
+                        keys.iter()
+                            .map(|k| Keyframe::with_easing(k.time, k.value.to_array(), k.easing))
+                            .collect(),
+                        LoopMode::Once,
+                    );
+                    track
+                        .validate()
+                        .map_err(|e| ProjectError::Validation(format!("camera {name}: {e}")))?;
+                    if keys.iter().any(|k| !k.value.is_finite()) {
+                        return bad(format!("camera {name} has a non-finite key value"));
+                    }
+                }
+                if !fov_keys.is_empty() {
+                    let track = Track::new(
+                        fov_keys
+                            .iter()
+                            .map(|k| Keyframe::with_easing(k.time, k.value, k.easing))
+                            .collect(),
+                        LoopMode::Once,
+                    );
+                    track
+                        .validate()
+                        .map_err(|e| ProjectError::Validation(format!("camera fov_keys: {e}")))?;
+                    for key in fov_keys {
+                        check_fov(Some(key.value))?;
+                    }
+                }
+            }
+            CameraMotion::Orbit {
+                center,
+                look_target,
+                radius_start,
+                radius_end,
+                height_start,
+                height_end,
+                angle_start_deg,
+                angle_end_deg,
+                fov_degrees,
+            } => {
+                if !center.is_finite() || !angle_start_deg.is_finite() || !angle_end_deg.is_finite()
+                {
+                    return bad("orbit center/angles must be finite".into());
+                }
+                for radius in [Some(*radius_start), *radius_end].into_iter().flatten() {
+                    if !radius.is_finite() || radius <= 0.0 {
+                        return bad("orbit radius must be finite and > 0".into());
+                    }
+                }
+                for height in [Some(*height_start), *height_end].into_iter().flatten() {
+                    if !height.is_finite() {
+                        return bad("orbit height must be finite".into());
+                    }
+                }
+                if let Some(target) = look_target {
+                    if !known_target(target) {
+                        return bad(format!(
+                            "orbit look_target '{target}' is not an object or character"
+                        ));
+                    }
+                }
+                check_fov(*fov_degrees)?;
+            }
+            CameraMotion::Dolly {
+                from,
+                to,
+                look_at,
+                look_target,
+                fov_degrees,
+            } => {
+                if !from.is_finite() || !to.is_finite() || !look_at.is_finite() {
+                    return bad("dolly from/to/look_at must be finite".into());
+                }
+                if let Some(target) = look_target {
+                    if !known_target(target) {
+                        return bad(format!(
+                            "dolly look_target '{target}' is not an object or character"
+                        ));
+                    }
+                }
+                check_fov(*fov_degrees)?;
+            }
+            CameraMotion::Follow {
+                target,
+                offset,
+                smoothing,
+                look_offset,
+                fov_degrees,
+            } => {
+                if !known_target(target) {
+                    return bad(format!(
+                        "follow target '{target}' is not an object or character"
+                    ));
+                }
+                if !offset.is_finite() || !look_offset.is_finite() {
+                    return bad("follow offset/look_offset must be finite".into());
+                }
+                if !smoothing.is_finite() || !(0.0..=20.0).contains(smoothing) {
+                    return bad(format!(
+                        "follow smoothing {smoothing} out of range (0..=20 per second)"
+                    ));
+                }
+                check_fov(*fov_degrees)?;
+            }
+            CameraMotion::Tracking {
+                from,
+                to,
+                target,
+                look_offset,
+                fov_degrees,
+            } => {
+                if !known_target(target) {
+                    return bad(format!(
+                        "tracking target '{target}' is not an object or character"
+                    ));
+                }
+                if !from.is_finite() || !to.is_finite() || !look_offset.is_finite() {
+                    return bad("tracking from/to/look_offset must be finite".into());
+                }
+                check_fov(*fov_degrees)?;
+            }
+        }
+        if let Some(shake) = &track.shake {
+            if !shake.amplitude.is_finite() || shake.amplitude < 0.0 {
+                return bad("camera shake amplitude must be finite and >= 0".into());
+            }
+            if !shake.frequency_hz.is_finite() || shake.frequency_hz <= 0.0 {
+                return bad("camera shake frequency_hz must be finite and > 0".into());
+            }
+        }
         Ok(())
     }
 
@@ -460,6 +924,237 @@ impl Project {
         }
         transform
     }
+
+    /// World position of a camera target (object with tracks applied,
+    /// or character placement) at an exact frame. Character root
+    /// motion is not included: targets track placement, documented
+    /// in docs/CAMERA_SYSTEM.md.
+    pub fn target_position(&self, id: &str, frame: u64) -> Option<Vec3> {
+        if let Some(object) = self.objects.iter().find(|o| o.id == id) {
+            return Some(self.evaluated_transform(object, frame).position);
+        }
+        self.characters
+            .iter()
+            .find(|c| c.id == id)
+            .map(|c| c.transform.position)
+    }
+
+    /// Camera at an exact frame: static camera with the camera
+    /// track (motion preset + shake) applied. Pure function of the
+    /// frame number; safe for chunked rendering in any order.
+    pub fn evaluated_camera(&self, frame: u64) -> Camera {
+        let mut camera = self.camera.clone();
+        let Some(track) = &self.camera_track else {
+            return camera;
+        };
+        let duration = track.duration_frames.unwrap_or(self.duration_frames);
+        let progress = if frame <= track.start_frame {
+            0.0
+        } else {
+            ((frame - track.start_frame) as f32 / duration.saturating_sub(1).max(1) as f32)
+                .clamp(0.0, 1.0)
+        };
+        // Presets ease in/out; keyframed tracks carry their own easing.
+        let eased = Easing::Smoothstep.apply(progress);
+
+        match &track.motion {
+            CameraMotion::Keyframed {
+                position_keys,
+                look_at_keys,
+                fov_keys,
+            } => {
+                if !position_keys.is_empty() {
+                    camera.position =
+                        Vec3::from_array(vec3_track(position_keys).sample_frame(frame, self.fps));
+                }
+                if !look_at_keys.is_empty() {
+                    camera.look_at =
+                        Vec3::from_array(vec3_track(look_at_keys).sample_frame(frame, self.fps));
+                }
+                if !fov_keys.is_empty() {
+                    let track = Track::new(
+                        fov_keys
+                            .iter()
+                            .map(|k| Keyframe::with_easing(k.time, k.value, k.easing))
+                            .collect(),
+                        LoopMode::Once,
+                    );
+                    camera.fov_degrees = track.sample_frame(frame, self.fps);
+                }
+            }
+            CameraMotion::Orbit {
+                center,
+                look_target,
+                radius_start,
+                radius_end,
+                height_start,
+                height_end,
+                angle_start_deg,
+                angle_end_deg,
+                fov_degrees,
+            } => {
+                let focus = look_target
+                    .as_deref()
+                    .and_then(|id| self.target_position(id, frame))
+                    .unwrap_or(*center);
+                let radius =
+                    radius_start + (radius_end.unwrap_or(*radius_start) - radius_start) * eased;
+                let height =
+                    height_start + (height_end.unwrap_or(*height_start) - height_start) * eased;
+                let angle =
+                    (angle_start_deg + (angle_end_deg - angle_start_deg) * eased).to_radians();
+                camera.position = Vec3::new(
+                    focus.x + angle.sin() * radius,
+                    focus.y + height,
+                    focus.z + angle.cos() * radius,
+                );
+                camera.look_at = focus;
+                if let Some(fov) = fov_degrees {
+                    camera.fov_degrees = *fov;
+                }
+            }
+            CameraMotion::Dolly {
+                from,
+                to,
+                look_at,
+                look_target,
+                fov_degrees,
+            } => {
+                camera.position = from.lerp(*to, eased);
+                camera.look_at = look_target
+                    .as_deref()
+                    .and_then(|id| self.target_position(id, frame))
+                    .unwrap_or(*look_at);
+                if let Some(fov) = fov_degrees {
+                    camera.fov_degrees = *fov;
+                }
+            }
+            CameraMotion::Follow {
+                target,
+                offset,
+                smoothing,
+                look_offset,
+                fov_degrees,
+            } => {
+                let target_pos = self.target_position(target, frame).unwrap_or(Vec3::ZERO);
+                camera.position = if *smoothing <= 0.0 {
+                    target_pos.add(*offset)
+                } else {
+                    // Frame-exact smoothing: integrate from frame 0
+                    // every evaluation. Deterministic in any render
+                    // order; cost O(frame) per frame.
+                    let alpha = 1.0 - (-smoothing / self.fps as f32).exp();
+                    let mut pos = self
+                        .target_position(target, 0)
+                        .unwrap_or(Vec3::ZERO)
+                        .add(*offset);
+                    for f in 1..=frame {
+                        let desired = self
+                            .target_position(target, f)
+                            .unwrap_or(Vec3::ZERO)
+                            .add(*offset);
+                        pos = pos.lerp(desired, alpha);
+                    }
+                    pos
+                };
+                camera.look_at = target_pos.add(*look_offset);
+                if let Some(fov) = fov_degrees {
+                    camera.fov_degrees = *fov;
+                }
+            }
+            CameraMotion::Tracking {
+                from,
+                to,
+                target,
+                look_offset,
+                fov_degrees,
+            } => {
+                camera.position = from.lerp(*to, eased);
+                camera.look_at = self
+                    .target_position(target, frame)
+                    .unwrap_or(Vec3::ZERO)
+                    .add(*look_offset);
+                if let Some(fov) = fov_degrees {
+                    camera.fov_degrees = *fov;
+                }
+            }
+        }
+
+        if let Some(shake) = &track.shake {
+            let t = frame as f64 / self.fps as f64;
+            let offset = shake_offset(shake, t);
+            camera.position = camera.position.add(offset);
+            camera.look_at = camera.look_at.add(offset.scale(0.5));
+        }
+        camera
+    }
+}
+
+fn vec3_track(keys: &[Vec3Keyframe]) -> Track<[f32; 3]> {
+    Track::new(
+        keys.iter()
+            .map(|k| Keyframe::with_easing(k.time, k.value.to_array(), k.easing))
+            .collect(),
+        LoopMode::Once,
+    )
+}
+
+/// Deterministic value-noise shake offset in [-amplitude, amplitude]
+/// per axis. Hash-based; no RNG state, so frame order cannot matter.
+fn shake_offset(shake: &CameraShake, time_seconds: f64) -> Vec3 {
+    let cell = time_seconds * shake.frequency_hz as f64;
+    let axis = |salt: u64| {
+        let i = cell.floor();
+        let frac = (cell - i) as f32;
+        let smooth = frac * frac * (3.0 - 2.0 * frac);
+        let a = hash_unit(shake.seed ^ salt, i as i64);
+        let b = hash_unit(shake.seed ^ salt, i as i64 + 1);
+        (a + (b - a) * smooth) * shake.amplitude
+    };
+    Vec3::new(axis(0xA53A_9D01), axis(0x5C3B_7E29), axis(0x1F2D_4B67))
+}
+
+/// SplitMix64-style hash to a value in [-1, 1].
+fn hash_unit(seed: u64, cell: i64) -> f32 {
+    let mut z = seed.wrapping_add((cell as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^= z >> 31;
+    ((z >> 40) as f32 / (1u64 << 24) as f32) * 2.0 - 1.0
+}
+
+/// Asset paths must be project-relative and stay inside the project:
+/// no absolute paths, no `..`, no empty path. This keeps projects
+/// portable and prevents a project file from reading arbitrary
+/// files on the render machine.
+pub fn validate_asset_path(asset: &str) -> Result<(), String> {
+    if asset.trim().is_empty() {
+        return Err("character asset path must not be empty".into());
+    }
+    let path = Path::new(asset);
+    if path.is_absolute() {
+        return Err(format!(
+            "character asset '{asset}' must be relative to the project directory"
+        ));
+    }
+    for component in path.components() {
+        use std::path::Component;
+        match component {
+            Component::Normal(_) | Component::CurDir => {}
+            _ => {
+                return Err(format!(
+                    "character asset '{asset}' must stay inside the project directory (no '..')"
+                ))
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Resolve a validated asset path against the project directory.
+pub fn resolve_asset_path(project_dir: &Path, asset: &str) -> Result<PathBuf, ProjectError> {
+    validate_asset_path(asset).map_err(ProjectError::Validation)?;
+    Ok(project_dir.join(asset))
 }
 
 #[cfg(test)]
@@ -532,5 +1227,152 @@ mod tests {
 
         let unknown = MINIMAL.replace("target: \"cube\"", "target: \"ghost\"");
         assert!(Project::from_ron(&unknown).is_err());
+    }
+
+    const V2: &str = r#"(
+        format_version: 2,
+        name: "walk",
+        width: 640,
+        height: 360,
+        fps: 30,
+        duration_frames: 90,
+        objects: [(id: "ground", kind: Plane)],
+        characters: [
+            (id: "fox", asset: "assets/Fox.glb",
+             transform: (position: (x: 0.0, y: 0.0, z: 0.0),
+                         scale: (x: 0.01, y: 0.01, z: 0.01))),
+        ],
+        actions: [
+            (character: "fox", clip: "Survey", start_frame: 0,
+             duration_frames: 30, loop_mode: Once),
+            (character: "fox", clip: "Walk", start_frame: 20,
+             duration_frames: 70, blend_in_frames: 10),
+        ],
+        camera_track: Some((
+            start_frame: 0,
+            duration_frames: Some(90),
+            motion: Orbit(
+                center: (x: 0.0, y: 0.4, z: 0.0),
+                radius_start: 4.0,
+                radius_end: Some(3.0),
+                height_start: 1.2,
+                angle_start_deg: -35.0,
+                angle_end_deg: 35.0,
+            ),
+        )),
+    )"#;
+
+    #[test]
+    fn v1_project_still_loads_and_v2_features_parse() {
+        // MINIMAL is format v1: backward compatibility.
+        let v1 = Project::from_ron(MINIMAL).expect("v1 loads");
+        assert_eq!(v1.format_version, 1);
+        assert!(v1.characters.is_empty());
+        assert!(v1.camera_track.is_none());
+        // Static camera is unchanged without a track.
+        assert_eq!(v1.evaluated_camera(10), v1.camera);
+
+        let v2 = Project::from_ron(V2).expect("v2 loads");
+        assert_eq!(v2.characters.len(), 1);
+        assert_eq!(v2.actions.len(), 2);
+        assert_eq!(v2.actions[1].speed, 1.0);
+        assert_eq!(v2.actions[1].loop_mode, LoopMode::Loop);
+        let text = v2.to_ron().expect("serialize v2");
+        assert_eq!(Project::from_ron(&text).expect("re-parse v2"), v2);
+    }
+
+    #[test]
+    fn v2_features_rejected_in_v1_and_bad_timeline_rejected() {
+        let v1_with_character = V2.replace("format_version: 2", "format_version: 1");
+        assert!(Project::from_ron(&v1_with_character).is_err());
+
+        // Overlap without enough blend.
+        let overlap = V2.replace("blend_in_frames: 10", "blend_in_frames: 5");
+        assert!(Project::from_ron(&overlap).is_err());
+        // Unknown character.
+        let ghost = V2.replace(
+            "character: \"fox\", clip: \"Walk\"",
+            "character: \"ghost\", clip: \"Walk\"",
+        );
+        assert!(Project::from_ron(&ghost).is_err());
+        // Asset path traversal / absolute.
+        let traversal = V2.replace("assets/Fox.glb", "../Fox.glb");
+        assert!(Project::from_ron(&traversal).is_err());
+        let absolute = V2.replace("assets/Fox.glb", "/tmp/Fox.glb");
+        assert!(Project::from_ron(&absolute).is_err());
+        // Duplicate id across objects and characters.
+        let dup = V2.replace("id: \"fox\", asset", "id: \"ground\", asset");
+        assert!(Project::from_ron(&dup).is_err());
+    }
+
+    #[test]
+    fn orbit_camera_moves_and_pushes_in_deterministically() {
+        let project = Project::from_ron(V2).expect("v2");
+        let first = project.evaluated_camera(0);
+        let last = project.evaluated_camera(89);
+        // Radius shrinks 4 -> 3, angle sweeps -35 -> 35 degrees.
+        let dist = |c: &Camera| c.position.sub(c.look_at).length();
+        assert!((dist(&first) - (16.0f32 + 1.44).sqrt()).abs() < 1e-4);
+        assert!(dist(&last) < dist(&first));
+        assert!(first.position.x < 0.0 && last.position.x > 0.0);
+        assert_eq!(first.look_at, Vec3::new(0.0, 0.4, 0.0));
+        // Same frame, same camera, regardless of evaluation order.
+        let _ = project.evaluated_camera(89);
+        assert_eq!(project.evaluated_camera(0), first);
+        // Beyond the track, framing holds.
+        assert_eq!(project.evaluated_camera(500), last);
+    }
+
+    #[test]
+    fn follow_smoothing_is_frame_exact() {
+        let text = r#"(
+            format_version: 2, name: "follow", width: 640, height: 360,
+            fps: 30, duration_frames: 90,
+            objects: [(id: "hero", kind: Cube)],
+            tracks: [(
+                target: "hero", property: Position, loop_mode: Once,
+                keys: [
+                    (time: 0.0, value: (x: 0.0, y: 0.0, z: 0.0)),
+                    (time: 3.0, value: (x: 9.0, y: 0.0, z: 0.0)),
+                ],
+            )],
+            camera_track: Some((
+                motion: Follow(
+                    target: "hero",
+                    offset: (x: 0.0, y: 1.0, z: 5.0),
+                    smoothing: 2.0,
+                    look_offset: (x: 0.0, y: 0.5, z: 0.0),
+                ),
+            )),
+        )"#;
+        let project = Project::from_ron(text).expect("follow project");
+        let cam50_direct = project.evaluated_camera(50);
+        // Evaluating other frames first must not change frame 50.
+        for f in 0..50 {
+            let _ = project.evaluated_camera(f);
+        }
+        assert_eq!(project.evaluated_camera(50), cam50_direct);
+        // Smoothed camera lags the rigid position but is catching up.
+        let hero = project.target_position("hero", 50).expect("hero");
+        assert!(cam50_direct.position.x < hero.x);
+        assert!(cam50_direct.position.x > 0.0);
+        assert_eq!(cam50_direct.look_at.y, 0.5);
+    }
+
+    #[test]
+    fn shake_is_seeded_bounded_and_deterministic() {
+        let shake = CameraShake {
+            amplitude: 0.05,
+            frequency_hz: 8.0,
+            seed: 42,
+        };
+        for frame in 0..90 {
+            let t = frame as f64 / 30.0;
+            let offset = shake_offset(&shake, t);
+            assert!(offset.x.abs() <= 0.05 && offset.y.abs() <= 0.05 && offset.z.abs() <= 0.05);
+            assert_eq!(shake_offset(&shake, t), offset);
+        }
+        let other_seed = CameraShake { seed: 43, ..shake };
+        assert_ne!(shake_offset(&other_seed, 0.5), shake_offset(&shake, 0.5));
     }
 }

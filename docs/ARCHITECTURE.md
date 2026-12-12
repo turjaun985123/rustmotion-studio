@@ -7,7 +7,7 @@ Everything controllable through code, editable through visual tools
 authors a project by writing `project.ron`; the CLI validates and
 renders it; frames are verified before anything consumes them.
 
-## Crates (Phase 1: four, no placeholders)
+## Crates (five, no placeholders)
 
 - **rm-core** — the versioned project/scene model. Serde + RON,
   typed validation errors with useful messages (bad fps/resolution/
@@ -23,10 +23,16 @@ renders it; frames are verified before anything consumes them.
   camera with look-at, depth buffer, WGSL directional + ambient
   shading, cube/plane/sphere geometry, correct 256-byte row-padding
   handling on readback, PNG via the `image` crate.
+- **rm-character** (Phase 2) — glTF/GLB importing, skeleton and
+  clip model, deterministic pose evaluation (clip sampling,
+  crossfade blending, root-motion toggle), and CPU linear-blend
+  skinning into model-space draw primitives. Unsupported glTF
+  features are typed load errors, never silent wrong rendering.
 - **rm-cli** — the `rustmotion` binary: `new`, `validate`, `render`,
-  `preview`, `verify-frames`. JSON log lines, meaningful exit codes,
-  `render-manifest.json` with the project SHA-256, frame range,
-  resolution, fps, adapter identity, and frame list.
+  `preview`, `verify-frames`, `inspect` (asset manifest JSON).
+  JSON log lines, meaningful exit codes, `render-manifest.json`
+  with the project SHA-256, frame range, resolution, fps,
+  characters, adapter identity, and frame list.
 
 New crates are created only when a phase needs them — the master
 prompt's 17-crate sketch is a destination map, not a starting point.
@@ -42,11 +48,39 @@ The master prompt proposed Bevy from day one. The Phase 1 ruling
   headless rendering on Mesa lavapipe is already proven in CI by
   the TaleRender project (wgpu 30.0.2, pinned here for the same
   reason).
-- The scene/project format is engine-agnostic, so nothing is thrown
-  away: **Bevy arrives in Phase 2 as the character/glTF adapter
-  behind rm-render's boundary**, where its glTF loader, skeletal
-  animation, and animation graph earn their weight. Rapier comes
-  with it for physics, version-matched to that Bevy.
+- The scene/project format is engine-agnostic, so nothing was
+  thrown away by starting wgpu-direct.
+
+## Phase 2 decision: own glTF pipeline, not a Bevy adapter
+
+Phase 1 deferred the character question to Phase 2. The decision
+(2026-12-12) is an owned glTF import + deterministic CPU skinning
+pipeline (`rm-character`) feeding the existing wgpu renderer,
+rather than embedding Bevy as the character adapter:
+
+- **One renderer.** Primitives and characters share one pipeline,
+  one color path, one adapter story. A Bevy adapter would mean a
+  second renderer whose pixels must be composited or matched.
+- **Frame-exact determinism.** Pose evaluation is a pure function
+  of frame + fps (tested: frame 50 alone == frame 50 in a
+  sequence). An ECS/app-loop engine evaluates by simulation step;
+  making it frame-exact and order-independent is fighting its
+  grain, and chunked CI rendering depends on it.
+- **Compile weight and coupling.** Bevy is a large dependency tree
+  with version-coupled wgpu and a shifting headless API; the
+  target machine has ~6.7 GB RAM and CI time is not free. The
+  `gltf` crate was also evaluated; the owned parser keeps error
+  behavior (typed Unsupported, never silent) and the supported
+  subset explicit, at the cost of maintaining ~700 lines of
+  well-specified parsing.
+- **CPU skinning is enough for now.** Characters here are
+  thousands of vertices, not millions; per-frame CPU skinning is
+  simple, deterministic, and identical on lavapipe and real GPUs.
+  GPU skinning can replace it later behind the same
+  `Model::skin(pose)` interface if profiling demands it.
+
+Physics (Rapier) is not part of Phase 2; when it arrives it will
+be evaluated on the same terms — deterministic fixed-step first.
 
 ## Rendering decisions
 
@@ -91,9 +125,15 @@ need appears.
 
 ## Project format
 
-`project.ron`, format version 1: name, resolution, fps,
-duration_frames, background, camera, lights, objects (id, primitive
-kind, transform, material base color), and animation tracks bound to
-object properties. Human-readable, diff-friendly, agent-authorable.
-Breaking changes bump `format_version`; loaders reject versions they
-do not understand rather than guessing.
+`project.ron`: name, resolution, fps, duration_frames, background,
+camera, lights, objects (id, primitive kind, transform, material
+base color), and animation tracks bound to object properties.
+Format version 2 (Phase 2) adds characters (relative GLB asset +
+placement + root-motion toggle), the action timeline (clip,
+start/duration frames, speed, blend-in, loop mode), and the camera
+track (keyframed/orbit/dolly/follow/tracking + seeded shake).
+Version 1 projects still load and render unchanged; v2 features in
+a v1 file are rejected. Asset paths must be project-relative and
+stay inside the project directory. Human-readable, diff-friendly,
+agent-authorable. Breaking changes bump `format_version`; loaders
+reject versions they do not understand rather than guessing.
