@@ -184,8 +184,8 @@ impl DebugSession {
         let program =
             crate::parser::parse(&source).map_err(|e| format!("watch expression: {e}"))?;
         let chunk = compile_program(&program);
-        let saved = self.vm.capabilities();
-        let mut read_only = *saved;
+        let saved = *self.vm.capabilities();
+        let mut read_only = saved;
         read_only.write = false;
         read_only.export = false;
         self.vm.set_capabilities(read_only);
