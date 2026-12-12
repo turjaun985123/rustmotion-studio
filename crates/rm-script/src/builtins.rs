@@ -349,6 +349,14 @@ fn color_json(value: &Value, what: &str, span: Span) -> ScriptResult<Json> {
             })?;
             Ok(json!({"r": c[0], "g": c[1], "b": c[2], "a": c[3]}))
         }
+        Value::List(items) if items.len() == 3 || items.len() == 4 => {
+            let mut c = [0.0f64; 4];
+            c[3] = 1.0;
+            for (i, item) in items.iter().enumerate() {
+                c[i] = num(item, what, span)?;
+            }
+            Ok(json!({"r": c[0], "g": c[1], "b": c[2], "a": c[3]}))
+        }
         Value::Record(map) => Ok(json!({
             "r": opt_num(map, "r", 0.0, span)?,
             "g": opt_num(map, "g", 0.0, span)?,
@@ -1315,11 +1323,39 @@ fn node_kind_json(map: &BTreeMap<String, Value>, span: Span) -> ScriptResult<Jso
         .to_ascii_lowercase()
         .replace('-', "_");
     let color = opt_color(map, "color", [0.8, 0.8, 0.8, 1.0], span)?;
-    let material = json!({"base_color": color});
+    let material = json!({
+        "base_color": color,
+        "metallic": opt_num(map, "metallic", 0.0, span)?,
+        "roughness": opt_num(map, "roughness", 0.85, span)?,
+        "alpha_mode": capitalized(&opt_str(map, "alpha_mode", "opaque", span)?.to_lowercase()),
+        "double_sided": opt_bool(map, "double_sided", false, span)?,
+        "cast_shadow": opt_bool(map, "cast_shadow", true, span)?,
+        "receive_shadow": opt_bool(map, "receive_shadow", true, span)?,
+        "premultiplied": opt_bool(map, "premultiplied", false, span)?,
+    });
     let geometry = capitalized(&opt_str(map, "geometry", "cube", span)?.to_lowercase());
     Ok(match kind.as_str() {
         "group" => json!("Group"),
         "mesh" => json!({"Mesh": {"geometry": geometry, "material": material}}),
+        "instanced_mesh" => {
+            let mut instances = Vec::new();
+            if let Some(Value::List(items)) = field(map, "instances") {
+                for item in items {
+                    let record = record(item, "instance", span)?;
+                    instances.push(json!({
+                        "position": opt_vec3(record, "position", [0.0, 0.0, 0.0], span)?,
+                        "rotation_euler_deg": opt_vec3(record, "rotation", [0.0, 0.0, 0.0], span)?,
+                        "scale": opt_vec3(record, "scale", [1.0, 1.0, 1.0], span)?,
+                        "color": opt_color(record, "color", [1.0, 1.0, 1.0, 1.0], span)?,
+                    }));
+                }
+            }
+            json!({"InstancedMesh": {
+                "geometry": geometry,
+                "material": material,
+                "instances": instances,
+            }})
+        }
         "camera" => json!({"Camera": {
             "fov_degrees": opt_num(map, "fov", 45.0, span)?,
             "active": opt_bool(map, "active", false, span)?,
@@ -1328,6 +1364,8 @@ fn node_kind_json(map: &BTreeMap<String, Value>, span: Span) -> ScriptResult<Jso
                 None => Json::Null,
             },
             "shot": opt_str(map, "shot", "", span)?,
+            "projection": capitalized(&opt_str(map, "projection", "perspective", span)?.to_lowercase()),
+            "ortho_half_height": opt_num(map, "ortho_half_height", 3.0, span)?,
         }}),
         "light" => json!({"Light": {
             "light": capitalized(&opt_str(map, "light", "point", span)?.to_lowercase()),
@@ -1692,6 +1730,8 @@ fn scene_builtin(
                     "position": opt_vec3(&map, "position", [0.0, 1.4, 4.2], span)?,
                     "look_at": opt_vec3(&map, "look_at", [0.0, 0.1, 0.0], span)?,
                     "fov_degrees": opt_num(&map, "fov", 45.0, span)?,
+                    "projection": capitalized(&opt_str(&map, "projection", "perspective", span)?.to_lowercase()),
+                    "ortho_half_height": opt_num(&map, "ortho_half_height", 3.0, span)?,
                 },
             }),
             span,
@@ -1938,6 +1978,18 @@ fn look_json(map: &BTreeMap<String, Value>, span: Span) -> ScriptResult<Json> {
         "saturation": opt_num(map, "saturation", 1.0, span)?,
         "contrast": opt_num(map, "contrast", 1.0, span)?,
         "render_profile": capitalized(&opt_str(map, "profile", "standard", span)?.to_lowercase()),
+        "msaa_samples": opt_num(map, "msaa_samples", 0.0, span)? as u32,
+        "shadow_cascades": opt_num(map, "shadow_cascades", 1.0, span)? as u32,
+        "culling_distance": opt_num(map, "culling_distance", 0.0, span)?,
+        "depth_of_field": opt_num(map, "depth_of_field", 0.0, span)?,
+        "motion_blur": opt_num(map, "motion_blur", 0.0, span)?,
+        "bloom": {
+            "enabled": opt_bool(map, "bloom", false, span)?,
+            "threshold": opt_num(map, "bloom_threshold", 0.8, span)?,
+            "intensity": opt_num(map, "bloom_intensity", 0.6, span)?,
+            "radius": opt_num(map, "bloom_radius", 3.0, span)?,
+        },
+        "vignette": opt_num(map, "vignette", 0.0, span)?,
     }))
 }
 

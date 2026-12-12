@@ -7,13 +7,14 @@
 #![forbid(unsafe_code)]
 
 pub mod governance;
+pub mod render_graph;
 pub mod world;
 
 pub use world::{
-    Aabb, BoundingSphere, ColliderKind, DebugVisualization, EvaluatedNode, LightKind, Mat4,
-    NodeComponent, NodeKind, NodeQuery, NodeSource, PhysicsBodyKind, PickHit, PickOptions,
-    PrefabDef, PrefabOverride, Ray, SceneNode, SceneSnapshot, SpatialIndex, WorldError,
-    WorldEvaluation, WorldStats,
+    Aabb, BoundingSphere, ColliderKind, DebugVisualization, EvaluatedNode, InstanceData, LightKind,
+    LodLevel, Mat4, NodeComponent, NodeKind, NodeQuery, NodeSource, PhysicsBodyKind, PickHit,
+    PickOptions, PrefabDef, PrefabOverride, Ray, SceneNode, SceneSnapshot, SpatialIndex,
+    WorldError, WorldEvaluation, WorldStats,
 };
 
 use std::collections::HashSet;
@@ -169,6 +170,44 @@ impl Default for Color {
     }
 }
 
+/// Camera projection model (Wave 10, RM-1239): perspective is
+/// the legacy default; orthographic matches Three.js
+/// OrthographicCamera semantics (half-height + aspect).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum CameraProjection {
+    #[default]
+    Perspective,
+    Orthographic,
+}
+
+impl CameraProjection {
+    pub fn parse(text: &str) -> Result<CameraProjection, String> {
+        match text.to_ascii_lowercase().as_str() {
+            "perspective" => Ok(CameraProjection::Perspective),
+            "orthographic" | "ortho" => Ok(CameraProjection::Orthographic),
+            other => Err(format!(
+                "unknown camera projection '{other}' (expected perspective|orthographic)"
+            )),
+        }
+    }
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            CameraProjection::Perspective => "perspective",
+            CameraProjection::Orthographic => "orthographic",
+        }
+    }
+}
+
+pub(crate) fn is_perspective(p: &CameraProjection) -> bool {
+    *p == CameraProjection::Perspective
+}
+pub(crate) fn default_ortho_half_height() -> f32 {
+    3.0
+}
+pub(crate) fn is_default_ortho_half_height(v: &f32) -> bool {
+    *v == default_ortho_half_height()
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Camera {
     pub position: Vec3,
@@ -180,6 +219,15 @@ pub struct Camera {
     pub near: f32,
     #[serde(default = "default_far")]
     pub far: f32,
+    /// Wave 10: projection model (default perspective, legacy).
+    #[serde(default, skip_serializing_if = "is_perspective")]
+    pub projection: CameraProjection,
+    /// Wave 10: orthographic half-height in world units.
+    #[serde(
+        default = "default_ortho_half_height",
+        skip_serializing_if = "is_default_ortho_half_height"
+    )]
+    pub ortho_half_height: f32,
 }
 
 fn default_fov() -> f32 {
@@ -200,6 +248,8 @@ impl Default for Camera {
             fov_degrees: default_fov(),
             near: default_near(),
             far: default_far(),
+            projection: CameraProjection::Perspective,
+            ortho_half_height: default_ortho_half_height(),
         }
     }
 }
@@ -410,6 +460,12 @@ pub struct Material {
     pub cast_shadow: bool,
     #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub receive_shadow: bool,
+    /// Wave 10 (RM-1224): premultiplied-alpha blending for
+    /// `Blend` materials (src=One, dst=1-srcAlpha). The author
+    /// supplies color already multiplied by alpha; see
+    /// docs/RENDERING.md transparency rules.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub premultiplied: bool,
 }
 fn is_zero_f32(v: &f32) -> bool {
     *v == 0.0
@@ -450,6 +506,7 @@ impl Default for Material {
             double_sided: false,
             cast_shadow: true,
             receive_shadow: true,
+            premultiplied: false,
         }
     }
 }
@@ -637,6 +694,35 @@ pub struct LookSettings {
     pub fog: Option<Fog>,
     #[serde(default)]
     pub render_profile: RenderProfile,
+    /// Wave 10: explicit MSAA samples (0 = render profile's,
+    /// else 1/2/4/8 with limit-aware fallback to the tier max).
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub msaa_samples: u32,
+    /// Wave 10: directional shadow cascades (1..=4, default 1 =
+    /// legacy single shadow map).
+    #[serde(default = "one_u32", skip_serializing_if = "is_one_u32")]
+    pub shadow_cascades: u32,
+    /// Wave 10: distance culling radius in world units
+    /// (0 = disabled).
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub culling_distance: f32,
+    /// Wave 10: depth-of-field blur amount 0..=1 (post graph
+    /// node; blur-mix approximation, see docs).
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub depth_of_field: f32,
+    /// Wave 10: motion-blur smear amount 0..=1 (post graph
+    /// node; directional approximation, see docs).
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub motion_blur: f32,
+}
+fn is_zero_u32(v: &u32) -> bool {
+    *v == 0
+}
+fn one_u32() -> u32 {
+    1
+}
+fn is_one_u32(v: &u32) -> bool {
+    *v == 1
 }
 fn default_gamma() -> Vec3 {
     Vec3::ONE
@@ -656,6 +742,11 @@ impl Default for LookSettings {
             vignette: 0.0,
             fog: None,
             render_profile: RenderProfile::Standard,
+            msaa_samples: 0,
+            shadow_cascades: 1,
+            culling_distance: 0.0,
+            depth_of_field: 0.0,
+            motion_blur: 0.0,
         }
     }
 }
@@ -678,6 +769,21 @@ impl LookSettings {
             || !lights.spot.is_empty()
             || lights.hemisphere.is_some()
             || lights.directional.as_ref().is_some_and(|d| d.cast_shadow)
+            || self.msaa_samples > 1
+            || self.shadow_cascades > 1
+            || self.culling_distance > 0.0
+            || self.depth_of_field > 0.0
+            || self.motion_blur > 0.0
+    }
+
+    /// Effective MSAA samples before limit-aware fallback:
+    /// explicit look value wins over the render profile.
+    pub fn effective_msaa_samples(&self) -> u32 {
+        if self.msaa_samples > 0 {
+            self.msaa_samples
+        } else {
+            self.render_profile.msaa_samples()
+        }
     }
 }
 
@@ -2035,6 +2141,9 @@ impl Project {
                 cam.fov_degrees
             ));
         }
+        if !cam.ortho_half_height.is_finite() || cam.ortho_half_height <= 0.0 {
+            return bad("camera ortho_half_height must be finite and > 0".into());
+        }
         if cam.near <= 0.0 || cam.far <= cam.near || !cam.far.is_finite() {
             return bad(format!(
                 "camera near/far invalid (near {}, far {}); need 0 < near < far",
@@ -2118,6 +2227,12 @@ impl Project {
             || !look.bloom.intensity.is_finite()
             || look.bloom.intensity < 0.0
             || !(0.5..=8.0).contains(&look.bloom.radius)
+            || !matches!(look.msaa_samples, 0 | 1 | 2 | 4 | 8)
+            || !(1..=4).contains(&look.shadow_cascades)
+            || !look.culling_distance.is_finite()
+            || look.culling_distance < 0.0
+            || !(0.0..=1.0).contains(&look.depth_of_field)
+            || !(0.0..=1.0).contains(&look.motion_blur)
         {
             return bad(
                 "look settings out of range (exposure/saturation/contrast/gamma/vignette/bloom)"
@@ -3764,6 +3879,8 @@ impl Project {
                 near,
                 far,
                 look_at,
+                projection,
+                ortho_half_height,
                 ..
             } = entry.kind
             {
@@ -3774,6 +3891,8 @@ impl Project {
                 camera.fov_degrees = fov_degrees;
                 camera.near = near;
                 camera.far = far;
+                camera.projection = projection;
+                camera.ortho_half_height = ortho_half_height;
             }
         }
         let Some(track) = &self.camera_track else {

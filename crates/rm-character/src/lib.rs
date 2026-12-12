@@ -8,8 +8,8 @@
 //! there is no engine compile weight or wgpu-version coupling.
 //! GPU skinning can replace the CPU path later behind this API.
 //!
-//! Unsupported glTF features (morph targets, Draco, alpha blend,
-//! sparse accessors, unknown required extensions, ...) are typed
+//! Unsupported glTF features (Draco, sparse accessors,
+//! unknown required extensions, animated morph weights, ...) are typed
 //! errors at load time — the loader never silently renders wrong.
 #![forbid(unsafe_code)]
 
@@ -86,6 +86,9 @@ pub struct Node {
     pub rest: Trs,
     pub mesh: Option<usize>,
     pub skin: Option<usize>,
+    /// Wave 10 morph-target weights (glTF node.weights);
+    /// overrides mesh weights when present.
+    pub morph_weights: Option<Vec<f32>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -133,12 +136,24 @@ pub struct Primitive {
     pub weights: Option<Vec<[f32; 4]>>,
     pub indices: Vec<u32>,
     pub material: Option<usize>,
+    /// Wave 10 morph targets (position/normal deltas).
+    pub morph_targets: Vec<MorphTarget>,
+}
+
+/// One morph target: per-vertex deltas blended by weight
+/// before skinning (RM-1237).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct MorphTarget {
+    pub position_deltas: Vec<[f32; 3]>,
+    pub normal_deltas: Vec<[f32; 3]>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Mesh {
     pub name: String,
     pub primitives: Vec<Primitive>,
+    /// Default morph weights (glTF mesh.weights).
+    pub weights: Vec<f32>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -526,12 +541,38 @@ impl Model {
                     .collect(),
                 None => Vec::new(),
             };
+            let morph_weights: &[f32] = match &node.morph_weights {
+                Some(weights) => weights,
+                None => &mesh.weights,
+            };
             for primitive in &mesh.primitives {
                 let vertices = primitive
                     .positions
                     .iter()
                     .enumerate()
-                    .map(|(i, position)| {
+                    .map(|(i, base_position)| {
+                        // Morph blend (RM-1237): weighted deltas
+                        // applied before skinning, as in Three.js.
+                        let mut morphed = *base_position;
+                        let mut morphed_normal = primitive.normals[i];
+                        for (target, weight) in
+                            primitive.morph_targets.iter().zip(morph_weights.iter())
+                        {
+                            if *weight == 0.0 {
+                                continue;
+                            }
+                            if let Some(delta) = target.position_deltas.get(i) {
+                                for axis in 0..3 {
+                                    morphed[axis] += delta[axis] * weight;
+                                }
+                            }
+                            if let Some(delta) = target.normal_deltas.get(i) {
+                                for axis in 0..3 {
+                                    morphed_normal[axis] += delta[axis] * weight;
+                                }
+                            }
+                        }
+                        let position = &morphed;
                         let matrix = match (&primitive.joints, &primitive.weights) {
                             (Some(joints), Some(weights)) if !joint_matrices.is_empty() => {
                                 let w = weights[i];
@@ -558,7 +599,7 @@ impl Model {
                         };
                         DrawVertex {
                             position: matrix.transform_point(*position),
-                            normal: normalize3(matrix.transform_vector(primitive.normals[i])),
+                            normal: normalize3(matrix.transform_vector(morphed_normal)),
                             uv: primitive
                                 .uvs
                                 .as_ref()
@@ -624,6 +665,12 @@ impl Model {
                 triangles += primitive.indices.len() / 3;
             }
         }
+        let morph_targets = self
+            .meshes
+            .iter()
+            .flat_map(|m| m.primitives.iter())
+            .map(|p| p.morph_targets.len())
+            .sum();
         InspectReport {
             nodes: self.nodes.len(),
             joints: joint_names,
@@ -639,6 +686,7 @@ impl Model {
                 .collect(),
             vertices,
             triangles,
+            morph_targets,
             clips: self
                 .clips
                 .iter()
@@ -681,6 +729,7 @@ pub struct InspectReport {
     pub textures: Vec<TextureInfo>,
     pub vertices: usize,
     pub triangles: usize,
+    pub morph_targets: usize,
     pub clips: Vec<ClipInfo>,
     pub rest_bounds: Option<BoundsInfo>,
 }
@@ -734,6 +783,7 @@ mod tests {
                 rest: Trs::default(),
                 mesh: None,
                 skin: None,
+                morph_weights: None,
             },
             Node {
                 name: "tip".into(),
@@ -744,6 +794,7 @@ mod tests {
                 },
                 mesh: None,
                 skin: None,
+                morph_weights: None,
             },
             Node {
                 name: "mesh".into(),
@@ -751,6 +802,7 @@ mod tests {
                 rest: Trs::default(),
                 mesh: Some(0),
                 skin: Some(0),
+                morph_weights: None,
             },
         ];
         // Inverse bind for tip: translate down 1.
@@ -770,7 +822,12 @@ mod tests {
                     weights: Some(vec![[1.0, 0.0, 0.0, 0.0]]),
                     indices: vec![],
                     material: None,
+                    morph_targets: vec![MorphTarget {
+                        position_deltas: vec![[0.0, 0.5, 0.0]],
+                        normal_deltas: vec![[0.0, 0.0, 0.0]],
+                    }],
                 }],
+                weights: vec![1.0],
             }],
             materials: vec![],
             textures: vec![],
@@ -797,13 +854,23 @@ mod tests {
     fn skinning_moves_vertex_with_joint() {
         let model = synthetic_model();
         let rest = model.skin(&model.rest_pose());
-        assert_eq!(rest[0].vertices[0].position, [0.0, 2.0, 0.0]);
+        // Morph delta +0.5y at weight 1 (see morph test).
+        assert_eq!(rest[0].vertices[0].position, [0.0, 2.5, 0.0]);
 
         let pose = model.evaluate_actions(&[action("raise", 0, 30, 0)], 15, 30, true);
         // Tip joint at y=2 at t=0.5s; vertex follows to y=3.
         let skinned = model.skin(&pose);
         let y = skinned[0].vertices[0].position[1];
-        assert!((y - 3.0).abs() < 1e-5, "y={y}");
+        assert!((y - 3.5).abs() < 1e-5, "y={y}");
+    }
+
+    #[test]
+    fn morph_targets_blend_before_skinning() {
+        // Synthetic model: morph weight 1.0 adds +0.5y delta.
+        let model = synthetic_model();
+        let rest = model.skin(&model.rest_pose());
+        assert_eq!(rest[0].vertices[0].position, [0.0, 2.5, 0.0]);
+        assert_eq!(model.inspect().morph_targets, 1);
     }
 
     #[test]

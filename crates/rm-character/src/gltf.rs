@@ -524,11 +524,6 @@ fn parse_document(
     for (i, mesh) in as_array(get(json, "meshes")).iter().enumerate() {
         let mut primitives = Vec::new();
         for (j, primitive) in as_array(get(mesh, "primitives")).iter().enumerate() {
-            if get(primitive, "targets").is_some() {
-                return Err(unsupported(format!(
-                    "mesh {i} primitive {j} morph targets (not implemented)"
-                )));
-            }
             let mode = as_usize(get(primitive, "mode")).unwrap_or(4);
             if mode != 4 {
                 return Err(unsupported(format!(
@@ -642,6 +637,38 @@ fn parse_document(
                     "mesh {i} primitive {j} must have both JOINTS_0 and WEIGHTS_0 or neither"
                 )));
             }
+            // Morph targets (RM-1237): POSITION/NORMAL deltas.
+            let mut morph_targets = Vec::new();
+            for (t, target) in as_array(get(primitive, "targets")).iter().enumerate() {
+                let position_deltas = match as_usize(get(target, "POSITION")) {
+                    Some(index) => {
+                        let deltas = doc.accessor_vec3(index)?;
+                        if deltas.len() != count {
+                            return Err(invalid(format!(
+                                "mesh {i} primitive {j} morph target {t} POSITION count mismatch"
+                            )));
+                        }
+                        deltas
+                    }
+                    None => vec![[0.0; 3]; count],
+                };
+                let normal_deltas = match as_usize(get(target, "NORMAL")) {
+                    Some(index) => {
+                        let deltas = doc.accessor_vec3(index)?;
+                        if deltas.len() != count {
+                            return Err(invalid(format!(
+                                "mesh {i} primitive {j} morph target {t} NORMAL count mismatch"
+                            )));
+                        }
+                        deltas
+                    }
+                    None => vec![[0.0; 3]; count],
+                };
+                morph_targets.push(crate::MorphTarget {
+                    position_deltas,
+                    normal_deltas,
+                });
+            }
             primitives.push(Primitive {
                 positions,
                 normals,
@@ -651,13 +678,22 @@ fn parse_document(
                 weights,
                 indices,
                 material: as_usize(get(primitive, "material")),
+                morph_targets,
             });
+        }
+        let mesh_weights: Vec<f32> = as_array(get(mesh, "weights"))
+            .iter()
+            .filter_map(|w| w.as_f64().map(|v| v as f32))
+            .collect();
+        if mesh_weights.iter().any(|w| !w.is_finite()) {
+            return Err(invalid(format!("mesh {i} morph weights must be finite")));
         }
         meshes.push(Mesh {
             name: as_str(get(mesh, "name"))
                 .map(|s| s.to_string())
                 .unwrap_or_else(|| format!("mesh_{i}")),
             primitives,
+            weights: mesh_weights,
         });
     }
 
@@ -689,6 +725,19 @@ fn parse_document(
             rest,
             mesh: as_usize(get(node, "mesh")),
             skin: as_usize(get(node, "skin")),
+            morph_weights: {
+                let weights: Vec<f32> = as_array(get(node, "weights"))
+                    .iter()
+                    .filter_map(|w| w.as_f64().map(|v| v as f32))
+                    .collect();
+                if weights.is_empty() {
+                    None
+                } else if weights.iter().any(|w| !w.is_finite()) {
+                    return Err(invalid(format!("node {i} morph weights must be finite")));
+                } else {
+                    Some(weights)
+                }
+            },
         });
     }
     let mut parents: Vec<Option<usize>> = vec![None; nodes.len()];

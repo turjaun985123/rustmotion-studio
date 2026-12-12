@@ -49,6 +49,20 @@ says what.
 | `path_outside_workspace` | The supplied path resolves outside the approved workspace root and was rejected. | no |
 | `plugin_error` | A plugin failed to start, crashed, or returned an invalid result. | yes |
 | `project_error` | The project file cannot be loaded, parsed, migrated or validated. | no |
+| `render_graph_cycle` | The render graph has a cyclic or forward pass dependency. | no |
+| `render_graph_draw_bound_exceeded` | A render pass encoded more draw calls than its declared bound. | no |
+| `render_graph_duplicate_pass` | The render graph declares two passes with the same name. | no |
+| `render_graph_duplicate_resource` | The render graph declares two resources with the same name. | no |
+| `render_graph_feedback` | A render pass both reads and writes the same resource. | no |
+| `render_graph_unbounded_pass` | A render pass declares no draw-call bound. | no |
+| `render_graph_unknown_dependency` | A render pass depends on a pass that does not exist. | no |
+| `render_graph_unknown_pass` | A draw-bound check named a pass that does not exist. | no |
+| `render_graph_unknown_resource` | A render pass references a resource that does not exist. | no |
+| `renderer_duplicate_post_effect` | The renderer contract lists a post effect twice. | no |
+| `renderer_invalid_cascades` | Shadow cascade count is outside 1..=4. | no |
+| `renderer_invalid_msaa` | MSAA sample count is not 1, 2, 4, or 8. | no |
+| `renderer_invalid_resolution` | Render resolution is outside the supported range. | no |
+| `renderer_unsupported_combination` | The requested renderer combination is not supported on the selected backend tier; the message names the fix. | no |
 | `render_failed` | A preview or render frame could not be produced (adapter, compositor or PNG encode failure). | yes |
 | `script_error` | An RMScript program failed to lex, parse, or run; the message carries the line/column span and source snippet. | no |
 | `serialize_failed` | A response value could not be serialized to JSON or RON; this indicates a bug, not bad input. | no |

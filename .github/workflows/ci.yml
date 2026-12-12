@@ -72,6 +72,9 @@ jobs:
           grep -q '"name":"node_create"' /tmp/mcp-smoke.jsonl
           grep -q '"name":"scene_nodes"' /tmp/mcp-smoke.jsonl
           grep -q '"name":"node_pick"' /tmp/mcp-smoke.jsonl
+          grep -q '"name":"renderer_capabilities"' /tmp/mcp-smoke.jsonl
+          grep -q '"name":"render_graph"' /tmp/mcp-smoke.jsonl
+          grep -q '"name":"renderer_contract"' /tmp/mcp-smoke.jsonl
           echo "MCP smoke OK"
 
       - name: Validate example project
@@ -1280,6 +1283,125 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      # Wave 10: renderer architecture & Three.js parity —
+      # capabilities/graph/contract, migration bridge, product
+      # scene in RMScript, parity fixtures, bench + frame-hash
+      # determinism, device-loss drill. llvmpipe software
+      # rendering throughout; numbers are labeled as such.
+      - name: Wave 10 renderer proof (graph, parity, bench, hashes)
+        run: |
+          set -euo pipefail
+          mkdir -p output/wave10
+          BIN=./target/release/rustmotion
+          $BIN renderer capabilities --force-fallback-adapter \
+            > output/wave10/capabilities.json
+          $BIN renderer graph projects/examples/render-quality-showcase \
+            --frame 0 > output/wave10/graph.json
+          $BIN renderer graph projects/examples/render-quality-showcase \
+            --frame 0 --format text > output/wave10/graph.txt
+          cat output/wave10/graph.txt
+          $BIN renderer contract --backend native --hdr --msaa 4 \
+            --shadow-cascades 2 --post bloom,grading \
+            --tone-mapping aces > output/wave10/contract-ok.json
+          if $BIN renderer contract --backend webgl2 --hdr \
+              --tone-mapping aces > output/wave10/contract-bad.json 2>&1; then
+            echo "webgl2 HDR contract must be rejected"; exit 1
+          fi
+          grep -q 'renderer_unsupported_combination' output/wave10/contract-bad.json
+          $BIN renderer three-convert examples/three/product-scene.json \
+            --output output/wave10/converted \
+            --rmscript output/wave10/converted-product.rms \
+            | tee output/wave10/three-convert.json
+          $BIN validate output/wave10/converted
+          $BIN preview output/wave10/converted --frame 0 \
+            --output output/wave10/converted-product.png \
+            --force-fallback-adapter
+          $BIN script check examples/scripts/product-scene.rms
+          $BIN new output/wave10/product-project
+          $BIN script run examples/scripts/product-scene.rms \
+            --project output/wave10/product-project --save
+          $BIN validate output/wave10/product-project
+          $BIN preview output/wave10/product-project --frame 0 \
+            --output output/wave10/product-scene.png \
+            --force-fallback-adapter
+          $BIN frame-stats output/wave10/product-scene.png \
+            > output/wave10/product-frame-stats.json
+          $BIN renderer parity --output output/wave10/parity \
+            --force-fallback-adapter \
+            --fox-asset projects/examples/character-walk/assets/Fox.glb \
+            > output/wave10/parity.log
+          for still in output/wave10/parity/*.png; do
+            $BIN frame-stats "$still" > "$still.stats.json"
+          done
+          /usr/bin/time -v $BIN renderer bench --force-fallback-adapter \
+            --output output/wave10/bench.json \
+            > output/wave10/bench.log 2> output/wave10/bench-time.log
+          grep 'Maximum resident' output/wave10/bench-time.log || true
+          $BIN renderer device-loss-drill \
+            projects/examples/render-quality-showcase \
+            --force-fallback-adapter | tee output/wave10/device-loss.json
+          python3 - <<'PYEOF2'
+          import json
+          caps = json.load(open("output/wave10/capabilities.json"))
+          assert caps["selected"]["device_type"] == "Cpu", caps["selected"]
+          assert caps["candidates"], "adapter candidates enumerated"
+          assert caps["feature_matrix"]["webgl2"]["hdr_targets"] is False
+          assert caps["feature_matrix"]["native"]["instancing"] is True
+          graph = json.load(open("output/wave10/graph.json"))["graph"]
+          passes = [p["name"] for p in graph["passes"]]
+          assert "composite" in passes and "readback" in passes, passes
+          assert any(p.startswith("shadow_cascade") for p in passes), passes
+          resources = {r["name"]: r for r in graph["resources"]}
+          assert resources["hdr_scene"]["format"] == "Rgba16Float"
+          stats = json.load(open("output/wave10/product-frame-stats.json"))
+          assert stats["stddev_rgb"][0] > 5, stats
+          parity = json.load(open("output/wave10/parity/parity-report.json"))
+          fixtures = {f["fixture"]: f for f in parity["fixtures"]}
+          for name in ["scene-mesh-materials", "camera-orthographic",
+                       "lights-fog", "instancing-lod-culling",
+                       "product-scene", "animation-skinning"]:
+              assert name in fixtures, fixtures.keys()
+              assert len(fixtures[name]["frame_hash"]) == 64
+          inst = fixtures["instancing-lod-culling"]
+          assert inst["instances_drawn"] >= 5, inst
+          assert inst["culled"]["frustum"] >= 1, inst
+          bench = json.load(open("output/wave10/bench.json"))
+          assert bench["parallel_hash_matches_sequential"], bench
+          assert all(c["hash_stable"] for c in bench["cases"]), bench
+          by_name = {c["name"]: c for c in bench["cases"]}
+          assert by_name["instanced-2000-advanced"]["instances_drawn"] >= 2000
+          assert by_name["instanced-2000-advanced"]["draw_calls"] < 20
+          assert "llvmpipe" in bench["note"] or "software" in bench["note"]
+          drill = json.load(open("output/wave10/device-loss.json"))
+          assert drill["hash_match"] is True, drill
+          print("Wave 10 renderer proof OK")
+          for case in bench["cases"]:
+              print(f"  bench {case['name']}: {case['mean_frame_ms']:.2f} ms/frame "
+                    f"draws={case['draw_calls']} instances={case['instances_drawn']} "
+                    f"hash={case['frame_hash'][:12]}")
+          PYEOF2
+
+      - name: Upload Wave 10 renderer proof
+        uses: actions/upload-artifact@v4
+        with:
+          name: wave10-renderer-proof
+          path: |
+            output/wave10/capabilities.json
+            output/wave10/graph.json
+            output/wave10/graph.txt
+            output/wave10/contract-ok.json
+            output/wave10/contract-bad.json
+            output/wave10/three-convert.json
+            output/wave10/converted-product.rms
+            output/wave10/converted-product.png
+            output/wave10/product-scene.png
+            output/wave10/product-frame-stats.json
+            output/wave10/parity
+            output/wave10/bench.json
+            output/wave10/device-loss.json
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Install cargo-audit
         uses: taiki-e/install-action@v2
         with:
@@ -1380,3 +1502,36 @@ jobs:
           path: output/editor/editor.png
           retention-days: 14
           if-no-files-found: error
+
+  web-wasm:
+    name: Web tier (wasm32 WebGPU compile)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install pinned Rust toolchain with wasm32 target
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: web-wasm
+
+      # Compile/link proof only: no browser runtime claim.
+      # rm-web carries the contract/graph/feature-matrix tier
+      # logic plus the wgpu WebGPU backend link; canvas/worker
+      # presentation is protocol-tested natively (docs/RENDERING.md).
+      - name: Build rm-web + rm-core for wasm32
+        run: |
+          set -euo pipefail
+          cargo build --locked -p rm-web --target wasm32-unknown-unknown --release
+          cargo check --locked -p rm-core --target wasm32-unknown-unknown
+          ls -la target/wasm32-unknown-unknown/release/*.wasm
+          SIZE=$(stat -c%s target/wasm32-unknown-unknown/release/rm_web.wasm)
+          echo "rm_web.wasm bytes: $SIZE"
+          test "$SIZE" -gt 10000

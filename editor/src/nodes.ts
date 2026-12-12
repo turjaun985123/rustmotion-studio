@@ -84,6 +84,7 @@ export function nodeKindLabel(kind: NodeKind): string {
   const labels: Record<string, string> = {
     group: "Group",
     mesh: "Mesh",
+    instanced_mesh: "Instanced mesh",
     camera: "Camera",
     light: "Light",
     rig: "Rig",

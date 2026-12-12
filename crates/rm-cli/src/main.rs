@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 mod script_cmd;
+mod wave10;
 mod wave5;
 
 use std::path::{Path, PathBuf};
@@ -453,6 +454,12 @@ enum Command {
     Script {
         #[command(subcommand)]
         command: script_cmd::ScriptCommand,
+    },
+    /// Renderer architecture (Wave 10): capabilities, render
+    /// graph, contract, bench, Three.js parity + migration.
+    Renderer {
+        #[command(subcommand)]
+        command: wave10::RendererCommand,
     },
 }
 
@@ -2163,6 +2170,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
             stats,
         ),
         Command::Script { command } => script_cmd::cmd_script(command),
+        Command::Renderer { command } => wave10::cmd_renderer(command),
         Command::Mcp { args } => {
             let code = rm_mcp::run_stdio_from_args(&args);
             if code == 0 {

@@ -1,0 +1,25 @@
+// Three.js-style product scene acceptance demo (Wave 10,
+// RM-1249): studio floor, pedestal, metallic hero sphere in a
+// glass shell, instanced accent bars, key/fill lighting, PBR +
+// ACES, shadow cascades, MSAA. Rebuilds the same composition
+// the migration bridge converts from examples/three/
+// product-scene.json — rendered and visually inspected in CI.
+set_project({name: "product-scene", width: 640, height: 360, fps: 30, duration_frames: 90});
+set_camera({position: vec3(3.4, 2.1, 5.2), look_at: vec3(0, 0.55, 0), fov: 40});
+set_lights({direction: vec3(2.5, 4.0, 1.5), directional_intensity: 2.6, cast_shadow: true, ambient_intensity: 0.25, point: [{position: vec3(-3.0, 2.0, 3.0), intensity: 14.0, range: 12.0}]});
+// The scaffold project's starter cube/ground are moved out of
+// frame (scripts edit an existing project; they do not delete).
+set_object_transform({id: "cube", position: vec3(0, -50, 0)});
+set_object_transform({id: "ground", position: vec3(0, -50, 0)});
+set_look({pbr: true, tone_mapping: "aces", exposure: 1.1, profile: "standard", msaa_samples: 4, shadow_cascades: 2, bloom: true, bloom_threshold: 0.85, bloom_intensity: 0.35, vignette: 0.25});
+add_node({name: "floor", kind: "mesh", geometry: "plane", position: vec3(0, -0.02, 0), scale: vec3(9, 1, 9), color: "#232833", roughness: 0.9, cast_shadow: false});
+add_node({name: "pedestal", kind: "mesh", geometry: "cube", position: vec3(0, 0.25, 0), scale: vec3(1.5, 0.5, 1.5), color: "#39415a", metallic: 0.2, roughness: 0.45});
+add_node({name: "hero", kind: "mesh", geometry: "sphere", position: vec3(0, 1.28, 0), scale: vec3(1.56, 1.56, 1.56), color: "#d9a441", metallic: 1.0, roughness: 0.28});
+add_node({name: "glass-shell", kind: "mesh", geometry: "sphere", position: vec3(0, 1.28, 0), scale: vec3(2.04, 2.04, 2.04), color: [0.45, 0.75, 1.0, 0.22], roughness: 0.08, alpha_mode: "blend", cast_shadow: false});
+add_node({name: "accents", kind: "instanced_mesh", geometry: "cube", color: "#ffffff", metallic: 0.6, roughness: 0.35, instances: [
+  {position: vec3(-2.2, 0.35, -0.6), scale: vec3(0.28, 0.7, 0.28), color: "#e4572e"},
+  {position: vec3(-1.65, 0.5, -0.9), scale: vec3(0.28, 1.0, 0.28), color: "#f2a541"},
+  {position: vec3(1.65, 0.5, -0.9), scale: vec3(0.28, 1.0, 0.28), color: "#4f9dde"},
+  {position: vec3(2.2, 0.35, -0.6), scale: vec3(0.28, 0.7, 0.28), color: "#57b368"},
+  {position: vec3(0, 0.3, -1.7), scale: vec3(0.28, 0.6, 0.28), color: "#9b6dd6"}
+]});

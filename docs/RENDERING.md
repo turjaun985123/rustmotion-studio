@@ -151,3 +151,178 @@ alpha-blend glass cube, point + spot + hemisphere lights, fog,
 ACES + bloom + vignette, Bangla dialogue. CI renders stills,
 exports the MP4, and compares sequential vs parallel frame
 statistics.
+
+## Renderer architecture (Wave 10)
+
+The renderer is declared, not implicit. `rm-core::render_graph`
+holds the pure architecture shared by the native renderer, the
+wasm web tier, CLI, and session/MCP tools; `rm-render` executes
+it on wgpu.
+
+### Render graph and contract
+
+`graph_for_project` declares passes with inputs, outputs,
+dependencies, and per-pass draw-call bounds: shadow cascade
+passes, opaque, alpha-tested, transparent, post (bloom/DOF
+bright + blur ping-pong), composite, readback. Transient
+resources carry format/size/samples; compile computes
+first/last-use lifetimes and a greedy aliasing plan (same
+shape/format/samples, disjoint lifetimes share a slot).
+Feedback (a pass reading and writing one resource), cycles,
+unknown dependencies/resources, and unbounded passes are typed
+errors. Honest executor note: the native executor encodes the
+opaque/alpha-tested/transparent classes in graph order inside
+one GPU scene pass (stable-sorted), shadow cascades as
+viewport slices of one atlas pass, and post/composite as
+fullscreen passes — the graph is the dependency/order contract,
+not a promise of one GPU render pass per node.
+
+`RendererContract::validate` rejects unsupported combinations
+with typed codes (`renderer_unsupported_combination`,
+`renderer_invalid_msaa`, `renderer_invalid_cascades`,
+`renderer_invalid_resolution`, `renderer_duplicate_post_effect`):
+tone mapping without HDR, duplicate post effects, and anything
+beyond the backend tier's feature set. CLI:
+`rustmotion renderer contract --backend webgl2 --hdr` exits 2
+naming the fix. Session/MCP: `renderer_contract`,
+`render_graph`, `renderer_capabilities`.
+
+### Adapters, limits, device loss
+
+Adapters are enumerated and scored (discrete > integrated >
+virtual > CPU; name/backend filters; low-power preference;
+capability headroom). Selection is explicit:
+`--adapter NAME` / `--backend BACKEND` on
+`renderer capabilities`, or `RUSTMOTION_ADAPTER`,
+`RUSTMOTION_BACKEND`, `RUSTMOTION_POWER` env. A preference that
+matches nothing is a typed error listing what was enumerated —
+never a silent fallback. The capability report (selected
+adapter/backend/driver/limits/features + scored candidates +
+feature matrix) is available via CLI and session/MCP.
+
+Limit-aware fallbacks (`resolve_limits`): resolution scales to
+the adapter's max texture dimension, MSAA caps at the tier max
+(4) and steps down to a power of two, shadow maps cap at the
+texture limit; every reduction is named in diagnostics notes.
+Device loss is detected via wgpu's lost callback; rendering
+after loss is a typed `device lost` error, and `restart()`
+recreates device/resources with the same preference. Project
+state is never touched by the renderer. CI runs a simulated
+loss drill (render → lose → typed error → restart → identical
+frame hash). Real adapter removal is unproven.
+
+### Resources
+
+Vertex/index/uniform/instance buffers come from a bounded pool
+(64) with size classes; render targets (HDR, MSAA, depth,
+shadow atlas, blur) are cached by size/format/samples, so
+resize is a cache-key change, not a rebuild of the renderer.
+Character textures upload a full CPU-generated mip chain
+(box filter in byte space — an approximation, documented) with
+linear mip sampling. Texture format/size validation, bind-group
+layout validation (duplicate/unknown/kind/undersized entries
+with actionable messages), camera/lighting uniform packing
+with 16-byte alignment checks, and pipeline variant keys
+(samples × transparency × sidedness × premultiplication) are
+pure helpers with unit tests. Shader compile diagnostics carry
+pass + shader + line:col context; shader hot reload is a
+dev-only decision helper (reload on source change) — the live
+reload runtime is not built yet.
+
+### Quality
+
+- MSAA 1/2/4 effective (`look.msaa_samples`, 0 = profile);
+  requesting 8 falls back to 4 with a diagnostics note.
+- HDR `Rgba16Float` scene target; tone mapping (ACES/Reinhard)
+  happens only at the composite boundary, then sRGB encode.
+  Authoring colors are linear; hex colors convert sRGB→linear
+  at the boundary; textures decode sRGB in hardware.
+- Depth: `Depth32Float`, test Less, writes for opaque only.
+  Stencil is not implemented (no stencil attachment yet).
+- Culling: frustum (wgpu clip z∈[0,1]), distance
+  (`look.culling_distance`), layer, and visibility, with
+  per-reason counts in diagnostics. Coarse occlusion is a
+  conservative helper for diagnostics, not a final-frame gate.
+- Stable sorting: opaque → alpha-tested → transparent
+  (back-to-front) → overlay, authoring index breaks ties.
+  Overlapping transparent bounds produce sorting diagnostics.
+- Instancing: `InstancedMesh` node with per-instance
+  transform + color; one instanced draw in the advanced path
+  (legacy path expands). LOD: primitive geometry chain with
+  distance thresholds and 10% hysteresis.
+- Shadow cascades: `look.shadow_cascades` 1–4, atlas slices,
+  cascade selection by camera distance; one cascade reproduces
+  the pre-Wave-10 sampling.
+- Transparency: straight alpha by default; material
+  `premultiplied` switches blend factors (src One) — author
+  colors premultiplied when set. Post graph nodes: bloom,
+  grading, vignette (production), depth of field (blur-mix
+  approximation, not depth-based), motion blur (directional
+  smear approximation, no velocity buffer).
+
+### Backends and compatibility matrix
+
+| Feature | Native (wgpu) | WebGPU (wasm) | WebGL2 tier |
+|---|---|---|---|
+| HDR targets | yes | yes | no |
+| MSAA max | 4 | 4 | 4 |
+| Shadow cascades max | 4 | 4 | 1 |
+| Storage buffers / compute | yes | yes | no |
+| Instancing | yes | yes | yes |
+| Post graph | yes | yes | no |
+| Premultiplied alpha | yes | yes | yes |
+| Orthographic camera | yes | yes | yes |
+| Frame readback / headless | yes | not proven | no |
+| Canvas / worker presentation | n/a | protocol only | protocol only |
+
+Proof status, honestly: native is proven in CI on llvmpipe
+(software Vulkan). The web tier (`rm-web`) compiles and links
+for `wasm32-unknown-unknown` in CI with the wgpu WebGPU
+backend, and the canvas descriptor / worker message protocol /
+tier selection are unit-tested — but no browser runtime render
+has been run, so canvas presentation, offscreen canvas, and
+worker rendering are **not proven**. WebGL2 is a specified
+capability tier enforced by the contract and this matrix; no
+GL renderer exists yet. `select_web_tier` prefers WebGPU,
+falls back to WebGL2, else unsupported.
+
+### Three.js parity and migration
+
+Parity fixtures (`rustmotion renderer parity`) render stills +
+frame-stats + hashes in CI for: scene/mesh/materials,
+orthographic camera, lights + fog, instancing/LOD/culling,
+the product scene, and Fox animation/skinning (glTF morph
+targets blend statically before skinning; animated morph
+weights are not supported yet). Intentional differences from
+Three.js: clip-space z∈[0,1] (wgpu) vs [-1,1] (WebGL);
+linear internal colors with sRGB conversion at boundaries;
+point/spot intensity is candela-like with range falloff;
+transparent sorting is per-object; picking is bounds/ray
+(Wave 9) not triangle raycast; primitive geometries only in
+the migration subset.
+
+Migration bridge: `rustmotion renderer three-convert
+scene.json --output DIR --rmscript FILE` converts a documented
+subset (Scene/Group/Mesh/InstancedMesh, Box/Sphere/Plane
+geometries, Standard/Physical/Phong/Lambert/Basic materials,
+Directional/Point/Spot/Ambient/Hemisphere lights,
+Perspective/Orthographic cameras, background, linear/exp2
+fog) into a project + RMScript. Outside the subset (other
+geometries, SkinnedMesh, texture maps) it fails with typed
+`three_unsupported` errors naming the JSON path, or warns
+(texture maps are not converted). The acceptance demo
+`examples/scripts/product-scene.rms` rebuilds the same
+product scene in RMScript; CI renders both and the stills are
+visually inspected.
+
+### Benchmarks and determinism
+
+`rustmotion renderer bench` renders small/medium/instanced
+scenes (legacy vs advanced shadow+post), reporting mean frame
+ms, draw calls, instances, and SHA-256 frame hashes; hash
+stability across repeated and parallel-vs-sequential renders
+is asserted in CI. CI numbers are llvmpipe software rendering
+and labeled as such in the report note; memory is measured by
+CI wrapping the bench in `/usr/bin/time -v`. Frame pacing
+(`FramePacing`) caps catch-up and counts dropped frames for
+presentation paths.

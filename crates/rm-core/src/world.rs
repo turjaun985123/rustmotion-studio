@@ -22,8 +22,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    rotate_euler_deg, stable_uid, validate_asset_path, Color, Material, PrimitiveKind, Transform,
-    Vec3,
+    rotate_euler_deg, stable_uid, validate_asset_path, CameraProjection, Color, Material,
+    PrimitiveKind, Transform, Vec3,
 };
 
 /// Maximum authored hierarchy depth (stress fixtures use 64).
@@ -718,6 +718,45 @@ pub struct PrefabOverride {
     pub tags_add: Vec<String>,
 }
 
+/// One instance of an instanced mesh (Wave 10, RM-1220):
+/// per-instance transform + color, drawn in one draw call via
+/// an instance vertex buffer (Three.js InstancedMesh parity).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct InstanceData {
+    #[serde(default)]
+    pub position: Vec3,
+    #[serde(default)]
+    pub rotation_euler_deg: Vec3,
+    #[serde(default = "default_instance_scale")]
+    pub scale: Vec3,
+    #[serde(default = "white_color")]
+    pub color: Color,
+}
+fn default_instance_scale() -> Vec3 {
+    Vec3::ONE
+}
+fn white_color() -> Color {
+    Color::new(1.0, 1.0, 1.0, 1.0)
+}
+impl Default for InstanceData {
+    fn default() -> Self {
+        InstanceData {
+            position: Vec3::ZERO,
+            rotation_euler_deg: Vec3::ZERO,
+            scale: Vec3::ONE,
+            color: white_color(),
+        }
+    }
+}
+
+/// One LOD level for a mesh node (Wave 10, RM-1221): use
+/// `geometry` while camera distance <= `max_distance`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct LodLevel {
+    pub max_distance: f32,
+    pub geometry: PrimitiveKind,
+}
+
 /// Explicit node kinds (RM-1152). Payload fields carry serde
 /// defaults so RON/JSON authoring stays terse. Kinds whose
 /// runtime is not built yet (text/sprite/particle/audio/rig/
@@ -736,6 +775,19 @@ pub enum NodeKind {
         skin: Option<String>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         morph_weights: Vec<f32>,
+        /// Wave 10 LOD chain (empty = single geometry).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        lod: Vec<LodLevel>,
+    },
+    /// Wave 10 instanced mesh: one geometry/material, many
+    /// per-instance transforms+colors, one draw call.
+    InstancedMesh {
+        #[serde(default = "default_cube")]
+        geometry: PrimitiveKind,
+        #[serde(default)]
+        material: Material,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        instances: Vec<InstanceData>,
     },
     Camera {
         #[serde(default = "default_fov")]
@@ -755,6 +807,14 @@ pub enum NodeKind {
         /// Shot metadata (RM-1151/1168): free-form shot label.
         #[serde(default, skip_serializing_if = "String::is_empty")]
         shot: String,
+        /// Wave 10 projection model.
+        #[serde(default, skip_serializing_if = "crate::is_perspective")]
+        projection: CameraProjection,
+        #[serde(
+            default = "crate::default_ortho_half_height",
+            skip_serializing_if = "crate::is_default_ortho_half_height"
+        )]
+        ortho_half_height: f32,
     },
     Light {
         #[serde(default)]
@@ -889,6 +949,7 @@ impl NodeKind {
         match self {
             NodeKind::Group => "group",
             NodeKind::Mesh { .. } => "mesh",
+            NodeKind::InstancedMesh { .. } => "instanced_mesh",
             NodeKind::Camera { .. } => "camera",
             NodeKind::Light { .. } => "light",
             NodeKind::Rig { .. } => "rig",
@@ -918,6 +979,12 @@ impl NodeKind {
                 material: Material::default(),
                 skin: None,
                 morph_weights: Vec::new(),
+                lod: Vec::new(),
+            },
+            "instanced_mesh" => NodeKind::InstancedMesh {
+                geometry: PrimitiveKind::Cube,
+                material: Material::default(),
+                instances: Vec::new(),
             },
             "camera" => NodeKind::Camera {
                 fov_degrees: default_fov(),
@@ -927,6 +994,8 @@ impl NodeKind {
                 active: false,
                 look_at: None,
                 shot: String::new(),
+                projection: CameraProjection::Perspective,
+                ortho_half_height: crate::default_ortho_half_height(),
             },
             "light" => NodeKind::Light {
                 light: LightKind::Directional,
@@ -1005,7 +1074,10 @@ impl NodeKind {
     pub fn is_directly_renderable(&self) -> bool {
         matches!(
             self,
-            NodeKind::Mesh { .. } | NodeKind::Character { .. } | NodeKind::Terrain { .. }
+            NodeKind::Mesh { .. }
+                | NodeKind::InstancedMesh { .. }
+                | NodeKind::Character { .. }
+                | NodeKind::Terrain { .. }
         )
     }
 }
@@ -1175,6 +1247,22 @@ impl SceneNode {
                 }
                 _ => unit,
             },
+            NodeKind::InstancedMesh { instances, .. } => {
+                let mut bounds: Option<Aabb> = None;
+                for instance in instances {
+                    let half = Vec3::new(
+                        instance.scale.x.abs() * 0.5,
+                        instance.scale.y.abs() * 0.5,
+                        instance.scale.z.abs() * 0.5,
+                    );
+                    let box_bounds = Aabb::from_center_half(instance.position, half);
+                    bounds = Some(match bounds {
+                        None => box_bounds,
+                        Some(acc) => acc.union(box_bounds),
+                    });
+                }
+                bounds.unwrap_or(unit)
+            }
             NodeKind::Character { .. } | NodeKind::Rig { .. } => {
                 Aabb::new(Vec3::new(-0.5, 0.0, -0.5), Vec3::new(0.5, 1.8, 0.5))
             }
@@ -1329,14 +1417,58 @@ fn validate_node_payload(node: &SceneNode, prefabs: &[PrefabDef]) -> WorldResult
         NodeKind::Mesh {
             material,
             morph_weights,
+            lod,
             ..
         } => {
             check_material(material, &what)?;
-            if morph_weights.iter().any(|w| !w.is_finite()) {
+            if morph_weights
+                .iter()
+                .any(|w| !w.is_finite() || *w < 0.0 || *w > 1.0)
+            {
                 return Err(werr(
                     "world_invalid_value",
-                    format!("{what} morph weights must be finite"),
+                    format!("{what} morph weights must be finite and in [0, 1]"),
                 ));
+            }
+            let mut previous = 0.0f32;
+            for level in lod {
+                if !level.max_distance.is_finite() || level.max_distance <= previous {
+                    return Err(werr(
+                        "world_invalid_value",
+                        format!(
+                            "{what} lod max_distance values must be finite and strictly increasing"
+                        ),
+                    ));
+                }
+                previous = level.max_distance;
+            }
+        }
+        NodeKind::InstancedMesh {
+            material,
+            instances,
+            ..
+        } => {
+            check_material(material, &what)?;
+            if instances.len() > 100_000 {
+                return Err(werr(
+                    "world_invalid_value",
+                    format!("{what} has {} instances, bound is 100000", instances.len()),
+                ));
+            }
+            for instance in instances {
+                if !instance.position.is_finite()
+                    || !instance.rotation_euler_deg.is_finite()
+                    || !instance.scale.is_finite()
+                    || instance.scale.x == 0.0
+                    || instance.scale.y == 0.0
+                    || instance.scale.z == 0.0
+                    || !instance.color.is_valid()
+                {
+                    return Err(werr(
+                        "world_invalid_value",
+                        format!("{what} instance transform/color invalid"),
+                    ));
+                }
             }
         }
         NodeKind::Camera {
@@ -1358,6 +1490,17 @@ fn validate_node_payload(node: &SceneNode, prefabs: &[PrefabDef]) -> WorldResult
                     "world_invalid_value",
                     format!("{what} camera near/far invalid (need 0 < near < far)"),
                 ));
+            }
+            if let NodeKind::Camera {
+                ortho_half_height, ..
+            } = &node.kind
+            {
+                if !ortho_half_height.is_finite() || *ortho_half_height <= 0.0 {
+                    return Err(werr(
+                        "world_invalid_value",
+                        format!("{what} camera ortho_half_height must be finite and > 0"),
+                    ));
+                }
             }
             if !exposure.is_finite() || *exposure <= 0.0 {
                 return Err(werr(
@@ -2257,7 +2400,9 @@ fn apply_override(node: &mut SceneNode, over: &PrefabOverride) {
     }
     if let Some(color) = over.color {
         match &mut node.kind {
-            NodeKind::Mesh { material, .. } | NodeKind::Terrain { material, .. } => {
+            NodeKind::Mesh { material, .. }
+            | NodeKind::InstancedMesh { material, .. }
+            | NodeKind::Terrain { material, .. } => {
                 material.base_color = color;
             }
             _ => {}
@@ -2460,6 +2605,19 @@ pub fn evaluate_nodes(
 }
 
 fn triangle_estimate(node: &EvaluatedNode) -> usize {
+    if let NodeKind::InstancedMesh {
+        geometry,
+        instances,
+        ..
+    } = &node.kind
+    {
+        let per_instance = match geometry {
+            PrimitiveKind::Cube => 12,
+            PrimitiveKind::Plane => 2,
+            PrimitiveKind::Sphere => 24 * 16 * 2,
+        };
+        return per_instance * instances.len();
+    }
     let geometry = match &node.kind {
         NodeKind::Mesh { geometry, .. } => Some(*geometry),
         NodeKind::Terrain { .. } => Some(PrimitiveKind::Plane),
@@ -3459,6 +3617,8 @@ mod tests {
                 active: true,
                 look_at: Some(Vec3::ZERO),
                 shot: "wide".to_string(),
+                projection: CameraProjection::Perspective,
+                ortho_half_height: 3.0,
             },
         );
         camera.transform.position = Vec3::new(0.0, 0.0, 5.0);

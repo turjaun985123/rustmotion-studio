@@ -53,6 +53,7 @@ export interface Material {
   double_sided?: boolean;
   cast_shadow?: boolean;
   receive_shadow?: boolean;
+  premultiplied?: boolean;
 }
 export type FullMaterial = Required<Material>;
 export function normalizeMaterial(material: Material): FullMaterial {
@@ -66,6 +67,7 @@ export function normalizeMaterial(material: Material): FullMaterial {
     double_sided: material.double_sided ?? false,
     cast_shadow: material.cast_shadow ?? true,
     receive_shadow: material.receive_shadow ?? true,
+    premultiplied: material.premultiplied ?? false,
   };
 }
 export type ToneMapping = "None" | "Aces" | "Reinhard";
@@ -108,6 +110,12 @@ export interface LookSettings {
   vignette: number;
   fog: Fog | null;
   render_profile: RenderProfile;
+  // Wave 10 renderer quality (serde defaults in rm-core).
+  msaa_samples: number;
+  shadow_cascades: number;
+  culling_distance: number;
+  depth_of_field: number;
+  motion_blur: number;
 }
 export type LookSettingsInput = Partial<Omit<LookSettings, "bloom">> & {
   bloom?: Partial<BloomSettings>;
@@ -126,6 +134,11 @@ export function defaultLook(): LookSettings {
     vignette: 0,
     fog: null,
     render_profile: "Standard",
+    msaa_samples: 0,
+    shadow_cascades: 1,
+    culling_distance: 0,
+    depth_of_field: 0,
+    motion_blur: 0,
   };
 }
 export function normalizeLook(look?: LookSettingsInput | null): LookSettings {
@@ -270,6 +283,8 @@ export interface Camera {
   fov_degrees: number;
   near: number;
   far: number;
+  projection?: "Perspective" | "Orthographic";
+  ortho_half_height?: number;
 }
 export interface CameraTrack {
   uid?: string;
@@ -485,8 +500,9 @@ export interface PrefabOverride {
 }
 export type NodeKind =
   | "Group"
-  | { Mesh: { geometry?: "Cube" | "Plane" | "Sphere"; material?: Material; skin?: string | null; morph_weights?: number[] } }
-  | { Camera: { fov_degrees?: number; near?: number; far?: number; exposure?: number; active?: boolean; look_at?: Vec3 | null; shot?: string } }
+  | { Mesh: { geometry?: "Cube" | "Plane" | "Sphere"; material?: Material; skin?: string | null; morph_weights?: number[]; lod?: Array<{ max_distance: number; geometry: "Cube" | "Plane" | "Sphere" }> } }
+  | { InstancedMesh: { geometry?: "Cube" | "Plane" | "Sphere"; material?: Material; instances?: Array<{ position?: Vec3; rotation_euler_deg?: Vec3; scale?: Vec3; color?: Color }> } }
+  | { Camera: { fov_degrees?: number; near?: number; far?: number; exposure?: number; active?: boolean; look_at?: Vec3 | null; shot?: string; projection?: "Perspective" | "Orthographic"; ortho_half_height?: number } }
   | { Light: { light?: LightNodeKind; color?: Color; intensity?: number; range?: number; direction?: Vec3; inner_cone_degrees?: number; outer_cone_degrees?: number; cast_shadow?: boolean; area_size?: Vec3 } }
   | { Rig: { skeleton_asset?: string | null; character?: string | null; ik_targets?: string[] } }
   | { Character: { asset: string; clip?: string | null } }

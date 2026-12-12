@@ -13,13 +13,19 @@
 
 use std::sync::mpsc;
 
+use std::time::Instant;
+
+use rm_core::render_graph::{
+    cull_candidates, stable_sort, transparency_diagnostics, CullCandidate, Frustum,
+    GraphDiagnostics, PassKind, PassTiming, SortItem,
+};
 use rm_core::{FogMode, Lights, Project, ToneMapping, Vec3};
 
 use crate::geometry::Vertex;
 use crate::math::{normalize, Mat4};
 use crate::{
-    dist2, padded_row_bytes, strip_padding, DrawItem, LoadedAssets, RenderError, RenderedFrame,
-    Renderer,
+    camera_projection, dist2, padded_row_bytes, resolve_limits, strip_padding, BackendTier,
+    DrawItem, LoadedAssets, RenderError, RenderedFrame, Renderer,
 };
 
 const HDR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -32,7 +38,8 @@ const SCENE_SHADER: &str = r#"
 struct Uniforms {
     mvp: mat4x4<f32>,
     model: mat4x4<f32>,
-    light_vp: mat4x4<f32>,
+    light_vp: array<mat4x4<f32>, 4>,
+    cascade_splits: vec4<f32>,
     base_color: vec4<f32>,
     emissive: vec4<f32>,      // rgb emissive, w metallic
     params: vec4<f32>,        // roughness, alpha_cutoff, receive_shadow, pbr_enabled
@@ -66,6 +73,13 @@ struct VertexInput {
     @location(1) normal: vec3<f32>,
     @location(2) uv: vec2<f32>,
     @location(3) color: vec4<f32>,
+    // Per-instance model matrix columns + color (RM-1220).
+    // Non-instanced draws bind one identity/white instance.
+    @location(4) inst_col0: vec4<f32>,
+    @location(5) inst_col1: vec4<f32>,
+    @location(6) inst_col2: vec4<f32>,
+    @location(7) inst_col3: vec4<f32>,
+    @location(8) inst_color: vec4<f32>,
 };
 
 struct VertexOutput {
@@ -74,31 +88,46 @@ struct VertexOutput {
     @location(1) uv: vec2<f32>,
     @location(2) color: vec4<f32>,
     @location(3) world_pos: vec3<f32>,
-    @location(4) shadow_pos: vec4<f32>,
 };
 
 @vertex
 fn vs_main(input: VertexInput) -> VertexOutput {
     var out: VertexOutput;
-    out.clip_position = u.mvp * vec4<f32>(input.position, 1.0);
-    let world = u.model * vec4<f32>(input.position, 1.0);
+    let inst = mat4x4<f32>(input.inst_col0, input.inst_col1, input.inst_col2, input.inst_col3);
+    let model = u.model * inst;
+    // u.mvp already contains view-projection * u.model; recover
+    // clip position via world position and the mvp/model pair is
+    // not invertible in general, so mvp is VP * model and we
+    // apply inst in model space before it:
+    out.clip_position = u.mvp * (inst * vec4<f32>(input.position, 1.0));
+    let world = model * vec4<f32>(input.position, 1.0);
     out.world_pos = world.xyz;
-    out.world_normal = (u.model * vec4<f32>(input.normal, 0.0)).xyz;
+    out.world_normal = (model * vec4<f32>(input.normal, 0.0)).xyz;
     out.uv = input.uv;
-    out.color = input.color;
-    out.shadow_pos = u.light_vp * world;
+    out.color = input.color * input.inst_color;
     return out;
 }
 
-fn shadow_factor(shadow_pos: vec4<f32>) -> f32 {
+fn shadow_factor(world_pos: vec3<f32>) -> f32 {
     if (u.shadow_params.x < 0.5 || u.params.z < 0.5) {
         return 1.0;
     }
+    // Cascade selection by camera distance (RM-1223). With one
+    // cascade this is exactly the legacy single-map sampling.
+    let cascade_count = i32(u.shadow_params.w);
+    let dist = length(u.camera_pos.xyz - world_pos);
+    var cascade = 0;
+    if (cascade_count > 1 && dist > u.cascade_splits.x) { cascade = 1; }
+    if (cascade_count > 2 && dist > u.cascade_splits.y) { cascade = 2; }
+    if (cascade_count > 3 && dist > u.cascade_splits.z) { cascade = 3; }
+    let shadow_pos = u.light_vp[cascade] * vec4<f32>(world_pos, 1.0);
     let proj = shadow_pos.xyz / shadow_pos.w;
-    let uv = vec2<f32>(proj.x * 0.5 + 0.5, 0.5 - proj.y * 0.5);
+    var uv = vec2<f32>(proj.x * 0.5 + 0.5, 0.5 - proj.y * 0.5);
     if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || proj.z > 1.0) {
         return 1.0;
     }
+    // Atlas: cascades side by side; texel size is in atlas UV.
+    uv.x = (uv.x + f32(cascade)) / f32(cascade_count);
     let depth = proj.z - u.shadow_params.y;
     var sum = 0.0;
     for (var dy = -1; dy <= 1; dy++) {
@@ -180,7 +209,7 @@ fn fs_main(input: VertexOutput, @builtin(front_facing) front: bool) -> @location
     }
 
     // Directional + shadow.
-    let shadow = shadow_factor(input.shadow_pos);
+    let shadow = shadow_factor(input.world_pos);
     color += shade(albedo, normal, view_dir, normalize(u.dir_dir.xyz),
                    u.dir_color.rgb * u.dir_dir.w * shadow);
 
@@ -248,10 +277,16 @@ struct VertexInput {
     @location(1) normal: vec3<f32>,
     @location(2) uv: vec2<f32>,
     @location(3) color: vec4<f32>,
+    @location(4) inst_col0: vec4<f32>,
+    @location(5) inst_col1: vec4<f32>,
+    @location(6) inst_col2: vec4<f32>,
+    @location(7) inst_col3: vec4<f32>,
+    @location(8) inst_color: vec4<f32>,
 };
 @vertex
 fn vs_main(input: VertexInput) -> @builtin(position) vec4<f32> {
-    return u.light_mvp * vec4<f32>(input.position, 1.0);
+    let inst = mat4x4<f32>(input.inst_col0, input.inst_col1, input.inst_col2, input.inst_col3);
+    return u.light_mvp * (inst * vec4<f32>(input.position, 1.0));
 }
 "#;
 
@@ -261,9 +296,9 @@ struct PostUniforms {
     lift: vec4<f32>,
     gamma: vec4<f32>,
     gain: vec4<f32>,
-    bloom: vec4<f32>,    // intensity, tone_mapping (0/1/2), bloom_enabled, unused
+    bloom: vec4<f32>,    // intensity, tone_mapping (0/1/2), bloom_enabled, motion_blur
     texel: vec4<f32>,    // 1/width, 1/height, blur dir x, blur dir y
-    bright: vec4<f32>,   // threshold, radius, mode, unused
+    bright: vec4<f32>,   // threshold, radius, mode, depth_of_field
 };
 @group(0) @binding(0) var<uniform> u: PostUniforms;
 @group(0) @binding(1) var hdr_texture: texture_2d<f32>;
@@ -299,6 +334,11 @@ fn fs_bright(input: VertexOutput) -> @location(0) vec4<f32> {
 }
 
 @fragment
+fn fs_copy(input: VertexOutput) -> @location(0) vec4<f32> {
+    return textureSample(hdr_texture, hdr_sampler, input.uv);
+}
+
+@fragment
 fn fs_blur(input: VertexOutput) -> @location(0) vec4<f32> {
     let dir = u.texel.zw * u.texel.xy * u.bright.y;
     var sum = textureSample(hdr_texture, hdr_sampler, input.uv).rgb * 0.227;
@@ -316,6 +356,22 @@ fn fs_blur(input: VertexOutput) -> @location(0) vec4<f32> {
 @fragment
 fn fs_post(input: VertexOutput) -> @location(0) vec4<f32> {
     var color = textureSample(hdr_texture, hdr_sampler, input.uv).rgb;
+    // Motion blur approximation (RM-1225 partial): directional
+    // smear taps; deterministic, no temporal accumulation.
+    if (u.bloom.w > 0.001) {
+        let dir = vec2<f32>(u.bloom.w * 0.01, 0.0);
+        var smear = color;
+        smear += textureSample(hdr_texture, hdr_sampler, input.uv - dir).rgb;
+        smear += textureSample(hdr_texture, hdr_sampler, input.uv - dir * 2.0).rgb;
+        smear += textureSample(hdr_texture, hdr_sampler, input.uv - dir * 3.0).rgb;
+        color = mix(color, smear * 0.25, clamp(u.bloom.w, 0.0, 1.0));
+    }
+    // Depth-of-field approximation (RM-1225 partial): mix
+    // toward the blurred buffer by amount (not depth-based).
+    if (u.bright.w > 0.001) {
+        let blurred = textureSample(bloom_texture, hdr_sampler, input.uv).rgb;
+        color = mix(color, blurred, clamp(u.bright.w, 0.0, 1.0) * 0.85);
+    }
     if (u.bloom.z > 0.5) {
         color += textureSample(bloom_texture, hdr_sampler, input.uv).rgb * u.bloom.x;
     }
@@ -347,9 +403,11 @@ pub struct AdvancedPipelines {
     shadow_pipeline: wgpu::RenderPipeline,
     post_sampler: wgpu::Sampler,
     shadow_sampler: wgpu::Sampler,
-    /// Scene pipelines keyed by (samples, transparent, double_sided).
-    scene_pipelines: std::collections::HashMap<(u32, bool, bool), wgpu::RenderPipeline>,
+    /// Scene pipelines keyed by (samples, transparent,
+    /// double_sided, premultiplied).
+    scene_pipelines: std::collections::HashMap<(u32, bool, bool, bool), wgpu::RenderPipeline>,
     bright_pipeline: wgpu::RenderPipeline,
+    copy_pipeline: wgpu::RenderPipeline,
     blur_pipeline: wgpu::RenderPipeline,
     post_pipeline: wgpu::RenderPipeline,
 }
@@ -381,6 +439,58 @@ fn vertex_layout() -> wgpu::VertexBufferLayout<'static> {
             },
         ],
     }
+}
+
+fn instance_layout() -> wgpu::VertexBufferLayout<'static> {
+    wgpu::VertexBufferLayout {
+        array_stride: 80,
+        step_mode: wgpu::VertexStepMode::Instance,
+        attributes: &[
+            wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x4,
+                offset: 0,
+                shader_location: 4,
+            },
+            wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x4,
+                offset: 16,
+                shader_location: 5,
+            },
+            wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x4,
+                offset: 32,
+                shader_location: 6,
+            },
+            wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x4,
+                offset: 48,
+                shader_location: 7,
+            },
+            wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x4,
+                offset: 64,
+                shader_location: 8,
+            },
+        ],
+    }
+}
+
+/// Instance buffer bytes for a draw item (identity/white single
+/// instance for regular draws).
+fn instance_bytes(item: &DrawItem) -> Vec<u8> {
+    let mut out = Vec::new();
+    if item.instances.is_empty() {
+        for v in Mat4::identity().0.iter().chain([1.0f32; 4].iter()) {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+    } else {
+        for instance in &item.instances {
+            for v in instance.model.0.iter().chain(instance.color.iter()) {
+                out.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+    }
+    out
 }
 
 impl AdvancedPipelines {
@@ -513,7 +623,7 @@ impl AdvancedPipelines {
             vertex: wgpu::VertexState {
                 module: &shadow_shader,
                 entry_point: Some("vs_main"),
-                buffers: &[Some(vertex_layout())],
+                buffers: &[Some(vertex_layout()), Some(instance_layout())],
                 compilation_options: Default::default(),
             },
             fragment: None,
@@ -571,6 +681,7 @@ impl AdvancedPipelines {
             })
         };
         let bright_pipeline = make_post("bloom bright", "fs_bright", HDR_FORMAT);
+        let copy_pipeline = make_post("dof source copy", "fs_copy", HDR_FORMAT);
         let blur_pipeline = make_post("bloom blur", "fs_blur", HDR_FORMAT);
         let post_pipeline = make_post("post composite", "fs_post", OUT_FORMAT);
 
@@ -578,63 +689,83 @@ impl AdvancedPipelines {
         // keep the shader alive via pipeline creation here for
         // the common 1-sample opaque case.
         let mut scene_pipelines = std::collections::HashMap::new();
-        for samples in [1u32, 4] {
+        for samples in [1u32, 2, 4] {
             for transparent in [false, true] {
                 for double_sided in [false, true] {
-                    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                        label: Some("advanced scene pipeline layout"),
-                        bind_group_layouts: &[Some(&scene_layout)],
-                        immediate_size: 0,
-                    });
-                    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                        cache: None,
-                        label: Some("advanced scene pipeline"),
-                        layout: Some(&layout),
-                        vertex: wgpu::VertexState {
-                            module: &scene_shader,
-                            entry_point: Some("vs_main"),
-                            buffers: &[Some(vertex_layout())],
-                            compilation_options: Default::default(),
-                        },
-                        fragment: Some(wgpu::FragmentState {
-                            module: &scene_shader,
-                            entry_point: Some("fs_main"),
-                            targets: &[Some(wgpu::ColorTargetState {
-                                format: HDR_FORMAT,
-                                blend: if transparent {
-                                    Some(wgpu::BlendState::ALPHA_BLENDING)
-                                } else {
-                                    None
+                    for premultiplied in [false, true] {
+                        let layout =
+                            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                                label: Some("advanced scene pipeline layout"),
+                                bind_group_layouts: &[Some(&scene_layout)],
+                                immediate_size: 0,
+                            });
+                        let pipeline =
+                            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                                cache: None,
+                                label: Some("advanced scene pipeline"),
+                                layout: Some(&layout),
+                                vertex: wgpu::VertexState {
+                                    module: &scene_shader,
+                                    entry_point: Some("vs_main"),
+                                    buffers: &[Some(vertex_layout())],
+                                    compilation_options: Default::default(),
                                 },
-                                write_mask: wgpu::ColorWrites::ALL,
-                            })],
-                            compilation_options: Default::default(),
-                        }),
-                        primitive: wgpu::PrimitiveState {
-                            topology: wgpu::PrimitiveTopology::TriangleList,
-                            front_face: wgpu::FrontFace::Ccw,
-                            cull_mode: if double_sided {
-                                None
-                            } else {
-                                Some(wgpu::Face::Back)
-                            },
-                            ..Default::default()
-                        },
-                        depth_stencil: Some(wgpu::DepthStencilState {
-                            format: DEPTH_FORMAT,
-                            depth_write_enabled: Some(!transparent),
-                            depth_compare: Some(wgpu::CompareFunction::Less),
-                            stencil: Default::default(),
-                            bias: Default::default(),
-                        }),
-                        multisample: wgpu::MultisampleState {
-                            count: samples,
-                            mask: !0,
-                            alpha_to_coverage_enabled: false,
-                        },
-                        multiview_mask: None,
-                    });
-                    scene_pipelines.insert((samples, transparent, double_sided), pipeline);
+                                fragment: Some(wgpu::FragmentState {
+                                    module: &scene_shader,
+                                    entry_point: Some("fs_main"),
+                                    targets: &[Some(wgpu::ColorTargetState {
+                                        format: HDR_FORMAT,
+                                        blend: if transparent && premultiplied {
+                                            Some(wgpu::BlendState {
+                                                color: wgpu::BlendComponent {
+                                                    src_factor: wgpu::BlendFactor::One,
+                                                    dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+                                                    operation: wgpu::BlendOperation::Add,
+                                                },
+                                                alpha: wgpu::BlendComponent {
+                                                    src_factor: wgpu::BlendFactor::One,
+                                                    dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+                                                    operation: wgpu::BlendOperation::Add,
+                                                },
+                                            })
+                                        } else if transparent {
+                                            Some(wgpu::BlendState::ALPHA_BLENDING)
+                                        } else {
+                                            None
+                                        },
+                                        write_mask: wgpu::ColorWrites::ALL,
+                                    })],
+                                    compilation_options: Default::default(),
+                                }),
+                                primitive: wgpu::PrimitiveState {
+                                    topology: wgpu::PrimitiveTopology::TriangleList,
+                                    front_face: wgpu::FrontFace::Ccw,
+                                    cull_mode: if double_sided {
+                                        None
+                                    } else {
+                                        Some(wgpu::Face::Back)
+                                    },
+                                    ..Default::default()
+                                },
+                                depth_stencil: Some(wgpu::DepthStencilState {
+                                    format: DEPTH_FORMAT,
+                                    depth_write_enabled: Some(!transparent),
+                                    depth_compare: Some(wgpu::CompareFunction::Less),
+                                    stencil: Default::default(),
+                                    bias: Default::default(),
+                                }),
+                                multisample: wgpu::MultisampleState {
+                                    count: samples,
+                                    mask: !0,
+                                    alpha_to_coverage_enabled: false,
+                                },
+                                multiview_mask: None,
+                            });
+                        scene_pipelines.insert(
+                            (samples, transparent, double_sided, premultiplied),
+                            pipeline,
+                        );
+                    }
                 }
             }
         }
@@ -668,6 +799,7 @@ impl AdvancedPipelines {
             shadow_sampler,
             scene_pipelines,
             bright_pipeline,
+            copy_pipeline,
             blur_pipeline,
             post_pipeline,
         }
@@ -713,7 +845,26 @@ pub fn render_advanced(
     let scale = profile.resolution_scale();
     let inner_w = ((width as f32 * scale).round() as u32).max(1);
     let inner_h = ((height as f32 * scale).round() as u32).max(1);
-    let samples = profile.msaa_samples();
+    // Limit-aware MSAA/shadow fallback (RM-1213, RM-1228):
+    // requested samples cap at the tier/adapter maximum with a
+    // named diagnostic note, never a validation crash.
+    let effective = resolve_limits(
+        inner_w,
+        inner_h,
+        look.effective_msaa_samples(),
+        profile.shadow_map_size(),
+        BackendTier::Native,
+        &renderer.capability_report().limits,
+    );
+    let samples = effective.msaa_samples;
+    // Resolution fallback actually applies: inner targets use
+    // the limit-resolved size; composite upscales to output.
+    let inner_w = effective.width;
+    let inner_h = effective.height;
+    let mut diagnostics = GraphDiagnostics {
+        notes: effective.notes.clone(),
+        ..Default::default()
+    };
 
     {
         let mut slot = renderer.advanced_pipelines.borrow_mut();
@@ -726,44 +877,159 @@ pub fn render_advanced(
 
     let mut items = renderer.prepare_items_pub(project, assets, frame)?;
     let camera = project.evaluated_camera(frame);
-    items.sort_by(|a, b| {
-        a.transparent.cmp(&b.transparent).then_with(|| {
-            dist2(b.centroid, camera.position)
-                .partial_cmp(&dist2(a.centroid, camera.position))
-                .unwrap_or(std::cmp::Ordering::Equal)
-        })
-    });
-
     let aspect = inner_w as f32 / inner_h as f32;
     let view = Mat4::look_at(camera.position, camera.look_at, Vec3::new(0.0, 1.0, 0.0));
-    let projection = Mat4::perspective(camera.fov_degrees, aspect, camera.near, camera.far);
+    let projection = camera_projection(&camera, aspect);
     let view_projection = projection * view;
 
-    // Directional shadow camera.
+    // Culling (RM-1218): frustum + distance (layer/visibility
+    // already applied during preparation). Characters keep a
+    // generous radius so skinned bounds never clip.
+    {
+        let frustum = Frustum::from_view_projection(view_projection.0);
+        let candidates: Vec<CullCandidate> = items
+            .iter()
+            .map(|item| CullCandidate {
+                name: item.name.clone(),
+                center: item.centroid,
+                radius: item.radius.max(0.5),
+                visible: true,
+                render_enabled: true,
+                layer_active: true,
+            })
+            .collect();
+        let report = cull_candidates(
+            &candidates,
+            &frustum,
+            camera.position,
+            look.culling_distance,
+        );
+        for reason in report.culled.values() {
+            *diagnostics.culled.entry(reason.clone()).or_insert(0) += 1;
+        }
+        if !report.culled.is_empty() {
+            let culled_names: std::collections::HashSet<&str> =
+                report.culled.keys().map(|n| n.as_str()).collect();
+            // Names may repeat (character primitives); cull by
+            // candidate index instead: recompute kept indices.
+            let mut kept = Vec::new();
+            for (item, candidate) in items.into_iter().zip(candidates.iter()) {
+                let reason = if look.culling_distance > 0.0
+                    && (candidate.center - camera.position).length() - candidate.radius
+                        > look.culling_distance
+                {
+                    Some("distance")
+                } else if !frustum.sphere_visible(candidate.center, candidate.radius) {
+                    Some("frustum")
+                } else {
+                    None
+                };
+                let _ = culled_names;
+                if reason.is_none() {
+                    kept.push(item);
+                }
+            }
+            items = kept;
+        }
+    }
+    // Transparency diagnostics (RM-1224).
+    {
+        let transparent: Vec<CullCandidate> = items
+            .iter()
+            .filter(|item| item.transparent)
+            .map(|item| CullCandidate {
+                name: item.name.clone(),
+                center: item.centroid,
+                radius: item.radius,
+                visible: true,
+                render_enabled: true,
+                layer_active: true,
+            })
+            .collect();
+        diagnostics
+            .notes
+            .extend(transparency_diagnostics(&transparent));
+    }
+    // Stable sorting (RM-1219): opaque, alpha-tested,
+    // transparent back-to-front, overlay last.
+    {
+        let sort_items: Vec<SortItem> = items
+            .iter()
+            .enumerate()
+            .map(|(index, item)| SortItem {
+                index,
+                class: item.class,
+                distance2: dist2(item.centroid, camera.position),
+            })
+            .collect();
+        let order = stable_sort(&sort_items);
+        let mut slots: Vec<Option<DrawItem>> = items.into_iter().map(Some).collect();
+        items = order
+            .into_iter()
+            .map(|index| slots[index].take().expect("sort index"))
+            .collect();
+    }
+
+    // Bounded command encoding (RM-1206): declared graph bound
+    // enforced before encoding; exceeding it is a typed error,
+    // never an unbounded submission.
+    if items.len() > 100_000 {
+        return Err(RenderError::Contract(
+            rm_core::render_graph::ContractError {
+                code: "render_graph_draw_bound_exceeded",
+                message: format!(
+                    "scene pass would encode {} draw calls, bound is 100000; instance or merge geometry",
+                    items.len()
+                ),
+            },
+        ));
+    }
+    // Directional shadow cascades (RM-1223): atlas of
+    // `cascades` maps side by side, extents growing per cascade.
+    // One cascade reproduces the legacy single map exactly.
     let directional = lights.directional.as_ref();
     let shadow_enabled = directional.is_some_and(|d| d.cast_shadow);
-    let shadow_size = profile.shadow_map_size();
-    let light_vp = match directional {
+    let shadow_size = effective.shadow_map_size;
+    let cascades = look.shadow_cascades.clamp(1, 4);
+    let cascade_extent_factors: [f32; 4] = if cascades == 1 {
+        [1.0, 1.0, 1.0, 1.0]
+    } else {
+        [0.35, 0.7, 1.4, 2.8]
+    };
+    let light_vps: [Mat4; 4] = match directional {
         Some(light) => {
             let dir = normalize(light.direction);
             let center = camera.look_at;
-            let eye = Vec3::new(
-                center.x + dir.x * light.shadow_extent * 2.0,
-                center.y + dir.y * light.shadow_extent * 2.0,
-                center.z + dir.z * light.shadow_extent * 2.0,
-            );
             let up = if dir.y.abs() > 0.95 {
                 Vec3::new(0.0, 0.0, 1.0)
             } else {
                 Vec3::new(0.0, 1.0, 0.0)
             };
-            let e = light.shadow_extent;
-            Mat4::orthographic(-e, e, -e, e, 0.1, e * 4.0) * Mat4::look_at(eye, center, up)
+            let mut vps = [Mat4::identity(); 4];
+            for (cascade, vp) in vps.iter_mut().enumerate() {
+                let e = light.shadow_extent * cascade_extent_factors[cascade];
+                let eye = Vec3::new(
+                    center.x + dir.x * e * 2.0,
+                    center.y + dir.y * e * 2.0,
+                    center.z + dir.z * e * 2.0,
+                );
+                *vp =
+                    Mat4::orthographic(-e, e, -e, e, 0.1, e * 4.0) * Mat4::look_at(eye, center, up);
+            }
+            vps
         }
-        None => Mat4::identity(),
+        None => [Mat4::identity(); 4],
     };
+    // Distance splits matching cascade extents.
+    let base_extent = directional.map(|d| d.shadow_extent).unwrap_or(8.0);
+    let cascade_splits = [
+        base_extent * cascade_extent_factors[0] * 1.5,
+        base_extent * cascade_extent_factors[1] * 1.5,
+        base_extent * cascade_extent_factors[2] * 1.5,
+        f32::MAX,
+    ];
     let shadow_texture = renderer.cached_target(
-        shadow_size,
+        shadow_size * cascades,
         shadow_size,
         DEPTH_FORMAT,
         10,
@@ -809,7 +1075,9 @@ pub fn render_advanced(
     });
     let mut used_buffers: Vec<wgpu::Buffer> = Vec::new();
 
-    // Shadow pass.
+    // Shadow passes (one per cascade, atlas viewports).
+    let shadow_start = Instant::now();
+    let mut shadow_draws = 0u32;
     if shadow_enabled {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("shadow pass"),
@@ -827,42 +1095,70 @@ pub fn render_advanced(
             multiview_mask: None,
         });
         pass.set_pipeline(&pipelines.shadow_pipeline);
-        for item in &items {
-            if !item.cast_shadow || item.transparent || item.indices.is_empty() {
-                continue;
+        for cascade in 0..cascades {
+            pass.set_viewport(
+                (cascade * shadow_size) as f32,
+                0.0,
+                shadow_size as f32,
+                shadow_size as f32,
+                0.0,
+                1.0,
+            );
+            pass.set_scissor_rect(cascade * shadow_size, 0, shadow_size, shadow_size);
+            for item in &items {
+                if !item.cast_shadow || item.transparent || item.indices.is_empty() {
+                    continue;
+                }
+                shadow_draws += 1;
+                let mvp = light_vps[cascade as usize] * item.model;
+                let uniform = renderer.pooled_buffer(
+                    wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    &pack_f32s(&mvp.0),
+                );
+                let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("shadow bind group"),
+                    layout: &pipelines.shadow_layout,
+                    entries: &[wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: uniform.as_entire_binding(),
+                    }],
+                });
+                let vb = renderer.pooled_buffer(
+                    wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                    &vertex_bytes(&item.vertices),
+                );
+                let ib = renderer.pooled_buffer(
+                    wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
+                    &index_bytes(&item.indices),
+                );
+                let inst = renderer.pooled_buffer(
+                    wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                    &instance_bytes(item),
+                );
+                pass.set_bind_group(0, &bind_group, &[]);
+                pass.set_vertex_buffer(0, vb.slice(..));
+                pass.set_vertex_buffer(1, inst.slice(..));
+                pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
+                pass.draw_indexed(0..item.indices.len() as u32, 0, 0..item.instance_count());
+                used_buffers.push(uniform);
+                used_buffers.push(vb);
+                used_buffers.push(ib);
+                used_buffers.push(inst);
             }
-            let mvp = light_vp * item.model;
-            let uniform = renderer.pooled_buffer(
-                wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                &pack_f32s(&mvp.0),
-            );
-            let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("shadow bind group"),
-                layout: &pipelines.shadow_layout,
-                entries: &[wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: uniform.as_entire_binding(),
-                }],
-            });
-            let vb = renderer.pooled_buffer(
-                wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-                &vertex_bytes(&item.vertices),
-            );
-            let ib = renderer.pooled_buffer(
-                wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
-                &index_bytes(&item.indices),
-            );
-            pass.set_bind_group(0, &bind_group, &[]);
-            pass.set_vertex_buffer(0, vb.slice(..));
-            pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..item.indices.len() as u32, 0, 0..1);
-            used_buffers.push(uniform);
-            used_buffers.push(vb);
-            used_buffers.push(ib);
         }
+    }
+    if shadow_enabled {
+        diagnostics.timings.push(PassTiming {
+            pass: format!("shadow_cascades_x{cascades}"),
+            kind: PassKind::Shadow,
+            draw_calls: shadow_draws,
+            encode_ms: shadow_start.elapsed().as_secs_f64() * 1000.0,
+        });
     }
 
     // Scene pass into HDR.
+    let scene_start = Instant::now();
+    let mut scene_draws = 0u32;
     {
         let bg = project.background;
         let (color_view, resolve_view) = match &msaa {
@@ -907,7 +1203,12 @@ pub fn render_advanced(
             }
             let pipeline = pipelines
                 .scene_pipelines
-                .get(&(samples, item.transparent, item.double_sided))
+                .get(&(
+                    samples,
+                    item.transparent,
+                    item.double_sided,
+                    item.premultiplied,
+                ))
                 .expect("scene pipeline variant");
             pass.set_pipeline(pipeline);
             let uniforms = pack_uniforms(&PackUniforms {
@@ -915,7 +1216,9 @@ pub fn render_advanced(
                 lights,
                 item,
                 view_projection,
-                light_vp,
+                light_vps,
+                cascade_splits,
+                cascades,
                 shadow_enabled,
                 shadow_size,
                 camera_pos: camera.position,
@@ -959,18 +1262,36 @@ pub fn render_advanced(
                 wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
                 &index_bytes(&item.indices),
             );
+            let inst = renderer.pooled_buffer(
+                wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                &instance_bytes(item),
+            );
             pass.set_bind_group(0, &bind_group, &[]);
             pass.set_vertex_buffer(0, vb.slice(..));
+            pass.set_vertex_buffer(1, inst.slice(..));
             pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..item.indices.len() as u32, 0, 0..1);
+            pass.draw_indexed(0..item.indices.len() as u32, 0, 0..item.instance_count());
+            scene_draws += 1;
             used_buffers.push(uniform);
             used_buffers.push(vb);
             used_buffers.push(ib);
+            used_buffers.push(inst);
         }
     }
+    diagnostics.timings.push(PassTiming {
+        pass: "scene".into(),
+        kind: PassKind::Opaque,
+        draw_calls: scene_draws,
+        encode_ms: scene_start.elapsed().as_secs_f64() * 1000.0,
+    });
+    diagnostics.total_draw_calls = shadow_draws + scene_draws;
+    diagnostics.instances_drawn = items.iter().map(|i| i.instance_count()).sum();
 
     // Bloom: bright + separable blur ping-pong at half res.
+    // DOF reuses the blur chain with a plain copy source.
     let bloom_on = look.bloom.enabled && profile.post_enabled();
+    let dof_on = look.depth_of_field > 0.0 && profile.post_enabled();
+    let blur_on = bloom_on || dof_on;
     let half_w = (inner_w / 2).max(1);
     let half_h = (inner_h / 2).max(1);
     let bloom_a = renderer.cached_target(
@@ -1034,7 +1355,7 @@ pub fn render_advanced(
                 ToneMapping::Reinhard => 2.0,
             },
             if bloom_on { 1.0 } else { 0.0 },
-            0.0,
+            if post_on { look.motion_blur } else { 0.0 },
             texel[0],
             texel[1],
             texel[2],
@@ -1042,7 +1363,7 @@ pub fn render_advanced(
             look.bloom.threshold,
             look.bloom.radius,
             0.0,
-            0.0,
+            if post_on { look.depth_of_field } else { 0.0 },
         ])
     };
     let post_bind =
@@ -1095,7 +1416,7 @@ pub fn render_advanced(
         pass.draw(0..3, 0..1);
     };
 
-    if bloom_on {
+    if blur_on {
         let texel = [1.0 / half_w as f32, 1.0 / half_h as f32, 0.0, 0.0];
         let uniform = renderer.pooled_buffer(
             wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
@@ -1104,7 +1425,11 @@ pub fn render_advanced(
         let bind = post_bind(&uniform, &hdr_view, &bloom_b_view);
         fullscreen(
             &mut encoder,
-            &pipelines.bright_pipeline,
+            if bloom_on {
+                &pipelines.bright_pipeline
+            } else {
+                &pipelines.copy_pipeline
+            },
             &bind,
             &bloom_a_view,
         );
@@ -1204,6 +1529,7 @@ pub fn render_advanced(
     drop(mapped);
     readback.unmap();
 
+    *renderer.diagnostics.borrow_mut() = diagnostics;
     Ok(RenderedFrame {
         width,
         height,
@@ -1216,7 +1542,9 @@ struct PackUniforms<'a> {
     lights: &'a Lights,
     item: &'a DrawItem,
     view_projection: Mat4,
-    light_vp: Mat4,
+    light_vps: [Mat4; 4],
+    cascade_splits: [f32; 4],
+    cascades: u32,
     shadow_enabled: bool,
     shadow_size: u32,
     camera_pos: Vec3,
@@ -1228,17 +1556,22 @@ fn pack_uniforms(args: &PackUniforms<'_>) -> Vec<u8> {
         lights,
         item,
         view_projection,
-        light_vp,
+        light_vps,
+        cascade_splits,
+        cascades,
         shadow_enabled,
         shadow_size,
         camera_pos,
     } = *args;
     let look = project.look;
-    let mut v: Vec<f32> = Vec::with_capacity(324);
+    let mut v: Vec<f32> = Vec::with_capacity(376);
     let mvp = view_projection * item.model;
     v.extend_from_slice(&mvp.0);
     v.extend_from_slice(&item.model.0);
-    v.extend_from_slice(&light_vp.0);
+    for vp in &light_vps {
+        v.extend_from_slice(&vp.0);
+    }
+    v.extend_from_slice(&cascade_splits);
     v.extend_from_slice(&item.base_color);
     v.extend_from_slice(&[
         item.emissive[0],
@@ -1317,8 +1650,9 @@ fn pack_uniforms(args: &PackUniforms<'_>) -> Vec<u8> {
     v.extend_from_slice(&[
         if shadow_enabled { 1.0 } else { 0.0 },
         shadow_bias,
-        1.0 / shadow_size as f32,
-        0.0,
+        // Texel in atlas UV space (atlas width = size*cascades).
+        1.0 / (shadow_size * cascades) as f32,
+        cascades as f32,
     ]);
     let point_count = lights.point.len().min(MAX_POINT);
     let spot_count = lights.spot.len().min(MAX_SPOT);
@@ -1381,6 +1715,6 @@ fn pack_uniforms(args: &PackUniforms<'_>) -> Vec<u8> {
             None => v.extend_from_slice(&[0.0; 4]),
         }
     }
-    debug_assert_eq!(v.len(), 324);
+    debug_assert_eq!(v.len(), 376);
     pack_f32s(&v)
 }

@@ -720,6 +720,10 @@ impl SessionManager {
             "script_debug_state" => self.cmd_script_debug_state(session_id, args),
             "script_debug_watch" => self.cmd_script_debug_watch(session_id, args),
             "script_debug_stop" => self.cmd_script_debug_stop(session_id, args),
+            // Wave 10: renderer architecture.
+            "renderer_capabilities" => self.cmd_renderer_capabilities(args),
+            "render_graph" => self.cmd_render_graph(session_id, args),
+            "renderer_contract" => self.cmd_renderer_contract(args),
             other => Err(StructuredError::new(
                 "unknown_tool",
                 format!("unknown command '{other}'"),
@@ -922,6 +926,98 @@ impl SessionManager {
         });
         self.emit(session_id, "state_changed", json!({"reason": "save_as"}));
         Ok(value)
+    }
+
+    fn cmd_renderer_capabilities(&mut self, args: &Value) -> SessionResult<Value> {
+        self.require("read")?;
+        let force = arg_bool(args, "force_fallback_adapter", self.force_fallback_adapter);
+        let preference = rm_core::render_graph::AdapterPreference {
+            force_fallback: force,
+            name_contains: arg_str_opt(args, "adapter").map(|s| s.to_string()),
+            backend: arg_str_opt(args, "backend").map(|s| s.to_string()),
+            power: None,
+        };
+        let renderer = Renderer::new_with_preference(preference)
+            .map_err(|e| StructuredError::new("render_failed", e.to_string()))?;
+        let report = renderer.capability_report();
+        Ok(json!({
+            "selected": report.selected,
+            "limits": report.limits,
+            "features": report.features,
+            "tier": report.tier,
+            "candidates": report.candidates,
+            "feature_matrix": rm_core::render_graph::feature_matrix(),
+        }))
+    }
+
+    fn cmd_render_graph(&mut self, session_id: &str, args: &Value) -> SessionResult<Value> {
+        self.require("read")?;
+        let session = self.session_mut(session_id);
+        let project = session.editor()?.project().clone();
+        let frame = arg_u64_opt(args, "frame").unwrap_or(session.playhead_frame);
+        let scene = arg_u64_opt(args, "scene").unwrap_or(0) as usize;
+        let materialized = if project.is_multi_scene() {
+            if scene >= project.scenes.len() {
+                return Err(invalid(format!("scene index {scene} out of range")));
+            }
+            project.materialize_scene(scene)
+        } else {
+            project
+        };
+        let graph = rm_core::render_graph::graph_for_project(
+            &materialized,
+            frame,
+            materialized.width,
+            materialized.height,
+        )
+        .map_err(|e| StructuredError::new(e.code, e.message.clone()))?;
+        Ok(json!({
+            "project_name": materialized.name,
+            "frame": frame,
+            "graph": graph,
+            "text": graph.to_text(),
+        }))
+    }
+
+    fn cmd_renderer_contract(&mut self, args: &Value) -> SessionResult<Value> {
+        self.require("read")?;
+        let backend = rm_core::render_graph::BackendTier::parse(
+            arg_str_opt(args, "backend").unwrap_or("native"),
+        )
+        .map_err(invalid)?;
+        let post = match args.get("post").and_then(Value::as_array) {
+            Some(items) => items
+                .iter()
+                .map(|item| match item.as_str().unwrap_or("") {
+                    "bloom" => Ok(rm_core::render_graph::PostEffect::Bloom),
+                    "depth_of_field" => Ok(rm_core::render_graph::PostEffect::DepthOfField),
+                    "motion_blur" => Ok(rm_core::render_graph::PostEffect::MotionBlur),
+                    "grading" => Ok(rm_core::render_graph::PostEffect::Grading),
+                    "vignette" => Ok(rm_core::render_graph::PostEffect::Vignette),
+                    other => Err(invalid(format!("unknown post effect '{other}'"))),
+                })
+                .collect::<SessionResult<Vec<_>>>()?,
+            None => Vec::new(),
+        };
+        let contract = rm_core::render_graph::RendererContract {
+            backend,
+            width: arg_u64_opt(args, "width").unwrap_or(640) as u32,
+            height: arg_u64_opt(args, "height").unwrap_or(360) as u32,
+            msaa_samples: arg_u64_opt(args, "msaa_samples").unwrap_or(1) as u32,
+            hdr: arg_bool(args, "hdr", false),
+            shadow_cascades: arg_u64_opt(args, "shadow_cascades").unwrap_or(1) as u32,
+            post,
+            premultiplied_alpha: arg_bool(args, "premultiplied_alpha", false),
+            storage_buffers: arg_bool(args, "storage_buffers", false),
+            tone_mapping: rm_core::ToneMapping::parse(
+                arg_str_opt(args, "tone_mapping").unwrap_or("none"),
+            )
+            .map_err(invalid)?,
+        };
+        match contract.validate() {
+            Ok(()) => Ok(json!({"ok": true, "contract": contract})),
+            Err(error) => Err(StructuredError::new(error.code, error.message.clone())),
+        }
     }
 
     fn cmd_scene_summary(&mut self, session_id: &str) -> SessionResult<Value> {

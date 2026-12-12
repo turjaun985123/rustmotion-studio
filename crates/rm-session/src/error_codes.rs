@@ -138,6 +138,76 @@ pub const ERROR_CODES: &[ErrorCodeInfo] = &[
         false,
     ),
     info(
+        "render_graph_cycle",
+        "The render graph has a cyclic or forward pass dependency.",
+        false,
+    ),
+    info(
+        "render_graph_draw_bound_exceeded",
+        "A render pass encoded more draw calls than its declared bound.",
+        false,
+    ),
+    info(
+        "render_graph_duplicate_pass",
+        "The render graph declares two passes with the same name.",
+        false,
+    ),
+    info(
+        "render_graph_duplicate_resource",
+        "The render graph declares two resources with the same name.",
+        false,
+    ),
+    info(
+        "render_graph_feedback",
+        "A render pass both reads and writes the same resource.",
+        false,
+    ),
+    info(
+        "render_graph_unbounded_pass",
+        "A render pass declares no draw-call bound.",
+        false,
+    ),
+    info(
+        "render_graph_unknown_dependency",
+        "A render pass depends on a pass that does not exist.",
+        false,
+    ),
+    info(
+        "render_graph_unknown_pass",
+        "A draw-bound check named a pass that does not exist.",
+        false,
+    ),
+    info(
+        "render_graph_unknown_resource",
+        "A render pass references a resource that does not exist.",
+        false,
+    ),
+    info(
+        "renderer_duplicate_post_effect",
+        "The renderer contract lists a post effect twice.",
+        false,
+    ),
+    info(
+        "renderer_invalid_cascades",
+        "Shadow cascade count is outside 1..=4.",
+        false,
+    ),
+    info(
+        "renderer_invalid_msaa",
+        "MSAA sample count is not 1, 2, 4, or 8.",
+        false,
+    ),
+    info(
+        "renderer_invalid_resolution",
+        "Render resolution is outside the supported range.",
+        false,
+    ),
+    info(
+        "renderer_unsupported_combination",
+        "The requested renderer combination is not supported on the selected backend tier; the message names the fix.",
+        false,
+    ),
+    info(
         "render_failed",
         "A preview or render frame could not be produced (adapter, compositor or PNG encode failure).",
         true,

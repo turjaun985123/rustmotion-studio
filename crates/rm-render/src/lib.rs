@@ -15,15 +15,27 @@
 mod advanced;
 mod geometry;
 mod math;
+pub mod parity;
+
+pub use rm_core::render_graph::{
+    feature_matrix, feature_set, graph_for_project, select_web_tier, AdapterCandidate,
+    AdapterLimits, AdapterPreference, BackendTier, ContractError, DrawClass, EffectiveLimits,
+    FeatureSet, GraphDiagnostics, PassKind, PassTiming, PostEffect, RenderGraph, RenderPass,
+    RendererContract,
+};
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc};
 
 use rm_character::{AlphaMode, Model};
+pub(crate) use rm_core::render_graph::resolve_limits;
+use rm_core::render_graph::{generate_mip_chain, score_adapter, select_adapter, select_lod};
 use rm_core::{
-    MaterialAlphaMode, NodeComponent, NodeKind, PrimitiveKind, Project, SceneNode, Vec3,
+    Camera, CameraProjection, MaterialAlphaMode, NodeComponent, NodeKind, PrimitiveKind, Project,
+    SceneNode, Vec3,
 };
 use serde::Serialize;
 
@@ -106,6 +118,12 @@ pub enum RenderError {
     },
     #[error("character asset error: {0}")]
     Asset(String),
+    #[error("renderer contract rejected: {0}")]
+    Contract(#[from] ContractError),
+    #[error("GPU device lost: {0}; call Renderer::restart to recreate resources (project state is unaffected)")]
+    DeviceLost(String),
+    #[error("no adapter matches the requested preference ({0}); enumerated adapters are listed in the capability report")]
+    NoMatchingAdapter(String),
 }
 
 /// Identity of the adapter that rendered, for logs and manifests.
@@ -116,6 +134,40 @@ pub struct AdapterInfo {
     pub device_type: String,
     pub driver: String,
     pub driver_info: String,
+}
+
+/// Full capability report (RM-1229): selected adapter, backend,
+/// driver, limits, selected features, and every enumerated
+/// candidate with its score.
+#[derive(Debug, Clone, Serialize)]
+pub struct CapabilityReport {
+    pub selected: AdapterInfo,
+    pub limits: AdapterLimits,
+    pub features: Vec<String>,
+    pub tier: String,
+    pub candidates: Vec<ScoredAdapter>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ScoredAdapter {
+    pub candidate: AdapterCandidate,
+    pub score: Option<i64>,
+}
+
+/// Deterministic frame hash (RM-1242): SHA-256 over dimensions
+/// + tight RGBA bytes. Same scene/settings/adapter class =>
+/// same hash across runs and parallel/sequential modes.
+pub fn frame_hash(frame: &RenderedFrame) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(frame.width.to_le_bytes());
+    hasher.update(frame.height.to_le_bytes());
+    hasher.update(&frame.rgba);
+    hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// One rendered frame: tight RGBA8 rows, sRGB-encoded.
@@ -297,6 +349,55 @@ pub(crate) struct DrawItem {
     pub(crate) receive_shadow: bool,
     /// World-space centroid (model translation) for sorting.
     pub(crate) centroid: Vec3,
+    // Wave 10 draw planning.
+    pub(crate) name: String,
+    pub(crate) class: DrawClass,
+    pub(crate) radius: f32,
+    pub(crate) premultiplied: bool,
+    /// Instanced draws (advanced path): per-instance model
+    /// matrix + color. Empty = single regular draw.
+    pub(crate) instances: Vec<ResolvedInstance>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ResolvedInstance {
+    pub(crate) model: Mat4,
+    pub(crate) color: [f32; 4],
+}
+
+impl DrawItem {
+    pub(crate) fn instance_count(&self) -> u32 {
+        if self.instances.is_empty() {
+            1
+        } else {
+            self.instances.len() as u32
+        }
+    }
+}
+
+pub(crate) fn draw_class(transparent: bool, alpha_cutoff: f32) -> DrawClass {
+    if transparent {
+        DrawClass::Transparent
+    } else if alpha_cutoff >= 0.0 {
+        DrawClass::AlphaTested
+    } else {
+        DrawClass::Opaque
+    }
+}
+
+/// Projection matrix for a camera (perspective or
+/// orthographic, Wave 10) in renderer Mat4 form.
+pub(crate) fn camera_projection(camera: &Camera, aspect: f32) -> Mat4 {
+    match camera.projection {
+        CameraProjection::Perspective => {
+            Mat4::perspective(camera.fov_degrees, aspect, camera.near, camera.far)
+        }
+        CameraProjection::Orthographic => {
+            let half_h = camera.ortho_half_height.max(0.001);
+            let half_w = half_h * aspect;
+            Mat4::orthographic(-half_w, half_w, -half_h, half_h, camera.near, camera.far)
+        }
+    }
 }
 
 /// Names of scene-graph nodes that would draw at a frame
@@ -328,6 +429,8 @@ pub struct Renderer {
     pipeline_double_sided: wgpu::RenderPipeline,
     pipeline_blend: wgpu::RenderPipeline,
     pipeline_blend_double_sided: wgpu::RenderPipeline,
+    pipeline_premul: wgpu::RenderPipeline,
+    pipeline_premul_double_sided: wgpu::RenderPipeline,
     pub(crate) bind_group_layout: wgpu::BindGroupLayout,
     pub(crate) white_texture_view: wgpu::TextureView,
     pub(crate) sampler: wgpu::Sampler,
@@ -339,51 +442,148 @@ pub struct Renderer {
     pub(crate) buffer_pool: RefCell<Vec<wgpu::Buffer>>,
     pub(crate) advanced_pipelines: RefCell<Option<advanced::AdvancedPipelines>>,
     adapter: AdapterInfo,
+    capability: CapabilityReport,
+    preference: AdapterPreference,
+    device_lost: Arc<AtomicBool>,
+    pub(crate) diagnostics: RefCell<GraphDiagnostics>,
+    pub(crate) lod_state: RefCell<HashMap<String, usize>>,
+}
+
+/// Enumerate adapters with scores for a preference (RM-1202).
+/// GPU-free callers (CLI/session) use this for the capability
+/// report without creating a device.
+pub fn enumerate_adapters(
+    preference: &AdapterPreference,
+) -> Result<Vec<ScoredAdapter>, RenderError> {
+    pollster::block_on(async {
+        let instance = make_instance();
+        let adapters = instance.enumerate_adapters(wgpu::Backends::all()).await;
+        Ok(adapters
+            .iter()
+            .map(|adapter| {
+                let candidate = candidate_of(adapter);
+                let score = score_adapter(&candidate, preference);
+                ScoredAdapter { candidate, score }
+            })
+            .collect())
+    })
+}
+
+pub(crate) fn make_instance() -> wgpu::Instance {
+    // wgpu 30: InstanceDescriptor has no Default; this is its
+    // default constructor for headless use.
+    let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
+    #[cfg(target_os = "linux")]
+    {
+        // Vulkan only on Linux: RADV on the production PC,
+        // lavapipe in CI. Avoids silently landing on a GL path
+        // with different pixels.
+        desc.backends = wgpu::Backends::VULKAN;
+    }
+    wgpu::Instance::new(desc)
+}
+
+fn candidate_of(adapter: &wgpu::Adapter) -> AdapterCandidate {
+    let info = adapter.get_info();
+    let limits = adapter.limits();
+    AdapterCandidate {
+        name: info.name.clone(),
+        backend: format!("{:?}", info.backend),
+        device_type: format!("{:?}", info.device_type),
+        driver: info.driver.clone(),
+        driver_info: info.driver_info.clone(),
+        limits: AdapterLimits {
+            max_texture_dimension_2d: limits.max_texture_dimension_2d,
+            max_bind_groups: limits.max_bind_groups,
+            max_storage_buffers_per_stage: limits.max_storage_buffers_per_shader_stage,
+            max_uniform_buffer_binding_size: limits.max_uniform_buffer_binding_size,
+            max_buffer_size: limits.max_buffer_size,
+        },
+        features: format!("{:?}", adapter.features())
+            .split(" | ")
+            .map(|f| f.trim().to_string())
+            .filter(|f| !f.is_empty() && f != "Features(0x0)")
+            .collect(),
+    }
 }
 
 impl Renderer {
     /// Create a renderer. With `force_fallback_adapter`, only the
     /// software (CPU) adapter is accepted — CI uses this so the
     /// proof never depends on a physical GPU being present.
+    /// Environment preference (RUSTMOTION_ADAPTER/BACKEND/POWER)
+    /// applies when not forcing the fallback.
     pub fn new(force_fallback_adapter: bool) -> Result<Renderer, RenderError> {
-        pollster::block_on(Self::new_async(force_fallback_adapter))
+        let mut preference = AdapterPreference::from_env();
+        preference.force_fallback = force_fallback_adapter;
+        Self::new_with_preference(preference)
     }
 
-    async fn new_async(force_fallback_adapter: bool) -> Result<Renderer, RenderError> {
-        // wgpu 30: InstanceDescriptor has no Default; this is its
-        // default constructor for headless use.
-        let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
-        #[cfg(target_os = "linux")]
-        {
-            // Vulkan only on Linux: RADV on the production PC,
-            // lavapipe in CI. Avoids silently landing on a GL path
-            // with different pixels.
-            desc.backends = wgpu::Backends::VULKAN;
-        }
-        let instance = wgpu::Instance::new(desc);
+    /// Create a renderer with explicit adapter selection
+    /// (RM-1202): enumerate, score, pick the best match; a
+    /// preference no adapter satisfies is a typed error.
+    pub fn new_with_preference(preference: AdapterPreference) -> Result<Renderer, RenderError> {
+        pollster::block_on(Self::new_async(preference))
+    }
 
-        let request = |force_fallback: bool| {
-            instance.request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: if force_fallback {
-                    wgpu::PowerPreference::default()
-                } else {
-                    wgpu::PowerPreference::HighPerformance
-                },
-                compatible_surface: None,
-                force_fallback_adapter: force_fallback,
-                apply_limit_buckets: false,
+    async fn new_async(preference: AdapterPreference) -> Result<Renderer, RenderError> {
+        let instance = make_instance();
+        let adapters = instance.enumerate_adapters(wgpu::Backends::all()).await;
+        let candidates: Vec<AdapterCandidate> = adapters.iter().map(candidate_of).collect();
+        let scored: Vec<ScoredAdapter> = candidates
+            .iter()
+            .map(|candidate| ScoredAdapter {
+                candidate: candidate.clone(),
+                score: score_adapter(candidate, &preference),
             })
-        };
-
-        let adapter = if force_fallback_adapter {
-            request(true).await.map_err(|_| RenderError::NoAdapter)?
-        } else {
-            match request(false).await {
-                Ok(adapter) => adapter,
-                Err(_) => request(true).await.map_err(|_| RenderError::NoAdapter)?,
+            .collect();
+        let selected_index = match select_adapter(&candidates, &preference) {
+            Some(index) => index,
+            None => {
+                if preference.force_fallback
+                    || preference.name_contains.is_some()
+                    || preference.backend.is_some()
+                {
+                    return Err(RenderError::NoMatchingAdapter(format!(
+                        "force_fallback={} name={:?} backend={:?}; enumerated: {}",
+                        preference.force_fallback,
+                        preference.name_contains,
+                        preference.backend,
+                        candidates
+                            .iter()
+                            .map(|c| format!("{} ({}/{})", c.name, c.backend, c.device_type))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )));
+                }
+                // No preference and enumeration found nothing:
+                // fall back to request_adapter (some platforms
+                // only expose adapters through it).
+                let adapter = instance
+                    .request_adapter(&wgpu::RequestAdapterOptions {
+                        power_preference: wgpu::PowerPreference::HighPerformance,
+                        compatible_surface: None,
+                        force_fallback_adapter: false,
+                        apply_limit_buckets: false,
+                    })
+                    .await
+                    .map_err(|_| RenderError::NoAdapter)?;
+                return Self::from_adapter(adapter, preference, scored).await;
             }
         };
+        let adapter = adapters
+            .into_iter()
+            .nth(selected_index)
+            .ok_or(RenderError::NoAdapter)?;
+        Self::from_adapter(adapter, preference, scored).await
+    }
 
+    async fn from_adapter(
+        adapter: wgpu::Adapter,
+        preference: AdapterPreference,
+        scored: Vec<ScoredAdapter>,
+    ) -> Result<Renderer, RenderError> {
+        let candidate = candidate_of(&adapter);
         let info = adapter.get_info();
         let adapter_info = AdapterInfo {
             name: info.name.clone(),
@@ -392,16 +592,39 @@ impl Renderer {
             driver: info.driver.clone(),
             driver_info: info.driver_info.clone(),
         };
+        let capability = CapabilityReport {
+            selected: adapter_info.clone(),
+            limits: candidate.limits.clone(),
+            features: candidate.features.clone(),
+            tier: BackendTier::Native.as_str().to_string(),
+            candidates: scored,
+        };
 
+        // Request the adapter's own limits (capped at what the
+        // renderer needs) so limit-aware fallbacks see real
+        // headroom instead of the WebGPU baseline.
+        let adapter_limits = adapter.limits();
+        let mut required_limits = wgpu::Limits::default();
+        required_limits.max_texture_dimension_2d =
+            adapter_limits.max_texture_dimension_2d.min(8192);
+        required_limits.max_bind_groups = adapter_limits.max_bind_groups.min(8);
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("rustmotion device"),
                 required_features: wgpu::Features::empty(),
-                required_limits: wgpu::Limits::default(),
+                required_limits,
                 ..Default::default()
             })
             .await
             .map_err(|e| RenderError::Device(e.to_string()))?;
+
+        let device_lost = Arc::new(AtomicBool::new(false));
+        {
+            let flag = device_lost.clone();
+            device.set_device_lost_callback(move |_reason, _message| {
+                flag.store(true, Ordering::SeqCst);
+            });
+        }
 
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("rustmotion shader"),
@@ -469,7 +692,8 @@ impl Renderer {
             },
         ];
 
-        let make_pipeline = |label: &str, cull_mode: Option<wgpu::Face>, blend: bool| {
+        // blend: 0 opaque, 1 alpha blending, 2 premultiplied (RM-1224).
+        let make_pipeline = |label: &str, cull_mode: Option<wgpu::Face>, blend: u8| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 cache: None,
                 label: Some(label),
@@ -489,10 +713,21 @@ impl Renderer {
                     entry_point: Some("fs_main"),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: TARGET_FORMAT,
-                        blend: if blend {
-                            Some(wgpu::BlendState::ALPHA_BLENDING)
-                        } else {
-                            None
+                        blend: match blend {
+                            1 => Some(wgpu::BlendState::ALPHA_BLENDING),
+                            2 => Some(wgpu::BlendState {
+                                color: wgpu::BlendComponent {
+                                    src_factor: wgpu::BlendFactor::One,
+                                    dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+                                    operation: wgpu::BlendOperation::Add,
+                                },
+                                alpha: wgpu::BlendComponent {
+                                    src_factor: wgpu::BlendFactor::One,
+                                    dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+                                    operation: wgpu::BlendOperation::Add,
+                                },
+                            }),
+                            _ => None,
                         },
                         write_mask: wgpu::ColorWrites::ALL,
                     })],
@@ -506,7 +741,7 @@ impl Renderer {
                 },
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: DEPTH_FORMAT,
-                    depth_write_enabled: Some(!blend),
+                    depth_write_enabled: Some(blend == 0),
                     depth_compare: Some(wgpu::CompareFunction::Less),
                     stencil: Default::default(),
                     bias: Default::default(),
@@ -515,12 +750,18 @@ impl Renderer {
                 multiview_mask: None,
             })
         };
-        let pipeline = make_pipeline("rustmotion pipeline", Some(wgpu::Face::Back), false);
-        let pipeline_double_sided = make_pipeline("rustmotion pipeline double-sided", None, false);
-        let pipeline_blend =
-            make_pipeline("rustmotion pipeline blend", Some(wgpu::Face::Back), true);
+        let pipeline = make_pipeline("rustmotion pipeline", Some(wgpu::Face::Back), 0);
+        let pipeline_double_sided = make_pipeline("rustmotion pipeline double-sided", None, 0);
+        let pipeline_blend = make_pipeline("rustmotion pipeline blend", Some(wgpu::Face::Back), 1);
         let pipeline_blend_double_sided =
-            make_pipeline("rustmotion pipeline blend double-sided", None, true);
+            make_pipeline("rustmotion pipeline blend double-sided", None, 1);
+        let pipeline_premul = make_pipeline(
+            "rustmotion pipeline premultiplied",
+            Some(wgpu::Face::Back),
+            2,
+        );
+        let pipeline_premul_double_sided =
+            make_pipeline("rustmotion pipeline premultiplied double-sided", None, 2);
 
         // 1x1 white texture bound for untextured draws.
         let white_texture = device.create_texture(&wgpu::TextureDescriptor {
@@ -564,6 +805,7 @@ impl Renderer {
             address_mode_w: wgpu::AddressMode::Repeat,
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
             ..Default::default()
         });
 
@@ -574,6 +816,8 @@ impl Renderer {
             pipeline_double_sided,
             pipeline_blend,
             pipeline_blend_double_sided,
+            pipeline_premul,
+            pipeline_premul_double_sided,
             bind_group_layout,
             white_texture_view,
             sampler,
@@ -582,11 +826,58 @@ impl Renderer {
             buffer_pool: RefCell::new(Vec::new()),
             advanced_pipelines: RefCell::new(None),
             adapter: adapter_info,
+            capability,
+            preference,
+            device_lost,
+            diagnostics: RefCell::new(GraphDiagnostics::default()),
+            lod_state: RefCell::new(HashMap::new()),
         })
     }
 
     pub fn adapter_info(&self) -> &AdapterInfo {
         &self.adapter
+    }
+
+    /// Capability report for the selected adapter (RM-1229).
+    pub fn capability_report(&self) -> &CapabilityReport {
+        &self.capability
+    }
+
+    /// Diagnostics from the most recently rendered frame:
+    /// pass encode timings, draw calls, culling counts,
+    /// instances, and limit-fallback notes (RM-1245).
+    pub fn last_diagnostics(&self) -> GraphDiagnostics {
+        self.diagnostics.borrow().clone()
+    }
+
+    pub fn device_lost(&self) -> bool {
+        self.device_lost.load(Ordering::SeqCst)
+    }
+
+    /// Simulate device loss (tests + recovery drills, RM-1205):
+    /// subsequent renders fail with a typed `DeviceLost` error
+    /// until `restart` recreates the device and all resources.
+    pub fn simulate_device_loss(&self) {
+        self.device_lost.store(true, Ordering::SeqCst);
+    }
+
+    /// Recreate device + resources after loss (RM-1205). The
+    /// project model lives outside the renderer, so recovery
+    /// cannot corrupt project state.
+    pub fn restart(&mut self) -> Result<(), RenderError> {
+        let fresh = Self::new_with_preference(self.preference.clone())?;
+        *self = fresh;
+        Ok(())
+    }
+
+    pub(crate) fn check_device(&self) -> Result<(), RenderError> {
+        if self.device_lost() {
+            Err(RenderError::DeviceLost(
+                "adapter was removed or the driver reset".into(),
+            ))
+        } else {
+            Ok(())
+        }
     }
 
     /// Upload (once, cached) a character texture and return its view.
@@ -619,7 +910,7 @@ impl Renderer {
                 height: texture.height,
                 depth_or_array_layers: 1,
             },
-            mip_level_count: 1,
+            mip_level_count: rm_core::render_graph::mip_level_count(texture.width, texture.height),
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             // glTF base color textures are sRGB; hardware decodes.
@@ -627,25 +918,32 @@ impl Renderer {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        self.queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &gpu_texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            &texture.rgba,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(texture.width * 4),
-                rows_per_image: Some(texture.height),
-            },
-            wgpu::Extent3d {
-                width: texture.width,
-                height: texture.height,
-                depth_or_array_layers: 1,
-            },
-        );
+        // Upload the full CPU-generated mip chain (RM-1208).
+        for (level, (level_w, level_h, bytes)) in
+            generate_mip_chain(texture.width, texture.height, &texture.rgba)
+                .into_iter()
+                .enumerate()
+        {
+            self.queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &gpu_texture,
+                    mip_level: level as u32,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                &bytes,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(level_w * 4),
+                    rows_per_image: Some(level_h),
+                },
+                wgpu::Extent3d {
+                    width: level_w,
+                    height: level_h,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
         let view = gpu_texture.create_view(&wgpu::TextureViewDescriptor::default());
         self.texture_cache
             .borrow_mut()
@@ -661,6 +959,19 @@ impl Renderer {
         project: &Project,
         assets: &LoadedAssets,
         frame: u64,
+    ) -> Result<Vec<DrawItem>, RenderError> {
+        self.prepare_draw_items_mode(project, assets, frame, true)
+    }
+
+    /// `expand_instances`: legacy path expands instanced nodes
+    /// into per-instance draws (identical pixels, no instance
+    /// buffer); advanced path keeps one instanced draw (RM-1220).
+    fn prepare_draw_items_mode(
+        &self,
+        project: &Project,
+        assets: &LoadedAssets,
+        frame: u64,
+        expand_instances: bool,
     ) -> Result<Vec<DrawItem>, RenderError> {
         let mut items = Vec::new();
         for object in &project.objects {
@@ -693,6 +1004,17 @@ impl Renderer {
                 cast_shadow: m.cast_shadow,
                 receive_shadow: m.receive_shadow,
                 centroid: transform.position,
+                name: object.id.clone(),
+                class: draw_class(
+                    m.alpha_mode == MaterialAlphaMode::Blend,
+                    match m.alpha_mode {
+                        MaterialAlphaMode::Mask => m.alpha_cutoff,
+                        _ => -1.0,
+                    },
+                ),
+                radius: transform.scale.length() * 0.87,
+                premultiplied: m.premultiplied,
+                instances: Vec::new(),
             });
         }
         for character in &project.characters {
@@ -779,6 +1101,11 @@ impl Renderer {
                     cast_shadow: true,
                     receive_shadow: true,
                     centroid: world.position,
+                    name: character.id.clone(),
+                    class: draw_class(transparent, alpha_cutoff),
+                    radius: world.scale.length() * 1.5,
+                    premultiplied: false,
+                    instances: Vec::new(),
                 });
             }
         }
@@ -802,10 +1129,123 @@ impl Renderer {
                     }
                     _ => None,
                 });
+                // Instanced mesh node (RM-1220).
+                if let NodeKind::InstancedMesh {
+                    geometry,
+                    material,
+                    instances,
+                } = &entry.kind
+                {
+                    let mesh = primitive(*geometry);
+                    let base = material.base_color;
+                    let alpha_cutoff = match material.alpha_mode {
+                        MaterialAlphaMode::Mask => material.alpha_cutoff,
+                        _ => -1.0,
+                    };
+                    let transparent = material.alpha_mode == MaterialAlphaMode::Blend;
+                    let resolved: Vec<ResolvedInstance> = instances
+                        .iter()
+                        .map(|instance| ResolvedInstance {
+                            model: Mat4::from_transform(
+                                instance.position,
+                                instance.rotation_euler_deg,
+                                instance.scale,
+                            ),
+                            color: [
+                                instance.color.r,
+                                instance.color.g,
+                                instance.color.b,
+                                instance.color.a,
+                            ],
+                        })
+                        .collect();
+                    if expand_instances {
+                        for instance in &resolved {
+                            items.push(DrawItem {
+                                vertices: mesh.vertices.clone(),
+                                indices: mesh.indices.clone(),
+                                model: model_matrix * instance.model,
+                                base_color: [
+                                    base.r * instance.color[0],
+                                    base.g * instance.color[1],
+                                    base.b * instance.color[2],
+                                    base.a * instance.color[3],
+                                ],
+                                alpha_cutoff,
+                                double_sided: material.double_sided,
+                                texture_key: None,
+                                metallic: material.metallic,
+                                roughness: material.roughness,
+                                emissive: [
+                                    material.emissive.r,
+                                    material.emissive.g,
+                                    material.emissive.b,
+                                ],
+                                transparent,
+                                cast_shadow: material.cast_shadow,
+                                receive_shadow: material.receive_shadow,
+                                centroid: entry.world_sphere.center,
+                                name: entry.name.clone(),
+                                class: draw_class(transparent, alpha_cutoff),
+                                radius: entry.world_sphere.radius,
+                                premultiplied: material.premultiplied,
+                                instances: Vec::new(),
+                            });
+                        }
+                    } else if !resolved.is_empty() {
+                        items.push(DrawItem {
+                            vertices: mesh.vertices,
+                            indices: mesh.indices,
+                            model: model_matrix,
+                            base_color: [base.r, base.g, base.b, base.a],
+                            alpha_cutoff,
+                            double_sided: material.double_sided,
+                            texture_key: None,
+                            metallic: material.metallic,
+                            roughness: material.roughness,
+                            emissive: [
+                                material.emissive.r,
+                                material.emissive.g,
+                                material.emissive.b,
+                            ],
+                            transparent,
+                            cast_shadow: material.cast_shadow,
+                            receive_shadow: material.receive_shadow,
+                            centroid: entry.world_sphere.center,
+                            name: entry.name.clone(),
+                            class: draw_class(transparent, alpha_cutoff),
+                            radius: entry.world_sphere.radius,
+                            premultiplied: material.premultiplied,
+                            instances: resolved,
+                        });
+                    }
+                    continue;
+                }
                 let primitive_draw = match &entry.kind {
                     NodeKind::Mesh {
-                        geometry, material, ..
-                    } => Some((*geometry, *material, Vec3::ONE)),
+                        geometry,
+                        material,
+                        lod,
+                        ..
+                    } => {
+                        // LOD selection (RM-1221) with hysteresis
+                        // state kept per node name.
+                        let chosen = if lod.is_empty() {
+                            *geometry
+                        } else {
+                            let camera_pos = project.evaluated_camera(frame).position;
+                            let distance = (entry.world_sphere.center - camera_pos).length();
+                            let thresholds: Vec<f32> =
+                                lod.iter().map(|level| level.max_distance).collect();
+                            let previous = self.lod_state.borrow().get(&entry.name).copied();
+                            let index = select_lod(distance, &thresholds, previous, 0.1);
+                            self.lod_state
+                                .borrow_mut()
+                                .insert(entry.name.clone(), index);
+                            lod[index].geometry
+                        };
+                        Some((chosen, *material, Vec3::ONE))
+                    }
                     NodeKind::Terrain { size, material } => Some((
                         PrimitiveKind::Plane,
                         *material,
@@ -842,7 +1282,18 @@ impl Renderer {
                         transparent: material.alpha_mode == MaterialAlphaMode::Blend,
                         cast_shadow: material.cast_shadow,
                         receive_shadow: material.receive_shadow,
-                        centroid: world.position,
+                        centroid: entry.world_sphere.center,
+                        name: entry.name.clone(),
+                        class: draw_class(
+                            material.alpha_mode == MaterialAlphaMode::Blend,
+                            match material.alpha_mode {
+                                MaterialAlphaMode::Mask => material.alpha_cutoff,
+                                _ => -1.0,
+                            },
+                        ),
+                        radius: entry.world_sphere.radius,
+                        premultiplied: material.premultiplied,
+                        instances: Vec::new(),
                     });
                     continue;
                 }
@@ -932,7 +1383,12 @@ impl Renderer {
                             transparent,
                             cast_shadow: true,
                             receive_shadow: true,
-                            centroid: world.position,
+                            centroid: entry.world_sphere.center,
+                            name: entry.name.clone(),
+                            class: draw_class(transparent, alpha_cutoff),
+                            radius: entry.world_sphere.radius,
+                            premultiplied: false,
+                            instances: Vec::new(),
                         });
                     }
                 }
@@ -1020,7 +1476,8 @@ impl Renderer {
         assets: &LoadedAssets,
         frame: u64,
     ) -> Result<Vec<DrawItem>, RenderError> {
-        self.prepare_draw_items(project, assets, frame)
+        // Advanced path: instanced nodes stay one draw call.
+        self.prepare_draw_items_mode(project, assets, frame, false)
     }
 
     /// Render one exact frame at the given resolution. Projects
@@ -1044,9 +1501,13 @@ impl Renderer {
         width: u32,
         height: u32,
     ) -> Result<RenderedFrame, RenderError> {
+        self.check_device()?;
+        // Renderer contract (RM-1250): unsupported combinations
+        // are typed errors before any GPU work.
+        let lights = project.effective_lights(frame);
+        RendererContract::from_look(&project.look, &lights, width, height).validate()?;
         // Wave 9: light nodes merge into the effective lights;
         // without them this is exactly the legacy lights.
-        let lights = project.effective_lights(frame);
         if project.look.advanced(&lights) {
             return advanced::render_advanced(self, project, assets, &lights, frame, width, height);
         }
@@ -1085,7 +1546,7 @@ impl Renderer {
         let camera = project.evaluated_camera(frame);
         let aspect = width as f32 / height as f32;
         let view = Mat4::look_at(camera.position, camera.look_at, Vec3::new(0.0, 1.0, 0.0));
-        let projection = Mat4::perspective(camera.fov_degrees, aspect, camera.near, camera.far);
+        let projection = camera_projection(&camera, aspect);
         let view_projection = projection * view;
 
         let (light_dir, light_color, light_intensity) = match &lights.directional {
@@ -1134,12 +1595,16 @@ impl Renderer {
                 if item.indices.is_empty() || item.vertices.is_empty() {
                     continue;
                 }
-                pass.set_pipeline(match (item.transparent, item.double_sided) {
-                    (true, true) => &self.pipeline_blend_double_sided,
-                    (true, false) => &self.pipeline_blend,
-                    (false, true) => &self.pipeline_double_sided,
-                    (false, false) => &self.pipeline,
-                });
+                pass.set_pipeline(
+                    match (item.transparent, item.premultiplied, item.double_sided) {
+                        (true, true, true) => &self.pipeline_premul_double_sided,
+                        (true, true, false) => &self.pipeline_premul,
+                        (true, false, true) => &self.pipeline_blend_double_sided,
+                        (true, false, false) => &self.pipeline_blend,
+                        (false, _, true) => &self.pipeline_double_sided,
+                        (false, _, false) => &self.pipeline,
+                    },
+                );
                 let mvp = view_projection * item.model;
 
                 let mut uniforms = Vec::with_capacity(208);
@@ -1282,6 +1747,18 @@ impl Renderer {
         drop(mapped);
         readback.unmap();
 
+        *self.diagnostics.borrow_mut() = GraphDiagnostics {
+            timings: vec![PassTiming {
+                pass: "scene".into(),
+                kind: PassKind::Opaque,
+                draw_calls: items.len() as u32,
+                encode_ms: 0.0,
+            }],
+            total_draw_calls: items.len() as u32,
+            culled: Default::default(),
+            instances_drawn: items.iter().map(|i| i.instance_count()).sum(),
+            notes: vec!["legacy single-pass graph".into()],
+        };
         Ok(RenderedFrame {
             width,
             height,
