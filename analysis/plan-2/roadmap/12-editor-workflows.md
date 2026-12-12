@@ -1,0 +1,54 @@
+# 12 — Editor Workflows Beyond Three.js Editor
+
+Range: RM-1551 to RM-1600. Goal: make the editor a production cockpit with timeline, scripting, rigging, review, and agent collaboration.
+
+- [ ] **RM-1551** P0/H — Replace editor-local state with a typed store backed by `rm-session` commands and events.
+- [ ] **RM-1552** P1/H — Generate UI actions from a shared command registry so every button is scriptable.
+- [ ] **RM-1553** P1/M — Add a command palette with search, recent commands, and context-aware suggestions.
+- [ ] **RM-1554** P1/M — Add configurable shortcuts, conflict detection, and printable cheat sheets.
+- [ ] **RM-1555** P1/H — Add a scene-graph panel with hierarchy, search, filters, visibility, and locking.
+- [ ] **RM-1556** P1/H — Add a schema-driven inspector for nodes, components, materials, rigs, and clips.
+- [ ] **RM-1557** P1/H — Add an asset browser with thumbnails, tags, filters, favorites, and drag/drop.
+- [ ] **RM-1558** P1/H — Add a timeline panel with tracks, clips, keyframes, markers, and snapping.
+- [ ] **RM-1559** P1/H — Add a curve editor with multi-channel selection and tangent editing.
+- [ ] **RM-1560** P2/H — Add a material graph editor with live preview and compile diagnostics.
+- [ ] **RM-1561** P2/H — Add a rig inspector with skeleton, weights, constraints, IK, and pose tools.
+- [ ] **RM-1562** P1/H — Add an RMScript editor with diagnostics, completion, and go-to-definition.
+- [ ] **RM-1563** P1/M — Add a scripting console that can inspect and modify only the active session scope.
+- [ ] **RM-1564** P1/H — Add script hot reload with state preservation and clear reset behavior.
+- [ ] **RM-1565** P1/H — Add command-based undo and redo across every panel.
+- [ ] **RM-1566** P1/H — Add autosave, recovery snapshots, and visible save-state indicators.
+- [ ] **RM-1567** P2/M — Add crash-recovery review and comparison with the last saved project.
+- [ ] **RM-1568** P1/M — Add project-wide search across entities, parameters, scripts, and comments.
+- [ ] **RM-1569** P2/M — Add saved filters and smart collections for large scenes and asset libraries.
+- [ ] **RM-1570** P1/M — Add batch operations with dry-run summaries and atomic apply.
+- [ ] **RM-1571** P1/M — Add context menus generated from the command registry.
+- [ ] **RM-1572** P1/M — Add drag/drop for assets, scenes, material presets, and script packages.
+- [ ] **RM-1573** P1/M — Add copy, paste, duplicate, instance, and replace workflows.
+- [ ] **RM-1574** P2/M — Add prefab editing with instance override review.
+- [ ] **RM-1575** P2/M — Add dockable panels, saved layouts, and workspace reset.
+- [ ] **RM-1576** P2/M — Add onboarding for 3D navigation, timeline, rigging, and render workflow.
+- [ ] **RM-1577** P1/H — Add accessibility: focus order, keyboard navigation, labels, and reduced motion.
+- [ ] **RM-1578** P2/M — Add themes, contrast modes, and scalable UI tokens.
+- [ ] **RM-1579** P2/M — Add editor localization, including RTL layout support.
+- [ ] **RM-1580** P2/M — Add plugin panels through a capability-scoped UI extension boundary.
+- [ ] **RM-1581** P1/H — Add agent activity, active selection, and current job visibility.
+- [ ] **RM-1582** P1/H — Add approval dialogs for destructive, expensive, and final-delivery actions.
+- [ ] **RM-1583** P2/M — Add review mode with comments, annotations, and approval states.
+- [ ] **RM-1584** P2/M — Add visual project diffs and merge conflict resolution.
+- [ ] **RM-1585** P2/M — Add a render queue and job center with progress, logs, and cancellation.
+- [ ] **RM-1586** P1/M — Add structured error panels with codes, hints, and copyable diagnostics.
+- [ ] **RM-1587** P1/M — Add non-blocking progress for imports, thumbnails, previews, and renders.
+- [ ] **RM-1588** P2/M — Add script diagnostics, rig diagnostics, and asset diagnostics in one health view.
+- [ ] **RM-1589** P2/M — Add project templates and starter scenes for 3D, rigging, and social video.
+- [ ] **RM-1590** P1/M — Add stable test IDs and semantic roles to critical controls.
+- [ ] **RM-1591** P1/M — Add UI workflow tests for selection, undo, save, import, and render submission.
+- [ ] **RM-1592** P2/M — Add viewport/editor performance overlays and budgets.
+- [ ] **RM-1593** P1/M — Add editor documentation covering the production workflow.
+- [ ] **RM-1594** P2/M — Add tutorials for a first 3D scene and first rigged character.
+- [ ] **RM-1595** P2/M — Add an acceptance workflow that builds a 30-second 3D short without editing project files by hand.
+- [ ] **RM-1596** P1/M — Add consistent selection semantics across viewport, outliner, timeline, and rig panels.
+- [ ] **RM-1597** P2/M — Add command history and activity log for debugging agent and human edits.
+- [ ] **RM-1598** P2/M — Add saved review states and render comparison history.
+- [ ] **RM-1599** P2/M — Add a daily-use workflow audit with time-to-task metrics.
+- [ ] **RM-1600** P0/M — Define editor invariants and forbid UI-only mutations that bypass the session command layer.

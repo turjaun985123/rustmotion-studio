@@ -1,0 +1,54 @@
+# 04 — 3D Scene Graph & World Model
+
+Range: RM-1151 to RM-1200. Goal: provide a first-class 3D world model that is richer, safer, and more production-aware than a bare Three.js scene.
+
+- [ ] **RM-1151** P0/H — Define a world model containing scenes, sequences, shots, and reusable production documents.
+- [ ] **RM-1152** P0/H — Introduce explicit node kinds for groups, meshes, cameras, lights, rigs, particles, audio, and overlays.
+- [ ] **RM-1153** P0/H — Give every node a stable UUID and stable child-ordering semantics.
+- [ ] **RM-1154** P1/H — Implement parent-child transforms with cycle detection and deterministic update order.
+- [ ] **RM-1155** P1/M — Define local, parent-relative, world, and view transforms with conversion helpers.
+- [ ] **RM-1156** P1/M — Add matrix composition and decomposition utilities with tolerance-aware validation.
+- [ ] **RM-1157** P1/M — Add group nodes with pivot, transform, visibility, and render-layer controls.
+- [ ] **RM-1158** P1/M — Add scene layers for render, selection, interaction, and editor organization.
+- [ ] **RM-1159** P1/M — Add tags and queryable metadata for production automation.
+- [ ] **RM-1160** P1/H — Add a component model for renderable, animatable, physics, audio, and script behavior.
+- [ ] **RM-1161** P1/H — Add prefab assets with instances, overrides, and dependency tracking.
+- [ ] **RM-1162** P1/M — Add scene-reference nodes for embedding a scene without flattening it.
+- [ ] **RM-1163** P1/M — Add visibility, selectability, locking, and render-enable flags independently.
+- [ ] **RM-1164** P1/M — Add selection state scoped by session rather than persisted as project truth.
+- [ ] **RM-1165** P1/M — Add local and world bounds with invalidation rules for animation and deformation.
+- [ ] **RM-1166** P2/H — Add a spatial index for raycasting, culling, and proximity queries.
+- [ ] **RM-1167** P1/H — Add picking support with stable node IDs, hit distance, and surface metadata.
+- [ ] **RM-1168** P1/M — Add camera entities with projection, clipping, exposure, and shot metadata.
+- [ ] **RM-1169** P1/M — Add directional, point, spot, area, and ambient light nodes.
+- [ ] **RM-1170** P1/M — Add mesh nodes with geometry, material, skin, morph, and shadow flags.
+- [ ] **RM-1171** P2/M — Add curve and path nodes for camera rails, motion guides, and shape animation.
+- [ ] **RM-1172** P1/M — Add 2D and 3D text nodes with font, layout, and material controls.
+- [ ] **RM-1173** P2/M — Add sprite and billboard nodes for overlays and lightweight props.
+- [ ] **RM-1174** P2/M — Add audio nodes for spatial cues and dialogue markers.
+- [ ] **RM-1175** P1/H — Add rig nodes linking skeleton, skinned mesh, animation, and IK targets.
+- [ ] **RM-1176** P2/M — Add particle and effect nodes with deterministic seeds and bounds.
+- [ ] **RM-1177** P2/H — Add physics nodes with colliders, bodies, joints, and simulation ownership.
+- [ ] **RM-1178** P2/M — Add environment nodes for sky, fog, IBL, wind, and global lighting context.
+- [ ] **RM-1179** P2/M — Add terrain and ground nodes for scene placement and foot contact.
+- [ ] **RM-1180** P2/H — Add scene streaming or activation ranges for large productions.
+- [ ] **RM-1181** P2/M — Add scene inheritance for shared lighting, branding, and render settings.
+- [ ] **RM-1182** P1/H — Add scene composition for combining characters, sets, overlays, and effects.
+- [ ] **RM-1183** P0/H — Serialize the world with deterministic ordering and stable references.
+- [ ] **RM-1184** P0/H — Validate duplicate IDs, broken references, transform cycles, invalid ranges, and missing assets.
+- [ ] **RM-1185** P1/M — Add semantic scene diffs for nodes, components, materials, and hierarchy changes.
+- [ ] **RM-1186** P1/M — Make every world mutation undoable through the session command layer.
+- [ ] **RM-1187** P1/M — Add agent-friendly scene queries by ID, tag, type, material, rig, and bounds.
+- [ ] **RM-1188** P2/M — Add scene statistics such as node count, draw calls, triangles, bones, and memory.
+- [ ] **RM-1189** P2/M — Add debug visualization data for bounds, origins, bones, lights, and colliders.
+- [ ] **RM-1190** P1/M — Add unit tests for transform math, hierarchy changes, and reference integrity.
+- [ ] **RM-1191** P1/M — Add golden scenes covering cameras, lights, materials, rigs, and overlays.
+- [ ] **RM-1192** P2/M — Add stress fixtures for deep hierarchies and large node counts.
+- [ ] **RM-1193** P1/M — Add performance counters for hierarchy updates and world queries.
+- [ ] **RM-1194** P2/M — Add scene snapshots for review and deterministic regression testing.
+- [ ] **RM-1195** P1/M — Add agent tools to create, move, group, tag, hide, lock, and delete nodes safely.
+- [ ] **RM-1196** P2/M — Add prefab override resolution diagnostics.
+- [ ] **RM-1197** P2/M — Add scene-reference time and transform override rules.
+- [ ] **RM-1198** P1/M — Add world-model docs with diagrams and coordinate conventions.
+- [ ] **RM-1199** P2/M — Add migration support for scene schema evolution.
+- [ ] **RM-1200** P0/M — Define and test the invariants every world mutation must preserve.

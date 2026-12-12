@@ -1,0 +1,54 @@
+# 17 — Performance, GPU, Memory & Scale
+
+Range: RM-1801 to RM-1850. Goal: make the 3D studio fast enough for daily iteration and predictable enough for production budgets.
+
+- [ ] **RM-1801** P0/H — Define performance budgets for startup, scene load, viewport, script, animation, render, and web playback.
+- [ ] **RM-1802** P1/H — Build a repeatable benchmark suite for scene, rig, animation, physics, renderer, and web runtime.
+- [ ] **RM-1803** P1/H — Add CPU and GPU profiling with per-phase breakdowns.
+- [ ] **RM-1804** P1/M — Add renderer timestamp queries and pass timing.
+- [ ] **RM-1805** P1/H — Reuse GPU buffers, textures, pipelines, and bind groups across frames.
+- [ ] **RM-1806** P1/H — Add culling and spatial indexing for large scenes.
+- [ ] **RM-1807** P1/H — Add instancing and batching for repeated meshes and materials.
+- [ ] **RM-1808** P1/M — Add LOD selection and animation LOD.
+- [ ] **RM-1809** P2/H — Add streaming or activation ranges for large worlds and asset sets.
+- [ ] **RM-1810** P1/H — Add explicit memory budgets for meshes, textures, animation, physics, and caches.
+- [ ] **RM-1811** P1/M — Add allocation tracking and leak detection for long sessions.
+- [ ] **RM-1812** P1/H — Add bounded multithreading for scene evaluation and asset processing.
+- [ ] **RM-1813** P2/H — Parallelize independent animation, physics, and render preparation work deterministically.
+- [ ] **RM-1814** P1/H — Optimize the RMScript VM for scene construction and per-frame updates.
+- [ ] **RM-1815** P1/M — Optimize animation evaluation and keyframe lookup.
+- [ ] **RM-1816** P1/H — Optimize skinning and morph-target deformation.
+- [ ] **RM-1817** P2/H — Optimize physics broadphase, solver, cloth, and particles.
+- [ ] **RM-1818** P1/M — Reduce texture memory through compression, mipmaps, and streaming.
+- [ ] **RM-1819** P2/M — Reduce shader variants and compile-time permutations.
+- [ ] **RM-1820** P2/M — Persist pipeline caches where supported.
+- [ ] **RM-1821** P1/M — Reduce startup time by deferring nonessential initialization.
+- [ ] **RM-1822** P1/H — Maintain editor frame-time budgets during playback, scrubbing, and selection.
+- [ ] **RM-1823** P2/H — Add web runtime frame pacing and memory budgets.
+- [ ] **RM-1824** P2/M — Add mobile-specific quality and memory tiers.
+- [ ] **RM-1825** P1/M — Add large-scene stress fixtures with thousands of nodes and assets.
+- [ ] **RM-1826** P2/M — Add stress tests for rigs, particles, cloth, and long timelines.
+- [ ] **RM-1827** P1/M — Add regression gates with meaningful thresholds and machine metadata.
+- [ ] **RM-1828** P1/M — Track frame-time percentiles, not just averages.
+- [ ] **RM-1829** P1/M — Use asynchronous readback for previews, thumbnails, and verification.
+- [ ] **RM-1830** P2/M — Add staging-buffer pooling and asynchronous uploads.
+- [ ] **RM-1831** P2/M — Improve draw sorting and state-change minimization.
+- [ ] **RM-1832** P1/M — Track and reduce draw calls in representative scenes.
+- [ ] **RM-1833** P2/M — Batch text, overlays, and UI rendering.
+- [ ] **RM-1834** P2/M — Add particle and effect performance tiers.
+- [ ] **RM-1835** P2/M — Add cloth and hair budgets with graceful quality fallback.
+- [ ] **RM-1836** P1/M — Optimize scene queries and selection in large hierarchies.
+- [ ] **RM-1837** P1/M — Optimize asset I/O and import throughput.
+- [ ] **RM-1838** P2/M — Add cache warming for repeated previews and renders.
+- [ ] **RM-1839** P2/M — Track compiler and RMScript build times.
+- [ ] **RM-1840** P2/M — Track native and WASM binary sizes.
+- [ ] **RM-1841** P2/M — Add WASM memory limits and startup budgets.
+- [ ] **RM-1842** P2/M — Add thermal/power documentation for sustained workloads.
+- [ ] **RM-1843** P1/M — Define quality tiers that map to measurable settings.
+- [ ] **RM-1844** P2/M — Add a device and browser capability matrix.
+- [ ] **RM-1845** P1/M — Document performance profiles for laptop, workstation, CI, and mobile.
+- [ ] **RM-1846** P2/M — Add a 3D production acceptance benchmark.
+- [ ] **RM-1847** P2/M — Add a web playback acceptance benchmark.
+- [ ] **RM-1848** P1/M — Maintain an optimization backlog derived from profiles.
+- [ ] **RM-1849** P2/M — Add resource cleanup verification after scene and job completion.
+- [ ] **RM-1850** P0/M — Document measured baselines and never claim performance without evidence.

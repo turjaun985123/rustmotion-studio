@@ -1,0 +1,54 @@
+# 15 — Production Rendering, Audio, Subtitles & Finishing
+
+Range: RM-1701 to RM-1750. Goal: turn the 3D engine into a complete delivery pipeline, not just a frame generator.
+
+- [ ] **RM-1701** P0/H — Define render profiles for preview, draft, review, final, and archival output.
+- [ ] **RM-1702** P1/H — Add explicit frame ranges, shot ranges, and export ranges with validation.
+- [ ] **RM-1703** P1/M — Add camera and shot selection for each output.
+- [ ] **RM-1704** P1/H — Export image sequences with stable naming and metadata sidecars.
+- [ ] **RM-1705** P1/H — Export MP4 through the existing FFmpeg path with verified settings.
+- [ ] **RM-1706** P2/M — Add H.264, HEVC, AV1, ProRes-like, and platform-specific codec profiles where supported.
+- [ ] **RM-1707** P1/M — Add bitrate, quality, keyframe, and pixel-format controls.
+- [ ] **RM-1708** P1/H — Validate color space, transfer function, and output bit depth.
+- [ ] **RM-1709** P2/M — Add HDR output and tone-mapping presets with explicit device support.
+- [ ] **RM-1710** P1/M — Add alpha-channel output for overlays and transparent video where the codec supports it.
+- [ ] **RM-1711** P1/H — Mix audio with dialogue, music, effects, fades, and loudness normalization.
+- [ ] **RM-1712** P1/M — Validate clipping, silence, channel layout, and sample rate before export.
+- [ ] **RM-1713** P1/H — Burn in subtitles through the compositor using the exact final font stack.
+- [ ] **RM-1714** P1/M — Mux soft subtitles with language, default, and forced-track metadata.
+- [ ] **RM-1715** P1/H — Generate a proof manifest with project, scene, asset, frame, and output hashes.
+- [ ] **RM-1716** P1/M — Add thumbnails, contact sheets, and review proxies.
+- [ ] **RM-1717** P1/M — Add review packages containing video, captions, notes, and manifest.
+- [ ] **RM-1718** P2/M — Add batch exports for multiple languages, aspect ratios, and platforms.
+- [ ] **RM-1719** P1/M — Add social presets for horizontal, vertical, square, and short-form outputs.
+- [ ] **RM-1720** P2/M — Add caption QA for overlaps, reading speed, safe areas, and missing glyphs.
+- [ ] **RM-1721** P1/M — Add audio QA for loudness, peaks, and missing assets.
+- [ ] **RM-1722** P1/H — Verify every output frame and audio segment before declaring completion.
+- [ ] **RM-1723** P2/H — Integrate distributed encoding with chunk assembly and checksum verification.
+- [ ] **RM-1724** P1/H — Add resumable renders that reuse validated frames and encoded segments.
+- [ ] **RM-1725** P2/M — Add encoding profiles for web, broadcast, archive, and mobile.
+- [ ] **RM-1726** P2/M — Add chapter and cue metadata where supported.
+- [ ] **RM-1727** P2/M — Add title, author, copyright, and description metadata.
+- [ ] **RM-1728** P2/M — Generate credits from asset authorship, licenses, and attribution data.
+- [ ] **RM-1729** P1/M — Add a human-readable render report with settings, warnings, and verification.
+- [ ] **RM-1730** P1/M — Add failure recovery for encoder crashes, disk-full, and interrupted writes.
+- [ ] **RM-1731** P1/M — Add cancellation that preserves completed artifacts and marks the job partial.
+- [ ] **RM-1732** P1/M — Add progress events for frames, encoding, muxing, and verification.
+- [ ] **RM-1733** P2/M — Add performance metrics for render, mix, encode, and verification stages.
+- [ ] **RM-1734** P2/M — Add quality presets that map cleanly to measurable settings.
+- [ ] **RM-1735** P1/M — Add tests for frame ranges, codecs, audio sync, and subtitle timing.
+- [ ] **RM-1736** P2/M — Add golden A/V fixtures with deterministic hashes and tolerances.
+- [ ] **RM-1737** P2/M — Add audio loudness and channel-layout regression tests.
+- [ ] **RM-1738** P2/M — Add subtitle shaping and layout regression tests.
+- [ ] **RM-1739** P1/M — Add manifest and artifact verification tests.
+- [ ] **RM-1740** P1/M — Document render profiles, codec support, and known differences.
+- [ ] **RM-1741** P2/M — Add production templates for product demo, character dialogue, and social explainer.
+- [ ] **RM-1742** P2/M — Add a complete 3D short acceptance export with audio and captions.
+- [ ] **RM-1743** P2/M — Add low-resource export settings for software rendering.
+- [ ] **RM-1744** P2/M — Add remote render integration through the plan-1 job API.
+- [ ] **RM-1745** P1/M — Add preflight checks for camera, rig, material, font, audio, and output settings.
+- [ ] **RM-1746** P2/M — Add delivery presets for YouTube, Reels, TikTok, and podcast video.
+- [ ] **RM-1747** P2/M — Add manifest-verified publishing packages.
+- [ ] **RM-1748** P2/M — Add plain-language explanations for unsupported codec and color combinations.
+- [ ] **RM-1749** P1/M — Add final delivery approval metadata and audit trail.
+- [ ] **RM-1750** P0/M — Define production-output invariants and proof requirements.

@@ -1,0 +1,54 @@
+# 08 — Rigging Engine & Skinning
+
+Range: RM-1351 to RM-1400. Goal: make rigging a native, inspectable engine capability rather than an import-only feature.
+
+- [ ] **RM-1351** P0/H — Define a versioned rig model for skeletons, bones, joints, bind poses, and skin bindings.
+- [ ] **RM-1352** P0/H — Implement stable bone IDs and parent-child hierarchy with cycle validation.
+- [ ] **RM-1353** P1/M — Add local, parent, world, and bind-space bone transforms.
+- [ ] **RM-1354** P1/M — Add bind-pose capture, restore, and comparison tools.
+- [ ] **RM-1355** P1/M — Add bone naming profiles for common DCC and humanoid conventions.
+- [ ] **RM-1356** P1/H — Add a humanoid rig profile with spine, limbs, hands, feet, head, and root.
+- [ ] **RM-1357** P2/M — Add optional finger, toe, tail, wing, hair, and accessory bones.
+- [ ] **RM-1358** P0/H — Implement deterministic linear-blend skinning with normalized weights.
+- [ ] **RM-1359** P1/M — Add dual-quaternion skinning as an optional deformation mode.
+- [ ] **RM-1360** P1/H — Validate unweighted vertices, excessive influences, zero weights, and broken bind matrices.
+- [ ] **RM-1361** P1/M — Add joint limits and rotation-order controls.
+- [ ] **RM-1362** P2/H — Add parent, aim, position, rotation, and scale constraints.
+- [ ] **RM-1363** P2/H — Add two-bone IK with pole vectors and stretch limits.
+- [ ] **RM-1364** P2/H — Add multi-joint and full-body IK with iteration budgets.
+- [ ] **RM-1365** P2/M — Add foot planting and ground-alignment solving.
+- [ ] **RM-1366** P2/M — Add hand IK targets and grip poses for props.
+- [ ] **RM-1367** P2/H — Add rig retargeting with bone mapping and scale compensation.
+- [ ] **RM-1368** P2/H — Add a rig-builder graph for composing control rigs from reusable nodes.
+- [ ] **RM-1369** P2/H — Add guided auto-rigging for humanoid meshes with explicit confidence reports.
+- [ ] **RM-1370** P1/H — Add a rig health report covering hierarchy, weights, constraints, and animation compatibility.
+- [ ] **RM-1371** P2/M — Add weight visualization and an exchange format for weight painting.
+- [ ] **RM-1372** P1/M — Add pose libraries with named poses, thumbnails, and blendable transitions.
+- [ ] **RM-1373** P2/M — Add attachment sockets for props, text, UI, and effects.
+- [ ] **RM-1374** P2/H — Add facial rig channels for jaw, eyes, brows, lids, and visemes.
+- [ ] **RM-1375** P2/M — Add corrective blend shapes for joints and facial expressions.
+- [ ] **RM-1376** P2/H — Add cloth, hair, and accessory simulation hooks tied to bones.
+- [ ] **RM-1377** P2/M — Add rig LODs with simplified skeletons and skinning.
+- [ ] **RM-1378** P2/H — Add ragdoll generation and blend-to-animation recovery.
+- [ ] **RM-1379** P1/M — Validate animation clips against rig bone names and ranges.
+- [ ] **RM-1380** P1/H — Import skeletons, skin weights, morphs, and clips from glTF/GLB.
+- [ ] **RM-1381** P1/M — Export normalized rigs with documented coordinate and weight conventions.
+- [ ] **RM-1382** P1/M — Add agent tools to list bones, inspect bind poses, and query world positions.
+- [ ] **RM-1383** P1/M — Add agent commands to set poses, create IK targets, and validate weights.
+- [ ] **RM-1384** P2/M — Add rig debug overlays for bones, axes, limits, constraints, and skin influence.
+- [ ] **RM-1385** P1/M — Add unit tests for matrices, skinning, constraints, and retargeting.
+- [ ] **RM-1386** P2/M — Add golden rigs covering humanoid, stylized, and prop-rig cases.
+- [ ] **RM-1387** P1/M — Add performance tests for bone count, influence count, and deformation cost.
+- [ ] **RM-1388** P1/M — Treat imported rigs as untrusted input with bounds and validation.
+- [ ] **RM-1389** P1/M — Add documentation for rig authoring, import, validation, and export.
+- [ ] **RM-1390** P2/M — Add a tutorial that builds and animates a simple character rig.
+- [ ] **RM-1391** P2/M — Add a pose-and-retarget acceptance scene with two skeleton proportions.
+- [ ] **RM-1392** P1/M — Add rig health diagnostics to render preflight.
+- [ ] **RM-1393** P2/M — Add rig diffing for hierarchy, bind pose, and weight changes.
+- [ ] **RM-1394** P1/M — Add rig versioning and migration support.
+- [ ] **RM-1395** P2/M — Add a visual rig inspector with search and selection sync.
+- [ ] **RM-1396** P2/M — Add constraint evaluation-order diagnostics.
+- [ ] **RM-1397** P2/M — Add skinning cache invalidation based on mesh, bone, and weight digests.
+- [ ] **RM-1398** P2/M — Add rig export verification against source bone counts and weight totals.
+- [ ] **RM-1399** P2/M — Add a reusable humanoid rig template for dialogue and explainer characters.
+- [ ] **RM-1400** P0/M — Document and test the invariants every rig mutation must preserve.

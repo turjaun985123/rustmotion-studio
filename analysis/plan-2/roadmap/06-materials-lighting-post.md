@@ -1,0 +1,54 @@
+# 06 — Materials, Lighting & Post-Processing
+
+Range: RM-1251 to RM-1300. Goal: make the 3D output production-grade, physically coherent, and controllable from scripts and agent commands.
+
+- [ ] **RM-1251** P0/H — Define a versioned material schema shared by native, web, editor, and RMScript APIs.
+- [ ] **RM-1252** P0/H — Implement physically based metallic-roughness shading with validated inputs.
+- [ ] **RM-1253** P1/M — Add material instances and parameter overrides for production variants.
+- [ ] **RM-1254** P1/M — Add texture assets with sampler, UV set, tiling, offset, and rotation metadata.
+- [ ] **RM-1255** P1/M — Add wrap, filter, mip, anisotropy, and comparison sampler controls.
+- [ ] **RM-1256** P1/H — Validate texture color space and alpha semantics before rendering.
+- [ ] **RM-1257** P1/M — Add UV channel selection and missing-UV diagnostics.
+- [ ] **RM-1258** P1/H — Add normal mapping with tangent fallback and mesh validation.
+- [ ] **RM-1259** P1/M — Add ambient-occlusion texture support and optional screen-space fallback.
+- [ ] **RM-1260** P2/M — Add clearcoat for product, automotive, and stylized materials.
+- [ ] **RM-1261** P2/M — Add sheen for fabric and soft-surface looks.
+- [ ] **RM-1262** P2/M — Add anisotropy for brushed metal and directional highlights.
+- [ ] **RM-1263** P2/H — Add transmission and refraction for glass and transparent products.
+- [ ] **RM-1264** P2/M — Add subsurface and translucency approximations for skin, wax, and soft materials.
+- [ ] **RM-1265** P2/M — Add iridescence and thin-film effects with deterministic sampling.
+- [ ] **RM-1266** P1/M — Add opaque, cutout, blend, and premultiplied alpha modes with sorting rules.
+- [ ] **RM-1267** P1/M — Add double-sided rendering and normal-flip behavior.
+- [ ] **RM-1268** P2/H — Add a node-based material graph with a deterministic compiler and inspectable IR.
+- [ ] **RM-1269** P1/M — Add shader source validation with precise compile diagnostics.
+- [ ] **RM-1270** P2/M — Add shader variant caching keyed by graph, defines, and pipeline state.
+- [ ] **RM-1271** P1/M — Define physically meaningful light units and expose them consistently.
+- [ ] **RM-1272** P1/H — Add directional, point, spot, area, and ambient lights with shadow flags.
+- [ ] **RM-1273** P1/M — Add color temperature, intensity, exposure, and lighting presets.
+- [ ] **RM-1274** P2/M — Add image-based lighting with environment map rotation and intensity controls.
+- [ ] **RM-1275** P2/M — Add light probes or spherical harmonics for cheap indirect illumination.
+- [ ] **RM-1276** P1/H — Add cascaded shadow maps with bias, filtering, and quality controls.
+- [ ] **RM-1277** P2/M — Add contact shadows for grounded characters and products.
+- [ ] **RM-1278** P2/M — Add soft-shadow filtering and per-light performance controls.
+- [ ] **RM-1279** P1/M — Add a light mixer with labels, groups, solo, mute, and shadow toggles.
+- [ ] **RM-1280** P1/M — Add exposure controls with auto-exposure simulation and lock states.
+- [ ] **RM-1281** P1/M — Add tone-mapping operators with white-point and highlight controls.
+- [ ] **RM-1282** P1/M — Add color grading for lift, gamma, gain, temperature, tint, saturation, and contrast.
+- [ ] **RM-1283** P2/M — Add LUT import, validation, and deterministic application order.
+- [ ] **RM-1284** P1/M — Add bloom with threshold, intensity, radius, and quality tiers.
+- [ ] **RM-1285** P2/M — Add depth of field with focus distance, aperture, and bokeh controls.
+- [ ] **RM-1286** P2/M — Add motion-blur hooks using camera, object, and deformation vectors.
+- [ ] **RM-1287** P2/M — Add screen-space ambient occlusion with fallback and budget controls.
+- [ ] **RM-1288** P2/M — Add screen-space reflections and documented fallback behavior.
+- [ ] **RM-1289** P2/M — Add vignette, grain, chromatic aberration, and lens-distortion effects.
+- [ ] **RM-1290** P1/M — Add a compositor effect stack with stable ordering and bypass controls.
+- [ ] **RM-1291** P2/M — Add pass outputs for beauty, depth, normals, alpha, shadows, and object IDs.
+- [ ] **RM-1292** P2/M — Add A/B comparison against reference renders and previous versions.
+- [ ] **RM-1293** P1/M — Add material thumbnails rendered through the real engine.
+- [ ] **RM-1294** P2/M — Add environment presets for studio, daylight, night, product, and stylized looks.
+- [ ] **RM-1295** P1/M — Add debug views for normals, UVs, material channels, lights, and shadow masks.
+- [ ] **RM-1296** P1/M — Add golden-image tests for materials, lighting, transparency, and post effects.
+- [ ] **RM-1297** P2/M — Add performance metrics for shader variants, overdraw, and shadow passes.
+- [ ] **RM-1298** P1/M — Add agent tools to inspect materials, set parameters, and validate visual settings.
+- [ ] **RM-1299** P1/M — Add reusable material and lighting presets to the project template library.
+- [ ] **RM-1300** P0/M — Document visual invariants and reject unsupported material/lighting combinations.

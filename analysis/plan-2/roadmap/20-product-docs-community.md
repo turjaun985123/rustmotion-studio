@@ -1,0 +1,54 @@
+# 20 — Productization, Documentation & Community
+
+Range: RM-1951 to RM-2000. Goal: make the 3D production engine understandable, installable, adoptable, and credible.
+
+- [ ] **RM-1951** P0/M — Rewrite product positioning around deterministic, agent-directed 3D production with proof-carrying output.
+- [ ] **RM-1952** P1/M — Rewrite the README with a 3D-first quick start, screenshots, limits, and clear non-goals.
+- [ ] **RM-1953** P1/H — Add an install-to-first-3D-render tutorial with no hidden steps.
+- [ ] **RM-1954** P2/M — Add native installer, portable package, and headless worker installation paths.
+- [ ] **RM-1955** P1/M — Add starter templates for 3D product scenes, character dialogue, explainers, and social clips.
+- [ ] **RM-1956** P1/M — Add example projects for lifecycle, materials, rigging, animation, physics, and web embedding.
+- [ ] **RM-1957** P2/M — Add a 3D showcase scene that demonstrates the engine rather than a primitive cube.
+- [ ] **RM-1958** P2/M — Add a rigged-character showcase with animation and facial performance.
+- [ ] **RM-1959** P2/M — Add a browser showcase with WebGPU/WebGL2 fallback and embed code.
+- [ ] **RM-1960** P2/M — Add an agent/MCP showcase that builds and renders a scene live.
+- [ ] **RM-1961** P1/M — Document the architecture, crate boundaries, and session flow.
+- [ ] **RM-1962** P1/H — Publish the RMScript language reference and standard library.
+- [ ] **RM-1963** P1/M — Publish the public Rust, CLI, MCP, and web API references.
+- [ ] **RM-1964** P1/M — Publish the editor guide with viewport, timeline, rigging, and render workflows.
+- [ ] **RM-1965** P1/M — Publish the rigging and character-animation guide.
+- [ ] **RM-1966** P1/M — Publish the web runtime and Three.js migration guide.
+- [ ] **RM-1967** P1/M — Publish the production delivery guide for video, audio, and subtitles.
+- [ ] **RM-1968** P1/M — Publish the security and governance guide for agent-operated studios.
+- [ ] **RM-1969** P2/M — Publish migration guides for every breaking scene, script, and plugin change.
+- [ ] **RM-1970** P2/M — Version documentation with releases and provide offline-readable output.
+- [ ] **RM-1971** P2/M — Add documentation search and cross-linking.
+- [ ] **RM-1972** P1/M — Add automated checks for broken links, stale examples, and schema drift.
+- [ ] **RM-1973** P1/M — Add stable, beta, and nightly release channels.
+- [ ] **RM-1974** P1/M — Adopt semantic versioning for app, scene, script, plugin, web, and MCP APIs.
+- [ ] **RM-1975** P1/M — Maintain a structured changelog.
+- [ ] **RM-1976** P2/M — Add container images for headless 3D rendering and CI.
+- [ ] **RM-1977** P2/M — Add package-manager distribution where platform conventions justify it.
+- [ ] **RM-1978** P1/M — Add signed updates that preserve projects and plugin compatibility.
+- [ ] **RM-1979** P2/M — Add crash reporting and diagnostics with explicit consent and redaction.
+- [ ] **RM-1980** P1/M — Add a doctor command for GPU, browser, codec, font, and asset health.
+- [ ] **RM-1981** P2/M — Add a support policy with supported versions and escalation paths.
+- [ ] **RM-1982** P2/M — Add community forums or discussion channels with moderation.
+- [ ] **RM-1983** P1/M — Add contribution guides for engine, renderer, editor, docs, and plugins.
+- [ ] **RM-1984** P2/M — Add a code of conduct.
+- [ ] **RM-1985** P2/M — Add a vulnerability disclosure policy.
+- [ ] **RM-1986** P2/M — Add a public roadmap with status labels and non-goals.
+- [ ] **RM-1987** P2/M — Add issue and pull-request templates requesting reproductions and fixtures.
+- [ ] **RM-1988** P2/M — Add partner integration guidelines and compatibility marks.
+- [ ] **RM-1989** P1/M — Package the `rustmotion-control` skill with install and version checks.
+- [ ] **RM-1990** P1/M — Add skill evaluations across 3D, rigging, animation, render, and failure scenarios.
+- [ ] **RM-1991** P2/M — Add a benchmark showcase comparing Three.js-style scenes and documenting tradeoffs.
+- [ ] **RM-1992** P1/M — Add a capability matrix for native, web, editor, renderer, rigging, and production features.
+- [ ] **RM-1993** P2/M — Add licensing and attribution guidance for templates, assets, and plugins.
+- [ ] **RM-1994** P2/M — Add accessibility documentation and acceptance criteria.
+- [ ] **RM-1995** P2/M — Add localization guidance for the editor and subtitles, including Bangla and RTL.
+- [ ] **RM-1996** P2/M — Add adoption metrics for time-to-first-render, agent success, and crash-free sessions.
+- [ ] **RM-1997** P1/M — Add a release-readiness checklist covering tests, security, docs, migrations, and rollback.
+- [ ] **RM-1998** P1/H — Add a complete 3D production acceptance demo with RMScript, rigging, web export, and manifest.
+- [ ] **RM-1999** P1/H — Make every released artifact proof-carrying: source hash, build identity, asset hashes, and verification instructions.
+- [ ] **RM-2000** P0/M — Make this roadmap executable: every item has an owner, evidence, status, and proof artifact before completion.

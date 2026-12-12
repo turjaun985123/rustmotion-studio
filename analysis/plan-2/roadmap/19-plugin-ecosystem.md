@@ -1,0 +1,54 @@
+# 19 — Plugins, Extensions & Ecosystem
+
+Range: RM-1901 to RM-1950. Goal: extend the studio without forking the engine or granting extensions unbounded host access.
+
+- [ ] **RM-1901** P0/H — Publish a plugin API for commands, events, asset adapters, render hooks, and editor panels.
+- [ ] **RM-1902** P1/H — Define a plugin manifest with ID, version, compatibility, capabilities, and entry points.
+- [ ] **RM-1903** P1/H — Add capability declarations for filesystem, network, render, asset, and editor access.
+- [ ] **RM-1904** P1/M — Add install, enable, disable, update, and uninstall lifecycle operations.
+- [ ] **RM-1905** P1/H — Isolate plugins so crashes and faults cannot corrupt the core session.
+- [ ] **RM-1906** P1/M — Add a local plugin registry for development and offline installations.
+- [ ] **RM-1907** P2/M — Add a curated marketplace or index with signing and compatibility metadata.
+- [ ] **RM-1908** P1/H — Publish an SDK with templates, examples, and typed API bindings.
+- [ ] **RM-1909** P2/H — Add WASM plugins as the default portable extension format.
+- [ ] **RM-1910** P2/H — Define a native-plugin ABI only for cases that cannot be served by WASM.
+- [ ] **RM-1911** P1/H — Add editor extension points for panels, inspectors, commands, and overlays.
+- [ ] **RM-1912** P2/H — Add renderer extension points for passes, materials, and post effects.
+- [ ] **RM-1913** P1/H — Add asset importer and derivative-provider extension points.
+- [ ] **RM-1914** P2/M — Add DCC bridge plugins for Blender and other interchange tools.
+- [ ] **RM-1915** P1/M — Add agent-tool extension points with schema validation and permission checks.
+- [ ] **RM-1916** P1/H — Add RMScript package support for reusable scene, rig, and animation libraries.
+- [ ] **RM-1917** P2/M — Add template packages for scenes, materials, rigs, cameras, and production presets.
+- [ ] **RM-1918** P1/M — Add plugin signing and checksum verification.
+- [ ] **RM-1919** P2/M — Add license and attribution metadata to plugin packages.
+- [ ] **RM-1920** P1/M — Add compatibility checks against engine, scene, script, and MCP versions.
+- [ ] **RM-1921** P1/M — Version plugin APIs with deprecation windows.
+- [ ] **RM-1922** P1/M — Document the plugin SDK and security model.
+- [ ] **RM-1923** P1/M — Add runnable plugin examples for importers, panels, render passes, and agent tools.
+- [ ] **RM-1924** P1/M — Add plugin unit, integration, and compatibility tests.
+- [ ] **RM-1925** P2/M — Add conformance tests for marketplace and registry packages.
+- [ ] **RM-1926** P2/M — Add security review and permission auditing for plugins.
+- [ ] **RM-1927** P2/M — Add performance budgets and profiling for plugins.
+- [ ] **RM-1928** P2/M — Add dependency management and lockfiles for plugin packages.
+- [ ] **RM-1929** P2/M — Add distribution through local files, registries, and optional marketplace.
+- [ ] **RM-1930** P2/M — Add secure update channels and rollback.
+- [ ] **RM-1931** P2/M — Add revocation for compromised plugins.
+- [ ] **RM-1932** P2/M — Add opt-in telemetry with no content leakage.
+- [ ] **RM-1933** P2/M — Add marketplace moderation and review policy.
+- [ ] **RM-1934** P2/M — Add plugin usage analytics for maintainers with privacy controls.
+- [ ] **RM-1935** P2/M — Add partner integration guidelines.
+- [ ] **RM-1936** P2/M — Add an optional Three.js migration plugin that generates RMScript and reports gaps.
+- [ ] **RM-1937** P2/M — Add a Blender bridge plugin example.
+- [ ] **RM-1938** P2/M — Add a web embedding plugin example.
+- [ ] **RM-1939** P2/M — Add a render-backend plugin example behind a capability boundary.
+- [ ] **RM-1940** P2/M — Add an asset-provider plugin example.
+- [ ] **RM-1941** P2/M — Add plugin tooling for scaffolding, validation, signing, and publishing.
+- [ ] **RM-1942** P1/M — Add CLI commands for plugin management.
+- [ ] **RM-1943** P1/M — Add MCP tools for discovering and controlling approved plugins.
+- [ ] **RM-1944** P2/M — Add community templates and contribution guidelines.
+- [ ] **RM-1945** P2/M — Add plugin ecosystem governance and compatibility policy.
+- [ ] **RM-1946** P2/M — Add an acceptance plugin that extends the editor and renderer.
+- [ ] **RM-1947** P2/M — Add plugin migration guidance across API versions.
+- [ ] **RM-1948** P2/M — Add support policy for first-party and third-party plugins.
+- [ ] **RM-1949** P2/M — Add a public roadmap for extension points.
+- [ ] **RM-1950** P0/M — Document the security and compatibility invariants of every extension boundary.

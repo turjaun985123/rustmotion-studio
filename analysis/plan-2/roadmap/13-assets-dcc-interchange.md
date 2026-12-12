@@ -1,0 +1,54 @@
+# 13 — Assets, DCC Interchange & Scene Import/Export
+
+Range: RM-1601 to RM-1650. Goal: move production assets and scenes between RustMotion and real DCC tools without silent data loss.
+
+- [ ] **RM-1601** P0/H — Define a content-addressed asset model with stable IDs, hashes, metadata, and provenance.
+- [ ] **RM-1602** P0/H — Build a staged import pipeline with validation, preview, conflict reporting, and atomic commit.
+- [ ] **RM-1603** P1/H — Add glTF and GLB import with meshes, materials, textures, cameras, lights, skinning, morphs, and animation.
+- [ ] **RM-1604** P1/M — Add OBJ import with explicit material and unit limitations.
+- [ ] **RM-1605** P2/M — Add optional FBX import through a clearly isolated provider.
+- [ ] **RM-1606** P2/M — Add optional USD or USDZ interchange for broader production compatibility.
+- [ ] **RM-1607** P1/M — Add image import with format, color-space, alpha, and dimension validation.
+- [ ] **RM-1608** P1/M — Add audio import with sample rate, channel layout, codec, and duration validation.
+- [ ] **RM-1609** P1/M — Add font import with family, style, glyph coverage, and license metadata.
+- [ ] **RM-1610** P2/M — Add video import with proxy generation and frame-rate metadata.
+- [ ] **RM-1611** P1/H — Add scene interchange that preserves node hierarchy, stable IDs, and references where possible.
+- [ ] **RM-1612** P1/M — Deduplicate assets by digest while preserving source names and usage relationships.
+- [ ] **RM-1613** P1/H — Add relinking by hash, basename, directory hints, and explicit user choice.
+- [ ] **RM-1614** P1/M — Extract and edit metadata for units, orientation, author, license, and source.
+- [ ] **RM-1615** P1/M — Generate thumbnails, contact sheets, and preview proxies.
+- [ ] **RM-1616** P1/M — Add texture compression and derivative policies for native and web targets.
+- [ ] **RM-1617** P1/H — Validate model geometry, normals, tangents, bounds, materials, and joints on import.
+- [ ] **RM-1618** P1/H — Validate skin weights, bone references, morph targets, and animation bindings.
+- [ ] **RM-1619** P1/M — Map imported material conventions into the internal PBR model with warnings.
+- [ ] **RM-1620** P1/M — Normalize units, handedness, up-axis, and coordinate conventions.
+- [ ] **RM-1621** P2/H — Add a Blender bridge that exchanges normalized scenes and assets without coupling internals.
+- [ ] **RM-1622** P2/M — Add DCC bridge examples for other tools through glTF or USD.
+- [ ] **RM-1623** P1/H — Export glTF/GLB with scenes, materials, rigs, animations, and metadata.
+- [ ] **RM-1624** P2/M — Export USDZ or web-friendly packages where platform support justifies it.
+- [ ] **RM-1625** P2/M — Add bake workflows for animation, simulation, lighting, and texture derivatives.
+- [ ] **RM-1626** P2/M — Add asset variants for LODs, resolutions, languages, and platform targets.
+- [ ] **RM-1627** P1/H — Track dependencies across scenes, prefabs, materials, fonts, and scripts.
+- [ ] **RM-1628** P1/H — Add portable project packing with path rewriting and hash verification.
+- [ ] **RM-1629** P1/M — Record provenance for imported, generated, and transformed assets.
+- [ ] **RM-1630** P1/M — Record license and attribution metadata and propagate it to credits manifests.
+- [ ] **RM-1631** P1/M — Quarantine malformed or suspicious assets after validation failure.
+- [ ] **RM-1632** P2/H — Add remote asset import with checksum, retry, resume, and trust state.
+- [ ] **RM-1633** P1/M — Add agent tools to inspect, import, relink, and report on assets.
+- [ ] **RM-1634** P1/M — Add agent commands to replace assets without breaking intended references.
+- [ ] **RM-1635** P1/M — Add import/export tests with small licensed fixtures for every supported format.
+- [ ] **RM-1636** P2/M — Add golden round-trip fixtures for glTF, textures, audio, fonts, and rigs.
+- [ ] **RM-1637** P1/M — Add fuzz tests for archive, image, audio, font, and model parsers.
+- [ ] **RM-1638** P2/M — Add performance tests for large scenes and texture sets.
+- [ ] **RM-1639** P1/M — Add path traversal, zip-slip, and decompression-bomb protections.
+- [ ] **RM-1640** P1/M — Add documentation for supported formats and known limitations.
+- [ ] **RM-1641** P2/M — Add migration support for asset metadata and derivative caches.
+- [ ] **RM-1642** P2/M — Add a Blender-to-RustMotion quick-start tutorial.
+- [ ] **RM-1643** P2/M — Add a glTF character import acceptance fixture.
+- [ ] **RM-1644** P2/M — Add a product-scene import acceptance fixture with materials and lights.
+- [ ] **RM-1645** P1/M — Add missing-asset and broken-reference reporting to preflight.
+- [ ] **RM-1646** P2/M — Add asset usage and unreferenced-asset reports without automatic deletion.
+- [ ] **RM-1647** P2/M — Add asset browser previews rendered through the real engine.
+- [ ] **RM-1648** P2/M — Add scene export verification against source node and asset counts.
+- [ ] **RM-1649** P1/M — Add import/export compatibility documentation to each release.
+- [ ] **RM-1650** P0/M — Define asset identity, transformation, license, and deletion invariants.

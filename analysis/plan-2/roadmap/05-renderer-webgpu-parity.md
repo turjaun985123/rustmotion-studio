@@ -1,0 +1,54 @@
+# 05 — Renderer, WebGPU & Three.js Parity
+
+Range: RM-1201 to RM-1250. Goal: build a production renderer with clear web/native parity and a credible migration path from Three.js concepts.
+
+- [ ] **RM-1201** P0/H — Define a render graph with explicit passes, dependencies, and transient resources.
+- [ ] **RM-1202** P0/M — Add adapter enumeration, scoring, and explicit device selection.
+- [ ] **RM-1203** P0/H — Implement the primary WebGPU backend with capability-aware feature use.
+- [ ] **RM-1204** P1/H — Implement a WebGL2 fallback tier for browsers without WebGPU where practical.
+- [ ] **RM-1205** P1/H — Handle device loss, adapter removal, and renderer restart without corrupting project state.
+- [ ] **RM-1206** P1/M — Add command encoding with bounded per-frame submission and deterministic ordering.
+- [ ] **RM-1207** P1/H — Add reusable vertex, index, uniform, storage, and staging buffers.
+- [ ] **RM-1208** P1/H — Add texture creation, upload, mipmaps, samplers, and format validation.
+- [ ] **RM-1209** P1/M — Add render targets, depth-stencil attachments, and resize behavior.
+- [ ] **RM-1210** P1/M — Add pipeline creation, caching, and shader-variant management.
+- [ ] **RM-1211** P1/M — Add bind-group layout and binding validation with actionable errors.
+- [ ] **RM-1212** P1/M — Add camera and lighting uniform packing with alignment checks.
+- [ ] **RM-1213** P2/M — Add multisample anti-aliasing with quality presets and fallback behavior.
+- [ ] **RM-1214** P2/H — Add HDR render-target support and tone mapping at the compositor boundary.
+- [ ] **RM-1215** P1/H — Add explicit color-space conversion for textures, render targets, and canvas output.
+- [ ] **RM-1216** P1/M — Add depth testing, depth writes, and correct transparent-object ordering.
+- [ ] **RM-1217** P2/M — Add stencil operations for masks and editor overlays.
+- [ ] **RM-1218** P1/H — Add frustum, distance, layer, and visibility culling.
+- [ ] **RM-1219** P1/M — Add stable sorting for opaque, alpha-tested, transparent, and overlay passes.
+- [ ] **RM-1220** P1/H — Add instancing for repeated meshes and materials.
+- [ ] **RM-1221** P1/M — Add LOD selection with deterministic thresholds and hysteresis.
+- [ ] **RM-1222** P2/M — Add occlusion culling or coarse visibility for dense scenes.
+- [ ] **RM-1223** P1/H — Add shadow-map rendering with cascades and per-light controls.
+- [ ] **RM-1224** P1/M — Add transparency modes, premultiplication rules, and sorting diagnostics.
+- [ ] **RM-1225** P2/H — Add a post-processing graph for bloom, DOF, motion blur, grading, and effects.
+- [ ] **RM-1226** P1/M — Add frame readback and PNG capture through the same renderer used for final output.
+- [ ] **RM-1227** P1/M — Add frame pacing and presentation behavior for the editor and web runtime.
+- [ ] **RM-1228** P1/M — Add limit-aware fallbacks for texture size, bind groups, storage buffers, and samples.
+- [ ] **RM-1229** P1/M — Add a capability report with adapter, backend, driver, limits, and selected features.
+- [ ] **RM-1230** P1/M — Add headless render mode with no display dependency.
+- [ ] **RM-1231** P1/M — Add HTML canvas and offscreen-canvas rendering for the web runtime.
+- [ ] **RM-1232** P2/M — Add worker-based rendering or frame production where browser APIs allow it.
+- [ ] **RM-1233** P1/H — Add Three.js parity fixtures for scene, camera, lights, meshes, materials, and animation.
+- [ ] **RM-1234** P2/M — Add a migration bridge that converts common Three.js scene descriptions into RMScript.
+- [ ] **RM-1235** P1/M — Add bounds and ray-picking behavior compatible with expected scene interactions.
+- [ ] **RM-1236** P1/M — Add animation and skinning parity checks against imported glTF fixtures.
+- [ ] **RM-1237** P1/M — Add morph-target parity checks and blend-weight validation.
+- [ ] **RM-1238** P1/M — Add material and texture parity checks for color, alpha, and lighting response.
+- [ ] **RM-1239** P1/M — Add camera and projection parity checks for perspective and orthographic views.
+- [ ] **RM-1240** P1/M — Add light and shadow parity checks with documented intentional differences.
+- [ ] **RM-1241** P2/M — Add renderer benchmarks for scene load, draw calls, frame time, and memory.
+- [ ] **RM-1242** P1/M — Add deterministic frame hashes for fixed scenes and settings.
+- [ ] **RM-1243** P1/M — Add shader compiler error reporting with source spans and pass context.
+- [ ] **RM-1244** P2/M — Add shader hot reload in development without changing final builds.
+- [ ] **RM-1245** P2/M — Add render graph visualization and pass timing diagnostics.
+- [ ] **RM-1246** P1/M — Add regression tests for culling, sorting, shadows, transparency, and readback.
+- [ ] **RM-1247** P1/M — Add renderer documentation covering backends, limits, and quality tiers.
+- [ ] **RM-1248** P2/M — Add a compatibility matrix for native, WebGPU, and WebGL2 feature levels.
+- [ ] **RM-1249** P1/H — Add a Three.js-style product-scene acceptance demo rebuilt in RMScript.
+- [ ] **RM-1250** P0/M — Define the renderer contract and reject unsupported combinations explicitly.

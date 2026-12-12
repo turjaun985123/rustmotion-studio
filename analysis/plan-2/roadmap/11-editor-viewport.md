@@ -1,0 +1,54 @@
+# 11 — Editor Viewport & Direct Manipulation
+
+Range: RM-1501 to RM-1550. Goal: make the viewport a real 3D production surface, not a static preview or a thin WebGL demo.
+
+- [ ] **RM-1501** P0/H — Define a viewport architecture that consumes session state and never forks the scene model.
+- [ ] **RM-1502** P1/H — Add orbit, pan, zoom, dolly, and zoom-to-cursor camera controls.
+- [ ] **RM-1503** P1/M — Add perspective and orthographic view modes with smooth switching.
+- [ ] **RM-1504** P1/M — Add frame-selected, frame-all, focus, and camera-bookmark commands.
+- [ ] **RM-1505** P1/M — Add configurable pivot modes for selection center, world origin, and cursor.
+- [ ] **RM-1506** P1/H — Add translate, rotate, and scale gizmos for local, parent, and world spaces.
+- [ ] **RM-1507** P1/M — Add grid, angle, vertex, surface, and frame snapping.
+- [ ] **RM-1508** P1/M — Add exact numeric transform entry and copy/paste of transform values.
+- [ ] **RM-1509** P1/H — Add click, shift-click, marquee, region, and filtered selection.
+- [ ] **RM-1510** P1/H — Add picking with stable node IDs and clear selection feedback.
+- [ ] **RM-1511** P1/M — Add isolate, hide, show, lock, and solo operations.
+- [ ] **RM-1512** P1/M — Add wireframe, shaded, material, and rendered viewport modes.
+- [ ] **RM-1513** P2/M — Add normalized, tangent, UV, and material-channel debug views.
+- [ ] **RM-1514** P2/M — Add bone, joint, IK-target, and skin-weight overlays.
+- [ ] **RM-1515** P2/M — Add collider, contact, constraint, and particle debug overlays.
+- [ ] **RM-1516** P2/M — Add light, shadow, probe, and environment visualization.
+- [ ] **RM-1517** P2/M — Add depth, normals, alpha, object-ID, and motion-vector passes.
+- [ ] **RM-1518** P1/M — Add safe-area and aspect-ratio overlays for production framing.
+- [ ] **RM-1519** P1/M — Add grid, origin, axes, and measurement helpers.
+- [ ] **RM-1520** P1/M — Add deterministic playback and scrubbing from the viewport.
+- [ ] **RM-1521** P1/H — Synchronize playhead, selection, active camera, and timeline across panels.
+- [ ] **RM-1522** P2/M — Add multi-view layouts for camera, perspective, top, front, and side.
+- [ ] **RM-1523** P1/M — Add high-DPI rendering, resize handling, and correct pointer mapping.
+- [ ] **RM-1524** P1/M — Add keyboard-first navigation and configurable shortcuts.
+- [ ] **RM-1525** P2/M — Add optional pen and touch manipulation without degrading desktop precision.
+- [ ] **RM-1526** P1/M — Add a viewport performance overlay for frame time, draw calls, and memory.
+- [ ] **RM-1527** P2/M — Add scene statistics for nodes, triangles, bones, textures, and particles.
+- [ ] **RM-1528** P1/H — Add selection highlighting that works with outlines, transparency, and occlusion.
+- [ ] **RM-1529** P2/M — Add focus modes that hide unrelated overlays during close inspection.
+- [ ] **RM-1530** P1/M — Add agent-presence indicators showing selected entities and active commands.
+- [ ] **RM-1531** P2/M — Add preview-quality controls for blocking, animation review, and lighting review.
+- [ ] **RM-1532** P2/M — Add camera bookmarks and shot-specific viewport restoration.
+- [ ] **RM-1533** P1/M — Add viewport snapshots with metadata for review and regression.
+- [ ] **RM-1534** P2/M — Add A/B comparison against a render or reference frame.
+- [ ] **RM-1535** P1/M — Add selection transforms that validate and undo through session commands.
+- [ ] **RM-1536** P2/M — Add drag-and-drop placement from the asset browser into the viewport.
+- [ ] **RM-1537** P2/M — Add surface placement and ground snapping for props and characters.
+- [ ] **RM-1538** P2/M — Add camera framing helpers for character and product shots.
+- [ ] **RM-1539** P1/M — Add viewport tests for camera math, picking, selection, and gizmos.
+- [ ] **RM-1540** P2/M — Add golden viewport screenshots for core interaction states.
+- [ ] **RM-1541** P2/M — Add performance tests for dense scenes and many overlays.
+- [ ] **RM-1542** P1/M — Add viewport documentation with controls and coordinate conventions.
+- [ ] **RM-1543** P2/M — Add a first-run viewport tour for new users.
+- [ ] **RM-1544** P2/M — Add a 3D blocking acceptance scene with camera and character manipulation.
+- [ ] **RM-1545** P1/M — Add error states for unsupported renderer features without blanking the viewport.
+- [ ] **RM-1546** P2/M — Add configurable viewport background, grid, and lighting preview.
+- [ ] **RM-1547** P2/M — Add measurement tools for distance, angle, and bounds.
+- [ ] **RM-1548** P2/M — Add region-of-interest preview rendering from the viewport.
+- [ ] **RM-1549** P2/M — Add viewport state persistence without polluting project data.
+- [ ] **RM-1550** P0/M — Define viewport invariants and performance budgets.

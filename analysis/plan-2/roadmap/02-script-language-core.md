@@ -1,0 +1,54 @@
+# 02 — RMScript Language Core
+
+Range: RM-1051 to RM-1100. Goal: define a purpose-built, deterministic scripting language for scene construction, behavior, animation, and production logic.
+
+- [ ] **RM-1051** P0/H — Publish an RMScript language specification covering syntax, semantics, determinism, and compatibility.
+- [ ] **RM-1052** P0/M — Implement a Unicode-aware lexer with precise source spans and stable token kinds.
+- [ ] **RM-1053** P0/H — Implement a recursive-descent parser with recovery-friendly diagnostics.
+- [ ] **RM-1054** P1/M — Define an editor-inspectable AST with stable node IDs and source ranges.
+- [ ] **RM-1055** P0/M — Preserve doc comments and source spans through compilation for tooling and error reporting.
+- [ ] **RM-1056** P1/M — Define comment, identifier, and keyword rules that remain readable for Bangla and mixed-language projects.
+- [ ] **RM-1057** P1/M — Add numeric, boolean, string, vector, quaternion, color, and duration literals.
+- [ ] **RM-1058** P1/M — Use explicit numeric types for frame, time, angle, length, and scalar values to prevent unit errors.
+- [ ] **RM-1059** P1/M — Add multiline strings, escapes, interpolation, and safe formatting.
+- [ ] **RM-1060** P1/M — Add nullable and optional values with explicit absence handling.
+- [ ] **RM-1061** P1/M — Add vector and matrix primitives with swizzles, dot, cross, normalize, and interpolation helpers.
+- [ ] **RM-1062** P1/H — Add quaternion primitives with shortest-path interpolation and coordinate-space metadata.
+- [ ] **RM-1063** P1/M — Add color values with explicit color-space and alpha semantics.
+- [ ] **RM-1064** P1/H — Add records and component definitions with named fields and defaults.
+- [ ] **RM-1065** P1/M — Add arrays, maps, sets, and deterministic iteration order.
+- [ ] **RM-1066** P1/M — Add enums and tagged unions for scene events, materials, and animation states.
+- [ ] **RM-1067** P2/M — Add pattern matching over enums, optionals, and tagged values.
+- [ ] **RM-1068** P0/H — Add functions with typed parameters, return values, and explicit purity where useful.
+- [ ] **RM-1069** P2/M — Add closures with deterministic capture and lifetime rules.
+- [ ] **RM-1070** P1/H — Add modules, imports, exports, and package boundaries.
+- [ ] **RM-1071** P1/M — Add visibility controls for project, package, and editor-only APIs.
+- [ ] **RM-1072** P1/H — Add type inference that keeps generated scripts readable and editor-friendly.
+- [ ] **RM-1073** P2/H — Add generics or constrained type parameters for reusable scene functions.
+- [ ] **RM-1074** P2/M — Add interfaces or traits for swappable behaviors, render hooks, and asset providers.
+- [ ] **RM-1075** P1/M — Add structured error values distinct from runtime faults.
+- [ ] **RM-1076** P1/M — Add result propagation and explicit handling that the compiler can check.
+- [ ] **RM-1077** P1/M — Add safe optional chaining and required-value assertions with useful diagnostics.
+- [ ] **RM-1078** P1/M — Define mutability rules for scene state, local state, and shared component state.
+- [ ] **RM-1079** P1/M — Add blocks, conditionals, loops, and early returns with predictable scoping.
+- [ ] **RM-1080** P2/M — Add comprehensions for building collections and node batches.
+- [ ] **RM-1081** P2/H — Add state blocks with explicit initialization, update, and teardown semantics.
+- [ ] **RM-1082** P1/H — Add lifecycle hooks for scene start, frame update, pause, resume, and destroy.
+- [ ] **RM-1083** P1/H — Add signals and events for interaction, animation cues, and production markers.
+- [ ] **RM-1084** P2/M — Add deterministic timers and scheduling primitives tied to the scene clock.
+- [ ] **RM-1085** P0/M — Add seeded random APIs with explicit stream separation and reproducibility tests.
+- [ ] **RM-1086** P1/M — Add a math library covering interpolation, easing, noise, geometry helpers, and angle wrapping.
+- [ ] **RM-1087** P1/M — Add string formatting, number formatting, and locale-aware display helpers.
+- [ ] **RM-1088** P2/M — Add collection utilities such as map, filter, fold, group, sort, and stable lookup.
+- [ ] **RM-1089** P1/M — Add JSON and data-table APIs with schema validation and deterministic ordering.
+- [ ] **RM-1090** P1/H — Add typed asset handles that cannot be confused with scene or node handles.
+- [ ] **RM-1091** P1/H — Add typed scene, node, component, and prefab handles with stable identity checks.
+- [ ] **RM-1092** P1/H — Add transform APIs for local/world space, parent changes, and batch updates.
+- [ ] **RM-1093** P1/H — Add animation APIs for clips, curves, state machines, and timeline events.
+- [ ] **RM-1094** P1/H — Add rig APIs for bones, poses, constraints, skin weights, and IK targets.
+- [ ] **RM-1095** P1/H — Add material, texture, light, and camera APIs with capability-aware validation.
+- [ ] **RM-1096** P2/M — Add editor UI extension APIs only through a capability-scoped boundary.
+- [ ] **RM-1097** P2/M — Add declarative scene factories that can be instantiated, overridden, and diffed.
+- [ ] **RM-1098** P1/M — Add compile-time constants and validated expressions for reusable production settings.
+- [ ] **RM-1099** P2/M — Add reflection and documentation metadata for generated API references.
+- [ ] **RM-1100** P0/M — Add formatter, linter, and language tests so RMScript remains maintainable as it grows.

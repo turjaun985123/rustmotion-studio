@@ -1,0 +1,54 @@
+# 09 — Character Animation, IK, Retargeting & Facial
+
+Range: RM-1401 to RM-1450. Goal: make characters act, speak, look, and move credibly in agent-directed productions.
+
+- [ ] **RM-1401** P1/H — Add a locomotion clip set with idle, walk, run, turn, and stop states.
+- [ ] **RM-1402** P1/H — Add a character state machine with movement, gesture, dialogue, and interaction states.
+- [ ] **RM-1403** P2/H — Add blend spaces driven by speed, direction, emotion, or intensity.
+- [ ] **RM-1404** P1/M — Add root-motion application with in-place and world-motion options.
+- [ ] **RM-1405** P2/H — Add foot-planting correction for uneven ground and retargeted motion.
+- [ ] **RM-1406** P2/M — Add arm and hand IK targets for gestures and prop interaction.
+- [ ] **RM-1407** P2/M — Add reusable gesture clips for pointing, explaining, waving, and thinking.
+- [ ] **RM-1408** P2/M — Add interaction anchors for handshakes, pickups, doors, and marked targets.
+- [ ] **RM-1409** P2/M — Add prop attachment with grip poses and parent switching.
+- [ ] **RM-1410** P1/H — Add facial blend-shape channels with validated ranges and default poses.
+- [ ] **RM-1411** P1/H — Add viseme mapping from phonemes or subtitle timing to mouth shapes.
+- [ ] **RM-1412** P2/H — Add lip-sync workflows driven by audio analysis or explicit timing.
+- [ ] **RM-1413** P2/M — Add eye tracking and look-at coordination with head and camera.
+- [ ] **RM-1414** P2/M — Add blink and saccade procedural layers with deterministic timing.
+- [ ] **RM-1415** P2/M — Add micro-expression and emotion layers that can be blended and keyframed.
+- [ ] **RM-1416** P1/M — Add dialogue timing tracks linking text, audio, visemes, and gestures.
+- [ ] **RM-1417** P2/H — Add crowd animation with per-instance phase, clip, and appearance variation.
+- [ ] **RM-1418** P2/M — Add character LODs for rig, mesh, animation, and facial detail.
+- [ ] **RM-1419** P1/M — Add animation compression with documented quality and determinism tradeoffs.
+- [ ] **RM-1420** P2/H — Add retarget profiles for locomotion, upper body, gestures, and facial motion.
+- [ ] **RM-1421** P1/M — Import character animations with source metadata and compatibility reports.
+- [ ] **RM-1422** P1/M — Export character animations with sampling and rig-mapping metadata.
+- [ ] **RM-1423** P2/M — Add pose libraries and reusable acting beats for blocking scenes.
+- [ ] **RM-1424** P2/M — Add story-beat markers for entrances, exits, turns, and dialogue emphasis.
+- [ ] **RM-1425** P1/M — Add camera-aware acting targets so characters can address the lens or scene partner.
+- [ ] **RM-1426** P2/M — Add optional performance-capture import with cleanup and retarget reports.
+- [ ] **RM-1427** P2/M — Add audio-driven head, jaw, and gesture layers with explicit confidence.
+- [ ] **RM-1428** P2/M — Add subtitle-driven gesture and viseme timing hooks.
+- [ ] **RM-1429** P1/M — Add agent tools to inspect character state, pose, clips, visemes, and IK targets.
+- [ ] **RM-1430** P1/M — Add agent commands for pose changes, gesture assignment, and dialogue blocking.
+- [ ] **RM-1431** P2/M — Add validation for missing bones, unusable clips, bad weights, and facial range errors.
+- [ ] **RM-1432** P1/M — Add tests for retargeting, foot planting, visemes, and clip transitions.
+- [ ] **RM-1433** P2/M — Add golden character scenes for dialogue, locomotion, and prop interaction.
+- [ ] **RM-1434** P1/M — Add performance tests for many characters, bones, morphs, and facial channels.
+- [ ] **RM-1435** P1/M — Add documentation for character animation, facial rigs, and retargeting.
+- [ ] **RM-1436** P2/M — Add a tutorial for building a speaking explainer character.
+- [ ] **RM-1437** P2/M — Add an acceptance scene where a character walks, speaks, gestures, and looks at camera.
+- [ ] **RM-1438** P1/M — Add facial rig and viseme health checks to preflight.
+- [ ] **RM-1439** P2/M — Add jaw and mouth-shape synchronization diagnostics.
+- [ ] **RM-1440** P2/M — Add eye-contact and head-aim validation for dialogue shots.
+- [ ] **RM-1441** P2/M — Add social-media character presets with framing, gestures, and subtitle styles.
+- [ ] **RM-1442** P2/M — Add character variants that share rig and clips while changing materials and proportions.
+- [ ] **RM-1443** P2/M — Add accessory and hair secondary motion hooks.
+- [ ] **RM-1444** P2/M — Add contact-shadow and ground-contact controls for characters.
+- [ ] **RM-1445** P2/M — Add character export validation for skinning, morphs, and animation packs.
+- [ ] **RM-1446** P2/M — Add localized dialogue and gesture variants without duplicating the rig.
+- [ ] **RM-1447** P1/M — Add character animation regression fixtures to the release checklist.
+- [ ] **RM-1448** P2/M — Add a reusable dialogue scene template with two characters and alternating cameras.
+- [ ] **RM-1449** P2/M — Add agent-readable acting notes and scene intent metadata.
+- [ ] **RM-1450** P0/M — Document character-animation invariants and failure modes.

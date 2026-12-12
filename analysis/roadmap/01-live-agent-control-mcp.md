@@ -1,0 +1,54 @@
+# Workstream 01 — Live Agent Control and MCP
+
+Range: RM-0001 to RM-0050. Goal: an agent can drive a real, inspectable, reversible RustMotion session.
+
+- [ ] **RM-0001** P0/M — Create the `rm-mcp` crate and `rustmotion-mcp` binary.
+- [ ] **RM-0002** P0/M — Implement local stdio JSON-RPC transport with newline-delimited frames.
+- [ ] **RM-0003** P0/S — Implement the MCP `initialize` handshake and server capabilities.
+- [ ] **RM-0004** P0/S — Implement `tools/list` with versioned input schemas.
+- [ ] **RM-0005** P0/S — Implement `tools/call` with structured success and error results.
+- [ ] **RM-0006** P1/M — Implement MCP resources for session, project, timeline, and validation.
+- [ ] **RM-0007** P0/M — Define a session model with project, dirty state, undo, redo, playhead, and selection.
+- [ ] **RM-0008** P0/S — Add `project_open` for a directory or `.ron` file.
+- [ ] **RM-0009** P0/S — Add `project_create` with safe non-empty-directory refusal.
+- [ ] **RM-0010** P0/S — Add `project_state` with summary and full modes.
+- [ ] **RM-0011** P0/S — Add `project_validate` returning structural and asset diagnostics.
+- [ ] **RM-0012** P0/S — Add `edit_apply` using the existing typed `Edit` contract.
+- [ ] **RM-0013** P0/M — Add `edit_apply_batch` with atomic all-or-nothing validation.
+- [ ] **RM-0014** P0/S — Add `undo` and expose history depth.
+- [ ] **RM-0015** P0/S — Add `redo` and clear redo on new edits.
+- [ ] **RM-0016** P0/S — Add `project_save` with atomic write and read-back verification.
+- [ ] **RM-0017** P0/S — Add `project_save_as` with explicit asset-copy policy.
+- [ ] **RM-0018** P0/M — Add `preview_frame` returning an MCP image block and metadata.
+- [ ] **RM-0019** P0/M — Add a cancellable preview job for scrubbing and iteration.
+- [ ] **RM-0020** P0/S — Add `preview_cancel` and job cancellation semantics.
+- [ ] **RM-0021** P1/M — Add `render_frames` with frame range, output directory, and job ID.
+- [ ] **RM-0022** P1/M — Add `export_mp4` as an asynchronous job with quality and keep-frames options.
+- [ ] **RM-0023** P0/S — Add `job_status` with stage, frame, total, and elapsed time.
+- [ ] **RM-0024** P0/M — Emit `rustmotion/job_progress` notifications with monotonic sequence numbers.
+- [ ] **RM-0025** P0/S — Return structured error codes, hints, and machine-readable details.
+- [ ] **RM-0026** P0/M — Enforce a workspace-root allowlist for every file operation.
+- [ ] **RM-0027** P0/M — Write an append-only audit log for every tool call and result.
+- [ ] **RM-0028** P0/M — Add read/write/export capability scopes per session.
+- [ ] **RM-0029** P0/S — Add `selection_set` for objects, characters, clips, layers, and cues.
+- [ ] **RM-0030** P0/S — Add `playhead_set` and validated frame seeking.
+- [ ] **RM-0031** P0/S — Add `scene_summary` with objects, characters, tracks, and counts.
+- [ ] **RM-0032** P0/S — Add `timeline_summary` with clips, durations, and overlap warnings.
+- [ ] **RM-0033** P1/M — Add `asset_list` with type, existence, size, and content hash.
+- [ ] **RM-0034** P1/S — Add `asset_inspect` for glTF/GLB manifests.
+- [ ] **RM-0035** P1/S — Add `examples_list` for discovering bundled projects.
+- [ ] **RM-0036** P1/S — Add `subtitles_export` for SRT, VTT, and JSON.
+- [ ] **RM-0037** P1/S — Add `audio_mix` to produce a deterministic WAV.
+- [ ] **RM-0038** P2/M — Add `audio_analyze` with peak, RMS, clipping, and loudness metrics.
+- [ ] **RM-0039** P1/L — Add a loopback event bridge so the editor and MCP share one session state.
+- [ ] **RM-0040** P1/L — Synchronize webview selection, playhead, and dirty state through the bridge.
+- [ ] **RM-0041** P1/M — Add an MCP conformance client that drives all three example projects.
+- [ ] **RM-0042** P1/M — Add an MCP smoke-test job to CI.
+- [ ] **RM-0043** P2/M — Add tool schema versioning and deprecation metadata.
+- [ ] **RM-0044** P2/M — Add resource templates for assets and render manifests.
+- [ ] **RM-0045** P2/S — Add clean server lifecycle, shutdown, and stale-session cleanup.
+- [ ] **RM-0046** P2/M — Support multiple named sessions in one MCP process.
+- [ ] **RM-0047** P2/L — Persist session journals for crash recovery and replay.
+- [ ] **RM-0048** P2/M — Add human approval gates for destructive or external actions.
+- [ ] **RM-0049** P3/L — Add authenticated loopback HTTP MCP transport.
+- [ ] **RM-0050** P3/M — Add an MCP observability dashboard for sessions, jobs, and errors.

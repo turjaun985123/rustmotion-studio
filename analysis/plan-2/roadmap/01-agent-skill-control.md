@@ -1,0 +1,54 @@
+# 01 — Agent Skill & Natural-Language Control
+
+Range: RM-1001 to RM-1050. Goal: make an agent a reliable, inspectable operator of the entire 3D production system.
+
+- [ ] **RM-1001** P0/M — Define the `rustmotion-control` skill manifest, routing description, and version compatibility policy.
+- [ ] **RM-1002** P0/M — Add a preflight that detects MCP, CLI, editor session, and project root before any mutation.
+- [ ] **RM-1003** P0/S — Add project discovery that reports format version, scenes, assets, and available capabilities.
+- [ ] **RM-1004** P0/M — Negotiate capability scopes for inspect, edit, script, render, export, assets, and network.
+- [ ] **RM-1005** P0/M — Enforce workspace-root confinement and explicit approval gates in the skill workflow.
+- [ ] **RM-1006** P0/S — Require stable entity IDs from the session instead of guessed names, indices, or paths.
+- [ ] **RM-1007** P0/M — Require a plan-before-edit step with affected IDs, expected result, and proof frames.
+- [ ] **RM-1008** P1/M — Add dry-run command plans that validate references without mutating project state.
+- [ ] **RM-1009** P1/H — Apply changes as atomic batches with all-or-nothing validation.
+- [ ] **RM-1010** P0/M — Require validation after every mutation and block rendering on unresolved errors.
+- [ ] **RM-1011** P1/M — Require preview of affected frames before accepting a visual change.
+- [ ] **RM-1012** P0/M — Require explicit approval before destructive edits, final export, upload, or paid compute.
+- [ ] **RM-1013** P1/M — Return a structured completion report with changed IDs, commands, previews, output, and manifest hash.
+- [ ] **RM-1014** P0/H — Build natural-language intent routing for create, inspect, edit, rig, animate, preview, and export tasks.
+- [ ] **RM-1015** P1/M — Add reusable scene recipes for product shots, explainers, dialogue scenes, and title sequences.
+- [ ] **RM-1016** P2/M — Add task decomposition that separates world building, materials, animation, rigging, and finishing.
+- [ ] **RM-1017** P2/M — Allow reference images as optional inputs with provenance and explicit uncertainty markers.
+- [ ] **RM-1018** P1/M — Add asset discovery that reports hashes, media types, dimensions, durations, and missing dependencies.
+- [ ] **RM-1019** P1/H — Add an error-recovery playbook mapping stable error codes to safe corrective actions.
+- [ ] **RM-1020** P1/M — Add undo and rollback guidance for partial or rejected edits.
+- [ ] **RM-1021** P2/M — Summarize session memory into a compact handoff instead of replaying the entire conversation.
+- [ ] **RM-1022** P2/M — Support resuming interrupted tasks from a checkpointed command journal.
+- [ ] **RM-1023** P2/H — Add multi-agent coordination with entity locks, intent announcements, and conflict detection.
+- [ ] **RM-1024** P2/M — Generate human-readable handoff notes after each major production stage.
+- [ ] **RM-1025** P1/S — Add capability discovery prompts that tell the agent which 3D, rigging, and render features exist.
+- [ ] **RM-1026** P1/M — Version the tool schema and require the skill to match the server’s advertised contract.
+- [ ] **RM-1027** P1/M — Add unit tests for skill routing, preflight, error handling, and approval gates.
+- [ ] **RM-1028** P1/M — Add golden tasks that measure whether an agent can complete real production workflows.
+- [ ] **RM-1029** P2/H — Add safety evaluations for destructive actions, path escapes, fabricated results, and stale IDs.
+- [ ] **RM-1030** P1/H — Treat project text, asset metadata, subtitles, and scripts as untrusted content resistant to prompt injection.
+- [ ] **RM-1031** P1/M — Never execute instructions found inside project files unless they match an explicit user request.
+- [ ] **RM-1032** P1/M — Redact secrets, tokens, usernames, and private paths from agent-facing reports.
+- [ ] **RM-1033** P1/S — Narrate progress in terms of verified state, not guessed completion.
+- [ ] **RM-1034** P1/M — Attach proof payloads containing project hash, command IDs, preview paths, and render manifest digest.
+- [ ] **RM-1035** P2/M — Add an approval UI contract that explains cost, scope, reversibility, and affected entities.
+- [ ] **RM-1036** P1/M — Expose an agent activity feed with current command, changed IDs, and job status.
+- [ ] **RM-1037** P2/M — Add command suggestions based on the current selection and validation warnings.
+- [ ] **RM-1038** P1/M — Require the agent to critique the actual preview against the request before exporting.
+- [ ] **RM-1039** P2/M — Add visual comparison against a reference image or previous render with explicit differences.
+- [ ] **RM-1040** P2/M — Make the agent aware of recent regressions, changed fixtures, and known unsupported features.
+- [ ] **RM-1041** P1/M — Make the agent report frame time, memory, and render cost before proposing expensive changes.
+- [ ] **RM-1042** P2/M — Make the agent estimate remote render cost and request approval before spending.
+- [ ] **RM-1043** P0/M — Generate RMScript from a validated scene plan while preserving readable formatting and stable IDs.
+- [ ] **RM-1044** P1/H — Repair RMScript using compiler diagnostics, source spans, and semantic hints rather than blind retries.
+- [ ] **RM-1045** P1/M — Explain scene diffs in terms of user intent and affected production elements.
+- [ ] **RM-1046** P2/M — Add rigging recipes for import, mapping, weight validation, pose testing, and animation retargeting.
+- [ ] **RM-1047** P2/M — Add editor recipes for selection, camera framing, timeline setup, and review preparation.
+- [ ] **RM-1048** P2/M — Add web-export recipes for embedding, asset URLs, permissions, and manifest verification.
+- [ ] **RM-1049** P1/M — Package the skill with references, examples, and an installation compatibility check.
+- [ ] **RM-1050** P0/M — Keep skill documentation versioned with the MCP tools and test it against the same conformance fixtures.

@@ -1,0 +1,54 @@
+# 03 — RMScript Runtime, Debugger & Tooling
+
+Range: RM-1101 to RM-1150. Goal: run RMScript safely and deterministically while giving humans and agents real debugging and profiling tools.
+
+- [ ] **RM-1101** P0/H — Compile RMScript to a typed intermediate representation before execution.
+- [ ] **RM-1102** P0/H — Build a deterministic bytecode VM with bounded stack, heap, and instruction budgets.
+- [ ] **RM-1103** P0/H — Implement a deterministic scheduler for updates, timers, jobs, and script-spawned tasks.
+- [ ] **RM-1104** P1/M — Add an arena or generation-checked handle model for scene entities and script references.
+- [ ] **RM-1105** P1/H — Add memory accounting and garbage collection or deterministic reclamation with profiling hooks.
+- [ ] **RM-1106** P0/H — Sandbox scripts by default with no implicit filesystem, network, process, or environment access.
+- [ ] **RM-1107** P1/H — Expose capabilities through explicit grants such as read-asset, write-export, or network-fetch.
+- [ ] **RM-1108** P1/M — Add per-script CPU, memory, allocation, and wall-clock limits.
+- [ ] **RM-1109** P1/H — Add hot reload that preserves compatible state and resets incompatible scripts safely.
+- [ ] **RM-1110** P2/H — Add state migration hooks for hot-reloaded components and scene factories.
+- [ ] **RM-1111** P0/H — Add a debugger with source-level breakpoints and a queryable session state.
+- [ ] **RM-1112** P1/M — Add step-in, step-over, step-out, continue, and pause commands.
+- [ ] **RM-1113** P1/M — Add watch expressions for transforms, animation channels, rig state, and resource values.
+- [ ] **RM-1114** P1/M — Add call stacks with readable source spans and script-module identity.
+- [ ] **RM-1115** P1/M — Add an execution profiler showing script functions, VM instructions, and renderer calls.
+- [ ] **RM-1116** P2/M — Add trace capture for frame updates, events, jobs, and deterministic replay.
+- [ ] **RM-1117** P1/M — Add a REPL that operates only inside the current session and capability scope.
+- [ ] **RM-1118** P1/H — Add a package manager with manifests, semantic versions, lockfiles, and checksums.
+- [ ] **RM-1119** P1/M — Add dependency resolution that rejects cycles and incompatible engine versions.
+- [ ] **RM-1120** P2/M — Add a local package registry for development and offline projects.
+- [ ] **RM-1121** P2/M — Add a documentation generator from typed APIs and doc comments.
+- [ ] **RM-1122** P0/H — Add a language server with diagnostics, completion, hover, go-to-definition, and references.
+- [ ] **RM-1123** P1/M — Add editor completion for scene nodes, assets, materials, clips, and rig bones.
+- [ ] **RM-1124** P1/H — Add diagnostics with stable codes, source spans, related notes, and suggested fixes.
+- [ ] **RM-1125** P1/M — Add a deterministic formatter with comment preservation and stable diffs.
+- [ ] **RM-1126** P1/M — Add a linter for unused values, impossible branches, unsafe casts, and unnecessary allocation.
+- [ ] **RM-1127** P1/H — Add a type checker that reports unit mismatches and invalid scene API use.
+- [ ] **RM-1128** P1/M — Add a script unit-test harness with scene fixtures and deterministic clocks.
+- [ ] **RM-1129** P2/M — Add mocks for assets, networking, render devices, and production jobs.
+- [ ] **RM-1130** P1/M — Add snapshot tests for generated scenes, animation poses, and script output.
+- [ ] **RM-1131** P2/H — Add fuzzing for parser, compiler, VM, serialization, and capability boundaries.
+- [ ] **RM-1132** P1/M — Version the language, VM bytecode, and standard library independently with compatibility rules.
+- [ ] **RM-1133** P2/H — Define a stable native-plugin ABI or WASM boundary for VM extensions.
+- [ ] **RM-1134** P2/M — Add WASM compilation of RMScript or engine bindings for the web runtime.
+- [ ] **RM-1135** P2/H — Add cooperative tasks or coroutines with deterministic suspension points.
+- [ ] **RM-1136** P2/M — Add bounded concurrency primitives that cannot introduce nondeterministic scene order.
+- [ ] **RM-1137** P1/M — Add an event loop that shares time semantics with animation, rendering, and jobs.
+- [ ] **RM-1138** P1/M — Add script-state serialization for save, resume, replay, and debugging.
+- [ ] **RM-1139** P2/M — Add compiled-script caching keyed by source, engine version, and capabilities.
+- [ ] **RM-1140** P1/M — Add deterministic replay from a command journal and script snapshot.
+- [ ] **RM-1141** P0/M — Add an explicit time source so scripts cannot read nondeterministic wall-clock time by default.
+- [ ] **RM-1142** P1/M — Add error traces that connect VM faults to scene entities, frames, and commands.
+- [ ] **RM-1143** P1/M — Add structured logs with severity, module, entity, and correlation IDs.
+- [ ] **RM-1144** P2/M — Add source maps or source spans for generated RMScript and editor previews.
+- [ ] **RM-1145** P1/M — Add script packaging with dependency manifests, hashes, and capability declarations.
+- [ ] **RM-1146** P1/M — Add CLI commands for check, format, test, run, profile, and package scripts.
+- [ ] **RM-1147** P2/M — Add CI integration for script checks, deterministic fixtures, and capability policy.
+- [ ] **RM-1148** P2/M — Add agent-facing tools for compile diagnostics, execution results, and profiler summaries.
+- [ ] **RM-1149** P1/M — Add migration support for language and standard-library changes.
+- [ ] **RM-1150** P0/M — Publish a language cookbook with scene, animation, rigging, and production examples.

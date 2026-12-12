@@ -1,0 +1,54 @@
+# 07 — Animation, Curves, Timeline & State Machines
+
+Range: RM-1301 to RM-1350. Goal: unify authored, procedural, and state-driven motion in one deterministic timeline model.
+
+- [ ] **RM-1301** P0/H — Define a unified animation model for scenes, nodes, materials, cameras, rigs, and effects.
+- [ ] **RM-1302** P1/M — Add scalar, vector, quaternion, color, boolean, and discrete track types.
+- [ ] **RM-1303** P1/H — Add keyframes with stable IDs, time values, interpolation, and tangent metadata.
+- [ ] **RM-1304** P1/M — Support stepped, linear, cubic, and bezier interpolation across native and web.
+- [ ] **RM-1305** P1/H — Add editable bezier handles with broken, aligned, and automatic tangent modes.
+- [ ] **RM-1306** P1/H — Add a curve editor model with multi-track selection, normalization, and zoom-independent editing.
+- [ ] **RM-1307** P1/M — Add reusable easing presets and curve assets.
+- [ ] **RM-1308** P2/H — Add animation layers with replace, add, multiply, and mask modes.
+- [ ] **RM-1309** P2/M — Add additive clips for breathing, secondary motion, and procedural overlays.
+- [ ] **RM-1310** P1/H — Add named clips with ranges, loop modes, events, and ownership.
+- [ ] **RM-1311** P2/H — Add blend trees with weighted clips and deterministic evaluation.
+- [ ] **RM-1312** P2/H — Add state machines with transitions, conditions, and inspectable runtime state.
+- [ ] **RM-1313** P2/M — Add transition interruption, blend duration, and state-change events.
+- [ ] **RM-1314** P1/M — Add cue events for footfalls, dialogue, particles, camera cuts, and scripts.
+- [ ] **RM-1315** P1/M — Add markers, regions, loop points, and named timing anchors.
+- [ ] **RM-1316** P1/M — Add root-motion extraction and application controls.
+- [ ] **RM-1317** P1/H — Add constraints for parent, position, rotation, scale, aim, and look-at.
+- [ ] **RM-1318** P2/H — Add parameter drivers linking speed, distance, audio, or script values to animation.
+- [ ] **RM-1319** P2/M — Add procedural noise, wiggle, spring, and damped secondary motion.
+- [ ] **RM-1320** P1/H — Add timeline tracks for video, audio, subtitles, cameras, effects, and script cues.
+- [ ] **RM-1321** P2/H — Add nested sequences and reusable timeline blocks.
+- [ ] **RM-1322** P1/M — Add shot ranges and camera assignments inside sequences.
+- [ ] **RM-1323** P2/M — Add cut, dissolve, fade, wipe, and match-cut transitions between shots.
+- [ ] **RM-1324** P2/M — Add time-remapping curves for slow motion, ramps, and reverse playback.
+- [ ] **RM-1325** P1/M — Add retiming operations that preserve keyframe intent and audio sync.
+- [ ] **RM-1326** P1/M — Add animation sampling with explicit rates and tolerance.
+- [ ] **RM-1327** P1/M — Add baking with reversible source curves and comparison.
+- [ ] **RM-1328** P1/H — Add animation import from glTF and supported interchange formats.
+- [ ] **RM-1329** P1/M — Add animation export with documented sampling and metadata.
+- [ ] **RM-1330** P1/M — Add loop validation for position, velocity, quaternion, and audio continuity.
+- [ ] **RM-1331** P1/M — Add sample-accurate audio cue synchronization.
+- [ ] **RM-1332** P1/M — Add subtitle and dialogue timing synchronization.
+- [ ] **RM-1333** P2/M — Add RMScript hooks for timeline events and custom behavior.
+- [ ] **RM-1334** P1/M — Add deterministic playback across editor, native render, and web runtime.
+- [ ] **RM-1335** P1/M — Add scrubbing that invalidates only affected animation and render state.
+- [ ] **RM-1336** P1/M — Add playhead, selection, and active-shot synchronization across panels.
+- [ ] **RM-1337** P2/M — Add timeline zoom, fit-range, markers, and playhead-follow behavior.
+- [ ] **RM-1338** P1/M — Add snapping to frames, markers, clip edges, and audio cues.
+- [ ] **RM-1339** P1/M — Add multi-select and batch edits for clips and keyframes.
+- [ ] **RM-1340** P2/M — Add animation thumbnails and pose previews for quick review.
+- [ ] **RM-1341** P1/M — Add agent queries for tracks, clips, keyframes, and evaluated values at a frame.
+- [ ] **RM-1342** P1/M — Add agent commands for clip creation, retiming, blending, and event insertion.
+- [ ] **RM-1343** P2/M — Add semantic animation diffs for keyframes, ranges, and transitions.
+- [ ] **RM-1344** P1/M — Add tests for interpolation, blending, looping, retiming, and export.
+- [ ] **RM-1345** P2/M — Add golden animation fixtures with deterministic pose hashes.
+- [ ] **RM-1346** P1/M — Add performance tests for long timelines and dense keyframe data.
+- [ ] **RM-1347** P2/M — Add animation event debugging and timeline diagnostics.
+- [ ] **RM-1348** P1/M — Add documentation for timeline semantics and evaluation order.
+- [ ] **RM-1349** P2/M — Add a 30-second character-and-camera animation acceptance scene.
+- [ ] **RM-1350** P0/M — Define the invariants every timeline mutation must preserve.

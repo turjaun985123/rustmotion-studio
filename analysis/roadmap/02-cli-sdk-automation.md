@@ -1,0 +1,54 @@
+# Workstream 02 — CLI, SDK, and Automation
+
+Range: RM-0051 to RM-0100. Goal: every capability is scriptable, composable, and machine-readable.
+
+- [ ] **RM-0051** P0/L — Extract a shared command registry used by CLI, MCP, and editor.
+- [ ] **RM-0052** P0/S — Add `rustmotion mcp` to launch the MCP server from the main binary.
+- [ ] **RM-0053** P0/M — Add `rustmotion session` for scripted multi-step project sessions.
+- [ ] **RM-0054** P1/L — Add `rustmotion build` for a complete validate-render-mix-encode pipeline.
+- [ ] **RM-0055** P1/M — Add `rustmotion watch` to rebuild affected artifacts on file changes.
+- [ ] **RM-0056** P1/M — Add `rustmotion diff` for semantic project differences.
+- [ ] **RM-0057** P1/M — Add `rustmotion migrate` for project-format upgrades.
+- [ ] **RM-0058** P1/S — Add `rustmotion doctor` for GPU, FFmpeg, font, and asset diagnostics.
+- [ ] **RM-0059** P1/S — Add `rustmotion explain` to translate validation errors into fix guidance.
+- [ ] **RM-0060** P2/M — Add `rustmotion bench` for repeatable render and audio benchmarks.
+- [ ] **RM-0061** P2/S — Add `rustmotion hardware` for adapter, driver, and capability reporting.
+- [ ] **RM-0062** P1/M — Add `rustmotion assets` to inventory all referenced and unreferenced assets.
+- [ ] **RM-0063** P1/S — Add `rustmotion assets verify` for hashes, dimensions, codecs, and licenses.
+- [ ] **RM-0064** P1/M — Add `rustmotion assets relink` for moved project directories.
+- [ ] **RM-0065** P2/S — Add `rustmotion assets hash` for content-addressed manifests.
+- [ ] **RM-0066** P1/M — Add `rustmotion template list` and `instantiate` for starter projects.
+- [ ] **RM-0067** P1/M — Add `rustmotion package` for a portable, hash-verified project archive.
+- [ ] **RM-0068** P1/M — Add `rustmotion unpack` with integrity and traversal checks.
+- [ ] **RM-0069** P2/M — Add `rustmotion publish` to bundle renders, manifests, and review assets.
+- [ ] **RM-0070** P2/M — Add `rustmotion review` to generate a contact sheet and review page.
+- [ ] **RM-0071** P2/S — Add `rustmotion thumbnail` for poster-frame extraction.
+- [ ] **RM-0072** P2/S — Add `rustmotion sprite-sheet` for timeline preview strips.
+- [ ] **RM-0073** P2/S — Add `rustmotion probe` for media metadata inspection.
+- [ ] **RM-0074** P2/M — Add `rustmotion normalize` for loudness normalization.
+- [ ] **RM-0075** P2/M — Add `rustmotion transcode` with delivery presets.
+- [ ] **RM-0076** P2/M — Add `rustmotion captions import` and `export`.
+- [ ] **RM-0077** P1/M — Add `rustmotion lint` for project style, naming, and asset hygiene.
+- [ ] **RM-0078** P1/S — Add `rustmotion fmt` for canonical RON formatting.
+- [ ] **RM-0079** P1/M — Add `rustmotion schema` to export a JSON Schema for the project model.
+- [ ] **RM-0080** P2/M — Add `rustmotion types` to generate TypeScript types from Rust models.
+- [ ] **RM-0081** P2/S — Generate shell completions for Bash, Zsh, Fish, and PowerShell.
+- [ ] **RM-0082** P2/S — Generate man pages from the CLI definition.
+- [ ] **RM-0083** P1/M — Publish a versioned JSON Lines event schema.
+- [ ] **RM-0084** P0/M — Assign stable machine-readable error codes across all crates.
+- [ ] **RM-0085** P1/S — Support `--json` on every command, including failures.
+- [ ] **RM-0086** P1/S — Add `--quiet`, `--verbose`, and `--trace` output levels.
+- [ ] **RM-0087** P1/S — Keep human progress bars separate from JSON agent output.
+- [ ] **RM-0088** P1/S — Handle SIGINT as cancellation with a clean exit and partial-artifact report.
+- [ ] **RM-0089** P1/M — Expand the exit-code taxonomy for jobs, policy, and dependency failures.
+- [ ] **RM-0090** P0/S — Add `--dry-run` to every destructive or expensive command.
+- [ ] **RM-0091** P2/S — Add `--explain` to show the resolved plan before execution.
+- [ ] **RM-0092** P2/S — Add command aliases for common workflows.
+- [ ] **RM-0093** P2/M — Add named configuration profiles for render and delivery settings.
+- [ ] **RM-0094** P2/M — Add per-project configuration with inheritance.
+- [ ] **RM-0095** P2/S — Document every environment variable in one generated reference.
+- [ ] **RM-0096** P1/L — Create an `rm-sdk` crate for typed automation clients.
+- [ ] **RM-0097** P1/M — Add a typed SDK command client with request/response types.
+- [ ] **RM-0098** P1/M — Add an SDK event stream for jobs and validation changes.
+- [ ] **RM-0099** P2/M — Add SDK examples for CI, editor, and agent workflows.
+- [ ] **RM-0100** P2/L — Build a CLI integration-test matrix across platforms and example projects.

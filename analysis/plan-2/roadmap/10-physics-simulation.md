@@ -1,0 +1,54 @@
+# 10 — Physics, Cloth, Hair, Particles & Simulation
+
+Range: RM-1451 to RM-1500. Goal: add deterministic, production-bounded simulation for believable motion without turning the studio into a game engine.
+
+- [ ] **RM-1451** P1/H — Define a simulation model with bodies, colliders, joints, forces, and cache ownership.
+- [ ] **RM-1452** P1/H — Add dynamic, kinematic, and static rigid bodies.
+- [ ] **RM-1453** P1/M — Add sphere, box, capsule, convex, and mesh colliders with approximation reports.
+- [ ] **RM-1454** P1/M — Add broadphase collision detection with deterministic ordering.
+- [ ] **RM-1455** P2/H — Add narrowphase collision and contact generation.
+- [ ] **RM-1456** P2/H — Add an iterative solver with configurable iteration and stabilization budgets.
+- [ ] **RM-1457** P0/H — Use fixed-timestep simulation with deterministic interpolation for rendering.
+- [ ] **RM-1458** P0/H — Define and test determinism across runs, machines, and simulation caches.
+- [ ] **RM-1459** P1/M — Add gravity, damping, friction, restitution, and sleeping controls.
+- [ ] **RM-1460** P2/M — Add continuous collision detection for fast objects.
+- [ ] **RM-1461** P2/H — Add fixed, hinged, ball, and breakable joints.
+- [ ] **RM-1462** P2/M — Add distance and angular constraints for props and rigs.
+- [ ] **RM-1463** P2/H — Add ragdoll simulation and blend-to-animation recovery.
+- [ ] **RM-1464** P2/H — Add cloth simulation with pinned vertices, collision, and caches.
+- [ ] **RM-1465** P2/H — Add hair and strand simulation hooks with bounded strand counts.
+- [ ] **RM-1466** P2/M — Add soft-body and squash-and-stretch approximations.
+- [ ] **RM-1467** P1/H — Add a particle system with emitters, lifetime, forces, curves, and collision.
+- [ ] **RM-1468** P2/M — Add deterministic particle ordering and seed control.
+- [ ] **RM-1469** P2/M — Add destruction, debris, and fracture hooks for stylized effects.
+- [ ] **RM-1470** P2/M — Add wind, turbulence, attractors, and force fields.
+- [ ] **RM-1471** P2/H — Add terrain and ground query support for foot contact and collisions.
+- [ ] **RM-1472** P2/M — Add trigger volumes and simulation events exposed to RMScript.
+- [ ] **RM-1473** P1/M — Add collision layers and mask controls.
+- [ ] **RM-1474** P2/M — Add simulation islands and sleeping for performance.
+- [ ] **RM-1475** P2/H — Add safe multithreaded simulation that preserves deterministic results.
+- [ ] **RM-1476** P1/H — Add simulation caching keyed by scene, forces, seeds, and settings.
+- [ ] **RM-1477** P1/M — Add bake-to-animation and bake-to-cache workflows.
+- [ ] **RM-1478** P2/M — Add deterministic replay from cached simulation state.
+- [ ] **RM-1479** P2/M — Add debug overlays for colliders, contacts, forces, and islands.
+- [ ] **RM-1480** P1/M — Add performance metrics for broadphase, solver, cloth, and particles.
+- [ ] **RM-1481** P1/M — Add unit tests for collisions, joints, and force integration.
+- [ ] **RM-1482** P2/M — Add determinism fixtures for rigid bodies, cloth, and particles.
+- [ ] **RM-1483** P2/M — Add stress tests for large particle counts and dense collisions.
+- [ ] **RM-1484** P1/M — Add agent tools to inspect simulation state and explain active forces.
+- [ ] **RM-1485** P1/M — Add agent commands to create colliders, joints, emitters, and caches.
+- [ ] **RM-1486** P1/M — Integrate simulation with the production timeline and render manifest.
+- [ ] **RM-1487** P2/M — Add simulation export or bake metadata for reproducible renders.
+- [ ] **RM-1488** P1/M — Add documentation for simulation scope, limits, and determinism guarantees.
+- [ ] **RM-1489** P2/M — Add quality presets for interactive preview, review, and final render.
+- [ ] **RM-1490** P2/M — Add low-resource physics settings for software-render environments.
+- [ ] **RM-1491** P1/M — Add hard limits on simulation time, memory, particles, and collision pairs.
+- [ ] **RM-1492** P2/M — Add validation for unsupported collider combinations and unstable rigs.
+- [ ] **RM-1493** P2/M — Add compatibility reporting between native and web simulation backends.
+- [ ] **RM-1494** P1/M — Add a sample falling-prop scene with deterministic replay.
+- [ ] **RM-1495** P2/M — Add a cloth-and-character acceptance scene with cached simulation.
+- [ ] **RM-1496** P2/M — Add a particle title-effect scene with deterministic seeds.
+- [ ] **RM-1497** P1/M — Add simulation debugging to the editor and agent session.
+- [ ] **RM-1498** P2/M — Add simulation performance budgets to preflight.
+- [ ] **RM-1499** P2/M — Add migration support for simulation settings and caches.
+- [ ] **RM-1500** P0/M — Document and test simulation invariants before claiming production support.

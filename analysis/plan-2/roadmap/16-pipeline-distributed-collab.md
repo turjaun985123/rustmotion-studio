@@ -1,0 +1,54 @@
+# 16 — Pipeline, Distributed Rendering & Collaboration
+
+Range: RM-1751 to RM-1800. Goal: operate 3D productions as durable jobs with verification, review, and safe multi-user/multi-agent coordination.
+
+- [ ] **RM-1751** P0/H — Define a durable production job model for scenes, scripts, rigs, renders, exports, and analysis.
+- [ ] **RM-1752** P1/H — Add a queue with priorities, visibility timeouts, fairness, and dead-letter handling.
+- [ ] **RM-1753** P1/H — Add a worker registry with capabilities, versions, health, and capacity.
+- [ ] **RM-1754** P0/H — Add lease-based task assignment with revocation and stale-worker detection.
+- [ ] **RM-1755** P1/H — Add typed retry policies with bounded backoff and failure classification.
+- [ ] **RM-1756** P1/H — Make chunk and artifact commits idempotent by job, task, and digest.
+- [ ] **RM-1757** P1/H — Add local, network, and object-storage artifact backends.
+- [ ] **RM-1758** P2/H — Add content-addressed caching for frames, rigs, animation, simulation, and previews.
+- [ ] **RM-1759** P2/M — Add dependency-aware scheduling for import, simulation, rendering, audio, and encode.
+- [ ] **RM-1760** P1/M — Add resource matching for CPU, memory, GPU, codecs, and software fallback.
+- [ ] **RM-1761** P2/H — Add GPU worker pools with device, driver, and benchmark metadata.
+- [ ] **RM-1762** P1/M — Add priority classes for interactive, review, and batch work.
+- [ ] **RM-1763** P2/M — Add quotas and concurrency limits per project, user, and worker pool.
+- [ ] **RM-1764** P1/M — Add cancellation that revokes leases and preserves verified completed artifacts.
+- [ ] **RM-1765** P1/M — Add progress events for queued, running, failed, and remaining units.
+- [ ] **RM-1766** P1/M — Add centralized logs with job and chunk attribution.
+- [ ] **RM-1767** P2/M — Add cost estimates for CPU, GPU, storage, and egress.
+- [ ] **RM-1768** P2/M — Add budget caps and hard stops for expensive production jobs.
+- [ ] **RM-1769** P2/H — Add multi-tenant isolation for projects, artifacts, caches, and logs.
+- [ ] **RM-1770** P1/H — Add scoped secret injection without leaking credentials into manifests or logs.
+- [ ] **RM-1771** P1/H — Add worker sandboxing and path allowlists.
+- [ ] **RM-1772** P1/M — Add reconciliation for missing, corrupt, duplicate, or orphaned artifacts.
+- [ ] **RM-1773** P1/M — Add deduplication of identical work across jobs.
+- [ ] **RM-1774** P1/H — Add resume from a verified checkpoint after interruption.
+- [ ] **RM-1775** P2/M — Add autoscaling hooks driven by queue depth and projected completion time.
+- [ ] **RM-1776** P1/M — Add observability for latency, throughput, retries, and integrity.
+- [ ] **RM-1777** P2/M — Add audit events for submission, approval, cancellation, access, and deletion.
+- [ ] **RM-1778** P2/M — Add signed webhooks with replay protection.
+- [ ] **RM-1779** P1/M — Add a stable HTTP API for jobs, status, cancellation, and artifacts.
+- [ ] **RM-1780** P1/M — Add MCP tools for submitting and monitoring production jobs.
+- [ ] **RM-1781** P1/H — Add project comments anchored to entities, frames, shots, rigs, and scripts.
+- [ ] **RM-1782** P1/M — Add frame-accurate review annotations with timecode and camera metadata.
+- [ ] **RM-1783** P1/M — Add approval states for shots, scenes, and final deliveries.
+- [ ] **RM-1784** P2/M — Add human and agent presence with current selection and task context.
+- [ ] **RM-1785** P2/H — Add entity locks and intent announcements for concurrent agents.
+- [ ] **RM-1786** P1/H — Add semantic project diffs for scene graphs, scripts, rigs, and animation.
+- [ ] **RM-1787** P2/H — Add three-way merge assistance using stable IDs and explicit conflicts.
+- [ ] **RM-1788** P2/M — Add branches for alternate shots, character variants, and client versions.
+- [ ] **RM-1789** P1/H — Add immutable snapshots with hashes and labels.
+- [ ] **RM-1790** P2/M — Add history timelines for edits, script runs, renders, and approvals.
+- [ ] **RM-1791** P2/M — Add selective restore for scenes, rigs, clips, assets, and parameters.
+- [ ] **RM-1792** P2/M — Add review packages containing video, captions, notes, and manifests.
+- [ ] **RM-1793** P2/M — Add share links with expiry, scope, revocation, and watermark options.
+- [ ] **RM-1794** P2/M — Add notifications for mentions, approvals, failures, and completed jobs.
+- [ ] **RM-1795** P1/M — Add tests for queue, leases, retries, cancellation, and artifact verification.
+- [ ] **RM-1796** P2/M — Add chaos tests for worker loss, duplicate commits, partial uploads, and partitions.
+- [ ] **RM-1797** P1/M — Add operator documentation for scaling, recovery, and security.
+- [ ] **RM-1798** P2/M — Add a production dashboard for jobs, workers, costs, and integrity.
+- [ ] **RM-1799** P2/M — Add a multi-user, multi-agent acceptance production.
+- [ ] **RM-1800** P0/M — Document exactly-once, at-least-once, and best-effort pipeline semantics.

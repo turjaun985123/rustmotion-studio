@@ -1,0 +1,54 @@
+# 14 — Web Runtime, WASM, Embedding & JavaScript Bridge
+
+Range: RM-1651 to RM-1700. Goal: run RustMotion scenes and the editor in the browser without forking the engine or hiding Three.js inside.
+
+- [ ] **RM-1651** P0/H — Define a web runtime architecture that shares the scene, script, animation, and render semantics.
+- [ ] **RM-1652** P0/H — Compile the core runtime to WebAssembly with deterministic boundaries.
+- [ ] **RM-1653** P1/H — Add wasm-bindgen or equivalent bindings with stable ownership and error mapping.
+- [ ] **RM-1654** P1/H — Publish a small JavaScript API for loading, controlling, and destroying a scene.
+- [ ] **RM-1655** P1/M — Generate TypeScript declarations from the public bindings.
+- [ ] **RM-1656** P0/H — Implement WebGPU canvas rendering in the browser runtime.
+- [ ] **RM-1657** P1/H — Implement WebGL2 fallback for browsers without usable WebGPU.
+- [ ] **RM-1658** P1/M — Add canvas sizing, DPI, visibility, and resize behavior.
+- [ ] **RM-1659** P2/M — Add offscreen-canvas and worker rendering where supported.
+- [ ] **RM-1660** P1/H — Add an asset loader for glTF, textures, audio, fonts, and manifests.
+- [ ] **RM-1661** P1/H — Add explicit fetch policy, CORS handling, and failure diagnostics.
+- [ ] **RM-1662** P2/M — Add streaming for large assets and range requests where supported.
+- [ ] **RM-1663** P2/M — Add OPFS or IndexedDB caching with explicit versioning and eviction.
+- [ ] **RM-1664** P1/H — Build a standalone web player with play, pause, seek, captions, and fullscreen.
+- [ ] **RM-1665** P1/H — Provide an embed API for HTML, React, Vue, Svelte, and plain JavaScript.
+- [ ] **RM-1666** P2/M — Add an iframe-safe player mode with postMessage controls and origin checks.
+- [ ] **RM-1667** P2/H — Add a browser editor mode with viewport, scene tree, and basic editing.
+- [ ] **RM-1668** P2/M — Add routing and deep links for scenes, shots, and review times.
+- [ ] **RM-1669** P1/H — Verify render manifests and asset hashes in the browser when policy requires it.
+- [ ] **RM-1670** P1/M — Add capability detection for WebGPU, WebGL2, codecs, workers, and storage.
+- [ ] **RM-1671** P1/M — Add performance controls for mobile and low-power devices.
+- [ ] **RM-1672** P2/M — Add touch controls and responsive layout for the web player/editor.
+- [ ] **RM-1673** P2/M — Add keyboard and screen-reader accessibility to player controls.
+- [ ] **RM-1674** P2/M — Add Content Security Policy guidance and safe defaults.
+- [ ] **RM-1675** P2/M — Add optional authenticated access for private review builds.
+- [ ] **RM-1676** P2/M — Add opt-in telemetry with no scene content or user text.
+- [ ] **RM-1677** P2/M — Add a React wrapper with lifecycle-safe scene ownership.
+- [ ] **RM-1678** P2/M — Add a Vue wrapper with equivalent ownership guarantees.
+- [ ] **RM-1679** P2/M — Add a Svelte or framework-neutral adapter example.
+- [ ] **RM-1680** P1/H — Add a Three.js migration bridge that converts common scenes into RMScript or project JSON.
+- [ ] **RM-1681** P1/M — Add scene and manifest export for web deployment.
+- [ ] **RM-1682** P2/M — Add runtime configuration for quality, camera, captions, and asset base URL.
+- [ ] **RM-1683** P2/M — Add browser hot reload for scripts and assets in development.
+- [ ] **RM-1684** P2/M — Add browser debugging hooks for scene state, script errors, and render stats.
+- [ ] **RM-1685** P2/M — Add source maps for compiled scripts and generated bindings.
+- [ ] **RM-1686** P1/M — Add runtime tests for load, play, seek, captions, and teardown.
+- [ ] **RM-1687** P2/M — Add a browser capability and performance matrix.
+- [ ] **RM-1688** P2/M — Add golden web renders for parity checks.
+- [ ] **RM-1689** P2/M — Add memory and frame-time tests on representative mobile and desktop devices.
+- [ ] **RM-1690** P1/M — Add web runtime documentation and limitations.
+- [ ] **RM-1691** P2/M — Add examples for a product viewer, character scene, and captioned explainer.
+- [ ] **RM-1692** P2/M — Add deployment guidance for static hosting and object storage.
+- [ ] **RM-1693** P2/M — Add CDN-friendly asset versioning and cache headers.
+- [ ] **RM-1694** P1/M — Add security guidance for untrusted scenes, assets, and scripts.
+- [ ] **RM-1695** P2/M — Add a web acceptance demo that replaces a Three.js product scene.
+- [ ] **RM-1696** P2/M — Add a comparison demo showing native, WebGPU, and WebGL2 output.
+- [ ] **RM-1697** P2/M — Add a manifest-verified review player.
+- [ ] **RM-1698** P2/M — Add a minimal embed code generator.
+- [ ] **RM-1699** P2/M — Add a migration guide for teams currently using Three.js.
+- [ ] **RM-1700** P0/M — Document exactly which features differ between native and web runtimes.

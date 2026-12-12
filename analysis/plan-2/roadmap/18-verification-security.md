@@ -1,0 +1,54 @@
+# 18 — Verification, Security & Governance
+
+Range: RM-1851 to RM-1900. Goal: make 3D, scripting, web, and agent workflows safe enough to trust with real productions.
+
+- [ ] **RM-1851** P0/H — Define a stable error taxonomy for scene, script, rig, render, web, and production failures.
+- [ ] **RM-1852** P1/H — Add golden 3D scenes covering transforms, materials, lights, shadows, transparency, and text.
+- [ ] **RM-1853** P1/H — Add deterministic frame hashes with documented tolerances.
+- [ ] **RM-1854** P1/H — Add a determinism matrix across native, WebGPU, WebGL2, CPU fallback, and platforms.
+- [ ] **RM-1855** P1/H — Add parser, compiler, VM, and script-runtime fuzzing.
+- [ ] **RM-1856** P2/H — Add asset parser fuzzing for glTF, images, audio, fonts, archives, and scene files.
+- [ ] **RM-1857** P1/H — Add rig tests for hierarchy, skinning, constraints, IK, and retargeting.
+- [ ] **RM-1858** P1/H — Add animation tests for curves, blending, state machines, and export sampling.
+- [ ] **RM-1859** P2/H — Add physics determinism and collision regression fixtures.
+- [ ] **RM-1860** P2/H — Add web runtime tests for load, render, playback, teardown, and browser differences.
+- [ ] **RM-1861** P1/H — Add MCP contract tests for schemas, errors, approvals, and job events.
+- [ ] **RM-1862** P1/H — Add agent-skill evaluations for realistic production tasks.
+- [ ] **RM-1863** P0/H — Sandbox RMScript by default with no ambient filesystem, network, or process access.
+- [ ] **RM-1864** P1/H — Add capability grants for assets, scripts, render, export, network, and plugins.
+- [ ] **RM-1865** P1/H — Enforce path canonicalization, root allowlists, and symlink-escape denial.
+- [ ] **RM-1866** P1/H — Add script memory, CPU, allocation, and execution-time limits.
+- [ ] **RM-1867** P1/H — Isolate plugins and native extensions behind a capability boundary.
+- [ ] **RM-1868** P1/H — Keep secrets out of projects, scripts, logs, manifests, previews, and agent outputs.
+- [ ] **RM-1869** P1/M — Add an append-only audit trail for sensitive commands and approvals.
+- [ ] **RM-1870** P1/M — Add dependency scanning and SBOM generation.
+- [ ] **RM-1871** P1/M — Sign releases, installers, and update manifests.
+- [ ] **RM-1872** P2/H — Add build provenance and reproducible-release checks.
+- [ ] **RM-1873** P1/H — Write a threat model covering project files, scripts, assets, fonts, plugins, browsers, workers, and MCP.
+- [ ] **RM-1874** P1/H — Treat project text, scripts, subtitles, and metadata as untrusted prompt-injection content.
+- [ ] **RM-1875** P1/M — Add decompression, media, node-count, and script-size limits.
+- [ ] **RM-1876** P1/M — Add denial-of-service protections for huge scenes, loops, shaders, and render graphs.
+- [ ] **RM-1877** P2/M — Add rate limits and request-size limits to local and remote services.
+- [ ] **RM-1878** P1/H — Authenticate and scope MCP and web-review access.
+- [ ] **RM-1879** P1/H — Use TLS and origin validation for browser-facing services.
+- [ ] **RM-1880** P1/M — Enforce CSP and secure webview defaults.
+- [ ] **RM-1881** P1/H — Apply least-privilege desktop capabilities and filesystem scopes.
+- [ ] **RM-1882** P1/H — Protect archive extraction from traversal, bombs, and device-file attacks.
+- [ ] **RM-1883** P1/M — Harden media and model parsers with bounds and integrity checks.
+- [ ] **RM-1884** P1/M — Use secure temporary directories and cleanup verification.
+- [ ] **RM-1885** P1/M — Redact usernames, tokens, paths, and private URLs from diagnostics.
+- [ ] **RM-1886** P2/M — Add project permission manifests declaring required capabilities.
+- [ ] **RM-1887** P1/M — Add approval gates for destructive, paid, networked, and published actions.
+- [ ] **RM-1888** P2/M — Add security incident response and advisory procedures.
+- [ ] **RM-1889** P1/M — Add security regression tests for path, archive, argument, and secret cases.
+- [ ] **RM-1890** P2/M — Add fuzz and security checks to the release pipeline.
+- [ ] **RM-1891** P2/M — Add a compatibility matrix for script, scene, plugin, and web-runtime versions.
+- [ ] **RM-1892** P1/M — Add release gates for tests, determinism, security, docs, and migrations.
+- [ ] **RM-1893** P2/M — Add support bundles with versions, profiles, and redacted diagnostics.
+- [ ] **RM-1894** P1/M — Document every security boundary and unsupported trust assumption.
+- [ ] **RM-1895** P2/M — Add a vulnerability reporting and disclosure policy.
+- [ ] **RM-1896** P2/M — Add an end-to-end security acceptance scenario with an untrusted project.
+- [ ] **RM-1897** P1/M — Add a preflight that blocks render on invalid rigs, missing assets, or insecure scripts.
+- [ ] **RM-1898** P2/M — Add governance for human approval of agent-produced final assets.
+- [ ] **RM-1899** P2/M — Add an auditable release evidence bundle.
+- [ ] **RM-1900** P0/M — Document what is verified in CI, what needs real hardware, and what remains unknown.
