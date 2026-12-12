@@ -56,11 +56,7 @@ pub struct DecodedAudio {
 
 impl DecodedAudio {
     pub fn frames(&self) -> usize {
-        if self.channels == 0 {
-            0
-        } else {
-            self.samples.len() / self.channels
-        }
+        self.samples.len().checked_div(self.channels).unwrap_or(0)
     }
     pub fn duration_seconds(&self) -> f64 {
         if self.sample_rate == 0 {
