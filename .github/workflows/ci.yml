@@ -435,8 +435,17 @@ jobs:
           for f in 000000 000075 000149; do
             ./target/release/rustmotion frame-stats output/showcase-seq/frame_$f.png > /tmp/seq-$f.json
             ./target/release/rustmotion frame-stats output/showcase-par/frame_$f.png > /tmp/par-$f.json
-            cmp /tmp/seq-$f.json /tmp/par-$f.json
-            cat /tmp/seq-$f.json
+            python3 - "$f" <<'EOF'
+          import json, sys
+          f = sys.argv[1]
+          seq = json.load(open(f"/tmp/seq-{f}.json"))
+          par = json.load(open(f"/tmp/par-{f}.json"))
+          for d in (seq, par):
+              d.pop("file", None)
+              d.pop("path", None)
+          assert seq == par, (seq, par)
+          print(f"frame {f} identical: {seq}")
+          EOF
           done
           echo "Sequential vs parallel frame-stats identical"
 
