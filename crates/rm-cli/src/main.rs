@@ -10,10 +10,11 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use image::GenericImageView;
 use rm_character::Model;
 use rm_compositor::{subtitles, Compositor};
+use rm_core::governance::{ResourceLimits, ResourceProfile, ResourceSettings};
 use rm_core::Project;
 use rm_render::{LoadedAssets, Renderer};
 use sha2::{Digest, Sha256};
@@ -23,6 +24,65 @@ use sha2::{Digest, Sha256};
 struct Cli {
     #[command(subcommand)]
     command: Command,
+}
+
+/// Resource-governance flags shared by render/export commands.
+/// Precedence: flags > RUSTMOTION_* env > rustmotion.toml >
+/// defaults. Invalid values are rejected (exit 2), never clamped.
+#[derive(Args, Debug, Clone, Default)]
+struct GovernanceArgs {
+    /// Resource profile: standard | low-resource (2 workers,
+    /// 1536 MiB budget, 1280x720 cap — for ~6-8 GiB RAM machines).
+    #[arg(long)]
+    profile: Option<String>,
+    /// Bounded parallel workers (FFmpeg encoder threads and the
+    /// recommended max concurrent chunk jobs; frame rendering is
+    /// sequential, one frame in flight). 1-64.
+    #[arg(long)]
+    workers: Option<usize>,
+    /// Memory budget in MiB (128-65536). Renders whose estimated
+    /// frame working set exceeds half the budget are rejected.
+    #[arg(long)]
+    memory_budget_mb: Option<u64>,
+    /// Governance config file (default: ./rustmotion.toml if present).
+    #[arg(long)]
+    config: Option<PathBuf>,
+}
+
+impl GovernanceArgs {
+    fn resolve(&self) -> Result<ResourceLimits, CliError> {
+        let flags = ResourceSettings {
+            profile: match &self.profile {
+                Some(text) => Some(
+                    ResourceProfile::parse(text)
+                        .map_err(|e| CliError::validation(e.to_string()))?,
+                ),
+                None => None,
+            },
+            workers: self.workers,
+            memory_budget_mb: self.memory_budget_mb,
+        };
+        let env = ResourceSettings::from_env().map_err(|e| CliError::validation(e.to_string()))?;
+        let config_path = self
+            .config
+            .clone()
+            .unwrap_or_else(|| PathBuf::from("rustmotion.toml"));
+        let config = if config_path.exists() {
+            let text = std::fs::read_to_string(&config_path)
+                .map_err(|e| CliError::io(format!("cannot read {}: {e}", config_path.display())))?;
+            ResourceSettings::from_config_text(&text)
+                .map_err(|e| CliError::validation(e.to_string()))?
+        } else if self.config.is_some() {
+            return Err(CliError::validation(format!(
+                "config file {} does not exist",
+                config_path.display()
+            )));
+        } else {
+            ResourceSettings::default()
+        };
+        ResourceLimits::resolve(&flags, &env, &config)
+            .map_err(|e| CliError::validation(e.to_string()))
+    }
 }
 
 #[derive(Subcommand)]
@@ -56,6 +116,8 @@ enum Command {
         /// Require the software (fallback) adapter — CI proof mode.
         #[arg(long)]
         force_fallback_adapter: bool,
+        #[command(flatten)]
+        governance: GovernanceArgs,
     },
     /// Render a single frame to one PNG file.
     Preview {
@@ -70,6 +132,8 @@ enum Command {
         /// Require the software (fallback) adapter — CI proof mode.
         #[arg(long)]
         force_fallback_adapter: bool,
+        #[command(flatten)]
+        governance: GovernanceArgs,
     },
     /// Inspect a glTF/GLB model: joints, clips, meshes, materials
     /// as JSON — the AI-agent-facing asset manifest.
@@ -103,6 +167,8 @@ enum Command {
         /// subtitles are unaffected).
         #[arg(long)]
         no_soft_subtitles: bool,
+        #[command(flatten)]
+        governance: GovernanceArgs,
     },
     /// Export subtitle cues as SRT, VTT, or JSON.
     Subtitles {
@@ -173,6 +239,8 @@ enum Command {
         /// Require the software (fallback) adapter — CI proof mode.
         #[arg(long)]
         force_fallback_adapter: bool,
+        #[command(flatten)]
+        governance: GovernanceArgs,
     },
     /// Verify rendered chunks against the plan and assemble the
     /// final MP4. Refuses on any missing/duplicate/mismatched
@@ -201,6 +269,15 @@ enum Command {
         /// Do not embed a mov_text soft subtitle track.
         #[arg(long)]
         no_soft_subtitles: bool,
+        #[command(flatten)]
+        governance: GovernanceArgs,
+    },
+    /// Print golden-image statistics for one PNG as JSON:
+    /// dimensions, per-channel mean/stddev, 8x8 block-average
+    /// hash. CI compares these against tests/golden/stats.json.
+    FrameStats {
+        /// PNG file to measure.
+        file: PathBuf,
     },
     /// Verify a rendered frame sequence: count, dimensions,
     /// non-blank content, and motion between first/mid frames.
@@ -456,14 +533,16 @@ fn cmd_render(
     width: Option<u32>,
     height: Option<u32>,
     force_fallback_adapter: bool,
+    governance: &GovernanceArgs,
 ) -> Result<(), CliError> {
+    let limits = governance.resolve()?;
     let (project, file) = load_project(path)?;
     let (start, end) = parse_frame_range(frames)?;
     let width = width.unwrap_or(project.width);
     let height = height.unwrap_or(project.height);
-    if width == 0 || height == 0 {
-        return Err(CliError::validation("width/height must be positive"));
-    }
+    limits
+        .check_resolution(width, height)
+        .map_err(|e| CliError::validation(e.to_string()))?;
     std::fs::create_dir_all(output)
         .map_err(|e| CliError::io(format!("cannot create {}: {e}", output.display())))?;
 
@@ -481,6 +560,7 @@ fn cmd_render(
         "fps": project.fps,
         "characters": project.characters.len(),
         "adapter": adapter,
+        "resources": limits,
     }));
 
     let mut frame_files = Vec::new();
@@ -520,12 +600,14 @@ fn cmd_render(
             "root_motion": c.root_motion,
         })).collect::<Vec<_>>(),
         "adapter": adapter,
+        "resources": limits,
         "frames": frame_files,
     });
     let manifest_path = output.join("render-manifest.json");
     std::fs::write(
         &manifest_path,
-        serde_json::to_string_pretty(&manifest).expect("manifest serializes"),
+        serde_json::to_string_pretty(&manifest)
+            .map_err(|e| CliError::io(format!("cannot serialize manifest: {e}")))?,
     )
     .map_err(|e| CliError::io(format!("cannot write {}: {e}", manifest_path.display())))?;
 
@@ -543,8 +625,13 @@ fn cmd_preview(
     frame: u64,
     output: &Path,
     force_fallback_adapter: bool,
+    governance: &GovernanceArgs,
 ) -> Result<(), CliError> {
+    let limits = governance.resolve()?;
     let (project, file) = load_project(path)?;
+    limits
+        .check_resolution(project.width, project.height)
+        .map_err(|e| CliError::validation(e.to_string()))?;
     let assets = load_assets(&project, &file)?;
     let mut compositor = load_compositor(&project, &file)?;
     if let Some(parent) = output.parent() {
@@ -570,6 +657,7 @@ fn cmd_preview(
         "frame": frame,
         "output": output.display().to_string(),
         "adapter": renderer.adapter_info(),
+        "resources": limits,
     }));
     Ok(())
 }
@@ -677,8 +765,13 @@ fn cmd_export(
     frames_dir: Option<PathBuf>,
     force_fallback_adapter: bool,
     no_soft_subtitles: bool,
+    governance: &GovernanceArgs,
 ) -> Result<(), CliError> {
+    let limits = governance.resolve()?;
     let (project, file) = load_project(project_path)?;
+    limits
+        .check_resolution(project.width, project.height)
+        .map_err(|e| CliError::validation(e.to_string()))?;
     let quality =
         rm_encoding::Quality::parse(quality).map_err(|e| CliError::validation(e.to_string()))?;
     let ffmpeg_version =
@@ -706,6 +799,7 @@ fn cmd_export(
         force_fallback_adapter,
         no_soft_subtitles,
         &ffmpeg_version,
+        &limits,
     );
 
     if !keep_frames && !explicit_frames_dir {
@@ -724,6 +818,7 @@ fn export_inner(
     force_fallback_adapter: bool,
     no_soft_subtitles: bool,
     ffmpeg_version: &str,
+    limits: &ResourceLimits,
 ) -> Result<(), CliError> {
     let assets = load_assets(project, file)?;
     let mut compositor = load_compositor(project, file)?;
@@ -766,6 +861,7 @@ fn export_inner(
         "audio": mix.stats,
         "subtitle_cues": cues.len(),
         "soft_subtitles": srt_path.is_some(),
+        "resources": limits,
     }));
 
     for frame in 0..project.duration_frames {
@@ -790,6 +886,7 @@ fn export_inner(
         subtitles_srt: srt_path,
         output: output.to_path_buf(),
         quality,
+        threads: limits.workers,
     })
     .map_err(|e| CliError::encode(e.to_string()))?;
 
@@ -919,7 +1016,9 @@ fn cmd_render_chunk(
     chunk_index: usize,
     output: &Path,
     force_fallback_adapter: bool,
+    governance: &GovernanceArgs,
 ) -> Result<(), CliError> {
+    let limits = governance.resolve()?;
     let (project, file) = load_project(project_path)?;
     let plan = rm_distributed::RenderPlan::load(plan_path).map_err(distributed_error)?;
     let actual_hash = project_file_sha256(&file)?;
@@ -937,6 +1036,9 @@ fn cmd_render_chunk(
             plan.chunks.len() - 1
         ))
     })?;
+    limits
+        .check_resolution(plan.width, plan.height)
+        .map_err(|e| CliError::validation(e.to_string()))?;
     std::fs::create_dir_all(output)
         .map_err(|e| CliError::io(format!("cannot create {}: {e}", output.display())))?;
 
@@ -953,6 +1055,7 @@ fn cmd_render_chunk(
         "width": plan.width,
         "height": plan.height,
         "adapter": adapter,
+        "resources": limits,
     }));
 
     let mut records = Vec::new();
@@ -1018,7 +1121,9 @@ fn cmd_assemble(
     quality: Option<String>,
     frames_dir: Option<PathBuf>,
     no_soft_subtitles: bool,
+    governance: &GovernanceArgs,
 ) -> Result<(), CliError> {
+    let limits = governance.resolve()?;
     let (project, file) = load_project(project_path)?;
     let plan = rm_distributed::RenderPlan::load(plan_path).map_err(distributed_error)?;
     let actual_hash = project_file_sha256(&file)?;
@@ -1079,6 +1184,7 @@ fn cmd_assemble(
         &frames_dir,
         no_soft_subtitles,
         &ffmpeg_version,
+        &limits,
     );
     if !explicit_frames_dir {
         let _ = std::fs::remove_dir_all(&frames_dir);
@@ -1097,6 +1203,7 @@ fn assemble_inner(
     frames_dir: &Path,
     no_soft_subtitles: bool,
     ffmpeg_version: &str,
+    limits: &ResourceLimits,
 ) -> Result<(), CliError> {
     let collected =
         rm_distributed::collect_frames(verified, frames_dir).map_err(distributed_error)?;
@@ -1164,6 +1271,7 @@ fn assemble_inner(
         subtitles_srt: srt_path,
         output: output.to_path_buf(),
         quality,
+        threads: limits.workers,
     })
     .map_err(|e| CliError::encode(e.to_string()))?;
 
@@ -1224,6 +1332,74 @@ fn mean_abs_diff(a: &[u8], b: &[u8]) -> f64 {
         .map(|(x, y)| (*x as f64 - *y as f64).abs())
         .sum::<f64>()
         / a.len() as f64
+}
+
+/// Golden-image statistics for one PNG. The 8x8 block-average
+/// hash captures layout; per-channel mean/stddev capture color and
+/// contrast. Compared in CI against tests/golden/stats.json with
+/// tolerances — no golden PNGs are committed.
+fn frame_stats(rgba: &[u8], width: u32, height: u32) -> serde_json::Value {
+    let pixels = (width as usize) * (height as usize);
+    let mut mean = [0f64; 3];
+    for px in rgba.chunks_exact(4) {
+        for (c, m) in mean.iter_mut().enumerate() {
+            *m += f64::from(px[c]);
+        }
+    }
+    for m in &mut mean {
+        *m /= pixels.max(1) as f64;
+    }
+    let mut var = [0f64; 3];
+    for px in rgba.chunks_exact(4) {
+        for c in 0..3 {
+            let d = f64::from(px[c]) - mean[c];
+            var[c] += d * d;
+        }
+    }
+    let stddev: Vec<f64> = var
+        .iter()
+        .map(|v| (v / pixels.max(1) as f64).sqrt())
+        .collect();
+    let gray = |x: usize, y: usize| -> f64 {
+        let i = (y * width as usize + x) * 4;
+        (f64::from(rgba[i]) + f64::from(rgba[i + 1]) + f64::from(rgba[i + 2])) / 3.0
+    };
+    let overall = (mean[0] + mean[1] + mean[2]) / 3.0;
+    let mut bits: u64 = 0;
+    for by in 0..8usize {
+        for bx in 0..8usize {
+            let (x0, x1) = (bx * width as usize / 8, (bx + 1) * width as usize / 8);
+            let (y0, y1) = (by * height as usize / 8, (by + 1) * height as usize / 8);
+            let mut sum = 0.0;
+            let mut count = 0usize;
+            for y in y0..y1.max(y0 + 1).min(height as usize) {
+                for x in x0..x1.max(x0 + 1).min(width as usize) {
+                    sum += gray(x, y);
+                    count += 1;
+                }
+            }
+            bits = (bits << 1) | u64::from(count > 0 && sum / count as f64 > overall);
+        }
+    }
+    serde_json::json!({
+        "width": width,
+        "height": height,
+        "mean_rgb": mean,
+        "stddev_rgb": stddev,
+        "block_hash": format!("{bits:016x}"),
+    })
+}
+
+fn cmd_frame_stats(file: &Path) -> Result<(), CliError> {
+    let img = image::open(file)
+        .map_err(|e| CliError::io(format!("cannot open {}: {e}", file.display())))?;
+    let (width, height) = img.dimensions();
+    let rgba = img.to_rgba8();
+    let mut stats = frame_stats(rgba.as_raw(), width, height);
+    stats["event"] = serde_json::json!("frame.stats");
+    stats["file"] = serde_json::json!(file.display().to_string());
+    log_event(stats);
+    Ok(())
 }
 
 fn cmd_verify_frames(
@@ -1317,6 +1493,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
             width,
             height,
             force_fallback_adapter,
+            governance,
         } => cmd_render(
             &project,
             &frames,
@@ -1324,13 +1501,21 @@ fn run(cli: Cli) -> Result<(), CliError> {
             width,
             height,
             force_fallback_adapter,
+            &governance,
         ),
         Command::Preview {
             project,
             frame,
             output,
             force_fallback_adapter,
-        } => cmd_preview(&project, frame, &output, force_fallback_adapter),
+            governance,
+        } => cmd_preview(
+            &project,
+            frame,
+            &output,
+            force_fallback_adapter,
+            &governance,
+        ),
         Command::Inspect { model } => cmd_inspect(&model),
         Command::Export {
             project,
@@ -1340,6 +1525,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
             frames_dir,
             force_fallback_adapter,
             no_soft_subtitles,
+            governance,
         } => cmd_export(
             &project,
             &output,
@@ -1348,6 +1534,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
             frames_dir,
             force_fallback_adapter,
             no_soft_subtitles,
+            &governance,
         ),
         Command::Subtitles {
             project,
@@ -1382,7 +1569,15 @@ fn run(cli: Cli) -> Result<(), CliError> {
             chunk,
             output,
             force_fallback_adapter,
-        } => cmd_render_chunk(&project, &plan, chunk, &output, force_fallback_adapter),
+            governance,
+        } => cmd_render_chunk(
+            &project,
+            &plan,
+            chunk,
+            &output,
+            force_fallback_adapter,
+            &governance,
+        ),
         Command::Assemble {
             project,
             plan,
@@ -1391,6 +1586,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
             quality,
             frames_dir,
             no_soft_subtitles,
+            governance,
         } => cmd_assemble(
             &project,
             &plan,
@@ -1399,7 +1595,9 @@ fn run(cli: Cli) -> Result<(), CliError> {
             quality,
             frames_dir,
             no_soft_subtitles,
+            &governance,
         ),
+        Command::FrameStats { file } => cmd_frame_stats(&file),
         Command::VerifyFrames {
             dir,
             expect_count,
@@ -1442,6 +1640,27 @@ mod tests {
         let project = Project::from_ron(&text).expect("scaffold parses and validates");
         assert_eq!(project.name, "demo");
         assert_eq!(project.objects.len(), 2);
+    }
+
+    #[test]
+    fn frame_stats_solid_and_split() {
+        let solid = [100u8, 100, 100, 255].repeat(64);
+        let stats = frame_stats(&solid, 8, 8);
+        assert_eq!(stats["mean_rgb"][0], 100.0);
+        assert_eq!(stats["stddev_rgb"][0], 0.0);
+        assert_eq!(stats["block_hash"], "0000000000000000");
+        let mut split = vec![0u8; 8 * 8 * 4];
+        for y in 0..8 {
+            for x in 4..8 {
+                let i = (y * 8 + x) * 4;
+                split[i] = 255;
+                split[i + 1] = 255;
+                split[i + 2] = 255;
+                split[i + 3] = 255;
+            }
+        }
+        let stats = frame_stats(&split, 8, 8);
+        assert_eq!(stats["block_hash"], "0f0f0f0f0f0f0f0f");
     }
 
     #[test]

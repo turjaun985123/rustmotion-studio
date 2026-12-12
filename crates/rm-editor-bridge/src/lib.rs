@@ -485,8 +485,14 @@ impl EditorSession {
                 None
             });
         }
-        let renderer = self.renderer.as_ref().expect("renderer just created");
-        let assets = self.assets.as_ref().expect("assets just loaded");
+        let renderer = self
+            .renderer
+            .as_ref()
+            .ok_or_else(|| EditorError::Render("renderer unavailable".into()))?;
+        let assets = self
+            .assets
+            .as_ref()
+            .ok_or_else(|| EditorError::Asset("assets unavailable".into()))?;
         let mut rendered = renderer
             .render_frame_with_assets(
                 &self.project,
@@ -615,7 +621,7 @@ impl EditorSession {
         let adapter = self
             .renderer
             .as_ref()
-            .expect("renderer just created")
+            .ok_or_else(|| EditorError::Render("renderer unavailable".into()))?
             .adapter_info()
             .clone();
 
@@ -628,8 +634,14 @@ impl EditorSession {
                     self.project.duration_frames
                 ),
             ));
-            let renderer = self.renderer.as_ref().expect("renderer exists");
-            let assets = self.assets.as_ref().expect("assets exist");
+            let renderer = self
+                .renderer
+                .as_ref()
+                .ok_or_else(|| EditorError::Render("renderer unavailable".into()))?;
+            let assets = self
+                .assets
+                .as_ref()
+                .ok_or_else(|| EditorError::Asset("assets unavailable".into()))?;
             let mut rendered = renderer
                 .render_frame_with_assets(
                     &self.project,
@@ -673,6 +685,7 @@ impl EditorSession {
             subtitles_srt: srt_path,
             output: output.to_path_buf(),
             quality,
+            threads: 4,
         })
         .map_err(|e| EditorError::Export(e.to_string()))?;
 

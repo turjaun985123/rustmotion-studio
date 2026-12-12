@@ -6,6 +6,8 @@
 //! the same model drives the CLI today and the editor later.
 #![forbid(unsafe_code)]
 
+pub mod governance;
+
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 

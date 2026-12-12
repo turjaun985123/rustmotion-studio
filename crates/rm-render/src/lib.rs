@@ -126,7 +126,14 @@ pub struct RenderedFrame {
 impl RenderedFrame {
     pub fn save_png(&self, path: &Path) -> Result<(), RenderError> {
         let img = image::RgbaImage::from_raw(self.width, self.height, self.rgba.clone())
-            .expect("pixel buffer size matches dimensions by construction");
+            .ok_or_else(|| {
+                RenderError::Asset(format!(
+                    "pixel buffer {} bytes does not match dimensions {}x{}",
+                    self.rgba.len(),
+                    self.width,
+                    self.height
+                ))
+            })?;
         img.save(path).map_err(|source| RenderError::Png {
             path: path.display().to_string(),
             source,

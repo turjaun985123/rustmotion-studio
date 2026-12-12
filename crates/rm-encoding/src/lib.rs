@@ -96,6 +96,9 @@ pub struct EncodeRequest {
     pub subtitles_srt: Option<PathBuf>,
     pub output: PathBuf,
     pub quality: Quality,
+    /// FFmpeg encoder thread bound (resource governance workers).
+    /// 0 = let FFmpeg decide (legacy default for library callers).
+    pub threads: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -248,6 +251,9 @@ pub fn ffmpeg_args(request: &EncodeRequest) -> Vec<String> {
     }
     if subtitle_input.is_some() {
         args.extend(["-c:s".to_string(), "mov_text".into()]);
+    }
+    if request.threads > 0 {
+        args.extend(["-threads".to_string(), request.threads.to_string()]);
     }
     args.extend([
         "-movflags".to_string(),
@@ -433,6 +439,7 @@ mod tests {
             subtitles_srt: Some(PathBuf::from("output/subs.srt")),
             output: PathBuf::from("output/final.mp4"),
             quality: Quality::Standard,
+            threads: 2,
         }
     }
 

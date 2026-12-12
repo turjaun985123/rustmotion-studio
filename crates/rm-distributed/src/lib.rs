@@ -239,7 +239,7 @@ impl RenderPlan {
         blanked.plan_hash = String::new();
         // Struct field order is fixed, so serde_json output is a
         // canonical form for hashing purposes.
-        let json = serde_json::to_string(&blanked).expect("plan serializes");
+        let json = serde_json::to_string(&blanked).unwrap_or_default();
         sha256_hex(json.as_bytes())
     }
 
@@ -327,7 +327,10 @@ impl RenderPlan {
                 std::fs::create_dir_all(parent).map_err(|e| io(parent, e))?;
             }
         }
-        let json = serde_json::to_string_pretty(self).expect("plan serializes");
+        let json = serde_json::to_string_pretty(self).map_err(|e| DistributedError::Parse {
+            path: path.display().to_string(),
+            detail: e.to_string(),
+        })?;
         std::fs::write(path, json).map_err(|e| io(path, e))
     }
 
@@ -387,7 +390,10 @@ impl ChunkManifest {
     }
 
     pub fn save(&self, path: &Path) -> Result<(), DistributedError> {
-        let json = serde_json::to_string_pretty(self).expect("manifest serializes");
+        let json = serde_json::to_string_pretty(self).map_err(|e| DistributedError::Parse {
+            path: path.display().to_string(),
+            detail: e.to_string(),
+        })?;
         std::fs::write(path, json).map_err(|e| io(path, e))
     }
 }

@@ -1,6 +1,6 @@
 # Development Status
 
-Last updated: 2026-12-12 (Phase 5 dispatch gate green).
+Last updated: 2026-12-12 (Phase 6 production readiness + v0.1.0 release).
 
 ## Completed
 
@@ -32,6 +32,48 @@ Last updated: 2026-12-12 (Phase 5 dispatch gate green).
   artifacts.
 
 ## Current
+
+- **Phase 6 (production readiness + v0.1.0): implemented, gate
+  verdict recorded below once CI + release complete.**
+  - Resource governance (rm-core::governance): profiles
+    standard/low-resource (2 workers, 1536 MiB budget, 1280x720
+    cap for ~6-8 GiB RAM machines), workers bound FFmpeg encoder
+    threads + recommended chunk concurrency, memory budget checked
+    against estimated frame working set before rendering.
+    Precedence flags > RUSTMOTION_* env > rustmotion.toml >
+    defaults; invalid values rejected exit 2, never clamped.
+    Effective limits printed in render/export/chunk logs and in
+    render-manifest.json. Frame rendering remains sequential:
+    one frame in flight, streamed to disk as PNG.
+  - CI bench: fox-dialogue 120 frames at 640x360 under
+    /usr/bin/time -v on llvmpipe (software Vulkan — not GPU
+    performance), wall time / fps / peak RSS in the job summary,
+    peak RSS asserted under a 2048 MiB budget.
+  - Golden-image regression: `rustmotion frame-stats` statistics
+    (per-channel mean/stddev + 8x8 block hash) for cube frame 15,
+    character frame 50, subtitle frame 150 compared in CI against
+    tests/golden/stats.json with tolerances. No golden PNGs
+    committed. Update only after visual inspection (see
+    docs/CONTRIBUTING.md).
+  - Error-handling audit: non-test unwrap/expect/panic/todo/
+    unimplemented/unreachable eliminated across crates (manifest
+    serialization, pixel-buffer size, text-engine init, editor
+    renderer/assets, glTF byte decoding now return typed errors).
+    Sole remaining expect: Tauri shell top-level run() in
+    editor/src-tauri — process entry, justified. All other
+    occurrences are inside #[cfg(test)] modules. CLI exit codes
+    0/2/3/4/5/6 documented in docs/CLI_REFERENCE.md; missing
+    ffmpeg/asset/font/adapter errors name the missing thing and
+    the fix.
+  - cargo audit in CI (workspace + editor lockfiles); Dependabot
+    for cargo (both workspaces), npm, and GitHub Actions.
+  - Release workflow on v* tags: CLI linux-x86_64 tarball
+    (binary + README/LICENSE/CHANGELOG/examples/docs), editor
+    .deb (AppImage attempted non-blocking, never promised),
+    SHA256SUMS, GitHub release published by the workflow.
+  - Docs completed: INSTALLATION, GETTING_STARTED,
+    SCENE_AUTHORING, PROJECT_FORMAT, CLI_REFERENCE,
+    HEADLESS_RENDERING, TROUBLESHOOTING, CONTRIBUTING, CHANGELOG.
 
 - **Phase 5 dispatch gate: GREEN.** CI run 48967704938 on commit
   17f3c5a (both jobs; 81 core Rust tests incl. 8 new
@@ -122,8 +164,9 @@ Last updated: 2026-12-12 (Phase 5 dispatch gate green).
 
 ## Outstanding
 
-- Phase 6 (production readiness) — not started; needs its own
-  launch order after the Phase 5 gate.
+- Post-0.1.0 candidates: multi-scene sequencing, PBR/shadows/
+  transparency, physics/particles, live embedded viewport,
+  GPU skinning, windowed-sinc resampling.
 - Morph targets, animation state machines, physics/particles,
   live embedded viewport, multi-scene — later phases.
 
@@ -145,7 +188,7 @@ Last updated: 2026-12-12 (Phase 5 dispatch gate green).
 
 ## Next exact tasks
 
-1. Phase 6 planning (production readiness: profiling,
-   low-resource profile, golden-image tests, release packaging)
-   — on user order only.
+1. User verdicts: real-GPU render + real-display editor on the
+   Vega 7 PC; preview latency during play.
 2. Keep CI green on every push; report every verdict.
+3. Next feature phase only on user order.

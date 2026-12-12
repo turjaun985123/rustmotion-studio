@@ -1,0 +1,25 @@
+{
+  "_comment": "Golden-image statistics measured from CI llvmpipe renders (run 48968718212 artifacts). No golden PNGs are committed. Update procedure: render the frames, inspect them visually, run `rustmotion frame-stats <png>`, and only then update these numbers in the same commit that intentionally changes pixels. Tolerances absorb encoder/driver noise; a material visual change must fail.",
+  "tolerances": { "mean_rgb": 3.0, "stddev_rgb": 3.0, "block_hash_max_hamming": 10 },
+  "frames": {
+    "spinning-cube/frame_000015": {
+      "width": 640, "height": 360,
+      "mean_rgb": [77.413, 86.376, 87.099],
+      "stddev_rgb": [41.778, 33.323, 18.864],
+      "block_hash": "0000107effffffff"
+    },
+    "character-walk/frame_000050": {
+      "width": 640, "height": 360,
+      "mean_rgb": [81.337, 97.333, 80.449],
+      "stddev_rgb": [28.508, 21.217, 11.931],
+      "block_hash": "0000fffff7ffffff"
+    },
+    "fox-dialogue/frame_000150": {
+      "_note": "Measured from the MP4 still at t=5.0s (subtitle frame); CI compares the pre-encode PNG frame 150, hence the shared tolerances.",
+      "width": 640, "height": 360,
+      "mean_rgb": [67.074, 79.238, 69.164],
+      "stddev_rgb": [50.362, 49.415, 42.271],
+      "block_hash": "0000ffffc7078181"
+    }
+  }
+}

@@ -533,10 +533,8 @@ impl Compositor {
     }
 
     fn text_engine(&mut self) -> &mut TextEngine {
-        if self.text.is_none() {
-            self.text = Some(TextEngine::new(self.custom_font.clone()));
-        }
-        self.text.as_mut().expect("text engine just created")
+        let font = self.custom_font.clone();
+        self.text.get_or_insert_with(|| TextEngine::new(font))
     }
 
     fn cached_sprite<F>(&mut self, key: String, build: F) -> Sprite

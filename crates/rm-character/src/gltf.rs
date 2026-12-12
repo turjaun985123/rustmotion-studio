@@ -33,7 +33,9 @@ pub fn load(path: &Path) -> Result<Model, CharacterError> {
         .map(|p| p.to_path_buf())
         .unwrap_or_else(|| PathBuf::from("."));
 
-    if bytes.len() >= 12 && u32::from_le_bytes(bytes[0..4].try_into().unwrap()) == GLB_MAGIC {
+    if bytes.len() >= 12
+        && u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) == GLB_MAGIC
+    {
         let (json, bin) = parse_glb(&bytes)?;
         parse_document(&json, bin, &base_dir)
     } else {
@@ -49,7 +51,7 @@ fn parse_glb(bytes: &[u8]) -> Result<(Value, Option<Vec<u8>>), CharacterError> {
     let read_u32 = |offset: usize| -> Result<u32, CharacterError> {
         bytes
             .get(offset..offset + 4)
-            .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
             .ok_or_else(|| invalid("truncated GLB header"))
     };
     let version = read_u32(4)?;
@@ -241,7 +243,7 @@ impl<'a> Document<'a> {
                         }
                     }
                     5122 => {
-                        let v = i16::from_le_bytes(raw.try_into().unwrap()) as f32;
+                        let v = i16::from_le_bytes([raw[0], raw[1]]) as f32;
                         if normalized {
                             (v / 32767.0).max(-1.0)
                         } else {
@@ -249,16 +251,16 @@ impl<'a> Document<'a> {
                         }
                     }
                     5123 => {
-                        let v = u16::from_le_bytes(raw.try_into().unwrap()) as f32;
+                        let v = u16::from_le_bytes([raw[0], raw[1]]) as f32;
                         if normalized {
                             v / 65535.0
                         } else {
                             v
                         }
                     }
-                    5125 => u32::from_le_bytes(raw.try_into().unwrap()) as f32,
-                    5126 => f32::from_le_bytes(raw.try_into().unwrap()),
-                    _ => unreachable!(),
+                    5125 => u32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]) as f32,
+                    5126 => f32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]),
+                    other => return Err(unsupported(format!("accessor componentType {other}"))),
                 };
                 out.push(value);
             }

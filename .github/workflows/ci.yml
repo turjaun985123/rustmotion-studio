@@ -23,7 +23,7 @@ jobs:
       - name: Install Mesa lavapipe (software Vulkan)
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 vulkan-tools ffmpeg
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 vulkan-tools ffmpeg time
           echo "Vulkan ICDs present:"
           ls -la /usr/share/vulkan/icd.d/ || true
           vulkaninfo --summary || true
@@ -234,6 +234,109 @@ jobs:
             output/distributed/chunks/*/chunk-manifest.json
           retention-days: 14
           if-no-files-found: error
+
+      # Phase 6: golden-image regression. Statistics (not PNGs) are
+      # committed in tests/golden/stats.json; a material visual
+      # change fails here. Update only after visual inspection.
+      - name: Golden-image statistics check
+        run: |
+          set -euo pipefail
+          ./target/release/rustmotion frame-stats output/spinning-cube/frame_000015.png > /tmp/golden-cube.json
+          ./target/release/rustmotion frame-stats output/character-walk/frame_000050.png > /tmp/golden-fox.json
+          ./target/release/rustmotion frame-stats output/fox-dialogue/frames/frame_000150.png > /tmp/golden-subtitle.json
+          cat /tmp/golden-cube.json /tmp/golden-fox.json /tmp/golden-subtitle.json
+          python3 - <<'EOF'
+          import json
+          golden = json.load(open("tests/golden/stats.json"))
+          tol = golden["tolerances"]
+          actual = {
+              "spinning-cube/frame_000015": json.load(open("/tmp/golden-cube.json")),
+              "character-walk/frame_000050": json.load(open("/tmp/golden-fox.json")),
+              "fox-dialogue/frame_000150": json.load(open("/tmp/golden-subtitle.json")),
+          }
+          failures = []
+          for name, expected in golden["frames"].items():
+              got = actual[name]
+              if (got["width"], got["height"]) != (expected["width"], expected["height"]):
+                  failures.append(f"{name}: dimensions {got['width']}x{got['height']}")
+              for key in ("mean_rgb", "stddev_rgb"):
+                  for channel, (g, e) in enumerate(zip(got[key], expected[key])):
+                      if abs(g - e) > tol[key]:
+                          failures.append(f"{name}: {key}[{channel}] {g:.2f} vs golden {e:.2f}")
+              hamming = bin(int(got["block_hash"], 16) ^ int(expected["block_hash"], 16)).count("1")
+              if hamming > tol["block_hash_max_hamming"]:
+                  failures.append(f"{name}: block hash hamming {hamming} > {tol['block_hash_max_hamming']}")
+              print(f"golden {name}: mean={['%.2f' % v for v in got['mean_rgb']]} "
+                    f"std={['%.2f' % v for v in got['stddev_rgb']]} hash={got['block_hash']} hamming={hamming}")
+          assert not failures, "; ".join(failures)
+          print("Golden-image check OK")
+          EOF
+
+      # Phase 6: resource governance smoke — effective limits are
+      # printed, invalid values rejected with exit 2, low-resource
+      # cap enforced. (Unit tests cover precedence/parsing.)
+      - name: Resource governance smoke
+        run: |
+          set -euo pipefail
+          ./target/release/rustmotion render projects/examples/spinning-cube \
+            --frames 0-2 --output output/governance \
+            --profile low-resource --force-fallback-adapter | tee /tmp/governance.log
+          grep -q '"profile":"low-resource"' /tmp/governance.log
+          grep -q '"memory_budget_mb":1536' /tmp/governance.log
+          if ./target/release/rustmotion render projects/examples/spinning-cube \
+              --frames 0-2 --output output/governance-bad --workers 0 2>/tmp/governance-bad.log; then
+            echo "ERROR: --workers 0 was accepted"; exit 1
+          fi
+          grep -q "workers must be between 1 and 64" /tmp/governance-bad.log
+          if ./target/release/rustmotion render projects/examples/spinning-cube \
+              --frames 0-2 --output output/governance-cap \
+              --profile low-resource --width 1920 --height 1080 2>/tmp/governance-cap.log; then
+            echo "ERROR: low-resource cap was not enforced"; exit 1
+          fi
+          grep -q "exceeds the low-resource profile cap" /tmp/governance-cap.log
+          echo "Resource governance OK"
+
+      # Phase 6: measured performance/memory on the software
+      # renderer. These are llvmpipe (CPU) numbers, never GPU
+      # performance. Peak RSS must stay under the stated budget.
+      - name: Bench fox-dialogue render (llvmpipe, low-resource profile)
+        run: |
+          set -euo pipefail
+          /usr/bin/time -v ./target/release/rustmotion render projects/examples/fox-dialogue \
+            --frames 0-119 --output output/bench \
+            --profile low-resource --force-fallback-adapter \
+            > /tmp/bench.log 2> /tmp/bench-time.log
+          cat /tmp/bench.log
+          grep -E "Elapsed|Maximum resident" /tmp/bench-time.log
+          python3 - <<'EOF'
+          import re, os
+          text = open("/tmp/bench-time.log").read()
+          elapsed = re.search(r"Elapsed \(wall clock\) time.*: ([0-9:.]+)", text).group(1)
+          parts = [float(p) for p in elapsed.split(":")]
+          seconds = parts[-1] + 60 * (parts[-2] if len(parts) > 1 else 0)
+          rss_kb = int(re.search(r"Maximum resident set size \(kbytes\): (\d+)", text).group(1))
+          rss_mb = rss_kb / 1024
+          fps = 120 / seconds
+          budget_mb = 2048
+          print(f"BENCH llvmpipe fox-dialogue 120 frames 640x360: {seconds:.2f}s, "
+                f"{fps:.2f} fps, peak RSS {rss_mb:.0f} MiB (budget {budget_mb} MiB)")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write("## Bench (llvmpipe software Vulkan — not GPU performance)\n\n")
+              summary.write("| Scene | Frames | Wall time | Frames/sec | Peak RSS | Budget |\n")
+              summary.write("| --- | --- | --- | --- | --- | --- |\n")
+              summary.write(f"| fox-dialogue 640x360 low-resource | 120 | {seconds:.2f}s | {fps:.2f} | {rss_mb:.0f} MiB | {budget_mb} MiB |\n")
+          assert rss_mb < budget_mb, f"peak RSS {rss_mb:.0f} MiB exceeds budget {budget_mb} MiB"
+          EOF
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
+      - name: Dependency vulnerability audit
+        run: |
+          cargo audit
+          cargo audit --file editor/src-tauri/Cargo.lock
 
   editor:
     name: Editor (Tauri + React) build, tests, screenshot

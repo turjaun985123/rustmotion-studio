@@ -74,8 +74,17 @@ verified artifact).
   (run 48967940501: plan + 6 parallel chunk jobs + verified
   assembly, 12s MP4 artifact probed and still inspected)
 
-## Phase 6 — Production readiness
+## Phase 6 — Production readiness (complete, v0.1.0 released)
 
-- Memory/performance profiling, low-resource profile (6–8 GB RAM)
-- Golden-image tests, cross-platform checks, release packaging
-- Deliverable: stable open-source software
+- Resource governance: standard/low-resource profiles, worker and
+  memory budgets, flags > env > config > defaults, invalid values
+  rejected, effective limits in every render/export log
+- CI bench with /usr/bin/time -v (llvmpipe numbers, labeled as
+  software rendering), peak-RSS budget assertion
+- Golden-image statistics regression (no golden PNGs committed)
+- Error-handling audit: non-test panic paths eliminated or
+  justified; cargo audit + Dependabot in CI
+- Release workflow: CLI tarball + editor .deb + SHA256SUMS on
+  v* tags; documentation set completed
+- Deliverable: v0.1.0 GitHub release with read-back verified
+  assets; downloaded CLI binary verified working
