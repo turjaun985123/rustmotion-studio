@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 67 / 10,000 items closed.**
+**Total: 82 / 10,000 items closed.**
 
 ## Wave log
 
@@ -17,6 +17,7 @@ tested in CI — this ledger never inflates.
 | 1 | Phase 0 baseline + Phase 1 agent-controlled studio MVP: `rm-session` control plane + `rm-mcp` stdio server | CI green both jobs + MCP conformance test green | **GREEN** — CI run 49003924426 on `c4479e0`, both jobs; 98 core Rust tests (6 rm-session + 3 rm-mcp + 1 conformance new) + 17 vitest; MCP smoke step pass. Two fix rounds preceded it (borrow errors, clippy needless-?) |
 | 3 | Phase 3 production render quality: PBR, shadows, post, profiles, parallel render, codecs/loudnorm/chapters | CI green both jobs + showcase stills inspected + sequential=parallel frame-stats | **GREEN** — CI run 49012081113 on `c968f0d`, both jobs; 123 Rust tests + 44 vitest; showcase MP4 5.00s h264+aac+mov_text loudnorm measured −19.79 LUFS→−14 target, HEVC encode proven, chapters Morning/Forest/Sunset, golden hamming 0 (legacy path unchanged), bench llvmpipe 0.38s/315.79fps/129MiB vs Phase 6 0.37s/324fps/127MiB. Eleven fix rounds preceded it |
 | 4 | Phase 4 editor that humans choose: typed store, palette, frame-cache viewport, asset browser, keyframe curves, markers/regions, autosave/recovery/recent, EN/BN UI | CI green both jobs + editor screenshot inspected | **GREEN** — CI run 49014067167 on `7613975`, both jobs; 135 Rust tests + 80 vitest; screenshot inspected (asset browser, curve panel, markers, safe guides, Bangla intact, no overflow). One fix round (Vec3::is_finite visibility) |
+| 5 | Phase 5 collaboration & ecosystem: comments/review/approvals, entity+frame diff, templates, capability-scoped plugins, worker queue with leases | CI green both jobs + two-reviewer proof + template renders + plugin denial + lease-retry assemble | **GREEN** — CI run 49016486502 on `616219b`, both jobs; 151 Rust tests + 95 vitest; editor screenshot inspected (comments panel, Bangla comment+reply, review-mode badge, Diff/Templates/Plugins tabs, no overflow). One fix round (clippy redundant closures); editor job was green on first push |
 | 2 | Phase 2 project format v4 + multi-scene: scene/sequence container, stable UIDs, groups, hashed assets, migration, cross-scene transitions, editor scene UI | CI green both jobs + 3-scene MP4 + migration golden proof + MCP conformance | **GREEN** — CI run 49007101654 on `88116d3`, both jobs; 107 Rust tests + 38 vitest; three-scene-story MP4 11.00s h264+aac+mov_text, distributed multi-scene MP4 11.00s, fox-dialogue v3→v4 migration frame hamming 0 vs golden. Five fix rounds preceded it (Copy/uid, sha2 hex, slide slice, clippy, conformance discard) |
 
 ## Wave 1 — items closed (41)
@@ -197,13 +198,53 @@ Limits: rendered-frame preview, not an embedded GPU viewport;
 preview latency, real-display interaction and real-GPU verdicts
 remain the user's on their PC.
 
+## Wave 5 — items closed (15, honest partials not counted)
+
+Evidence: `crates/rm-collab`, `crates/rm-distributed/src/queue.rs`,
+`templates/`, `plugins/subtitle-lint`, editor comments/diff/
+templates/plugins panels, CI wave5-collaboration-proof artifact
+(two-reviewer review report, diff, plugin log, queue proof).
+
+- RM-0903 comment threads: replies, resolution, @mentions, assignment
+- RM-0904 review mode locks creative controls, allows navigation/comments
+- RM-0906 requested-change approval state (not inferred from silence)
+- RM-0912 semantic entity diff (UID-first, field-level changes)
+- RM-0937 agent tools for comments + approval via session/MCP
+- RM-0066 `rustmotion template list` / `instantiate`
+- RM-0952 plugin manifest (id, version, api_version, capabilities, entry)
+- RM-0954 plugin isolation boundary: subprocess + capability gate +
+  timeout/kill, documented honestly (not an OS sandbox)
+- RM-0955 local plugin registry (discover, enable/disable persisted)
+- RM-0654 lease-based chunk assignment (atomic claim, expiry)
+- RM-0655 idempotent chunk commits keyed by manifest digest
+- RM-0656 bounded retries with backoff + attempt ceiling
+- RM-0657 worker heartbeats, lease renewal, stale-worker reassignment
+- RM-0690 local multi-process worker mode (file queue, no cloud needed)
+- RM-0700 exactly-once commit vs at-least-once execution documented
+
+Partially advanced, **not** counted: RM-0901 (no asset-record
+anchor), RM-0902 (no camera/region annotation), RM-0905 (approvals
+per scope, not bound to export artifacts), RM-0913 (diff list +
+frame-block diff, no timeline highlighting), RM-0944 (diff tests
+only), RM-0117 (3 of 5 template kinds), RM-0951 (no asset adapters
+or render hooks), RM-0953 (enable/disable only), RM-0653 (no
+capacity/health model), RM-0659 (digest + assemble verification,
+no per-chunk dimension check at commit), RM-0687 (queue CLI only,
+no editor/MCP queue tools).
+
+Limits: sidecar comments are last-writer-wins (no concurrent-edit
+merge); plugins are subprocess+capability gate, not OS-sandboxed;
+worker queue is file-based/local-first (no network transport);
+lease expiry is clock-based; real-GPU Vega 7 and real-display
+editor verdicts remain the user's.
+
 ## Next wave
 
-**Wave 5 — collaboration and ecosystem** (execution-plan
-Phase 5): project comments/review mode with frame-anchored
-notes, visual diff between project versions (entity-level),
-local template registry (create-from-template), plugin SDK
-(capability-scoped, session-command based), remote worker
-registry with leases/retries over the distributed renderer.
-Gate: CI green both jobs + two-reviewer comment/diff proof +
-one template and one plugin working without core changes.
+**Wave 6 — scale and trust** (execution-plan Phase 6):
+signed releases + reproducible builds, compatibility policy for
+project format and plugin ABI, remote authenticated MCP/HTTP
+transport (loopback-proven), long-run stability/recovery tests,
+regression dashboards from CI artifacts. Gate: CI green both
+jobs + signed/checksummed release artifacts verified + compat
+policy tested against v1-v4 fixtures. Completes Plan 1 phases;
+Plan 2 workstreams follow.
