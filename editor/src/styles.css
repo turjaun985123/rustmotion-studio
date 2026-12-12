@@ -540,3 +540,15 @@ textarea:focus-visible, [tabindex]:focus-visible {
 .plugin-head { display: flex; align-items: center; gap: 8px; }
 .plugin-head .mini { margin-left: auto; }
 .plugin-caps { margin: 3px 0 0; font-size: 11px; }
+
+/* Wave 7: RMScript panel (reuses .collab-panel/.collab-report). */
+.script-panel { display: flex; flex-direction: column; gap: 6px; }
+.script-hint { margin: 2px 0 0; font-size: 11px; }
+.script-source {
+  width: 100%; min-height: 110px; resize: vertical; padding: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px; line-height: 1.45;
+}
+.script-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.script-edits { font-weight: 700; }
+.script-error { white-space: pre-wrap; word-break: break-word; margin: 2px 0; }

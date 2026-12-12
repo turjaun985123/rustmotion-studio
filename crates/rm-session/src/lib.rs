@@ -107,6 +107,7 @@ impl From<EditorError> for StructuredError {
             EditorError::Export(_) => "export_failed",
             EditorError::Asset(_) => "asset_error",
             EditorError::Collab(_) => "collab_error",
+            EditorError::Script(_) => "script_error",
         };
         StructuredError::new(code, e.to_string())
     }
@@ -671,6 +672,8 @@ impl SessionManager {
             "plugin_enable" => self.cmd_plugin_set_enabled(session_id, args, true),
             "plugin_disable" => self.cmd_plugin_set_enabled(session_id, args, false),
             "plugin_run" => self.cmd_plugin_run(session_id, args),
+            // Wave 7: RMScript.
+            "script_run" => self.cmd_script_run(session_id, args),
             other => Err(StructuredError::new(
                 "unknown_tool",
                 format!("unknown command '{other}'"),
@@ -1072,6 +1075,49 @@ impl SessionManager {
             session_id,
             "state_changed",
             json!({"reason": "edit", "edits": edits.len()}),
+        );
+        Ok(value)
+    }
+
+    /// Run RMScript against the open project (Wave 7). The
+    /// script is first executed dry to collect its typed edits;
+    /// a read-only server may run query-only scripts and dry
+    /// runs, but applying edits requires the write capability.
+    /// Execution is deterministic, so the applying run collects
+    /// exactly the edits the dry run reported. Applied edits
+    /// land as one atomic batch (one undo step); the command is
+    /// audit-logged by `dispatch` and journaled for recovery.
+    fn cmd_script_run(&mut self, session_id: &str, args: &Value) -> SessionResult<Value> {
+        self.require("read")?;
+        let source = arg_str(args, "source")?.to_string();
+        let dry_run = arg_bool(args, "dry_run", false);
+        let session = self.session_mut(session_id);
+        let editor = session.editor_mut()?;
+        let probe = editor.run_script(&source, true)?;
+        if dry_run || probe.edits_applied == 0 {
+            return Ok(json!({
+                "output": probe.output,
+                "logs": probe.logs,
+                "edits_applied": if dry_run { 0 } else { probe.edits_applied },
+                "edits_collected": probe.edits_applied,
+                "dry_run": dry_run,
+            }));
+        }
+        self.require("write")?;
+        let session = self.session_mut(session_id);
+        let outcome = session.editor_mut()?.run_script(&source, false)?;
+        let value = json!({
+            "output": outcome.output,
+            "logs": outcome.logs,
+            "edits_applied": outcome.edits_applied,
+            "edits_collected": outcome.edits_applied,
+            "dry_run": false,
+            "state": self.state_json_for(session_id, false)?,
+        });
+        self.emit(
+            session_id,
+            "state_changed",
+            json!({"reason": "script_run", "edits": outcome.edits_applied}),
         );
         Ok(value)
     }
@@ -2138,5 +2184,74 @@ mod tests {
             .expect("state b");
         assert_eq!(a["project_name"], "spinning-cube");
         assert_eq!(b["project_name"], "fox-dialogue");
+    }
+
+    #[test]
+    fn script_run_applies_atomically_and_undoes_as_one_step() {
+        let mut mgr = manager();
+        mgr.dispatch(
+            "project_open",
+            &json!({"path": "projects/examples/spinning-cube"}),
+        )
+        .expect("open");
+        let outcome = mgr
+            .dispatch(
+                "script_run",
+                &json!({"source": "add_scene({id: \"forest\", duration_frames: 90}); add_dialogue({scene: 1, text: \"ক্ষমা করো…\", start_frame: 5, duration_frames: 40}); \"done\";"}),
+            )
+            .expect("script runs");
+        assert_eq!(outcome["output"], "done");
+        assert_eq!(outcome["edits_applied"], 2);
+        let state = mgr.dispatch("project_state", &json!({})).expect("state");
+        assert_eq!(state["undo_depth"], 1);
+        mgr.dispatch("undo", &json!({})).expect("undo");
+        let state = mgr
+            .dispatch("project_state", &json!({}))
+            .expect("state after undo");
+        assert_eq!(state["can_undo"], false);
+    }
+
+    #[test]
+    fn script_run_dry_run_and_read_only_capability() {
+        let mut config = SessionConfig::new(repo_root());
+        config.capabilities = Capabilities::read_only();
+        let mut mgr = SessionManager::new(config).expect("manager");
+        mgr.dispatch(
+            "project_open",
+            &json!({"path": "projects/examples/spinning-cube"}),
+        )
+        .expect("open");
+        // Query-only script is allowed read-only.
+        let outcome = mgr
+            .dispatch("script_run", &json!({"source": "state().project_name;"}))
+            .expect("query script");
+        assert_eq!(outcome["output"], "spinning-cube");
+        // Dry run collects without applying, also allowed.
+        let outcome = mgr
+            .dispatch(
+                "script_run",
+                &json!({"source": "add_scene({id: \"x\", duration_frames: 30});", "dry_run": true}),
+            )
+            .expect("dry run");
+        assert_eq!(outcome["edits_collected"], 1);
+        assert_eq!(outcome["edits_applied"], 0);
+        // Applying edits is denied without the write capability.
+        let err = mgr
+            .dispatch(
+                "script_run",
+                &json!({"source": "add_scene({id: \"x\", duration_frames: 30});"}),
+            )
+            .expect_err("write denied");
+        assert_eq!(err.code, "capability_denied");
+        // Script errors carry the script_error code + span.
+        let err = mgr
+            .dispatch("script_run", &json!({"source": "let x = ;"}))
+            .expect_err("parse error");
+        assert_eq!(err.code, "script_error");
+        assert!(
+            err.message.contains("1:"),
+            "span in message: {}",
+            err.message
+        );
     }
 }

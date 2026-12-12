@@ -153,6 +153,7 @@ a scene are wrapped in `inScene` (scene-local addressing) or
 render and export frames are **global** sequence frames,
 including transition overlaps. `selection_set` also accepts
 `scene` and `uid` kinds.
+| `script_run` | Run RMScript source (deterministic, capability-scoped, no filesystem access); scene builtins collect typed edits applied atomically as one undo step; `dry_run` collects only; read-only servers may run query-only scripts. See [RMSCRIPT.md](RMSCRIPT.md) |
 | `undo` / `redo` | History navigation |
 | `selection_set` / `playhead_set` | Shared human/agent context |
 | `preview_frame` | Render one exact frame (image block + adapter metadata) |

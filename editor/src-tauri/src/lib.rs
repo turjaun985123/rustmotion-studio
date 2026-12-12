@@ -315,6 +315,42 @@ fn plugin_run(
     })
 }
 
+// ---- Wave 7: RMScript -------------------------------------------
+// run_script executes RMScript against the open project via
+// rm-editor-bridge (EditorSession::run_script). The reply carries
+// the post-run SessionState alongside the script outcome so the
+// frontend redraws from one shape, like every other edit. With
+// dry_run the bridge reports the edits without applying them, so
+// `state` is the unchanged session. Script errors surface as the
+// EditorError Display string, which carries line/col span info.
+
+#[derive(serde::Serialize)]
+struct RunScriptOutcome {
+    state: SessionState,
+    output: serde_json::Value,
+    logs: Vec<String>,
+    edits_applied: usize,
+    dry_run: bool,
+}
+
+#[tauri::command]
+fn run_script(
+    state: State<'_, EditorState>,
+    source: String,
+    dry_run: bool,
+) -> Result<RunScriptOutcome, String> {
+    with_session(&state, |s| {
+        let outcome = s.run_script(&source, dry_run).map_err(|e| e.to_string())?;
+        Ok(RunScriptOutcome {
+            state: s.state(),
+            output: outcome.output,
+            logs: outcome.logs,
+            edits_applied: outcome.edits_applied,
+            dry_run: outcome.dry_run,
+        })
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -350,6 +386,7 @@ pub fn run() {
             template_instantiate,
             plugins_list,
             plugin_run,
+            run_script,
         ])
         .run(tauri::generate_context!())
         .expect("error while running RustMotion Studio editor");

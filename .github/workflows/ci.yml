@@ -910,6 +910,73 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      # Wave 7: RMScript builds a three-scene Bangla project
+      # purely from script, then renders + exports it.
+      - name: RMScript example (script-built project renders + exports)
+        run: |
+          set -euo pipefail
+          ./target/release/rustmotion script check examples/scripts/fox-story.rms \
+            | tee /tmp/script-check.log
+          grep -q '"ok":true' /tmp/script-check.log
+          ./target/release/rustmotion script lint examples/scripts/fox-story.rms \
+            | tee /tmp/script-lint.log
+          grep -q '"warnings":\[\]' /tmp/script-lint.log
+          rm -rf output/scripted-scene
+          ./target/release/rustmotion new output/scripted-scene
+          mkdir -p output/scripted-scene/assets
+          cp projects/examples/character-walk/assets/Fox.glb \
+            output/scripted-scene/assets/Fox.glb
+          ./target/release/rustmotion script run examples/scripts/fox-story.rms \
+            --project output/scripted-scene --dry-run \
+            | tee /tmp/script-dry.log
+          grep -q '"dry_run":true' /tmp/script-dry.log
+          ./target/release/rustmotion script run examples/scripts/fox-story.rms \
+            --project output/scripted-scene --save \
+            | tee output/script-run.log
+          grep -q '"saved":true' output/script-run.log
+          ./target/release/rustmotion validate output/scripted-scene
+          ./target/release/rustmotion render output/scripted-scene \
+            --frames 30-32 --output output/scripted-scene-frames \
+            --force-fallback-adapter
+          ./target/release/rustmotion verify-frames output/scripted-scene-frames \
+            --expect-count 3 --width 640 --height 360
+          ./target/release/rustmotion export output/scripted-scene \
+            --output output/scripted-scene.mp4 \
+            --quality standard \
+            --force-fallback-adapter
+          ffprobe -v error -show_format -show_streams -of json \
+            output/scripted-scene.mp4 | tee output/scripted-probe.json
+          python3 - <<'EOF'
+          import json
+          probe = json.load(open("output/scripted-probe.json"))
+          duration = float(probe["format"]["duration"])
+          kinds = {s["codec_type"] for s in probe["streams"]}
+          assert 7.5 <= duration <= 8.5, duration
+          assert "video" in kinds, kinds
+          print(f"Scripted-scene MP4 OK: {duration:.2f}s streams={sorted(kinds)}")
+          EOF
+          ffmpeg -y -v error -ss 1.5 -i output/scripted-scene.mp4 \
+            -frames:v 1 output/scripted-still-morning.png
+          ffmpeg -y -v error -ss 4.0 -i output/scripted-scene.mp4 \
+            -frames:v 1 output/scripted-still-forest.png
+          ffmpeg -y -v error -ss 6.5 -i output/scripted-scene.mp4 \
+            -frames:v 1 output/scripted-still-sunset.png
+
+      - name: Upload Wave 7 RMScript proof
+        uses: actions/upload-artifact@v4
+        with:
+          name: wave7-rmscript-proof
+          path: |
+            output/script-run.log
+            output/scripted-probe.json
+            output/scripted-scene.mp4
+            output/scripted-still-morning.png
+            output/scripted-still-forest.png
+            output/scripted-still-sunset.png
+            output/scripted-scene/project.ron
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Install cargo-audit
         uses: taiki-e/install-action@v2
         with:

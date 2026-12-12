@@ -50,6 +50,7 @@ says what.
 | `plugin_error` | A plugin failed to start, crashed, or returned an invalid result. | yes |
 | `project_error` | The project file cannot be loaded, parsed, migrated or validated. | no |
 | `render_failed` | A preview or render frame could not be produced (adapter, compositor or PNG encode failure). | yes |
+| `script_error` | An RMScript program failed to lex, parse, or run; the message carries the line/column span and source snippet. | no |
 | `serialize_failed` | A response value could not be serialized to JSON or RON; this indicates a bug, not bad input. | no |
 | `timeout` | A plugin or other bounded operation exceeded its time limit. | yes |
 | `unknown_tool` | The command name is not part of the session command set. | no |
@@ -62,7 +63,8 @@ Coverage notes:
   constructed in `lib.rs`/`collab.rs`, the `From<EditorError>`
   mapping (`project_error`, `validation_failed`,
   `no_project_open`, `io_error`, `render_failed`,
-  `export_failed`, `asset_error`, `collab_error`), and the
+  `export_failed`, `asset_error`, `collab_error`,
+  `script_error`), and the
   codes forwarded from `rm_collab::CollabError::code()`
   (`invalid_argument`, `not_found`, `conflict`,
   `capability_denied`, `io_error`, `parse_error`,

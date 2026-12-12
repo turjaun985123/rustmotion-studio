@@ -45,6 +45,11 @@ import {
 } from "./curves";
 import { ColorField, NumField, ToggleField, Vec3Fields, colorCss } from "./fields";
 import type { Translate } from "./i18n";
+import {
+  SAMPLE_SCRIPT,
+  formatScriptOutput,
+  type ScriptResult,
+} from "./script";
 import type { LoopRegion, StoreError, StoreEvent } from "./store";
 import { frameToTimecode } from "./timeline";
 import {
@@ -1554,6 +1559,111 @@ export function PluginsPanel(props: {
         <p className="error" role="alert">
           {error}
         </p>
+      )}
+    </div>
+  );
+}
+
+// ---- Wave 7: RMScript panel --------------------------------------
+// Source editor + Run / Dry-run. Execution is Rust-side
+// (EditorSession::run_script via the bridge); App adopts the
+// returned session state on a real run and hands back only the
+// display result. Errors arrive as the Rust EditorError Display
+// string (line/col span included) and render verbatim. In demo
+// mode onRun rejects with the labelled demo message — the panel
+// never simulates execution.
+
+export function ScriptPanel(props: {
+  demo: boolean;
+  reviewMode: boolean;
+  t: Translate;
+  onRun: (source: string, dryRun: boolean) => Promise<ScriptResult>;
+}) {
+  const { t } = props;
+  const [source, setSource] = useState(SAMPLE_SCRIPT);
+  const [result, setResult] = useState<ScriptResult | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState<"run" | "dry" | null>(null);
+  const empty = source.trim() === "";
+
+  const run = async (dryRun: boolean) => {
+    if (busy !== null || empty) return;
+    setBusy(dryRun ? "dry" : "run");
+    setError("");
+    try {
+      setResult(await props.onRun(source, dryRun));
+    } catch (e) {
+      setResult(null);
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const outputText = result ? formatScriptOutput(result.output) : "";
+  return (
+    <div className="collab-panel script-panel" aria-label={t("script")}>
+      <p className="muted script-hint">{t("scriptHint")}</p>
+      {props.demo && <p className="muted collab-demo-note">{t("scriptDemoNote")}</p>}
+      {props.reviewMode && (
+        <p className="muted collab-demo-note">{t("scriptReviewLocked")}</p>
+      )}
+      <textarea
+        className="script-source"
+        value={source}
+        rows={8}
+        spellCheck={false}
+        aria-label={t("scriptSource")}
+        onChange={(e) => setSource(e.target.value)}
+        onKeyDown={(e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+            e.preventDefault();
+            if (!props.reviewMode) void run(false);
+          }
+        }}
+      />
+      <div className="script-actions">
+        <button
+          disabled={busy !== null || empty || props.reviewMode}
+          aria-label={t("runScript")}
+          onClick={() => void run(false)}
+        >
+          {busy === "run" ? "…" : t("runScript")}
+        </button>
+        <button
+          disabled={busy !== null || empty}
+          aria-label={t("dryRun")}
+          onClick={() => void run(true)}
+        >
+          {busy === "dry" ? "…" : t("dryRun")}
+        </button>
+        {result && (
+          <span className="ok script-edits" role="status">
+            {result.dryRun ? t("scriptEditsWouldApply") : t("scriptEditsApplied")}:{" "}
+            {result.editsApplied}
+          </span>
+        )}
+      </div>
+      {error && (
+        <p className="error script-error" role="alert">
+          {error}
+        </p>
+      )}
+      {result && result.logs.length > 0 && (
+        <>
+          <h4 className="collab-group-head">{t("scriptLogs")}</h4>
+          <pre className="collab-report" aria-label={t("scriptLogs")}>
+            {result.logs.join("\n")}
+          </pre>
+        </>
+      )}
+      {result && outputText !== "" && (
+        <>
+          <h4 className="collab-group-head">{t("scriptOutput")}</h4>
+          <pre className="collab-report" aria-label={t("scriptOutput")}>
+            {outputText}
+          </pre>
+        </>
       )}
     </div>
   );

@@ -7,6 +7,7 @@
 //! (FFmpeg) failure.
 #![forbid(unsafe_code)]
 
+mod script_cmd;
 mod wave5;
 
 use std::path::{Path, PathBuf};
@@ -415,6 +416,12 @@ enum Command {
     Queue {
         #[command(subcommand)]
         command: wave5::QueueCommand,
+    },
+    /// RMScript: run/check/fmt/lint deterministic scene scripts.
+    /// Wave 7; see docs/RMSCRIPT.md.
+    Script {
+        #[command(subcommand)]
+        command: script_cmd::ScriptCommand,
     },
 }
 
@@ -1993,6 +2000,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
         Command::Plugin { command } => wave5::cmd_plugin(command),
         Command::Worker { command } => wave5::cmd_worker(command),
         Command::Queue { command } => wave5::cmd_queue(command),
+        Command::Script { command } => script_cmd::cmd_script(command),
         Command::Mcp { args } => {
             let code = rm_mcp::run_stdio_from_args(&args);
             if code == 0 {

@@ -97,6 +97,20 @@ export const STRINGS = {
     enabled: "enabled",
     disabled: "disabled",
     demoCollabNote: "DEMO sample data (in-memory; real data needs the Tauri app).",
+    // Wave 7: RMScript panel.
+    script: "Script",
+    scriptSource: "RMScript source",
+    scriptHint:
+      "RMScript edits the open project. Dry-run reports the edits without applying them. Ctrl+Enter runs.",
+    runScript: "Run script",
+    dryRun: "Dry-run",
+    scriptOutput: "Output",
+    scriptLogs: "Logs",
+    scriptEditsApplied: "Edits applied",
+    scriptEditsWouldApply: "Edits that would apply (dry-run, project unchanged)",
+    scriptDemoNote:
+      "Demo mode: RMScript runs in the desktop (Tauri) app — nothing is executed here.",
+    scriptReviewLocked: "Review mode: Run is locked, Dry-run still works.",
   },
   bn: {
     open: "খুলুন",
@@ -190,6 +204,20 @@ export const STRINGS = {
     enabled: "চালু",
     disabled: "বন্ধ",
     demoCollabNote: "ডেমো নমুনা ডেটা (মেমরিতে; আসল ডেটার জন্য Tauri অ্যাপ লাগবে)।",
+    // Wave 7: RMScript panel.
+    script: "স্ক্রিপ্ট",
+    scriptSource: "RMScript সোর্স",
+    scriptHint:
+      "RMScript খোলা প্রকল্প সম্পাদনা করে। ড্রাই-রান সম্পাদনা প্রয়োগ না করে জানিয়ে দেয়। Ctrl+Enter চাপলে চলবে।",
+    runScript: "স্ক্রিপ্ট চালান",
+    dryRun: "ড্রাই-রান",
+    scriptOutput: "আউটপুট",
+    scriptLogs: "লগ",
+    scriptEditsApplied: "প্রয়োগ হওয়া সম্পাদনা",
+    scriptEditsWouldApply: "যে সম্পাদনাগুলো প্রয়োগ হতো (ড্রাই-রান, প্রকল্প অপরিবর্তিত)",
+    scriptDemoNote:
+      "ডেমো মোড: RMScript ডেস্কটপ (Tauri) অ্যাপে চলে — এখানে কিছুই চালানো হয় না।",
+    scriptReviewLocked: "রিভিউ মোড: চালানো বন্ধ, ড্রাই-রান চলবে।",
   },
 } as const;
 

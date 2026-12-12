@@ -22,6 +22,7 @@ rm-distributed = { path = "../rm-distributed" }
 rm-mcp = { path = "../rm-mcp" }
 rm-collab = { path = "../rm-collab" }
 rm-session = { path = "../rm-session" }
+rm-script = { path = "../rm-script" }
 serde.workspace = true
 serde_json.workspace = true
 clap.workspace = true

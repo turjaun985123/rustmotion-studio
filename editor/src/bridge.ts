@@ -5,6 +5,7 @@ import type {
   ReviewComment,
   TemplateInfo,
 } from "./collab";
+import { DEMO_SCRIPT_MESSAGE } from "./script";
 import type { Edit, InspectReport, PreviewFrame, RenderProfile, SessionState } from "./types";
 
 export type { AssetInfo };
@@ -19,6 +20,18 @@ export interface RecentProject {
 export interface ImportOutcome {
   state: SessionState;
   asset: AssetInfo;
+}
+
+/** Wave 7: reply of the run_script Tauri command — the post-run
+ * session state plus the RMScript outcome (snake_case, exactly
+ * as serialized by Rust). With dry_run, state is unchanged and
+ * edits_applied counts the edits that would apply. */
+export interface ScriptOutcome {
+  state: SessionState;
+  output: unknown;
+  logs: string[];
+  edits_applied: number;
+  dry_run: boolean;
 }
 
 // Frontend bridge abstraction. In the Tauri app every operation
@@ -236,6 +249,16 @@ export const bridge = {
         ? outcome.result
         : (outcome.result as Record<string, unknown>);
     return { output };
+  },
+
+  // Wave 7: RMScript. Execution lives in Rust
+  // (EditorSession::run_script); the browser demo has no script
+  // engine, so it throws a clearly-labelled message instead of
+  // simulating a run. Script errors reject with the Rust
+  // EditorError Display string (line/col span included).
+  runScript: async (source: string, dryRun: boolean): Promise<ScriptOutcome> => {
+    if (!isTauri()) throw new Error(DEMO_SCRIPT_MESSAGE);
+    return invoke<ScriptOutcome>("run_script", { source, dryRun });
   },
 
   /** Subscribe to export progress events; returns an unlisten fn. */

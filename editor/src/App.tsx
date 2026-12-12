@@ -33,6 +33,7 @@ import {
   LightsInspector,
   MarkersPanel,
   PluginsPanel,
+  ScriptPanel,
   ShortcutsOverlay,
   TemplatesPanel,
   type PaletteItem,
@@ -56,6 +57,7 @@ import {
   transitionSpans,
   type TransitionSpan,
 } from "./scenes";
+import { toScriptResult, type ScriptResult } from "./script";
 import { EditorStore, shouldAutosave } from "./store";
 import {
   clampMove,
@@ -338,7 +340,14 @@ export default function App() {
   // Wave 5: comments is the default bottom tab so the review
   // surface (and its open-count badge) is visible on load.
   const [bottomTab, setBottomTab] = useState<
-    "comments" | "keyframes" | "activity" | "markers" | "diff" | "templates" | "plugins"
+    | "comments"
+    | "keyframes"
+    | "activity"
+    | "markers"
+    | "diff"
+    | "templates"
+    | "plugins"
+    | "script"
   >("comments");
   const [comments, setComments] = useState<ReviewComment[]>([]);
   const [templates, setTemplates] = useState<TemplateInfo[]>([]);
@@ -1260,6 +1269,35 @@ export default function App() {
     [tauri],
   );
 
+  // Wave 7: RMScript. A real run adopts the returned session
+  // state like any other edit; a dry-run must leave the editor
+  // untouched, so its state is deliberately not adopted (the
+  // bridge returns the unchanged session for dry runs). Demo
+  // mode rejects inside bridge.runScript with a labelled
+  // message; review mode locks Run but allows Dry-run. Errors
+  // propagate to the panel, which renders the Rust line/col
+  // message verbatim.
+  const runScript = useCallback(
+    async (source: string, dryRun: boolean): Promise<ScriptResult> => {
+      if (!dryRun && store.getState().reviewMode) {
+        throw new Error(
+          "Review mode: edits are locked (press R to exit); dry-run still works.",
+        );
+      }
+      const outcome = await bridge.runScript(source, dryRun);
+      if (!outcome.dry_run) {
+        adoptState(outcome.state, `RMScript applied ${outcome.edits_applied} edit(s)`);
+      }
+      setStatus(
+        outcome.dry_run
+          ? `RMScript dry-run: ${outcome.edits_applied} edit(s) would apply; project unchanged.`
+          : `RMScript applied ${outcome.edits_applied} edit(s).`,
+      );
+      return toScriptResult(outcome);
+    },
+    [adoptState, store],
+  );
+
   const showCollabTab = useCallback(
     (tab: "comments" | "diff" | "templates" | "plugins") => {
       setBottomOpen(true);
@@ -1372,6 +1410,10 @@ export default function App() {
     showDiff: () => showCollabTab("diff"),
     showTemplates: () => showCollabTab("templates"),
     showPlugins: () => showCollabTab("plugins"),
+    showScript: () => {
+      setBottomOpen(true);
+      setBottomTab("script");
+    },
     toggleReview: toggleReviewMode,
     reviewReport: () => {
       showCollabTab("comments");
@@ -1415,6 +1457,7 @@ export default function App() {
     { id: "show-diff", title: "Compare with another project (diff)", keywords: "diff changes compare version", run: (c) => c.showDiff() },
     { id: "show-templates", title: "New project from template", keywords: "template create scaffold", run: (c) => c.showTemplates() },
     { id: "show-plugins", title: "Show plugins panel", keywords: "plugin extension run", run: (c) => c.showPlugins() },
+    { id: "show-script", title: "Show RMScript panel", keywords: "script rmscript run dry-run স্ক্রিপ্ট", run: (c) => c.showScript() },
   ];
   const paletteItems: PaletteItem[] = [
     ...commands.map((command) => ({
@@ -1838,6 +1881,7 @@ export default function App() {
                 ["diff", t("diff")],
                 ["templates", t("templates")],
                 ["plugins", t("plugins")],
+                ["script", t("script")],
                 ["activity", t("activity")],
               ] as const
             ).map(([id, label]) => (
@@ -1941,6 +1985,14 @@ export default function App() {
               demo={!tauri}
               t={t}
               onRun={runPlugin}
+            />
+          )}
+          {bottomOpen && bottomTab === "script" && (
+            <ScriptPanel
+              demo={!tauri}
+              reviewMode={reviewMode}
+              t={t}
+              onRun={runScript}
             />
           )}
         </div>

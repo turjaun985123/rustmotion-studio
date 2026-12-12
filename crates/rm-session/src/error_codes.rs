@@ -143,6 +143,11 @@ pub const ERROR_CODES: &[ErrorCodeInfo] = &[
         true,
     ),
     info(
+        "script_error",
+        "An RMScript program failed to lex, parse, or run; the message carries the line/column span and source snippet.",
+        false,
+    ),
+    info(
         "serialize_failed",
         "A response value could not be serialized to JSON or RON; this indicates a bug, not bad input.",
         false,

@@ -77,6 +77,9 @@ pub const JOURNAL_COMMANDS: &[&str] = &[
     "template_instantiate",
     "plugin_enable",
     "plugin_disable",
+    // RMScript (Wave 7): deterministic, so replay re-runs the
+    // same source and collects the same edits.
+    "script_run",
 ];
 
 /// Whether a successful `command` is recorded in the journal.

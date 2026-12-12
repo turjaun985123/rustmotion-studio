@@ -16,6 +16,7 @@ rm-audio = { path = "../rm-audio" }
 rm-compositor = { path = "../rm-compositor" }
 rm-encoding = { path = "../rm-encoding" }
 rm-collab = { path = "../rm-collab" }
+rm-script = { path = "../rm-script" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

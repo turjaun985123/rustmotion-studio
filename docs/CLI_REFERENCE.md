@@ -199,6 +199,17 @@ non-blank content (min luminance stddev ≥ 2.0), and motion
 `verify_frames.report` with measured values and a `failures`
 list; any failure exits 5.
 
+### `script run|check|fmt|lint <file.rms>`
+
+RMScript (Wave 7, see [RMSCRIPT.md](RMSCRIPT.md)).
+`script run <file> --project <dir> [--dry-run] [--save]` runs a
+deterministic scene script through the session control plane:
+scene builtins collect typed edits applied atomically as one
+undo step, audit-logged; without `--project` edits are only
+collected and reported. `check` parse-checks, `lint` reports
+unknown function calls, `fmt [--write]` normalizes indentation.
+Script errors exit 2 with line/column span and snippet.
+
 ## Resource governance
 
 `render`, `preview`, `export`, `render-chunk`, and `assemble`

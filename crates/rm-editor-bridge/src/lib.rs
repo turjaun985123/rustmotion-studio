@@ -36,10 +36,12 @@ use rm_compositor::{render_global_frame, subtitles, Compositor};
 /// parameter without a direct rm-core dependency.
 pub use rm_core::RenderProfile;
 use rm_core::{
-    canonical_asset_path, sha256_hex, AnimatedProperty, AnimationTrack, AssetRef, AudioClip,
-    Camera, Character, Color, CrossTransitionKind, Layer, LayerKind, Lights, LookSettings, Marker,
-    MaterialAlphaMode, Project, ProjectError, Region, Scene, SequenceTransition, SlideDirection,
-    SubtitleStyle, Transform, Vec2, Vec3Keyframe, CURRENT_FORMAT_VERSION, PROJECT_FILE_NAME,
+    canonical_asset_path, sha256_hex, ActionClip, AnimatedProperty, AnimationTrack, AssetRef,
+    AudioClip, Camera, Character, Color, CrossTransitionKind, DialogueLine, Layer, LayerKind,
+    Lights, LookSettings, Marker, Material, MaterialAlphaMode, PrimitiveKind, Project,
+    ProjectError, Region, Scene, SceneObject, SequenceTransition, SlideDirection, SubtitleCue,
+    SubtitleStyle, TextAlign, Transform, Vec2, Vec3Keyframe, CURRENT_FORMAT_VERSION,
+    PROJECT_FILE_NAME,
 };
 use rm_render::{AdapterInfo, LoadedAssets, Renderer};
 use serde::{Deserialize, Serialize};
@@ -64,6 +66,10 @@ pub enum EditorError {
     /// plugins); message carries the rm-collab error text.
     #[error("collaboration error: {0}")]
     Collab(String),
+    /// Wave 7 RMScript failure; message carries kind + line/col
+    /// span + snippet from rm-script.
+    #[error("script error: {0}")]
+    Script(String),
 }
 
 fn io_err(context: &str, e: std::io::Error) -> EditorError {
@@ -431,6 +437,50 @@ pub enum Edit {
         start_frame: u64,
         duration_frames: u64,
     },
+    /// Wave 7 creation edits (RMScript scene construction; also
+    /// available to MCP/editor clients). Duplicate ids refused.
+    AddObject {
+        id: String,
+        kind: PrimitiveKind,
+        transform: Transform,
+        color: Color,
+    },
+    AddAction {
+        character: String,
+        clip: String,
+        start_frame: u64,
+        duration_frames: u64,
+        speed: f32,
+        blend_in_frames: u64,
+        loop_mode: rm_animation::LoopMode,
+    },
+    AddDialogue {
+        character: Option<String>,
+        text: String,
+        language: String,
+        emotion: Option<String>,
+        start_frame: u64,
+        duration_frames: u64,
+    },
+    AddSubtitleCue {
+        text: String,
+        language: String,
+        start_frame: u64,
+        end_frame: u64,
+    },
+    AddTextLayer {
+        id: String,
+        text: String,
+        start_frame: u64,
+        duration_frames: u64,
+        font_size_px: f32,
+        bold: bool,
+    },
+    AddRectLayer {
+        id: String,
+        start_frame: u64,
+        duration_frames: u64,
+    },
     /// Apply an inner edit inside one scene of a multi-scene
     /// project. Inner index/id addressing is scene-local.
     InScene {
@@ -444,6 +494,73 @@ pub enum Edit {
         uid: String,
         edit: Box<Edit>,
     },
+}
+
+/// Result of an RMScript run (Wave 7): script output value, log
+/// lines, and how many typed edits were collected/applied.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScriptOutcome {
+    pub output: serde_json::Value,
+    pub logs: Vec<String>,
+    pub edits_applied: usize,
+    pub dry_run: bool,
+}
+
+/// Read-query host for RMScript inside the editor bridge.
+/// Queries answer from a project snapshot; scripts get no other
+/// access.
+struct BridgeScriptHost {
+    project: Project,
+    validation: ValidationReport,
+}
+
+impl rm_script::ScriptHost for BridgeScriptHost {
+    fn query(&mut self, name: &str) -> Result<serde_json::Value, String> {
+        let project = &self.project;
+        match name {
+            "project_state" => Ok(serde_json::json!({
+                "project_name": project.name,
+                "format_version": project.format_version,
+                "width": project.width,
+                "height": project.height,
+                "fps": project.fps,
+                "duration_frames": project.duration_frames,
+                "scenes": project.scenes.len(),
+                "counts": {
+                    "objects": project.objects.len(),
+                    "characters": project.characters.len(),
+                    "actions": project.actions.len(),
+                    "dialogue_lines": project.dialogue.len(),
+                    "layers": project.layers.len(),
+                },
+            })),
+            "scene_summary" => Ok(serde_json::json!({
+                "scenes": project.scenes.iter().enumerate().map(|(i, s)| {
+                    serde_json::json!({
+                        "index": i, "id": s.id, "name": s.name,
+                        "duration_frames": s.duration_frames,
+                        "objects": s.objects.len(),
+                        "characters": s.characters.len(),
+                        "dialogue_lines": s.dialogue.len(),
+                    })
+                }).collect::<Vec<_>>(),
+                "objects": project.objects.iter().map(|o| o.id.clone()).collect::<Vec<_>>(),
+                "characters": project.characters.iter().map(|c| c.id.clone()).collect::<Vec<_>>(),
+            })),
+            "timeline_summary" => Ok(serde_json::json!({
+                "duration_frames": project.duration_frames,
+                "fps": project.fps,
+                "actions": project.actions.len(),
+                "audio_clips": project.audio_clips.len(),
+                "dialogue_lines": project.dialogue.len(),
+                "subtitle_cues": project.subtitle_cues.len(),
+                "layers": project.layers.len(),
+                "markers": project.markers.len(),
+            })),
+            "project_validate" => serde_json::to_value(&self.validation).map_err(|e| e.to_string()),
+            other => Err(format!("unknown script query '{other}'")),
+        }
+    }
 }
 
 const HISTORY_CAP: usize = 100;
@@ -594,6 +711,43 @@ impl EditorSession {
             apply_edit(&mut next, edit)?;
         }
         self.commit(next)
+    }
+
+    /// Run an RMScript program against this session (Wave 7).
+    /// Scene builtins collect typed edits, which are applied as
+    /// one atomic batch (one undo step) unless `dry_run`. Query
+    /// builtins read the current project. Script errors carry
+    /// line/column spans in their Display text.
+    pub fn run_script(
+        &mut self,
+        source: &str,
+        dry_run: bool,
+    ) -> Result<ScriptOutcome, EditorError> {
+        let mut host = BridgeScriptHost {
+            project: self.project.clone(),
+            validation: self.validation.clone(),
+        };
+        let run = rm_script::run(source, &mut host, &rm_script::Limits::default())
+            .map_err(|e| EditorError::Script(e.to_string()))?;
+        let edits_applied = run.edits.len();
+        if !dry_run && !run.edits.is_empty() {
+            let edits: Vec<Edit> = run
+                .edits
+                .iter()
+                .map(|edit| {
+                    serde_json::from_value(edit.clone()).map_err(|e| {
+                        EditorError::Edit(format!("script produced an invalid edit: {e}"))
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            self.apply_batch(&edits)?;
+        }
+        Ok(ScriptOutcome {
+            output: run.output,
+            logs: run.logs,
+            edits_applied,
+            dry_run,
+        })
     }
 
     pub fn undo_depth(&self) -> usize {
@@ -1968,6 +2122,172 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
                 },
             });
             ensure_asset_inventory(project, asset, "image");
+        }
+        Edit::AddObject {
+            id,
+            kind,
+            transform,
+            color,
+        } => {
+            if project.objects.iter().any(|o| &o.id == id)
+                || project.characters.iter().any(|c| &c.id == id)
+            {
+                return Err(EditorError::Edit(format!("duplicate id '{id}'")));
+            }
+            let uid = fresh_uid(project, "object", id);
+            project.objects.push(SceneObject {
+                uid,
+                id: id.clone(),
+                parent: None,
+                visible: true,
+                locked: false,
+                kind: *kind,
+                transform: *transform,
+                material: Material {
+                    base_color: *color,
+                    ..Material::default()
+                },
+            });
+        }
+        Edit::AddAction {
+            character,
+            clip,
+            start_frame,
+            duration_frames,
+            speed,
+            blend_in_frames,
+            loop_mode,
+        } => {
+            if !project.characters.iter().any(|c| &c.id == character) {
+                return Err(EditorError::Edit(format!(
+                    "action references unknown character '{character}'"
+                )));
+            }
+            let uid = fresh_uid(
+                project,
+                "action",
+                &format!("{character}/{clip}/{start_frame}"),
+            );
+            project.actions.push(ActionClip {
+                uid,
+                character: character.clone(),
+                clip: clip.clone(),
+                start_frame: *start_frame,
+                duration_frames: *duration_frames,
+                speed: *speed,
+                blend_in_frames: *blend_in_frames,
+                loop_mode: *loop_mode,
+            });
+        }
+        Edit::AddDialogue {
+            character,
+            text,
+            language,
+            emotion,
+            start_frame,
+            duration_frames,
+        } => {
+            if let Some(character) = character {
+                if !project.characters.iter().any(|c| &c.id == character) {
+                    return Err(EditorError::Edit(format!(
+                        "dialogue references unknown character '{character}'"
+                    )));
+                }
+            }
+            let uid = fresh_uid(project, "dialogue", &format!("{start_frame}/{text}"));
+            project.dialogue.push(DialogueLine {
+                uid,
+                character: character.clone(),
+                text: text.clone(),
+                subtitle_text: None,
+                audio: None,
+                gain_db: 0.0,
+                start_frame: *start_frame,
+                duration_frames: *duration_frames,
+                language: language.clone(),
+                emotion: emotion.clone(),
+                words: Vec::new(),
+            });
+        }
+        Edit::AddSubtitleCue {
+            text,
+            language,
+            start_frame,
+            end_frame,
+        } => {
+            if end_frame <= start_frame {
+                return Err(EditorError::Edit(format!(
+                    "subtitle cue end_frame {end_frame} must exceed start_frame {start_frame}"
+                )));
+            }
+            let uid = fresh_uid(project, "cue", &format!("{start_frame}/{text}"));
+            project.subtitle_cues.push(SubtitleCue {
+                uid,
+                start_frame: *start_frame,
+                end_frame: *end_frame,
+                text: text.clone(),
+                language: language.clone(),
+                words: Vec::new(),
+            });
+        }
+        Edit::AddTextLayer {
+            id,
+            text,
+            start_frame,
+            duration_frames,
+            font_size_px,
+            bold,
+        } => {
+            if project.layers.iter().any(|l| &l.id == id) {
+                return Err(EditorError::Edit(format!("duplicate layer id '{id}'")));
+            }
+            let uid = fresh_uid(project, "layer", id);
+            project.layers.push(Layer {
+                uid,
+                id: id.clone(),
+                start_frame: *start_frame,
+                duration_frames: *duration_frames,
+                position: Vec2::new(0.0, 0.0),
+                size: Some(Vec2::new(1.0, 1.0)),
+                opacity: 1.0,
+                fade_in_frames: 0,
+                fade_out_frames: 0,
+                offset_keys: Vec::new(),
+                scale_keys: Vec::new(),
+                kind: LayerKind::Text {
+                    text: text.clone(),
+                    font_size_px: *font_size_px,
+                    color: Default::default(),
+                    bold: *bold,
+                    align: TextAlign::Center,
+                },
+            });
+        }
+        Edit::AddRectLayer {
+            id,
+            start_frame,
+            duration_frames,
+        } => {
+            if project.layers.iter().any(|l| &l.id == id) {
+                return Err(EditorError::Edit(format!("duplicate layer id '{id}'")));
+            }
+            let uid = fresh_uid(project, "layer", id);
+            project.layers.push(Layer {
+                uid,
+                id: id.clone(),
+                start_frame: *start_frame,
+                duration_frames: *duration_frames,
+                position: Vec2::new(0.0, 0.0),
+                size: Some(Vec2::new(1.0, 1.0)),
+                opacity: 1.0,
+                fade_in_frames: 0,
+                fade_out_frames: 0,
+                offset_keys: Vec::new(),
+                scale_keys: Vec::new(),
+                kind: LayerKind::Rect {
+                    color: Default::default(),
+                },
+            });
         }
         Edit::InScene { scene, edit } => {
             ensure_multi_scene(project)?;

@@ -581,6 +581,8 @@ pub fn tool_definitions() -> Vec<Value> {
         tool("plugin_enable", "Enable a plugin in the registry", json!({"id": s("Plugin id")}), &["id"], false),
         tool("plugin_disable", "Disable a plugin in the registry (refused at run time)", json!({"id": s("Plugin id")}), &["id"], false),
         tool("plugin_run", "Run a capability-gated subprocess plugin against the open project; undeclared session commands are denied and audit-logged", json!({"id": s("Plugin id"), "args": {"type": "object", "description": "Plugin args object"}, "timeout_seconds": u("Run timeout (default 30)")}), &["id"], false),
+        // Wave 7: RMScript.
+        tool("script_run", "Run RMScript source against the open project: deterministic, capability-scoped (no filesystem access); scene builtins collect typed edits applied atomically as one undo step; dry_run collects without applying; read-only servers may run query-only scripts", json!({"source": s("RMScript source code"), "dry_run": b("Collect edits without applying them")}), &["source"], false),
     ]
 }
 

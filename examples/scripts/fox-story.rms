@@ -1,0 +1,141 @@
+/// fox-story.rms — builds a three-scene Bangla fox story purely
+/// from RMScript (Wave 7 example). Run against a scaffold
+/// project that contains assets/Fox.glb:
+///   rustmotion new target/scripted-scene
+///   cp projects/examples/character-walk/assets/Fox.glb \
+///      target/scripted-scene/assets/
+///   rustmotion script run examples/scripts/fox-story.rms \
+///     --project target/scripted-scene --save
+
+let fps = 30;
+let scene_frames = frames(3s, fps); // 90
+
+set_project({
+    name: "scripted-fox-story",
+    width: 640, height: 360, fps: fps,
+    duration_frames: scene_frames * 3,
+});
+
+// Scaffold scene becomes "morning"; add forest + sunset.
+set_scene_duration({index: 0, duration_frames: scene_frames});
+rename_scene({index: 0, name: "Morning"});
+add_scene({id: "forest", duration_frames: scene_frames});
+add_scene({id: "sunset", duration_frames: scene_frames});
+set_transition({after: 0, kind: "fade", duration_frames: 15});
+set_transition({after: 1, kind: "dissolve", duration_frames: 15});
+
+/// Dress one scene: ground, seeded trees, fox, action, dialogue.
+fn dress_scene(scene, clip, line, ground_color, tree_color) {
+    add_object({
+        scene: scene, id: "ground", kind: "plane",
+        position: vec3(0, 0, 0), scale: vec3(30, 1, 30),
+        color: ground_color,
+    });
+    for i in range(5) {
+        let x = -2.4 + i * 1.2 + random(scene + 7, i) * 0.4;
+        let height = 0.8 + random(scene + 13, i) * 0.7;
+        add_object({
+            scene: scene, id: "tree-${i}", kind: "cube",
+            position: vec3(x, height / 2, -1.4 - random(scene + 3, i)),
+            rotation: vec3(0, random(scene + 5, i) * 40 - 20, 0),
+            scale: vec3(0.32, height, 0.32),
+            color: tree_color,
+        });
+    }
+    add_character({
+        scene: scene, id: "fox", asset: "assets/Fox.glb",
+        position: vec3(0, 0, 0), rotation: vec3(0, 90, 0),
+        scale: vec3(0.01, 0.01, 0.01),
+    });
+    add_action({
+        scene: scene, character: "fox", clip: clip,
+        start_frame: 0, duration_frames: scene_frames,
+        loop_mode: "loop",
+    });
+    add_dialogue({
+        scene: scene, character: "fox", text: line,
+        language: "bn", start_frame: 12, duration_frames: 66,
+    });
+    set_camera({
+        scene: scene,
+        position: vec3(0, 1.35, 3.4), look_at: vec3(0, 0.35, 0),
+        fov: 45,
+    });
+    set_lights({
+        scene: scene, directional: true,
+        direction: vec3(-0.5, 1, 0.45),
+        directional_intensity: 1.15, ambient_intensity: 0.32,
+    });
+}
+
+// Scene 0 already has scaffold ground + cube; move the cube
+// aside as a rock instead of adding a second ground.
+set_object_transform({
+    scene: 0, id: "ground",
+    position: vec3(0, 0, 0), scale: vec3(30, 1, 30),
+});
+set_object_transform({
+    scene: 0, id: "cube",
+    position: vec3(1.9, 0.25, -0.8), rotation: vec3(0, 25, 0),
+    scale: vec3(0.5, 0.5, 0.5),
+});
+set_object_color({scene: 0, id: "cube", color: color("#5a5f6a")});
+add_character({
+    scene: 0, id: "fox", asset: "assets/Fox.glb",
+    position: vec3(0, 0, 0), rotation: vec3(0, 90, 0),
+    scale: vec3(0.01, 0.01, 0.01),
+});
+add_action({
+    scene: 0, character: "fox", clip: "Survey",
+    start_frame: 0, duration_frames: 45, loop_mode: "once",
+});
+add_action({
+    scene: 0, character: "fox", clip: "Walk",
+    start_frame: 35, duration_frames: 55,
+    blend_in_frames: 10, loop_mode: "loop",
+});
+add_dialogue({
+    scene: 0, character: "fox",
+    text: "আমি স্কুলে যাচ্ছি, বিশ্বাস করো!",
+    language: "bn", start_frame: 12, duration_frames: 66,
+});
+add_text_layer({
+    scene: 0, id: "title", text: "শিয়ালের গল্প",
+    start_frame: 0, duration_frames: scene_frames,
+    font_size_px: 44, bold: true,
+});
+set_camera({
+    scene: 0, position: vec3(0, 1.35, 3.4),
+    look_at: vec3(0, 0.35, 0), fov: 45,
+});
+
+dress_scene(1, "Run", "ক্ষমা করো… বনটা অনেক বড়!",
+    color("#0d2412"), color("#14532d"));
+dress_scene(2, "Walk", "বন্ধু, চলো একসাথে হাঁটি।",
+    color("#3a2410"), color("#7c3f12"));
+
+// A sun for the sunset scene, keyframed across the sky.
+add_object({
+    scene: 2, id: "sun", kind: "sphere",
+    position: vec3(-2.2, 1.6, -3), scale: vec3(0.55, 0.55, 0.55),
+    color: color("#ffb347"),
+});
+set_material({
+    scene: 2, id: "sun", emissive: color("#ff8c1a"),
+    roughness: 1, metallic: 0,
+});
+keyframes({
+    scene: 2, target: "sun", property: "position",
+    keys: [
+        [0, vec3(-2.2, 1.6, -3), "smoothstep"],
+        [3s, vec3(2.2, 0.9, -3), "smoothstep"],
+    ],
+});
+
+add_marker({name: "forest", frame: 75, color: color("#22c55e")});
+add_marker({name: "sunset", frame: 150, color: color("#f59e0b")});
+set_subtitle_style({font_size_px: 27, bold: true});
+
+let before = state();
+log("building on project: ${before.project_name}");
+"scripted-fox-story ready";

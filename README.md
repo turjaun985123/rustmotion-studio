@@ -48,6 +48,7 @@ bundle step attached one) are listed on the
 | Real-GPU rendering performance | ❓ Unverified (CI is software Vulkan) |
 | PBR metallic-roughness, directional shadows (PCF), alpha-blend, point/spot/hemisphere lights, fog, ACES/Reinhard, bloom, vignette, render profiles ([docs/RENDERING.md](docs/RENDERING.md)) | 🆕 Wave 3, showcase example in CI |
 | Multi-scene projects (format v4, transitions, hashed assets) | ✅ Wave 2, CI-proven |
+| RMScript: deterministic scene scripting (`rustmotion script run/check/fmt/lint`, MCP `script_run`, editor Script panel) ([docs/RMSCRIPT.md](docs/RMSCRIPT.md)) | 🆕 Wave 7, script-built example in CI |
 | Physics, particles, live 3D viewport | ❌ Not yet |
 
 ## Quick start
