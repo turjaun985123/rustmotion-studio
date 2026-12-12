@@ -138,6 +138,11 @@ pub const ERROR_CODES: &[ErrorCodeInfo] = &[
         false,
     ),
     info(
+        "render_failed",
+        "A preview or render frame could not be produced (adapter, compositor or PNG encode failure).",
+        true,
+    ),
+    info(
         "render_graph_cycle",
         "The render graph has a cyclic or forward pass dependency.",
         false,
@@ -206,11 +211,6 @@ pub const ERROR_CODES: &[ErrorCodeInfo] = &[
         "renderer_unsupported_combination",
         "The requested renderer combination is not supported on the selected backend tier; the message names the fix.",
         false,
-    ),
-    info(
-        "render_failed",
-        "A preview or render frame could not be produced (adapter, compositor or PNG encode failure).",
-        true,
     ),
     info(
         "script_error",

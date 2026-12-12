@@ -49,6 +49,7 @@ says what.
 | `path_outside_workspace` | The supplied path resolves outside the approved workspace root and was rejected. | no |
 | `plugin_error` | A plugin failed to start, crashed, or returned an invalid result. | yes |
 | `project_error` | The project file cannot be loaded, parsed, migrated or validated. | no |
+| `render_failed` | A preview or render frame could not be produced (adapter, compositor or PNG encode failure). | yes |
 | `render_graph_cycle` | The render graph has a cyclic or forward pass dependency. | no |
 | `render_graph_draw_bound_exceeded` | A render pass encoded more draw calls than its declared bound. | no |
 | `render_graph_duplicate_pass` | The render graph declares two passes with the same name. | no |
@@ -63,7 +64,6 @@ says what.
 | `renderer_invalid_msaa` | MSAA sample count is not 1, 2, 4, or 8. | no |
 | `renderer_invalid_resolution` | Render resolution is outside the supported range. | no |
 | `renderer_unsupported_combination` | The requested renderer combination is not supported on the selected backend tier; the message names the fix. | no |
-| `render_failed` | A preview or render frame could not be produced (adapter, compositor or PNG encode failure). | yes |
 | `script_error` | An RMScript program failed to lex, parse, or run; the message carries the line/column span and source snippet. | no |
 | `serialize_failed` | A response value could not be serialized to JSON or RON; this indicates a bug, not bad input. | no |
 | `timeout` | A plugin or other bounded operation exceeded its time limit. | yes |
