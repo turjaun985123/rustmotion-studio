@@ -4062,8 +4062,6 @@ mod tests {
         assert!(Project::from_ron(&bad).is_err());
         let bad = ron.replace("exposure: 1.2", "exposure: 0.0");
         assert!(Project::from_ron(&bad).is_err());
-        let bad = ron.replace("inner_cone_degrees", "inner_cone_degrees");
-        let _ = bad;
         assert_eq!(RenderProfile::parse("film").unwrap(), RenderProfile::Film);
         assert!(RenderProfile::parse("ultra").is_err());
         assert_eq!(ToneMapping::parse("aces").unwrap(), ToneMapping::Aces);
