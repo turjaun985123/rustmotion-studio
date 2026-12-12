@@ -740,11 +740,12 @@ fn cmd_render(
         }
         frame_files.sort();
     }
-    for frame in if parallel > 1 {
+    let sequential = if parallel > 1 {
         start..start
     } else {
-        start..=end
-    } {
+        start..=end + 1
+    };
+    for frame in sequential {
         let name = format!("frame_{frame:06}.png");
         render_one_frame(
             &renderer,
@@ -1422,6 +1423,9 @@ fn cmd_assemble(
         quality,
         &frames_dir,
         no_soft_subtitles,
+        codec,
+        loudnorm,
+        render_profile,
         &ffmpeg_version,
         &limits,
     );
@@ -1441,6 +1445,9 @@ fn assemble_inner(
     quality: rm_encoding::Quality,
     frames_dir: &Path,
     no_soft_subtitles: bool,
+    codec: rm_encoding::Codec,
+    loudnorm: bool,
+    render_profile: RenderProfile,
     ffmpeg_version: &str,
     limits: &ResourceLimits,
 ) -> Result<(), CliError> {
