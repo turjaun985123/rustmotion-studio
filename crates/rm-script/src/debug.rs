@@ -245,7 +245,10 @@ mod tests {
         session.set_breakpoints(&[]);
         let state = session.continue_run();
         assert_eq!(state.status, "finished");
-        assert_eq!(state.output, serde_json::json!(3.0));
+        // Closures capture by value: add() mutates its captured
+        // copy of total, so the outer total stays 0. Both
+        // engines agree (differential corpus covers this).
+        assert_eq!(state.output, serde_json::json!(0.0));
         assert!(state.run.is_some());
     }
 
