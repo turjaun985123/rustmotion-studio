@@ -33,5 +33,12 @@
     "rust_tests": 151,
     "vitest": 95,
     "wave": 5
+  },
+  {
+    "ci_run": 49018167575,
+    "items_closed": 102,
+    "rust_tests": 174,
+    "vitest": 95,
+    "wave": 6
   }
 ]

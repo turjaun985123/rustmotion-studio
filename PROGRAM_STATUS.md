@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 82 / 10,000 items closed.**
+**Total: 102 / 10,000 items closed.**
 
 ## Wave log
 
@@ -17,6 +17,7 @@ tested in CI — this ledger never inflates.
 | 1 | Phase 0 baseline + Phase 1 agent-controlled studio MVP: `rm-session` control plane + `rm-mcp` stdio server | CI green both jobs + MCP conformance test green | **GREEN** — CI run 49003924426 on `c4479e0`, both jobs; 98 core Rust tests (6 rm-session + 3 rm-mcp + 1 conformance new) + 17 vitest; MCP smoke step pass. Two fix rounds preceded it (borrow errors, clippy needless-?) |
 | 3 | Phase 3 production render quality: PBR, shadows, post, profiles, parallel render, codecs/loudnorm/chapters | CI green both jobs + showcase stills inspected + sequential=parallel frame-stats | **GREEN** — CI run 49012081113 on `c968f0d`, both jobs; 123 Rust tests + 44 vitest; showcase MP4 5.00s h264+aac+mov_text loudnorm measured −19.79 LUFS→−14 target, HEVC encode proven, chapters Morning/Forest/Sunset, golden hamming 0 (legacy path unchanged), bench llvmpipe 0.38s/315.79fps/129MiB vs Phase 6 0.37s/324fps/127MiB. Eleven fix rounds preceded it |
 | 4 | Phase 4 editor that humans choose: typed store, palette, frame-cache viewport, asset browser, keyframe curves, markers/regions, autosave/recovery/recent, EN/BN UI | CI green both jobs + editor screenshot inspected | **GREEN** — CI run 49014067167 on `7613975`, both jobs; 135 Rust tests + 80 vitest; screenshot inspected (asset browser, curve panel, markers, safe guides, Bangla intact, no overflow). One fix round (Vec3::is_finite visibility) |
+| 6 | Phase 6 scale & trust: authenticated HTTP MCP, journal recovery, error registry, SBOM/provenance, compat fixtures, dashboard | CI green both jobs + HTTP conformance + compat fixtures + soak + reproducibility | **GREEN** — CI run 49018167575 on `e448370`, both jobs; 174 Rust tests + 95 vitest; binaries bit-identical across rebuild, deterministic tarball identical, SBOM 629 components, soak 200 cycles 0 errors. One fix round (HttpError Debug). Completes Plan 1 phases |
 | 5 | Phase 5 collaboration & ecosystem: comments/review/approvals, entity+frame diff, templates, capability-scoped plugins, worker queue with leases | CI green both jobs + two-reviewer proof + template renders + plugin denial + lease-retry assemble | **GREEN** — CI run 49016486502 on `616219b`, both jobs; 151 Rust tests + 95 vitest; editor screenshot inspected (comments panel, Bangla comment+reply, review-mode badge, Diff/Templates/Plugins tabs, no overflow). One fix round (clippy redundant closures); editor job was green on first push |
 | 2 | Phase 2 project format v4 + multi-scene: scene/sequence container, stable UIDs, groups, hashed assets, migration, cross-scene transitions, editor scene UI | CI green both jobs + 3-scene MP4 + migration golden proof + MCP conformance | **GREEN** — CI run 49007101654 on `88116d3`, both jobs; 107 Rust tests + 38 vitest; three-scene-story MP4 11.00s h264+aac+mov_text, distributed multi-scene MP4 11.00s, fox-dialogue v3→v4 migration frame hamming 0 vs golden. Five fix rounds preceded it (Copy/uid, sha2 hex, slide slice, clippy, conformance discard) |
 
@@ -238,13 +239,59 @@ worker queue is file-based/local-first (no network transport);
 lease expiry is clock-based; real-GPU Vega 7 and real-display
 editor verdicts remain the user's.
 
+## Wave 6 — items closed (20, honest partials not counted)
+
+Evidence: `crates/rm-mcp/src/http.rs` + `tests/http_conformance.rs`,
+`crates/rm-session/src/journal.rs` + `error_codes.rs`,
+`tests/fixtures/format-v{1,2,3,4}`, `scripts/sbom.py`,
+`scripts/dashboard.py`, release workflow attestation steps,
+CI wave6-trust-proof artifact.
+
+- RM-0047 session journal + crash-recovery replay (opt-in, allowlisted)
+- RM-0111 stable validation/error codes (26-code registry, docs-synced test)
+- RM-0576 editor-facing stable error codes (same registry)
+- RM-0751 error taxonomy with retryability metadata
+- RM-0761 soak test (200 cycles CI, RSS reported, 0 errors)
+- RM-0762 crash-recovery tests (journal replay, corrupt-line handling)
+- RM-0763 migration tests for every published schema v1-v4
+- RM-0765 curated fixture library with usage notes
+- RM-0778 compatibility matrix (docs/COMPATIBILITY.md)
+- RM-0783 dependency pinning + reproducible lockfile policy
+- RM-0800 tested-in-CI vs real-hardware vs unverified documented
+- RM-0810 authenticated scoped MCP access (bearer, fail-closed)
+- RM-0811 loopback default, explicit --allow-remote opt-in
+- RM-0812 Origin/DNS-rebinding guard on HTTP transport
+- RM-0815 session revocation (DELETE /mcp) + idle reap
+- RM-0818 SBOM for every release (CycloneDX, 629 components in CI)
+- RM-0820 build provenance attestation + reproducible-release checks
+  (CI double-build bit-identical; deterministic tarball hard-asserted)
+- RM-0832 rate + request-size limits on HTTP MCP
+- RM-0958 extension API versioning policy (plugin api_version, deprecation)
+- RM-0981 semver for app/format/plugin/MCP with compatibility notes
+
+Partially advanced, **not** counted: RM-0039 editor loopback bridge
+(HTTP transport exists; editor UI not wired to it), RM-0759 property
+tests (parse+edit; curves/hashing not yet), RM-0760 fuzz (seeded
+mutation corpus, no cargo-fuzz targets), RM-0817 signed artifacts
+(attestation wired in release workflow; first tagged release is the
+proof — v0.2.0 prepared in CHANGELOG, not tagged), RM-0816 audit
+(pre-existing; journal is separate), RM-0799 scorecard (dashboard
+trend only).
+
+Limits: HTTP is plain (TLS via reverse proxy), no SSE push/OAuth;
+journal append-after-success (not WAL), single-writer, contains
+project content; SBOM is lockfile-level; attestation unproven until
+a tag release runs; real-GPU Vega 7 + real-display verdicts remain
+the user's. Plan 1 phases complete.
+
 ## Next wave
 
-**Wave 6 — scale and trust** (execution-plan Phase 6):
-signed releases + reproducible builds, compatibility policy for
-project format and plugin ABI, remote authenticated MCP/HTTP
-transport (loopback-proven), long-run stability/recovery tests,
-regression dashboards from CI artifacts. Gate: CI green both
-jobs + signed/checksummed release artifacts verified + compat
-policy tested against v1-v4 fixtures. Completes Plan 1 phases;
-Plan 2 workstreams follow.
+**Wave 7 — Plan 2 start: RMScript language core** (RM-1051..1100,
+`analysis/plan-2/roadmap/02-script-language-core.md`): deterministic
+scripting surface over rm-session — lexer/parser/AST, typed values,
+scene-construction builtins mapping to Edit commands, error spans,
+REPL/CLI `rustmotion script`, MCP tool, conformance examples that
+build a scene and render it. Justification: Plan 2's thesis is
+agent-directed production; RMScript is the authoring surface every
+later Plan 2 workstream (runtime, scene graph, rigging, web) builds
+on, and it exercises the Wave 1 control plane instead of bypassing it.
