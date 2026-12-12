@@ -322,7 +322,7 @@ impl Default for Limits {
     fn default() -> Limits {
         Limits {
             max_steps: 1_000_000,
-            max_call_depth: 128,
+            max_call_depth: 64,
             deadline_ms: 10_000,
             max_edits: 10_000,
             max_logs: 1_000,

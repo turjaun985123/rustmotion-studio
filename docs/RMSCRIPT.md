@@ -28,7 +28,7 @@ The same engine is the MCP `script_run` tool
   and `noise1(seed, x)` are seeded and reproducible; record
   iteration is sorted by key.
 - Resource limits per run: 1,000,000 interpreter steps, call
-  depth 128, 10 s deadline, 10,000 collected edits, 1,000 log
+  depth 64, 10 s deadline, 10,000 collected edits, 1,000 log
   lines. Exhaustion is a `script_error` with a source span,
   never a hang.
 - Capability scoping matches plugins: a read-only MCP server
