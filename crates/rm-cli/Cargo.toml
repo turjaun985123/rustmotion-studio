@@ -1,0 +1,20 @@
+[package]
+name = "rm-cli"
+description = "rustmotion command line interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "rustmotion"
+path = "src/main.rs"
+
+[dependencies]
+rm-core = { path = "../rm-core" }
+rm-render = { path = "../rm-render" }
+serde.workspace = true
+serde_json.workspace = true
+clap.workspace = true
+image.workspace = true
+sha2.workspace = true

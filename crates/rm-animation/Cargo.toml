@@ -1,0 +1,11 @@
+[package]
+name = "rm-animation"
+description = "Deterministic keyframe animation evaluation for RustMotion Studio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true

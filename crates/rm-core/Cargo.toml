@@ -1,0 +1,13 @@
+[package]
+name = "rm-core"
+description = "Versioned project/scene model for RustMotion Studio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rm-animation = { path = "../rm-animation" }
+serde.workspace = true
+ron.workspace = true
+thiserror.workspace = true

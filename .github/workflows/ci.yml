@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-test-render:
+    name: Build, test, and headless-render the example
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Mesa lavapipe (software Vulkan)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 vulkan-tools
+          echo "Vulkan ICDs present:"
+          ls -la /usr/share/vulkan/icd.d/ || true
+          vulkaninfo --summary || true
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          components: rustfmt, clippy
+
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Format check
+        run: cargo fmt --all --check
+
+      - name: Clippy (warnings denied)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Unit tests
+        run: cargo test --workspace --locked
+
+      - name: Build release CLI
+        run: cargo build --release --locked -p rm-cli
+
+      - name: Validate example project
+        run: ./target/release/rustmotion validate projects/examples/spinning-cube
+
+      - name: Render spinning cube headlessly (software adapter forced)
+        run: |
+          ./target/release/rustmotion render projects/examples/spinning-cube \
+            --frames 0-59 \
+            --output output/spinning-cube \
+            --force-fallback-adapter
+
+      - name: Verify rendered frames
+        run: |
+          ./target/release/rustmotion verify-frames output/spinning-cube \
+            --expect-count 60 --width 640 --height 360
+
+      - name: Upload frames and manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: spinning-cube-frames
+          path: output/spinning-cube
+          retention-days: 14
+          if-no-files-found: error

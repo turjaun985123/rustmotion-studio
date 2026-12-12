@@ -1,0 +1,6 @@
+/target
+**/output/
+*.png
+!docs/*.png
+render-manifest.json
+.DS_Store

@@ -1,0 +1,30 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/rm-core",
+    "crates/rm-animation",
+    "crates/rm-render",
+    "crates/rm-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.87"
+repository = "https://github.com/turjaun985123/rustmotion-studio"
+
+[workspace.dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+ron = "0.12.3"
+thiserror = "2.0.21"
+clap = { version = "4.6.10", features = ["derive"] }
+wgpu = "30.0.2"
+pollster = "1.0.3"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+sha2 = "0.11.3"
+
+[profile.release]
+opt-level = 3
+debug = false

@@ -1,0 +1,15 @@
+[package]
+name = "rm-render"
+description = "Headless wgpu offscreen renderer for RustMotion Studio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rm-core = { path = "../rm-core" }
+serde.workspace = true
+thiserror.workspace = true
+wgpu.workspace = true
+pollster.workspace = true
+image.workspace = true
