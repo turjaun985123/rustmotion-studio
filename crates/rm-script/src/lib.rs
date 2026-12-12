@@ -100,8 +100,8 @@ pub struct ScriptError {
     /// Call-stack trace (innermost last) connecting a VM or
     /// interpreter fault to the functions and spans that led to
     /// it (RM-1142). Empty for parse/lex errors.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub trace: Vec<String>,
+    #[serde(default, skip_serializing_if = "trace_is_empty")]
+    pub trace: Box<Vec<String>>,
 }
 
 impl ScriptError {
@@ -112,7 +112,7 @@ impl ScriptError {
             span,
             snippet: None,
             suggestion: None,
-            trace: Vec::new(),
+            trace: Box::new(Vec::new()),
         }
     }
 
@@ -136,7 +136,7 @@ impl fmt::Display for ScriptError {
         if let Some(s) = &self.suggestion {
             write!(f, " (did you mean '{s}'?)")?;
         }
-        for frame in &self.trace {
+        for frame in &*self.trace {
             write!(f, "\n  at {frame}")?;
         }
         if let Some(snippet) = &self.snippet {
@@ -155,6 +155,10 @@ impl fmt::Display for ScriptError {
 }
 
 impl std::error::Error for ScriptError {}
+
+fn trace_is_empty(trace: &Box<Vec<String>>) -> bool {
+    trace.is_empty()
+}
 
 pub type ScriptResult<T> = Result<T, ScriptError>;
 

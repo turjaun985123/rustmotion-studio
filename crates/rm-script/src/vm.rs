@@ -880,10 +880,6 @@ impl Vm {
         });
     }
 
-    pub fn is_finished(&self) -> bool {
-        self.frames.is_empty()
-    }
-
     pub fn frame_depth(&self) -> usize {
         self.frames.len()
     }
@@ -1065,7 +1061,7 @@ impl Vm {
                 Ok(()) => {}
                 Err(mut error) => {
                     if error.trace.is_empty() {
-                        error.trace = self.call_stack();
+                        error.trace = Box::new(self.call_stack());
                     }
                     return Err(error);
                 }
@@ -1928,8 +1924,10 @@ mod tests {
 
     #[test]
     fn profile_counts() {
-        let mut options = Options::default();
-        options.profile = true;
+        let options = Options {
+            profile: true,
+            ..Options::default()
+        };
         let run = run_with_options(
             "fn hot(n) { let t = 0; for i in range(n) { t += i; } return t; } hot(50);",
             &mut NullHost,

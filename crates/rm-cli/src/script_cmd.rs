@@ -456,8 +456,10 @@ pub fn cmd_script(command: ScriptCommand) -> Result<(), CliError> {
             workspace_root,
         } => {
             let source = read_source(&file)?;
-            let mut options = rm_script::Options::default();
-            options.profile = true;
+            let options = rm_script::Options {
+                profile: true,
+                ..rm_script::Options::default()
+            };
             let profile = match project {
                 Some(project) => {
                     let mut manager = open_manager(&project, &workspace_root)?;

@@ -518,7 +518,7 @@ impl<'h> Interpreter<'h> {
                 self.depth -= 1;
                 let result = result.map_err(|mut e| {
                     if e.trace.is_empty() {
-                        e.trace = trace;
+                        e.trace = Box::new(trace);
                     }
                     e
                 });
