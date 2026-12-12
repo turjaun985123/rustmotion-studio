@@ -1,6 +1,6 @@
 # Development Status
 
-Last updated: 2026-12-12 (Phase 2 CI gate green).
+Last updated: 2026-12-12 (Phase 3 implemented; CI gate pending).
 
 ## Completed
 
@@ -33,6 +33,16 @@ Last updated: 2026-12-12 (Phase 2 CI gate green).
 
 ## Current
 
+- **Phase 3 implemented, CI gate pending.** rm-audio (Symphonia
+  decode, deterministic 48 kHz mixing, soft limiter), rm-compositor
+  (overlay layers, subtitle burn-in with bundled OFL Noto fonts and
+  real Bangla conjunct shaping, karaoke, transitions, SRT/VTT/JSON),
+  rm-encoding (FFmpeg MP4 + ffprobe validation), format v3
+  (audio/dialogue/subtitles/layers/transitions; v1/v2 unchanged),
+  CLI export/subtitles/mix, fox-dialogue 12s example with
+  procedurally generated placeholder audio. CI exports the MP4,
+  asserts h264+aac+mov_text/duration/resolution, extracts
+  subtitle-timestamp stills, and uploads them as artifacts.
 - **Phase 2 CI gate: GREEN.** Run 48958474498 on commit 5911152
   (2026-12-12): fmt, clippy -D warnings, 40 unit tests, release
   build, cube validate/render/verify, Fox inspect, character
@@ -51,13 +61,12 @@ Last updated: 2026-12-12 (Phase 2 CI gate green).
   - Three CI fix rounds preceded the green run (Vec3 Add/Sub
     trait impls, elided lifetimes, dead Mesh byte helpers), each
     diagnosed from the failing log. No local build/test was run.
-- Phase 3 is unblocked by the gate but not started; it needs its
-  own launch order.
+- Phase 3 was launched by the user 2026-12-12 15:43 +06.
 
 ## Outstanding
 
-- Phase 3 (audio/dialogue/subtitles/compositing/MP4) — not
-  started; needs its own launch order.
+- Phase 4 (visual editor) — not started; needs its own launch
+  order after the Phase 3 gate.
 - Morph targets, animation state machines, physics/particles,
   editor — later phases (see ROADMAP.md).
 
@@ -73,9 +82,12 @@ Last updated: 2026-12-12 (Phase 2 CI gate green).
 - Colors are linear in project/assets; no tone mapping yet.
 - Real-GPU rendering on the user's Vega 7 PC is unverified;
   CI proof is llvmpipe software rendering.
+- Audio resampling is linear interpolation; >2-channel sources
+  use the first two channels. Multi-scene projects deferred;
+  transitions operate at one scene's boundaries.
 
 ## Next exact tasks
 
-1. Phase 3 planning (audio/dialogue/subtitles/MP4) — on user
-   order only.
+1. Phase 3 CI gate verdict, MP4 artifact probe, and visual
+   inspection of Bangla subtitle stills.
 2. Keep CI green on every push; report every verdict.

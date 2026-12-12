@@ -5,6 +5,9 @@ members = [
     "crates/rm-animation",
     "crates/rm-character",
     "crates/rm-render",
+    "crates/rm-audio",
+    "crates/rm-compositor",
+    "crates/rm-encoding",
     "crates/rm-cli",
 ]
 
@@ -25,6 +28,12 @@ wgpu = "30.0.2"
 pollster = "1.0.3"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 sha2 = "0.11.3"
+# Phase 3: audio decode (WAV/MP3/OGG-Vorbis/FLAC), text shaping
+# (harfrust via cosmic-text, swash rasterization), script detection.
+symphonia = { version = "0.6.1", default-features = false, features = ["wav", "pcm", "mp3", "ogg", "vorbis", "flac"] }
+cosmic-text = { version = "0.19.0", default-features = false, features = ["std", "swash"] }
+unicode-script = "0.5.8"
+swash = { version = "0.2.10", default-features = false, features = ["std"] }
 
 [profile.release]
 opt-level = 3

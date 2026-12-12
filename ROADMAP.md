@@ -15,7 +15,7 @@ verified artifact).
   lavapipe, frame verification, artifact upload
 - Deliverable: spinning cube rendered to a verified PNG sequence in CI
 
-## Phase 2 — Animation & characters (current)
+## Phase 2 — Animation & characters (complete, CI gate green 2026-12-12)
 
 - Decision: owned glTF import + deterministic CPU skinning
   (rm-character), not a Bevy adapter — see docs/ARCHITECTURE.md
@@ -30,13 +30,19 @@ verified artifact).
 - Deferred: morph targets, animation state machines, Rapier
   physics (deterministic fixed-step) — later phases
 
-## Phase 3 — Video production
+## Phase 3 — Video production (current)
 
-- Audio tracks, dialogue placement, mixing (Symphonia decode)
-- Subtitles: SRT/VTT/JSON, Bangla + English, styled burn-in
-- Compositing: 2D/text/image layers, transitions
-- MP4 export via FFmpeg subprocess
-- Deliverable: complete 10–15 second MP4
+- Audio tracks, dialogue placement, deterministic mixing
+  (Symphonia decode: WAV/MP3/OGG/FLAC; rm-audio)
+- Subtitles: SRT/VTT/JSON, Bangla + English with real conjunct
+  shaping (bundled OFL Noto fonts), styled burn-in, karaoke
+- Compositing: text/rect/image/lower-third layers,
+  fade/dissolve/slide/wipe/zoom transitions (single scene;
+  multi-scene sequencing deferred to the editor phase)
+- MP4 export via FFmpeg subprocess, ffprobe-validated
+- Deliverable: complete 12 second MP4 (projects/examples/fox-dialogue)
+- Deferred: windowed-sinc resampling, surround downmix,
+  multi-scene projects
 
 ## Phase 4 — Visual editor
 

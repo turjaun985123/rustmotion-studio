@@ -7,7 +7,7 @@ Everything controllable through code, editable through visual tools
 authors a project by writing `project.ron`; the CLI validates and
 renders it; frames are verified before anything consumes them.
 
-## Crates (five, no placeholders)
+## Crates (eight, no placeholders)
 
 - **rm-core** — the versioned project/scene model. Serde + RON,
   typed validation errors with useful messages (bad fps/resolution/
@@ -28,8 +28,20 @@ renders it; frames are verified before anything consumes them.
   crossfade blending, root-motion toggle), and CPU linear-blend
   skinning into model-space draw primitives. Unsupported glTF
   features are typed load errors, never silent wrong rendering.
+- **rm-audio** (Phase 3) — Symphonia decoding (WAV/MP3/OGG/FLAC),
+  deterministic 48 kHz stereo timeline mixing (trim/gain/fades/
+  loop, soft-knee limiter with reported peaks), WAV export.
+- **rm-compositor** (Phase 3) — 2D overlay layers (text/rect/
+  image/lower-third), subtitle burn-in with karaoke highlighting,
+  scene-boundary transitions (fade/dissolve/slide/wipe/zoom), and
+  SRT/VTT/JSON subtitle interchange. Text shaping is harfrust via
+  cosmic-text with bundled OFL Noto Sans + Noto Sans Bengali, so
+  Bangla conjuncts shape identically everywhere.
+- **rm-encoding** (Phase 3) — FFmpeg subprocess MP4 encode
+  (libx264/AAC/mov_text) plus ffprobe validation reports.
 - **rm-cli** — the `rustmotion` binary: `new`, `validate`, `render`,
-  `preview`, `verify-frames`, `inspect` (asset manifest JSON).
+  `preview`, `verify-frames`, `inspect` (asset manifest JSON),
+  `export`, `subtitles`, `mix`.
   JSON log lines, meaningful exit codes, `render-manifest.json`
   with the project SHA-256, frame range, resolution, fps,
   characters, adapter identity, and frame list.
@@ -115,13 +127,28 @@ compilation, tests, and proof/preview renders. Distributed chunk
 rendering (Phase 5) is designed around the same manifest +
 verify-frames machinery, with that limit stated plainly.
 
-## Phase 3 note: FFmpeg over GStreamer
+## Phase 3 decisions
 
-The prompt suggested GStreamer with an FFmpeg option. The ruling is
-FFmpeg (subprocess) first: one well-understood binary for H.264/MP4
-assembly, audio muxing, and subtitle burn-in, instead of linking a
-large plugin ecosystem into every build. Revisit only if a concrete
-need appears.
+- **FFmpeg over GStreamer.** The prompt suggested GStreamer with an
+  FFmpeg option. The ruling is FFmpeg (subprocess) first: one
+  well-understood binary for H.264/MP4 assembly and audio muxing,
+  instead of linking a large plugin ecosystem into every build.
+  Subtitle burn-in is ours (compositor), not FFmpeg's, so preview
+  and final frames match exactly. Revisit only if a concrete need
+  appears.
+- **Bundled fonts, restricted fallback.** Noto Sans + Noto Sans
+  Bengali (OFL) are embedded in rm-compositor and the font
+  fallback list is restricted to them. CI machines have no
+  reliable system fonts; Bangla shaping must not depend on them.
+- **Single scene + overlays, not multi-scene yet.** Phase 3 keeps
+  one scene per project with overlay layers and scene-boundary
+  transitions (fade/dissolve/slide/wipe/zoom in/out). Multi-scene
+  sequencing would destabilize the format before the editor phase
+  defines how scenes are authored; transitions already operate at
+  scene boundaries, so the model extends naturally.
+- **Audio honesty.** Linear-interpolation resampling and
+  first-two-channels downmix are stated limits in docs/AUDIO.md;
+  the soft limiter always reports the pre-limiter peak.
 
 ## Project format
 
@@ -132,8 +159,11 @@ Format version 2 (Phase 2) adds characters (relative GLB asset +
 placement + root-motion toggle), the action timeline (clip,
 start/duration frames, speed, blend-in, loop mode), and the camera
 track (keyframed/orbit/dolly/follow/tracking + seeded shake).
-Version 1 projects still load and render unchanged; v2 features in
-a v1 file are rejected. Asset paths must be project-relative and
+Format version 3 (Phase 3) adds audio clips, dialogue lines,
+subtitle cues/style, overlay layers, and transitions. Older
+projects still load and render unchanged (Phase 1/2 examples are
+rendered in CI on every push); newer features in an older-version
+file are rejected. Asset paths must be project-relative and
 stay inside the project directory. Human-readable, diff-friendly,
 agent-authorable. Breaking changes bump `format_version`; loaders
 reject versions they do not understand rather than guessing.

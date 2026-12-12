@@ -23,7 +23,7 @@ jobs:
       - name: Install Mesa lavapipe (software Vulkan)
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 vulkan-tools
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 vulkan-tools ffmpeg
           echo "Vulkan ICDs present:"
           ls -la /usr/share/vulkan/icd.d/ || true
           vulkaninfo --summary || true
@@ -97,5 +97,70 @@ jobs:
         with:
           name: character-walk-frames
           path: output/character-walk
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Validate dialogue project (audio decode, layers, cues)
+        run: ./target/release/rustmotion validate projects/examples/fox-dialogue
+
+      - name: Export subtitles (SRT + VTT) and audio mix
+        run: |
+          mkdir -p output/fox-dialogue
+          ./target/release/rustmotion subtitles projects/examples/fox-dialogue \
+            --format srt --output output/fox-dialogue/subtitles.srt
+          ./target/release/rustmotion subtitles projects/examples/fox-dialogue \
+            --format vtt --output output/fox-dialogue/subtitles.vtt
+          ./target/release/rustmotion mix projects/examples/fox-dialogue \
+            --output output/fox-dialogue/mix.wav
+          cat output/fox-dialogue/subtitles.srt
+
+      - name: Export dialogue scene to MP4 (software adapter forced)
+        run: |
+          ./target/release/rustmotion export projects/examples/fox-dialogue \
+            --output output/fox-dialogue/fox-dialogue.mp4 \
+            --quality standard \
+            --frames-dir output/fox-dialogue/frames \
+            --force-fallback-adapter
+
+      - name: Probe MP4 and assert streams/duration
+        run: |
+          ffprobe -v error -show_streams -show_format -of json \
+            output/fox-dialogue/fox-dialogue.mp4 | tee output/fox-dialogue/probe.json
+          python3 - <<'EOF'
+          import json
+          probe = json.load(open("output/fox-dialogue/probe.json"))
+          streams = {(s["codec_type"], s["codec_name"]) for s in probe["streams"]}
+          assert ("video", "h264") in streams, streams
+          assert ("audio", "aac") in streams, streams
+          assert ("subtitle", "mov_text") in streams, streams
+          video = next(s for s in probe["streams"] if s["codec_type"] == "video")
+          assert (video["width"], video["height"]) == (640, 360), video
+          duration = float(probe["format"]["duration"])
+          assert 11.5 <= duration <= 12.5, duration
+          print(f"MP4 OK: {duration:.2f}s, streams={sorted(streams)}")
+          EOF
+
+      - name: Extract subtitle-timestamp stills from the MP4
+        run: |
+          mkdir -p output/fox-dialogue/stills
+          i=1
+          for t in 1.5 5.0 8.0 10.5; do
+            ffmpeg -v error -ss $t -i output/fox-dialogue/fox-dialogue.mp4 \
+              -frames:v 1 output/fox-dialogue/stills/frame_00000$i.png
+            i=$((i + 1))
+          done
+          ./target/release/rustmotion verify-frames output/fox-dialogue/stills \
+            --expect-count 4 --width 640 --height 360
+
+      - name: Upload MP4, stills, subtitles, and probe report
+        uses: actions/upload-artifact@v4
+        with:
+          name: fox-dialogue-mp4
+          path: |
+            output/fox-dialogue/fox-dialogue.mp4
+            output/fox-dialogue/stills
+            output/fox-dialogue/subtitles.srt
+            output/fox-dialogue/subtitles.vtt
+            output/fox-dialogue/probe.json
           retention-days: 14
           if-no-files-found: error

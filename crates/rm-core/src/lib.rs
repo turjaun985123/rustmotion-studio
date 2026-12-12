@@ -14,8 +14,9 @@ use serde::{Deserialize, Serialize};
 
 /// Newest project format version this build writes/reads.
 /// Version 2 adds characters, action clips, and camera tracks;
-/// version 1 projects (Phase 1) still load and render unchanged.
-pub const CURRENT_FORMAT_VERSION: u32 = 2;
+/// version 3 adds audio clips, dialogue, subtitles, overlay layers,
+/// and transitions. Older projects still load and render unchanged.
+pub const CURRENT_FORMAT_VERSION: u32 = 3;
 
 /// Oldest project format version this build reads.
 pub const MIN_FORMAT_VERSION: u32 = 1;
@@ -450,11 +451,473 @@ pub struct CameraTrack {
     pub shake: Option<CameraShake>,
 }
 
+/// sRGB color for 2D overlay work (subtitles, layers, transitions).
+/// Unlike [`Color`] (linear, for the 3D renderer), overlay drawing
+/// happens on the final sRGB frame, so values are display bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SrgbColor {
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+    #[serde(default = "alpha_opaque")]
+    pub a: u8,
+}
+
+fn alpha_opaque() -> u8 {
+    255
+}
+
+impl SrgbColor {
+    pub const WHITE: SrgbColor = SrgbColor {
+        r: 255,
+        g: 255,
+        b: 255,
+        a: 255,
+    };
+    pub const BLACK: SrgbColor = SrgbColor {
+        r: 0,
+        g: 0,
+        b: 0,
+        a: 255,
+    };
+    pub fn new(r: u8, g: u8, b: u8, a: u8) -> Self {
+        Self { r, g, b, a }
+    }
+}
+
+impl Default for SrgbColor {
+    fn default() -> Self {
+        SrgbColor::WHITE
+    }
+}
+
+/// 2D point/size in normalized frame coordinates (0..=1 across the
+/// frame), so overlay layout is resolution-independent.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+pub struct Vec2 {
+    pub x: f32,
+    pub y: f32,
+}
+
+impl Vec2 {
+    pub fn new(x: f32, y: f32) -> Self {
+        Self { x, y }
+    }
+    fn is_finite(self) -> bool {
+        self.x.is_finite() && self.y.is_finite()
+    }
+}
+
+/// One audio clip on the timeline. Format v3+.
+///
+/// The clip's source audio is trimmed, gained, faded, optionally
+/// looped, resampled to 48 kHz stereo, and mixed deterministically
+/// (see rm-audio). `duration_frames` defaults to the remaining
+/// source length after trimming.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AudioClip {
+    pub id: String,
+    /// Audio file (WAV/MP3/OGG/FLAC) relative to the project dir.
+    pub file: String,
+    #[serde(default)]
+    pub start_frame: u64,
+    /// Seconds skipped at the start of the source file.
+    #[serde(default)]
+    pub trim_start_seconds: f64,
+    #[serde(default)]
+    pub duration_frames: Option<u64>,
+    /// Gain in decibels (0 = unity, -6 ≈ half amplitude).
+    #[serde(default)]
+    pub gain_db: f32,
+    #[serde(default)]
+    pub fade_in_frames: u64,
+    #[serde(default)]
+    pub fade_out_frames: u64,
+    /// Loop the (trimmed) source to fill `duration_frames`.
+    #[serde(default, rename = "loop")]
+    pub loop_clip: bool,
+}
+
+/// Word-level timing inside a dialogue line / subtitle cue, in
+/// absolute project frames. Drives karaoke highlighting.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WordTiming {
+    pub text: String,
+    pub start_frame: u64,
+    pub end_frame: u64,
+}
+
+/// One dialogue line: who speaks, what, when, with optional audio
+/// and subtitle text. Format v3+. The subtitle shown is
+/// `subtitle_text` when present, else `text`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DialogueLine {
+    /// Character id, when the line belongs to a scene character.
+    #[serde(default)]
+    pub character: Option<String>,
+    pub text: String,
+    #[serde(default)]
+    pub subtitle_text: Option<String>,
+    /// Voice audio file relative to the project dir, mixed at
+    /// `start_frame`. Placeholder/generated audio must be labeled
+    /// as such by the project author; the engine never fakes voice.
+    #[serde(default)]
+    pub audio: Option<String>,
+    /// Gain for the dialogue audio in decibels.
+    #[serde(default)]
+    pub gain_db: f32,
+    pub start_frame: u64,
+    pub duration_frames: u64,
+    /// BCP-47-ish language tag, e.g. "bn" or "en".
+    #[serde(default = "default_language")]
+    pub language: String,
+    #[serde(default)]
+    pub emotion: Option<String>,
+    #[serde(default)]
+    pub words: Vec<WordTiming>,
+}
+
+fn default_language() -> String {
+    "en".to_string()
+}
+
+impl DialogueLine {
+    pub fn end_frame(&self) -> u64 {
+        self.start_frame + self.duration_frames
+    }
+    pub fn subtitle(&self) -> &str {
+        self.subtitle_text.as_deref().unwrap_or(&self.text)
+    }
+}
+
+/// An explicit subtitle cue not tied to a dialogue line. Format v3+.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SubtitleCue {
+    pub start_frame: u64,
+    pub end_frame: u64,
+    pub text: String,
+    #[serde(default = "default_language")]
+    pub language: String,
+    #[serde(default)]
+    pub words: Vec<WordTiming>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum SubtitlePosition {
+    #[default]
+    Bottom,
+    Top,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum TextAlign {
+    Left,
+    #[default]
+    Center,
+    Right,
+}
+
+/// Subtitle burn-in style. Font sizes/margins are pixels at the
+/// project's authored resolution and scale with render height.
+/// Fonts are bundled (Noto Sans + Noto Sans Bengali, OFL) so CI and
+/// local renders shape Bangla identically; `font_file` may point at
+/// a project-relative custom font instead. Format v3+.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SubtitleStyle {
+    #[serde(default = "default_subtitle_font_size")]
+    pub font_size_px: f32,
+    #[serde(default)]
+    pub color: SrgbColor,
+    #[serde(default)]
+    pub bold: bool,
+    #[serde(default = "default_outline_color")]
+    pub outline_color: SrgbColor,
+    /// Outline width in pixels (0 disables).
+    #[serde(default = "default_outline_width")]
+    pub outline_width_px: f32,
+    #[serde(default = "default_shadow_color")]
+    pub shadow_color: SrgbColor,
+    /// Shadow offset in pixels (x, y); (0, 0) disables.
+    #[serde(default = "default_shadow_offset")]
+    pub shadow_offset_px: Vec2,
+    /// Background box color; alpha 0 disables the box.
+    #[serde(default = "default_subtitle_background")]
+    pub background: SrgbColor,
+    #[serde(default = "default_subtitle_padding")]
+    pub padding_px: f32,
+    #[serde(default)]
+    pub position: SubtitlePosition,
+    #[serde(default = "default_subtitle_margin")]
+    pub margin_px: f32,
+    #[serde(default)]
+    pub align: TextAlign,
+    /// Widest the text block may grow, as a frame-width fraction.
+    #[serde(default = "default_max_width_fraction")]
+    pub max_width_fraction: f32,
+    /// Karaoke highlight color for the currently spoken word.
+    #[serde(default = "default_highlight_color")]
+    pub highlight_color: SrgbColor,
+    /// Optional custom font file, project-relative.
+    #[serde(default)]
+    pub font_file: Option<String>,
+}
+
+fn default_subtitle_font_size() -> f32 {
+    28.0
+}
+fn default_outline_color() -> SrgbColor {
+    SrgbColor::BLACK
+}
+fn default_outline_width() -> f32 {
+    2.0
+}
+fn default_shadow_color() -> SrgbColor {
+    SrgbColor::new(0, 0, 0, 160)
+}
+fn default_shadow_offset() -> Vec2 {
+    Vec2::new(2.0, 2.0)
+}
+fn default_subtitle_background() -> SrgbColor {
+    SrgbColor::new(0, 0, 0, 140)
+}
+fn default_subtitle_padding() -> f32 {
+    10.0
+}
+fn default_subtitle_margin() -> f32 {
+    24.0
+}
+fn default_max_width_fraction() -> f32 {
+    0.92
+}
+fn default_highlight_color() -> SrgbColor {
+    SrgbColor::new(255, 210, 64, 255)
+}
+
+impl Default for SubtitleStyle {
+    fn default() -> Self {
+        Self {
+            font_size_px: default_subtitle_font_size(),
+            color: SrgbColor::WHITE,
+            bold: false,
+            outline_color: default_outline_color(),
+            outline_width_px: default_outline_width(),
+            shadow_color: default_shadow_color(),
+            shadow_offset_px: default_shadow_offset(),
+            background: default_subtitle_background(),
+            padding_px: default_subtitle_padding(),
+            position: SubtitlePosition::Bottom,
+            margin_px: default_subtitle_margin(),
+            align: TextAlign::Center,
+            max_width_fraction: default_max_width_fraction(),
+            highlight_color: default_highlight_color(),
+            font_file: None,
+        }
+    }
+}
+
+/// What an overlay layer draws. Format v3+.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum LayerKind {
+    /// Text block (title, caption). Shaped with the bundled fonts;
+    /// Bangla text selects the Bengali face automatically.
+    Text {
+        text: String,
+        #[serde(default = "default_title_font_size")]
+        font_size_px: f32,
+        #[serde(default)]
+        color: SrgbColor,
+        #[serde(default)]
+        bold: bool,
+        #[serde(default)]
+        align: TextAlign,
+    },
+    /// Filled rectangle (accent bars, panels). Uses layer size.
+    Rect {
+        #[serde(default)]
+        color: SrgbColor,
+    },
+    /// PNG/JPEG image layer. Uses layer size (aspect not preserved
+    /// unless the author sizes it so).
+    Image { asset: String },
+    /// Lower-third: accent bar + title + optional subtitle on a
+    /// translucent panel. Uses layer size for the panel.
+    LowerThird {
+        title: String,
+        #[serde(default)]
+        subtitle: Option<String>,
+        #[serde(default = "default_highlight_color")]
+        accent: SrgbColor,
+        #[serde(default = "default_subtitle_background")]
+        background: SrgbColor,
+        #[serde(default)]
+        text_color: SrgbColor,
+        #[serde(default = "default_lower_third_font_size")]
+        font_size_px: f32,
+    },
+}
+
+fn default_title_font_size() -> f32 {
+    44.0
+}
+fn default_lower_third_font_size() -> f32 {
+    26.0
+}
+
+/// One 2D overlay layer over the rendered 3D frame. Position/size
+/// are normalized frame coordinates; `offset_keys` animate an
+/// additional normalized offset (x, y in the Vec3 key, z ignored)
+/// and `scale_keys` a size multiplier, both reusing rm-animation
+/// tracks sampled by exact frame. Format v3+.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Layer {
+    pub id: String,
+    #[serde(default)]
+    pub start_frame: u64,
+    pub duration_frames: u64,
+    #[serde(default)]
+    pub position: Vec2,
+    #[serde(default)]
+    pub size: Option<Vec2>,
+    #[serde(default = "one")]
+    pub opacity: f32,
+    #[serde(default)]
+    pub fade_in_frames: u64,
+    #[serde(default)]
+    pub fade_out_frames: u64,
+    #[serde(default)]
+    pub offset_keys: Vec<Vec3Keyframe>,
+    #[serde(default)]
+    pub scale_keys: Vec<ScalarKeyframe>,
+    pub kind: LayerKind,
+}
+
+impl Layer {
+    pub fn end_frame(&self) -> u64 {
+        self.start_frame + self.duration_frames
+    }
+    pub fn is_active(&self, frame: u64) -> bool {
+        frame >= self.start_frame && frame < self.end_frame()
+    }
+    /// Opacity at a frame including fades (0 outside the layer).
+    pub fn opacity_at(&self, frame: u64) -> f32 {
+        if !self.is_active(frame) {
+            return 0.0;
+        }
+        let mut factor = 1.0f32;
+        if self.fade_in_frames > 0 && frame < self.start_frame + self.fade_in_frames {
+            factor *= (frame - self.start_frame) as f32 / self.fade_in_frames as f32;
+        }
+        if self.fade_out_frames > 0 && frame >= self.end_frame() - self.fade_out_frames {
+            factor *= (self.end_frame() - frame) as f32 / self.fade_out_frames as f32;
+        }
+        (self.opacity * factor).clamp(0.0, 1.0)
+    }
+    /// Animated normalized offset at a frame.
+    pub fn offset_at(&self, frame: u64, fps: u32) -> Vec2 {
+        if self.offset_keys.is_empty() {
+            return Vec2::default();
+        }
+        let value = Vec3::from_array(vec3_track(&self.offset_keys).sample_frame(frame, fps));
+        Vec2::new(value.x, value.y)
+    }
+    /// Animated size multiplier at a frame.
+    pub fn scale_at(&self, frame: u64, fps: u32) -> f32 {
+        if self.scale_keys.is_empty() {
+            return 1.0;
+        }
+        let track = Track::new(
+            self.scale_keys
+                .iter()
+                .map(|k| Keyframe::with_easing(k.time, k.value, k.easing))
+                .collect(),
+            LoopMode::Once,
+        );
+        track.sample_frame(frame, fps)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum SlideDirection {
+    #[default]
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+/// Scene-boundary transition effects, applied over the composited
+/// frame. `*In` effects reveal the scene from `color`; `*Out`
+/// effects cover it. Multi-scene projects are a later phase; these
+/// operate at a single scene's boundaries today. Format v3+.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TransitionKind {
+    FadeIn,
+    FadeOut,
+    DissolveIn,
+    DissolveOut,
+    SlideIn,
+    SlideOut,
+    WipeIn,
+    WipeOut,
+    ZoomIn,
+    ZoomOut,
+}
+
+impl TransitionKind {
+    pub fn is_in(self) -> bool {
+        matches!(
+            self,
+            TransitionKind::FadeIn
+                | TransitionKind::DissolveIn
+                | TransitionKind::SlideIn
+                | TransitionKind::WipeIn
+                | TransitionKind::ZoomIn
+        )
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Transition {
+    pub kind: TransitionKind,
+    pub start_frame: u64,
+    pub duration_frames: u64,
+    #[serde(default = "default_outline_color")]
+    pub color: SrgbColor,
+    /// Edge for slide/wipe effects.
+    #[serde(default)]
+    pub direction: SlideDirection,
+}
+
+impl Transition {
+    pub fn end_frame(&self) -> u64 {
+        self.start_frame + self.duration_frames
+    }
+    /// Reveal progress in [0, 1]: 0 = fully covered by `color`,
+    /// 1 = scene fully visible. Before an `*In` transition the
+    /// scene is covered; after an `*Out` transition it stays
+    /// covered. Pure function of frame.
+    pub fn reveal_at(&self, frame: u64) -> f32 {
+        let raw = if frame <= self.start_frame {
+            0.0
+        } else if frame >= self.end_frame() {
+            1.0
+        } else {
+            (frame - self.start_frame) as f32 / self.duration_frames.max(1) as f32
+        };
+        let eased = Easing::Smoothstep.apply(raw);
+        if self.kind.is_in() {
+            eased
+        } else {
+            1.0 - eased
+        }
+    }
+}
+
 fn default_background() -> Color {
     Color::new(0.015, 0.025, 0.06, 1.0)
 }
 
-/// A complete RustMotion project (format versions 1 and 2).
+/// A complete RustMotion project (format versions 1 to 3).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Project {
     pub format_version: u32,
@@ -482,6 +945,25 @@ pub struct Project {
     /// Camera motion track (format v2+; None = static camera).
     #[serde(default)]
     pub camera_track: Option<CameraTrack>,
+    /// Audio timeline clips (format v3+).
+    #[serde(default)]
+    pub audio_clips: Vec<AudioClip>,
+    /// Dialogue lines with optional voice audio + subtitles (v3+).
+    #[serde(default)]
+    pub dialogue: Vec<DialogueLine>,
+    /// Explicit subtitle cues (format v3+).
+    #[serde(default)]
+    pub subtitle_cues: Vec<SubtitleCue>,
+    /// Subtitle burn-in style (format v3+; None = default style
+    /// when cues exist).
+    #[serde(default)]
+    pub subtitle_style: Option<SubtitleStyle>,
+    /// 2D overlay layers, drawn in list order (format v3+).
+    #[serde(default)]
+    pub layers: Vec<Layer>,
+    /// Scene-boundary transitions (format v3+).
+    #[serde(default)]
+    pub transitions: Vec<Transition>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -554,6 +1036,19 @@ impl Project {
                 || self.camera_track.is_some())
         {
             return bad("characters, actions, and camera_track require format_version 2".into());
+        }
+        if self.format_version < 3
+            && (!self.audio_clips.is_empty()
+                || !self.dialogue.is_empty()
+                || !self.subtitle_cues.is_empty()
+                || self.subtitle_style.is_some()
+                || !self.layers.is_empty()
+                || !self.transitions.is_empty())
+        {
+            return bad(
+                "audio_clips, dialogue, subtitle_cues, subtitle_style, layers, and transitions require format_version 3"
+                    .into(),
+            );
         }
         if self.name.trim().is_empty() {
             return bad("project name must not be empty".into());
@@ -750,7 +1245,261 @@ impl Project {
         if let Some(track) = &self.camera_track {
             self.validate_camera_track(track, &ids, &character_ids)?;
         }
+        self.validate_v3(&character_ids)?;
+        Ok(())
+    }
 
+    fn validate_v3(&self, character_ids: &HashSet<&str>) -> Result<(), ProjectError> {
+        let bad = |msg: String| Err(ProjectError::Validation(msg));
+        let check_words =
+            |words: &[WordTiming], start: u64, end: u64, owner: &str| -> Result<(), ProjectError> {
+                let mut prev_end = start;
+                for word in words {
+                    if word.text.trim().is_empty() {
+                        return bad(format!("{owner} has a word timing with empty text"));
+                    }
+                    if word.end_frame <= word.start_frame {
+                        return bad(format!(
+                            "{owner} word '{}' ends at {} but starts at {}",
+                            word.text, word.end_frame, word.start_frame
+                        ));
+                    }
+                    if word.start_frame < start || word.end_frame > end {
+                        return bad(format!(
+                            "{owner} word '{}' timing {}..{} lies outside the cue {start}..{end}",
+                            word.text, word.start_frame, word.end_frame
+                        ));
+                    }
+                    if word.start_frame < prev_end && word.start_frame != start {
+                        return bad(format!(
+                            "{owner} word timings must be sorted and non-overlapping ('{}')",
+                            word.text
+                        ));
+                    }
+                    prev_end = word.end_frame;
+                }
+                Ok(())
+            };
+
+        let mut audio_ids = HashSet::new();
+        for clip in &self.audio_clips {
+            if clip.id.trim().is_empty() || !audio_ids.insert(clip.id.as_str()) {
+                return bad(format!("duplicate or empty audio clip id '{}'", clip.id));
+            }
+            validate_asset_path(&clip.file).map_err(ProjectError::Validation)?;
+            if clip.start_frame >= self.duration_frames {
+                return bad(format!(
+                    "audio clip '{}' starts at frame {} but the project is {} frames",
+                    clip.id, clip.start_frame, self.duration_frames
+                ));
+            }
+            if !clip.trim_start_seconds.is_finite() || clip.trim_start_seconds < 0.0 {
+                return bad(format!(
+                    "audio clip '{}' trim_start_seconds must be finite and >= 0",
+                    clip.id
+                ));
+            }
+            if clip.duration_frames == Some(0) {
+                return bad(format!("audio clip '{}' duration_frames is 0", clip.id));
+            }
+            if !clip.gain_db.is_finite() || !(-60.0..=24.0).contains(&clip.gain_db) {
+                return bad(format!(
+                    "audio clip '{}' gain_db {} out of range (-60..=24)",
+                    clip.id, clip.gain_db
+                ));
+            }
+            if let Some(duration) = clip.duration_frames {
+                if clip.fade_in_frames + clip.fade_out_frames > duration {
+                    return bad(format!(
+                        "audio clip '{}' fades exceed its duration",
+                        clip.id
+                    ));
+                }
+            }
+        }
+
+        for (index, line) in self.dialogue.iter().enumerate() {
+            let owner = format!("dialogue line {index}");
+            if let Some(character) = &line.character {
+                if !character_ids.contains(character.as_str()) {
+                    return bad(format!(
+                        "{owner} references unknown character '{character}'"
+                    ));
+                }
+            }
+            if line.text.trim().is_empty() {
+                return bad(format!("{owner} text must not be empty"));
+            }
+            if line.duration_frames == 0 || line.start_frame >= self.duration_frames {
+                return bad(format!(
+                    "{owner} timing {}..{} is outside the {}-frame project",
+                    line.start_frame,
+                    line.end_frame(),
+                    self.duration_frames
+                ));
+            }
+            if let Some(audio) = &line.audio {
+                validate_asset_path(audio).map_err(ProjectError::Validation)?;
+            }
+            if !line.gain_db.is_finite() || !(-60.0..=24.0).contains(&line.gain_db) {
+                return bad(format!("{owner} gain_db out of range (-60..=24)"));
+            }
+            check_words(&line.words, line.start_frame, line.end_frame(), &owner)?;
+        }
+
+        for (index, cue) in self.subtitle_cues.iter().enumerate() {
+            let owner = format!("subtitle cue {index}");
+            if cue.text.trim().is_empty() {
+                return bad(format!("{owner} text must not be empty"));
+            }
+            if cue.end_frame <= cue.start_frame || cue.start_frame >= self.duration_frames {
+                return bad(format!(
+                    "{owner} timing {}..{} is invalid for a {}-frame project",
+                    cue.start_frame, cue.end_frame, self.duration_frames
+                ));
+            }
+            check_words(&cue.words, cue.start_frame, cue.end_frame, &owner)?;
+        }
+
+        if let Some(style) = &self.subtitle_style {
+            if !style.font_size_px.is_finite() || !(6.0..=400.0).contains(&style.font_size_px) {
+                return bad("subtitle_style font_size_px out of range (6..=400)".into());
+            }
+            if !style.outline_width_px.is_finite() || style.outline_width_px < 0.0 {
+                return bad("subtitle_style outline_width_px must be >= 0".into());
+            }
+            if !style.padding_px.is_finite() || style.padding_px < 0.0 {
+                return bad("subtitle_style padding_px must be >= 0".into());
+            }
+            if !style.margin_px.is_finite() || style.margin_px < 0.0 {
+                return bad("subtitle_style margin_px must be >= 0".into());
+            }
+            if !style.max_width_fraction.is_finite()
+                || !(0.1..=1.0).contains(&style.max_width_fraction)
+            {
+                return bad("subtitle_style max_width_fraction out of range (0.1..=1.0)".into());
+            }
+            if !style.shadow_offset_px.is_finite() {
+                return bad("subtitle_style shadow_offset_px must be finite".into());
+            }
+            if let Some(font_file) = &style.font_file {
+                validate_asset_path(font_file).map_err(ProjectError::Validation)?;
+            }
+        }
+
+        let mut layer_ids = HashSet::new();
+        for layer in &self.layers {
+            if layer.id.trim().is_empty() || !layer_ids.insert(layer.id.as_str()) {
+                return bad(format!("duplicate or empty layer id '{}'", layer.id));
+            }
+            if layer.duration_frames == 0 || layer.start_frame >= self.duration_frames {
+                return bad(format!(
+                    "layer '{}' timing {}..{} is outside the {}-frame project",
+                    layer.id,
+                    layer.start_frame,
+                    layer.end_frame(),
+                    self.duration_frames
+                ));
+            }
+            if !layer.position.is_finite() || layer.size.map(|s| !s.is_finite()).unwrap_or(false) {
+                return bad(format!("layer '{}' position/size must be finite", layer.id));
+            }
+            if let Some(size) = layer.size {
+                if size.x <= 0.0 || size.y <= 0.0 {
+                    return bad(format!("layer '{}' size must be positive", layer.id));
+                }
+            }
+            if !layer.opacity.is_finite() || !(0.0..=1.0).contains(&layer.opacity) {
+                return bad(format!("layer '{}' opacity out of range (0..=1)", layer.id));
+            }
+            if layer.fade_in_frames + layer.fade_out_frames > layer.duration_frames {
+                return bad(format!("layer '{}' fades exceed its duration", layer.id));
+            }
+            if !layer.offset_keys.is_empty() {
+                vec3_track(&layer.offset_keys).validate().map_err(|e| {
+                    ProjectError::Validation(format!("layer '{}' offset_keys: {e}", layer.id))
+                })?;
+            }
+            if !layer.scale_keys.is_empty() {
+                let track = Track::new(
+                    layer
+                        .scale_keys
+                        .iter()
+                        .map(|k| Keyframe::with_easing(k.time, k.value, k.easing))
+                        .collect(),
+                    LoopMode::Once,
+                );
+                track.validate().map_err(|e| {
+                    ProjectError::Validation(format!("layer '{}' scale_keys: {e}", layer.id))
+                })?;
+                if layer.scale_keys.iter().any(|k| k.value <= 0.0) {
+                    return bad(format!("layer '{}' scale keys must be > 0", layer.id));
+                }
+            }
+            match &layer.kind {
+                LayerKind::Text {
+                    text, font_size_px, ..
+                } => {
+                    if text.trim().is_empty() {
+                        return bad(format!("text layer '{}' text must not be empty", layer.id));
+                    }
+                    if !font_size_px.is_finite() || !(6.0..=600.0).contains(font_size_px) {
+                        return bad(format!(
+                            "text layer '{}' font_size_px out of range (6..=600)",
+                            layer.id
+                        ));
+                    }
+                }
+                LayerKind::Rect { .. } => {
+                    if layer.size.is_none() {
+                        return bad(format!("rect layer '{}' requires size", layer.id));
+                    }
+                }
+                LayerKind::Image { asset } => {
+                    validate_asset_path(asset).map_err(ProjectError::Validation)?;
+                    if layer.size.is_none() {
+                        return bad(format!("image layer '{}' requires size", layer.id));
+                    }
+                }
+                LayerKind::LowerThird {
+                    title,
+                    font_size_px,
+                    ..
+                } => {
+                    if title.trim().is_empty() {
+                        return bad(format!(
+                            "lower-third layer '{}' title must not be empty",
+                            layer.id
+                        ));
+                    }
+                    if !font_size_px.is_finite() || !(6.0..=400.0).contains(font_size_px) {
+                        return bad(format!(
+                            "lower-third layer '{}' font_size_px out of range (6..=400)",
+                            layer.id
+                        ));
+                    }
+                }
+            }
+        }
+
+        let mut transitions: Vec<&Transition> = self.transitions.iter().collect();
+        transitions.sort_by_key(|t| t.start_frame);
+        for transition in &transitions {
+            if transition.duration_frames == 0 || transition.start_frame >= self.duration_frames {
+                return bad(format!(
+                    "transition {:?} timing {}..{} is outside the {}-frame project",
+                    transition.kind,
+                    transition.start_frame,
+                    transition.end_frame(),
+                    self.duration_frames
+                ));
+            }
+        }
+        for pair in transitions.windows(2) {
+            if pair[1].start_frame < pair[0].end_frame() {
+                return bad("transitions must not overlap".into());
+            }
+        }
         Ok(())
     }
 
@@ -1130,12 +1879,12 @@ fn hash_unit(seed: u64, cell: i64) -> f32 {
 /// files on the render machine.
 pub fn validate_asset_path(asset: &str) -> Result<(), String> {
     if asset.trim().is_empty() {
-        return Err("character asset path must not be empty".into());
+        return Err("asset path must not be empty".into());
     }
     let path = Path::new(asset);
     if path.is_absolute() {
         return Err(format!(
-            "character asset '{asset}' must be relative to the project directory"
+            "asset '{asset}' must be relative to the project directory"
         ));
     }
     for component in path.components() {
@@ -1144,7 +1893,7 @@ pub fn validate_asset_path(asset: &str) -> Result<(), String> {
             Component::Normal(_) | Component::CurDir => {}
             _ => {
                 return Err(format!(
-                    "character asset '{asset}' must stay inside the project directory (no '..')"
+                    "asset '{asset}' must stay inside the project directory (no '..')"
                 ))
             }
         }
@@ -1375,5 +2124,80 @@ mod tests {
         }
         let other_seed = CameraShake { seed: 43, ..shake };
         assert_ne!(shake_offset(&other_seed, 0.5), shake_offset(&shake, 0.5));
+    }
+    const V3: &str = r#"(
+        format_version: 3, name: "dialogue", width: 640, height: 360,
+        fps: 30, duration_frames: 360,
+        characters: [(id: "fox", asset: "assets/Fox.glb")],
+        audio_clips: [(
+            id: "music", file: "audio/music.wav", start_frame: 0,
+            duration_frames: Some(360), gain_db: -18.0,
+            fade_in_frames: 30, fade_out_frames: 30,
+        )],
+        dialogue: [(
+            character: Some("fox"), text: "আমি স্কুলে যাচ্ছি",
+            audio: Some("audio/line1.wav"), gain_db: -6.0,
+            start_frame: 30, duration_frames: 90, language: "bn",
+            words: [
+                (text: "আমি", start_frame: 30, end_frame: 60),
+                (text: "স্কুলে", start_frame: 60, end_frame: 90),
+                (text: "যাচ্ছি", start_frame: 90, end_frame: 120),
+            ],
+        )],
+        subtitle_style: Some((font_size_px: 28.0, bold: true)),
+        layers: [(
+            id: "title", start_frame: 0, duration_frames: 90,
+            position: (x: 0.5, y: 0.12), fade_out_frames: 15,
+            kind: Text(text: "শিয়ালের গল্প", font_size_px: 44.0, bold: true),
+        )],
+        transitions: [
+            (kind: FadeIn, start_frame: 0, duration_frames: 20),
+            (kind: FadeOut, start_frame: 340, duration_frames: 20),
+        ],
+    )"#;
+
+    #[test]
+    fn v3_project_parses_and_round_trips() {
+        let project = Project::from_ron(V3).expect("v3 loads");
+        assert_eq!(project.audio_clips.len(), 1);
+        assert_eq!(project.dialogue[0].subtitle(), "আমি স্কুলে যাচ্ছি");
+        assert_eq!(project.dialogue[0].words.len(), 3);
+        assert_eq!(project.layers[0].opacity_at(0), 1.0);
+        assert_eq!(project.layers[0].opacity_at(89), 1.0 / 15.0);
+        assert_eq!(project.layers[0].opacity_at(200), 0.0);
+        assert_eq!(project.transitions[0].reveal_at(0), 0.0);
+        assert_eq!(project.transitions[0].reveal_at(20), 1.0);
+        assert_eq!(project.transitions[1].reveal_at(340), 1.0);
+        assert_eq!(project.transitions[1].reveal_at(360), 0.0);
+        let text = project.to_ron().expect("serialize v3");
+        assert_eq!(Project::from_ron(&text).expect("re-parse v3"), project);
+        // v1/v2 still load (backward compatibility).
+        assert!(Project::from_ron(MINIMAL).is_ok());
+        assert!(Project::from_ron(V2).is_ok());
+    }
+
+    #[test]
+    fn v3_validation_rejects_bad_references_and_timing() {
+        let v2 = V3.replace("format_version: 3", "format_version: 2");
+        assert!(Project::from_ron(&v2).is_err(), "v3 fields in v2 project");
+        let ghost = V3.replace("character: Some(\"fox\")", "character: Some(\"ghost\")");
+        assert!(
+            Project::from_ron(&ghost).is_err(),
+            "unknown dialogue character"
+        );
+        let traversal = V3.replace("audio/music.wav", "../music.wav");
+        assert!(
+            Project::from_ron(&traversal).is_err(),
+            "audio path traversal"
+        );
+        let bad_word = V3.replace("end_frame: 120", "end_frame: 200");
+        assert!(Project::from_ron(&bad_word).is_err(), "word outside cue");
+        let overlap = V3.replace("start_frame: 340", "start_frame: 10");
+        assert!(
+            Project::from_ron(&overlap).is_err(),
+            "overlapping transitions"
+        );
+        let bad_gain = V3.replace("gain_db: -18.0", "gain_db: 99.0");
+        assert!(Project::from_ron(&bad_gain).is_err(), "gain out of range");
     }
 }

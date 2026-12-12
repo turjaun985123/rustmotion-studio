@@ -3,7 +3,8 @@
 //! object per line so AI agents and CI can parse it reliably.
 //!
 //! Exit codes: 0 success, 2 usage/validation, 3 render/GPU failure,
-//! 4 I/O failure, 5 frame verification failure.
+//! 4 I/O failure, 5 frame/output verification failure, 6 encode
+//! (FFmpeg) failure.
 #![forbid(unsafe_code)]
 
 use std::path::{Path, PathBuf};
@@ -12,6 +13,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use image::GenericImageView;
 use rm_character::Model;
+use rm_compositor::{subtitles, Compositor};
 use rm_core::Project;
 use rm_render::{LoadedAssets, Renderer};
 use sha2::{Digest, Sha256};
@@ -75,6 +77,52 @@ enum Command {
         /// Path to a .glb or .gltf file.
         model: PathBuf,
     },
+    /// Export the full project to MP4 (frames + mixed audio +
+    /// burned-in subtitles + optional soft subtitle track).
+    /// Requires ffmpeg/ffprobe on PATH.
+    Export {
+        /// Project directory or .ron file.
+        project: PathBuf,
+        /// Output MP4 file.
+        #[arg(long)]
+        output: PathBuf,
+        /// draft | standard | high
+        #[arg(long, default_value = "standard")]
+        quality: String,
+        /// Keep the rendered frame sequence (default: temp dir,
+        /// removed after encoding).
+        #[arg(long)]
+        keep_frames: bool,
+        /// Directory for frames/mix/subtitles (implies keep).
+        #[arg(long)]
+        frames_dir: Option<PathBuf>,
+        /// Require the software (fallback) adapter — CI proof mode.
+        #[arg(long)]
+        force_fallback_adapter: bool,
+        /// Do not embed a mov_text soft subtitle track (burn-in
+        /// subtitles are unaffected).
+        #[arg(long)]
+        no_soft_subtitles: bool,
+    },
+    /// Export subtitle cues as SRT, VTT, or JSON.
+    Subtitles {
+        /// Project directory or .ron file.
+        project: PathBuf,
+        /// srt | vtt | json
+        #[arg(long, default_value = "srt")]
+        format: String,
+        /// Output file, or - for stdout.
+        #[arg(long)]
+        output: PathBuf,
+    },
+    /// Mix the project audio timeline to a 48 kHz stereo WAV.
+    Mix {
+        /// Project directory or .ron file.
+        project: PathBuf,
+        /// Output WAV file.
+        #[arg(long)]
+        output: PathBuf,
+    },
     /// Verify a rendered frame sequence: count, dimensions,
     /// non-blank content, and motion between first/mid frames.
     /// This is the seed of distributed-render verification.
@@ -118,6 +166,12 @@ impl CliError {
     fn verify(message: impl Into<String>) -> Self {
         Self {
             code: 5,
+            message: message.into(),
+        }
+    }
+    fn encode(message: impl Into<String>) -> Self {
+        Self {
+            code: 6,
             message: message.into(),
         }
     }
@@ -267,6 +321,11 @@ fn cmd_validate(path: &Path) -> Result<(), CliError> {
     // Open referenced GLB assets and check named clips exist, so a
     // typo fails validation instead of a render at frame 500.
     let assets = load_assets(&project, &file)?;
+    // Open overlay assets (layer images, custom font) and decode
+    // every referenced audio file, so missing assets fail here.
+    let _compositor = load_compositor(&project, &file)?;
+    let audio_clips = rm_audio::prepare_project_mix(&project, &project_dir(&file))
+        .map_err(|e| CliError::validation(e.to_string()))?;
     log_event(serde_json::json!({
         "event": "project.valid",
         "path": file.display().to_string(),
@@ -282,6 +341,12 @@ fn cmd_validate(path: &Path) -> Result<(), CliError> {
         "character_assets_loaded": assets.len(),
         "actions": project.actions.len(),
         "camera_track": project.camera_track.is_some(),
+        "audio_clips": project.audio_clips.len(),
+        "dialogue_lines": project.dialogue.len(),
+        "audio_files_decoded": audio_clips.len(),
+        "subtitle_cues": subtitles::cues_from_project(&project).len(),
+        "layers": project.layers.len(),
+        "transitions": project.transitions.len(),
     }));
     Ok(())
 }
@@ -324,6 +389,7 @@ fn cmd_render(
         .map_err(|e| CliError::io(format!("cannot create {}: {e}", output.display())))?;
 
     let assets = load_assets(&project, &file)?;
+    let mut compositor = load_compositor(&project, &file)?;
     let renderer =
         Renderer::new(force_fallback_adapter).map_err(|e| CliError::render(e.to_string()))?;
     let adapter = renderer.adapter_info().clone();
@@ -340,13 +406,17 @@ fn cmd_render(
 
     let mut frame_files = Vec::new();
     for frame in start..=end {
-        let rendered = renderer
-            .render_frame_with_assets(&project, &assets, frame, width, height)
-            .map_err(|e| CliError::render(e.to_string()))?;
         let name = format!("frame_{frame:06}.png");
-        rendered
-            .save_png(&output.join(&name))
-            .map_err(|e| CliError::io(e.to_string()))?;
+        render_one_frame(
+            &renderer,
+            &project,
+            &assets,
+            &mut compositor,
+            frame,
+            width,
+            height,
+            &output.join(&name),
+        )?;
         frame_files.push(name);
     }
 
@@ -397,6 +467,7 @@ fn cmd_preview(
 ) -> Result<(), CliError> {
     let (project, file) = load_project(path)?;
     let assets = load_assets(&project, &file)?;
+    let mut compositor = load_compositor(&project, &file)?;
     if let Some(parent) = output.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent)
@@ -405,12 +476,16 @@ fn cmd_preview(
     }
     let renderer =
         Renderer::new(force_fallback_adapter).map_err(|e| CliError::render(e.to_string()))?;
-    let rendered = renderer
-        .render_frame_with_assets(&project, &assets, frame, project.width, project.height)
-        .map_err(|e| CliError::render(e.to_string()))?;
-    rendered
-        .save_png(output)
-        .map_err(|e| CliError::io(e.to_string()))?;
+    render_one_frame(
+        &renderer,
+        &project,
+        &assets,
+        &mut compositor,
+        frame,
+        project.width,
+        project.height,
+        output,
+    )?;
     log_event(serde_json::json!({
         "event": "preview.complete",
         "frame": frame,
@@ -418,6 +493,253 @@ fn cmd_preview(
         "adapter": renderer.adapter_info(),
     }));
     Ok(())
+}
+
+/// Load the compositor (image layers, custom font, cues) when the
+/// project has overlays; Phase 1/2 projects skip it entirely so
+/// their pixels are untouched.
+fn load_compositor(project: &Project, file: &Path) -> Result<Option<Compositor>, CliError> {
+    if !Compositor::has_overlays(project) {
+        return Ok(None);
+    }
+    Compositor::new(project, &project_dir(file))
+        .map(Some)
+        .map_err(|e| CliError::validation(e.to_string()))
+}
+
+/// Render + composite one frame and save it as PNG.
+#[allow(clippy::too_many_arguments)]
+fn render_one_frame(
+    renderer: &Renderer,
+    project: &Project,
+    assets: &LoadedAssets,
+    compositor: &mut Option<Compositor>,
+    frame: u64,
+    width: u32,
+    height: u32,
+    output: &Path,
+) -> Result<(), CliError> {
+    let mut rendered = renderer
+        .render_frame_with_assets(project, assets, frame, width, height)
+        .map_err(|e| CliError::render(e.to_string()))?;
+    if let Some(compositor) = compositor.as_mut() {
+        compositor.apply(&mut rendered.rgba, width, height, project, frame);
+    }
+    rendered
+        .save_png(output)
+        .map_err(|e| CliError::io(e.to_string()))
+}
+
+fn cmd_subtitles(project_path: &Path, format: &str, output: &Path) -> Result<(), CliError> {
+    let (project, _file) = load_project(project_path)?;
+    let cues = subtitles::cues_from_project(&project);
+    let text = match format.to_ascii_lowercase().as_str() {
+        "srt" => subtitles::to_srt(&cues),
+        "vtt" => subtitles::to_vtt(&cues),
+        "json" => subtitles::to_json(&cues).map_err(|e| CliError::validation(e.to_string()))?,
+        other => {
+            return Err(CliError::validation(format!(
+                "unknown subtitle format '{other}' (expected srt|vtt|json)"
+            )))
+        }
+    };
+    if output.as_os_str() == "-" {
+        print!("{text}");
+        return Ok(());
+    }
+    if let Some(parent) = output.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| CliError::io(format!("cannot create {}: {e}", parent.display())))?;
+        }
+    }
+    std::fs::write(output, text)
+        .map_err(|e| CliError::io(format!("cannot write {}: {e}", output.display())))?;
+    log_event(serde_json::json!({
+        "event": "subtitles.complete",
+        "format": format,
+        "cues": cues.len(),
+        "output": output.display().to_string(),
+    }));
+    Ok(())
+}
+
+fn cmd_mix(project_path: &Path, output: &Path) -> Result<(), CliError> {
+    let (project, file) = load_project(project_path)?;
+    let mix = rm_audio::mix_project(&project, &project_dir(&file))
+        .map_err(|e| CliError::validation(e.to_string()))?;
+    if let Some(parent) = output.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| CliError::io(format!("cannot create {}: {e}", parent.display())))?;
+        }
+    }
+    rm_audio::write_wav(
+        output,
+        &mix.samples,
+        rm_audio::MIX_SAMPLE_RATE,
+        rm_audio::MIX_CHANNELS,
+    )
+    .map_err(|e| CliError::io(e.to_string()))?;
+    log_event(serde_json::json!({
+        "event": "mix.complete",
+        "output": output.display().to_string(),
+        "stats": mix.stats,
+    }));
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn cmd_export(
+    project_path: &Path,
+    output: &Path,
+    quality: &str,
+    keep_frames: bool,
+    frames_dir: Option<PathBuf>,
+    force_fallback_adapter: bool,
+    no_soft_subtitles: bool,
+) -> Result<(), CliError> {
+    let (project, file) = load_project(project_path)?;
+    let quality =
+        rm_encoding::Quality::parse(quality).map_err(|e| CliError::validation(e.to_string()))?;
+    let ffmpeg_version =
+        rm_encoding::ffmpeg_version().map_err(|e| CliError::encode(e.to_string()))?;
+
+    let explicit_frames_dir = frames_dir.is_some();
+    let frames_dir = frames_dir.unwrap_or_else(|| {
+        std::env::temp_dir().join(format!(
+            "rustmotion-export-{}-{}",
+            std::process::id(),
+            project
+                .name
+                .replace(|c: char| !c.is_ascii_alphanumeric(), "-")
+        ))
+    });
+    std::fs::create_dir_all(&frames_dir)
+        .map_err(|e| CliError::io(format!("cannot create {}: {e}", frames_dir.display())))?;
+
+    let result = export_inner(
+        &project,
+        &file,
+        output,
+        quality,
+        &frames_dir,
+        force_fallback_adapter,
+        no_soft_subtitles,
+        &ffmpeg_version,
+    );
+
+    if !keep_frames && !explicit_frames_dir {
+        let _ = std::fs::remove_dir_all(&frames_dir);
+    }
+    result
+}
+
+#[allow(clippy::too_many_arguments)]
+fn export_inner(
+    project: &Project,
+    file: &Path,
+    output: &Path,
+    quality: rm_encoding::Quality,
+    frames_dir: &Path,
+    force_fallback_adapter: bool,
+    no_soft_subtitles: bool,
+    ffmpeg_version: &str,
+) -> Result<(), CliError> {
+    let assets = load_assets(project, file)?;
+    let mut compositor = load_compositor(project, file)?;
+    // Decode/mix audio first: a missing voice file must fail
+    // before minutes of frame rendering, not after.
+    let mix = rm_audio::mix_project(project, &project_dir(file))
+        .map_err(|e| CliError::validation(e.to_string()))?;
+    let mix_path = frames_dir.join("mix.wav");
+    rm_audio::write_wav(
+        &mix_path,
+        &mix.samples,
+        rm_audio::MIX_SAMPLE_RATE,
+        rm_audio::MIX_CHANNELS,
+    )
+    .map_err(|e| CliError::io(e.to_string()))?;
+
+    let cues = subtitles::cues_from_project(project);
+    let srt_path = if cues.is_empty() || no_soft_subtitles {
+        None
+    } else {
+        let path = frames_dir.join("subtitles.srt");
+        std::fs::write(&path, subtitles::to_srt(&cues))
+            .map_err(|e| CliError::io(format!("cannot write {}: {e}", path.display())))?;
+        Some(path)
+    };
+
+    let renderer =
+        Renderer::new(force_fallback_adapter).map_err(|e| CliError::render(e.to_string()))?;
+    let adapter = renderer.adapter_info().clone();
+    log_event(serde_json::json!({
+        "event": "export.start",
+        "project": project.name,
+        "frames": project.duration_frames,
+        "width": project.width,
+        "height": project.height,
+        "fps": project.fps,
+        "quality": format!("{quality:?}"),
+        "ffmpeg": ffmpeg_version,
+        "adapter": adapter,
+        "audio": mix.stats,
+        "subtitle_cues": cues.len(),
+        "soft_subtitles": srt_path.is_some(),
+    }));
+
+    for frame in 0..project.duration_frames {
+        render_one_frame(
+            &renderer,
+            project,
+            &assets,
+            &mut compositor,
+            frame,
+            project.width,
+            project.height,
+            &frames_dir.join(format!("frame_{frame:06}.png")),
+        )?;
+    }
+
+    let report = rm_encoding::encode_mp4(&rm_encoding::EncodeRequest {
+        frames_dir: frames_dir.to_path_buf(),
+        start_frame: 0,
+        frame_count: project.duration_frames,
+        fps: project.fps,
+        audio_wav: Some(mix_path),
+        subtitles_srt: srt_path,
+        output: output.to_path_buf(),
+        quality,
+    })
+    .map_err(|e| CliError::encode(e.to_string()))?;
+
+    let expected_duration = project.duration_frames as f64 / project.fps as f64;
+    let failures = rm_encoding::validate_report(
+        &report,
+        project.width,
+        project.height,
+        project.fps,
+        expected_duration,
+        true,
+    );
+    log_event(serde_json::json!({
+        "event": "export.complete",
+        "output": output.display().to_string(),
+        "quality": format!("{quality:?}"),
+        "adapter": adapter,
+        "audio": mix.stats,
+        "probe": report,
+        "validation_failures": failures,
+    }));
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(CliError::verify(format!(
+            "exported MP4 failed validation: {}",
+            failures.join("; ")
+        )))
+    }
 }
 
 /// Luminance standard deviation of an RGBA buffer (0 for a flat image).
@@ -557,6 +879,29 @@ fn run(cli: Cli) -> Result<(), CliError> {
             force_fallback_adapter,
         } => cmd_preview(&project, frame, &output, force_fallback_adapter),
         Command::Inspect { model } => cmd_inspect(&model),
+        Command::Export {
+            project,
+            output,
+            quality,
+            keep_frames,
+            frames_dir,
+            force_fallback_adapter,
+            no_soft_subtitles,
+        } => cmd_export(
+            &project,
+            &output,
+            &quality,
+            keep_frames,
+            frames_dir,
+            force_fallback_adapter,
+            no_soft_subtitles,
+        ),
+        Command::Subtitles {
+            project,
+            format,
+            output,
+        } => cmd_subtitles(&project, &format, &output),
+        Command::Mix { project, output } => cmd_mix(&project, &output),
         Command::VerifyFrames {
             dir,
             expect_count,

@@ -1,0 +1,215 @@
+// RustMotion Studio Phase 3 example: a 12-second dialogue scene.
+//
+// Fox character + moving camera, title and lower-third overlay
+// layers, Bangla + English dialogue with burned-in subtitles
+// (karaoke word highlight on line 1), background music, and
+// dissolve-in / fade-out transitions. Export with:
+//   rustmotion export projects/examples/fox-dialogue \
+//     --output output/fox-dialogue.mp4 --quality standard
+//
+// Audio is procedurally generated placeholder (scripts/
+// generate_example_audio.py): arpeggio music + voice-like tones,
+// NOT voice acting. Fox asset license: assets/LICENSE.md.
+(
+    format_version: 3,
+    name: "fox-dialogue",
+    width: 640,
+    height: 360,
+    fps: 30,
+    duration_frames: 360,
+    background: (r: 0.03, g: 0.05, b: 0.09, a: 1.0),
+    camera: (
+        position: (x: 0.0, y: 1.35, z: 3.4),
+        look_at: (x: 0.0, y: 0.35, z: 0.0),
+        fov_degrees: 45.0,
+        near: 0.1,
+        far: 100.0,
+    ),
+    lights: (
+        directional: Some((
+            direction: (x: -0.5, y: 1.0, z: 0.45),
+            color: (r: 1.0, g: 0.95, b: 0.88, a: 1.0),
+            intensity: 1.15,
+        )),
+        ambient: (
+            color: (r: 0.7, g: 0.8, b: 1.0, a: 1.0),
+            intensity: 0.32,
+        ),
+    ),
+    objects: [
+        (
+            id: "ground",
+            kind: Plane,
+            transform: (
+                position: (x: 0.0, y: 0.0, z: 0.0),
+                rotation_euler_deg: (x: 0.0, y: 0.0, z: 0.0),
+                scale: (x: 30.0, y: 1.0, z: 30.0),
+            ),
+            material: (base_color: (r: 0.08, g: 0.13, b: 0.07, a: 1.0)),
+        ),
+    ],
+    tracks: [],
+    characters: [
+        (
+            id: "fox",
+            asset: "assets/Fox.glb",
+            transform: (
+                position: (x: 0.0, y: 0.0, z: 0.0),
+                rotation_euler_deg: (x: 0.0, y: 90.0, z: 0.0),
+                scale: (x: 0.01, y: 0.01, z: 0.01),
+            ),
+            root_motion: false,
+        ),
+    ],
+    actions: [
+        (character: "fox", clip: "Survey", start_frame: 0,
+         duration_frames: 45, blend_in_frames: 0, loop_mode: Once),
+        (character: "fox", clip: "Walk", start_frame: 35,
+         duration_frames: 165, blend_in_frames: 10, loop_mode: Loop),
+        (character: "fox", clip: "Run", start_frame: 190,
+         duration_frames: 100, blend_in_frames: 10, loop_mode: Loop),
+        (character: "fox", clip: "Walk", start_frame: 280,
+         duration_frames: 80, blend_in_frames: 10, loop_mode: Loop),
+    ],
+    camera_track: Some((
+        start_frame: 0,
+        duration_frames: Some(360),
+        motion: Orbit(
+            center: (x: 0.0, y: 0.35, z: 0.0),
+            radius_start: 3.6,
+            radius_end: Some(2.7),
+            height_start: 1.1,
+            height_end: Some(0.75),
+            angle_start_deg: -45.0,
+            angle_end_deg: 45.0,
+        ),
+    )),
+    audio_clips: [
+        (
+            id: "music",
+            file: "audio/music.wav",
+            start_frame: 0,
+            duration_frames: Some(360),
+            gain_db: -20.0,
+            fade_in_frames: 30,
+            fade_out_frames: 45,
+        ),
+    ],
+    dialogue: [
+        (
+            character: Some("fox"),
+            text: "আমি স্কুলে যাচ্ছি, বিশ্বাস করো!",
+            audio: Some("audio/line1.wav"),
+            gain_db: -8.0,
+            start_frame: 24,
+            duration_frames: 78,
+            language: "bn",
+            emotion: Some("excited"),
+            words: [
+                (text: "আমি", start_frame: 24, end_frame: 40),
+                (text: "স্কুলে", start_frame: 40, end_frame: 56),
+                (text: "যাচ্ছি,", start_frame: 56, end_frame: 72),
+                (text: "বিশ্বাস", start_frame: 72, end_frame: 88),
+                (text: "করো!", start_frame: 88, end_frame: 102),
+            ],
+        ),
+        (
+            character: Some("fox"),
+            text: "ক্ষমা করো, আমি একটু দেরি করে ফেলেছি।",
+            audio: Some("audio/line2.wav"),
+            gain_db: -8.0,
+            start_frame: 114,
+            duration_frames: 78,
+            language: "bn",
+            emotion: Some("apologetic"),
+        ),
+        (
+            character: Some("fox"),
+            text: "The forest is beautiful today.",
+            audio: Some("audio/line3.wav"),
+            gain_db: -8.0,
+            start_frame: 204,
+            duration_frames: 72,
+            language: "en",
+        ),
+        (
+            character: Some("fox"),
+            text: "বন্ধু, চলো একসাথে হাঁটি।",
+            audio: Some("audio/line4.wav"),
+            gain_db: -8.0,
+            start_frame: 288,
+            duration_frames: 60,
+            language: "bn",
+            emotion: Some("warm"),
+        ),
+    ],
+    subtitle_style: Some((
+        font_size_px: 27.0,
+        color: (r: 255, g: 255, b: 255),
+        bold: true,
+        outline_color: (r: 0, g: 0, b: 0),
+        outline_width_px: 2.0,
+        background: (r: 0, g: 0, b: 0, a: 140),
+        padding_px: 10.0,
+        position: Bottom,
+        margin_px: 22.0,
+        align: Center,
+        highlight_color: (r: 255, g: 210, b: 64),
+    )),
+    layers: [
+        (
+            id: "title",
+            start_frame: 0,
+            duration_frames: 90,
+            position: (x: 0.5, y: 0.07),
+            fade_in_frames: 12,
+            fade_out_frames: 15,
+            offset_keys: [
+                (time: 0.0, value: (x: 0.0, y: -0.05, z: 0.0), easing: Smoothstep),
+                (time: 0.6, value: (x: 0.0, y: 0.0, z: 0.0), easing: Linear),
+            ],
+            kind: Text(
+                text: "শিয়ালের গল্প",
+                font_size_px: 46.0,
+                color: (r: 255, g: 226, b: 150),
+                bold: true,
+                align: Center,
+            ),
+        ),
+        (
+            id: "lower-third",
+            start_frame: 90,
+            duration_frames: 120,
+            position: (x: 0.04, y: 0.66),
+            size: Some((x: 0.56, y: 0.17)),
+            fade_in_frames: 10,
+            fade_out_frames: 10,
+            offset_keys: [
+                (time: 3.0, value: (x: -0.06, y: 0.0, z: 0.0), easing: Smoothstep),
+                (time: 3.5, value: (x: 0.0, y: 0.0, z: 0.0), easing: Linear),
+            ],
+            kind: LowerThird(
+                title: "শিয়াল (Fox)",
+                subtitle: "RustMotion Studio — Phase 3",
+                accent: (r: 255, g: 140, b: 40),
+                background: (r: 8, g: 14, b: 24, a: 190),
+                text_color: (r: 255, g: 255, b: 255),
+                font_size_px: 25.0,
+            ),
+        ),
+        (
+            id: "badge",
+            start_frame: 300,
+            duration_frames: 60,
+            position: (x: 0.875, y: 0.045),
+            size: Some((x: 0.09, y: 0.16)),
+            fade_in_frames: 10,
+            fade_out_frames: 10,
+            kind: Image(asset: "assets/badge.png"),
+        ),
+    ],
+    transitions: [
+        (kind: DissolveIn, start_frame: 0, duration_frames: 18),
+        (kind: FadeOut, start_frame: 342, duration_frames: 18),
+    ],
+)

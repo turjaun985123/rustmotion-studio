@@ -5,7 +5,7 @@ describe a scene in a declarative project file, animate it with
 deterministic keyframes, and render exact frames headlessly — on a
 local machine or in GitHub Actions CI.
 
-**Status: Phase 2 (animation & characters).** What works today,
+**Status: Phase 3 (video production).** What works today,
 proven in CI:
 
 - A versioned RON project format (`project.ron`) an AI coding agent
@@ -29,10 +29,22 @@ proven in CI:
   shots, and deterministic seeded shake.
 - `rustmotion inspect model.glb` — joints, clips, meshes as JSON,
   the asset manifest for AI-agent authoring.
+- Audio timeline: WAV/MP3/OGG/FLAC clips + dialogue lines mixed
+  deterministically to 48 kHz stereo (trim, gain dB, fades, loop,
+  soft-knee limiter with reported peaks).
+- Subtitles: Bangla + English burn-in with real complex-text
+  shaping (bundled OFL Noto fonts, conjuncts proven by test),
+  karaoke word highlighting, SRT/VTT/JSON export, soft mov_text
+  track in MP4.
+- Compositing: text/rect/image/lower-third overlay layers with
+  keyframed offset/scale and fades; fade/dissolve/slide/wipe/zoom
+  transitions.
+- MP4 export via FFmpeg subprocess (H.264/AAC), ffprobe-validated
+  before success is reported. The 12-second `fox-dialogue`
+  example exports end to end in CI.
 
-Not yet (see [ROADMAP.md](ROADMAP.md)): timeline editor,
-audio/dialogue, subtitles, MP4 export, Tauri desktop editor,
-physics/particles.
+Not yet (see [ROADMAP.md](ROADMAP.md)): timeline editor, Tauri
+desktop editor, physics/particles, distributed rendering.
 
 ## Quick start
 
@@ -57,6 +69,14 @@ cargo run --release -p rm-cli -- inspect projects/examples/character-walk/assets
 cargo run --release -p rm-cli -- validate projects/examples/character-walk
 cargo run --release -p rm-cli -- render projects/examples/character-walk \
   --frames 0-89 --output output/character-walk
+
+# Phase 3: export the 12s dialogue scene to MP4 (needs ffmpeg)
+cargo run --release -p rm-cli -- export projects/examples/fox-dialogue \
+  --output output/fox-dialogue.mp4 --quality standard
+cargo run --release -p rm-cli -- subtitles projects/examples/fox-dialogue \
+  --format srt --output output/subtitles.srt
+cargo run --release -p rm-cli -- mix projects/examples/fox-dialogue \
+  --output output/mix.wav
 ```
 
 A Vulkan driver is required: a real GPU driver, or Mesa lavapipe
@@ -66,7 +86,7 @@ that is what CI does, so the proof never depends on a physical GPU.
 
 All CLI status output is one JSON object per line. Exit codes:
 0 success, 2 usage/validation, 3 render/GPU failure, 4 I/O failure,
-5 frame verification failure.
+5 output verification failure, 6 encode (FFmpeg) failure.
 
 ## Layout
 
@@ -76,12 +96,17 @@ All CLI status output is one JSON object per line. Exit codes:
 | `crates/rm-animation` | Deterministic keyframe evaluation and easing |
 | `crates/rm-character` | glTF/GLB import, skeletal animation, CPU skinning |
 | `crates/rm-render` | Headless wgpu offscreen renderer, PNG output |
+| `crates/rm-audio` | Audio decode, deterministic mixing, WAV export |
+| `crates/rm-compositor` | Overlay layers, subtitles, transitions, text shaping |
+| `crates/rm-encoding` | FFmpeg MP4 encode + ffprobe validation |
 | `crates/rm-cli` | The `rustmotion` binary |
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for design
 decisions, [docs/CHARACTER_ANIMATION.md](docs/CHARACTER_ANIMATION.md)
 and [docs/CAMERA_SYSTEM.md](docs/CAMERA_SYSTEM.md) for the Phase 2
-authoring guides, [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for exact
+authoring guides, [docs/AUDIO.md](docs/AUDIO.md),
+[docs/SUBTITLES.md](docs/SUBTITLES.md), and
+[docs/EXPORT.md](docs/EXPORT.md) for Phase 3, [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for exact
 current state, and [ROADMAP.md](ROADMAP.md) for the phase plan.
 
 ## License
