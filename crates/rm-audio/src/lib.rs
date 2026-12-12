@@ -340,29 +340,44 @@ pub fn prepare_project_mix(
     project_dir: &Path,
 ) -> Result<Vec<MixClip>, AudioError> {
     let mut clips = Vec::new();
-    for clip in &project.audio_clips {
-        let path = rm_core::resolve_asset_path(project_dir, &clip.file)
-            .map_err(|e| AudioError::Validation(e.to_string()))?;
-        let audio = decode_file(&path)
-            .map_err(|e| AudioError::Validation(format!("audio clip '{}': {e}", clip.id)))?;
-        clips.push(MixClip::from_project_clip(clip, audio));
-    }
-    for (index, line) in project.dialogue.iter().enumerate() {
-        if let Some(file) = &line.audio {
-            let path = rm_core::resolve_asset_path(project_dir, file)
+    // Multi-scene: each scene's clips/dialogue offset by the
+    // scene's global start (transition overlaps included).
+    let scene_views: Vec<(u64, Project)> = if project.is_multi_scene() {
+        let starts = project.scene_starts();
+        (0..project.scenes.len())
+            .map(|i| (starts[i], project.materialize_scene(i)))
+            .collect()
+    } else {
+        vec![(0, project.clone())]
+    };
+    for (offset, scene_project) in &scene_views {
+        for clip in &scene_project.audio_clips {
+            let path = rm_core::resolve_asset_path(project_dir, &clip.file)
                 .map_err(|e| AudioError::Validation(e.to_string()))?;
             let audio = decode_file(&path)
-                .map_err(|e| AudioError::Validation(format!("dialogue line {index} audio: {e}")))?;
-            clips.push(MixClip {
-                audio,
-                start_frame: line.start_frame,
-                trim_start_seconds: 0.0,
-                duration_frames: Some(line.duration_frames),
-                gain_db: line.gain_db,
-                fade_in_frames: 0,
-                fade_out_frames: 0,
-                loop_clip: false,
-            });
+                .map_err(|e| AudioError::Validation(format!("audio clip '{}': {e}", clip.id)))?;
+            let mut mix_clip = MixClip::from_project_clip(clip, audio);
+            mix_clip.start_frame += offset;
+            clips.push(mix_clip);
+        }
+        for (index, line) in scene_project.dialogue.iter().enumerate() {
+            if let Some(file) = &line.audio {
+                let path = rm_core::resolve_asset_path(project_dir, file)
+                    .map_err(|e| AudioError::Validation(e.to_string()))?;
+                let audio = decode_file(&path).map_err(|e| {
+                    AudioError::Validation(format!("dialogue line {index} audio: {e}"))
+                })?;
+                clips.push(MixClip {
+                    audio,
+                    start_frame: line.start_frame + offset,
+                    trim_start_seconds: 0.0,
+                    duration_frames: Some(line.duration_frames),
+                    gain_db: line.gain_db,
+                    fade_in_frames: 0,
+                    fade_out_frames: 0,
+                    loop_clip: false,
+                });
+            }
         }
     }
     Ok(clips)

@@ -704,6 +704,7 @@ mod tests {
 
     fn action(clip: &str, start: u64, duration: u64, blend: u64) -> ActionClip {
         ActionClip {
+            uid: String::new(),
             character: "hero".into(),
             clip: clip.into(),
             start_frame: start,

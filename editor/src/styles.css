@@ -204,3 +204,45 @@ input, select, textarea {
   padding: 6px 12px; background: #101826; border-top: 1px solid #22314a;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+
+/* Multi-scene (format v4): scene switcher panel + timeline bands */
+.scene-panel h3 { display: flex; align-items: center; justify-content: space-between; }
+.scene-add { text-transform: none; letter-spacing: 0; }
+.scene-row-wrap { display: flex; align-items: center; gap: 3px; }
+.scene-row { flex: 1; min-width: 0; }
+.scene-actions { display: flex; gap: 2px; flex: none; }
+.scene-note { margin: 6px 2px 0; font-size: 11px; }
+.hierarchy-scene { margin: -4px 2px 2px; font-size: 11px; }
+.group-row { cursor: default; }
+.scenes-label {
+  height: 24px; display: flex; align-items: center; padding: 0 10px;
+  color: #7e93b1; font-size: 11px; border-bottom: 1px solid #22314a;
+}
+.scene-band-row {
+  position: relative; height: 24px; border-bottom: 1px solid #22314a;
+  background: #0c1320; overflow: hidden;
+}
+.scene-band {
+  position: absolute; top: 2px; height: 20px; padding: 1px 8px;
+  border-radius: 5px; background: #1a2740; border: 1px solid #33445e;
+  color: #c9d8ee; font-size: 11px; font-weight: 600; text-align: left;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.scene-band:nth-child(even) { background: #14202f; }
+.scene-band.selected { background: #8a4a08; border-color: #ffb35c; color: #fff3e2; }
+.scene-boundary {
+  position: absolute; top: 26px; bottom: 0; width: 1px;
+  background: rgba(255, 179, 92, 0.55); pointer-events: none; z-index: 3;
+}
+.transition-shade {
+  position: absolute; top: 50px; bottom: 0; pointer-events: none; z-index: 2;
+  background: repeating-linear-gradient(
+    -45deg, rgba(255, 210, 64, 0.16) 0 6px, rgba(255, 210, 64, 0.05) 6px 12px
+  );
+  border-left: 1px dashed rgba(255, 210, 64, 0.7);
+  border-right: 1px dashed rgba(255, 210, 64, 0.7);
+}
+.transition-shade span {
+  position: absolute; top: 2px; left: 3px; font-size: 10px;
+  color: #ffd240; white-space: nowrap;
+}

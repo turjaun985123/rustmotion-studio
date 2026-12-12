@@ -363,6 +363,52 @@ fn mcp_conformance_full_session() {
         client.tool_ok("project_close", json!({"session_id": session}));
     }
 
+    // Wave 2: the three-scene v4 example opens, summarizes its
+    // scenes, previews a transition-overlap global frame, and
+    // accepts scene + byUid edits with undo.
+    client.tool_ok(
+        "project_open",
+        json!({"session_id": "story", "path": "projects/examples/three-scene-story"}),
+    );
+    let result = client.tool_ok("scene_summary", json!({"session_id": "story"}));
+    let summary = &result["structuredContent"];
+    assert_eq!(summary["format_version"], 4);
+    assert_eq!(summary["duration_frames"], 330);
+    let scenes = summary["scenes"].as_array().expect("scenes");
+    assert_eq!(scenes.len(), 3);
+    assert_eq!(scenes[1]["id"], "forest");
+    assert_eq!(scenes[1]["start_frame"], 105);
+    assert_eq!(
+        summary["sequence_transitions"].as_array().map(|a| a.len()),
+        Some(2)
+    );
+    assert_eq!(summary["assets"].as_array().map(|a| a.len()), Some(7));
+    let result = client.tool_ok("timeline_summary", json!({"session_id": "story"}));
+    // Scene 2 dialogue is reported at global frames.
+    assert_eq!(
+        result["structuredContent"]["scenes"][1]["dialogue"][0]["start_frame"],
+        117
+    );
+    // Global frame 112 is inside the morning->forest fade overlap.
+    let result = client.tool_ok(
+        "preview_frame",
+        json!({"session_id": "story", "frame": 112}),
+    );
+    assert_eq!(result["structuredContent"]["width"], 640);
+    client.tool_ok(
+        "edit_apply",
+        json!({"session_id": "story", "edit": {"type": "renameScene", "index": 1, "name": "Deep Forest"}}),
+    );
+    let result = client.tool_ok("scene_summary", json!({"session_id": "story"}));
+    assert_eq!(
+        result["structuredContent"]["scenes"][1]["name"],
+        "Deep Forest"
+    );
+    client.tool_ok("undo", json!({"session_id": "story"}));
+    let result = client.tool_ok("scene_summary", json!({"session_id": "story"}));
+    assert_eq!(result["structuredContent"]["scenes"][1]["name"], "Forest");
+    client.tool_ok("project_close", json!({"session_id": "story"}));
+
     // Cancellation request is accepted for a running job; the
     // job then ends cancelled or (if it raced to completion)
     // completed — never failed, never stuck.

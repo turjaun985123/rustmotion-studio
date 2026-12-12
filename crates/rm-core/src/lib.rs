@@ -17,8 +17,10 @@ use serde::{Deserialize, Serialize};
 /// Newest project format version this build writes/reads.
 /// Version 2 adds characters, action clips, and camera tracks;
 /// version 3 adds audio clips, dialogue, subtitles, overlay layers,
-/// and transitions. Older projects still load and render unchanged.
-pub const CURRENT_FORMAT_VERSION: u32 = 3;
+/// and transitions; version 4 adds multi-scene sequences, stable
+/// entity UIDs, groups, and hashed asset references. Older projects
+/// still load and render unchanged.
+pub const CURRENT_FORMAT_VERSION: u32 = 4;
 
 /// Oldest project format version this build reads.
 pub const MIN_FORMAT_VERSION: u32 = 1;
@@ -103,6 +105,31 @@ pub struct Color {
 
 fn one() -> f32 {
     1.0
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn uid_is_empty(uid: &String) -> bool {
+    uid.is_empty()
+}
+
+/// Deterministic stable UID for an entity: same kind+seed always
+/// yields the same UID, so migration is reproducible and references
+/// survive renames/reorders once assigned and saved.
+pub fn stable_uid(kind: &str, seed: &str) -> String {
+    // FNV-1a 64 over kind + seed, then a SplitMix64 finalizer.
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in kind.bytes().chain([0u8]).chain(seed.bytes()) {
+        hash ^= byte as u64;
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    let mut z = hash.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^= z >> 31;
+    format!("rm-{kind}-{z:016x}")
 }
 
 impl Color {
@@ -239,7 +266,18 @@ pub struct Material {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SceneObject {
+    /// Stable entity UID (format v4+; empty in older files until
+    /// migration assigns one deterministically).
+    #[serde(default, skip_serializing_if = "uid_is_empty")]
+    pub uid: String,
     pub id: String,
+    /// Scene-graph parent group id (format v4+).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    #[serde(default = "default_true")]
+    pub visible: bool,
+    #[serde(default)]
+    pub locked: bool,
     pub kind: PrimitiveKind,
     #[serde(default)]
     pub transform: Transform,
@@ -267,6 +305,10 @@ pub struct Vec3Keyframe {
 /// A keyframed track bound to one object's property.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AnimationTrack {
+    /// Stable entity UID (format v4+; empty in older files until
+    /// migration assigns one deterministically).
+    #[serde(default, skip_serializing_if = "uid_is_empty")]
+    pub uid: String,
     /// Id of the target object.
     pub target: String,
     pub property: AnimatedProperty,
@@ -302,7 +344,17 @@ pub struct ScalarKeyframe {
 /// Format version 2+.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Character {
+    /// Stable entity UID (format v4+; empty in older files until
+    /// migration assigns one deterministically).
+    #[serde(default, skip_serializing_if = "uid_is_empty")]
+    pub uid: String,
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    #[serde(default = "default_true")]
+    pub visible: bool,
+    #[serde(default)]
+    pub locked: bool,
     /// Asset path relative to the project directory, e.g.
     /// `assets/Fox.glb`. Absolute paths and `..` traversal are
     /// rejected so projects stay portable.
@@ -325,6 +377,10 @@ fn default_action_loop() -> LoopMode {
 /// the character's asset, placed at an exact frame. Format v2+.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ActionClip {
+    /// Stable entity UID (format v4+; empty in older files until
+    /// migration assigns one deterministically).
+    #[serde(default, skip_serializing_if = "uid_is_empty")]
+    pub uid: String,
     /// Id of the character this action drives.
     pub character: String,
     /// Animation clip name inside the character's GLB asset.
@@ -518,6 +574,10 @@ impl Vec2 {
 /// source length after trimming.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AudioClip {
+    /// Stable entity UID (format v4+; empty in older files until
+    /// migration assigns one deterministically).
+    #[serde(default, skip_serializing_if = "uid_is_empty")]
+    pub uid: String,
     pub id: String,
     /// Audio file (WAV/MP3/OGG/FLAC) relative to the project dir.
     pub file: String,
@@ -554,6 +614,10 @@ pub struct WordTiming {
 /// `subtitle_text` when present, else `text`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DialogueLine {
+    /// Stable entity UID (format v4+; empty in older files until
+    /// migration assigns one deterministically).
+    #[serde(default, skip_serializing_if = "uid_is_empty")]
+    pub uid: String,
     /// Character id, when the line belongs to a scene character.
     #[serde(default)]
     pub character: Option<String>,
@@ -595,6 +659,10 @@ impl DialogueLine {
 /// An explicit subtitle cue not tied to a dialogue line. Format v3+.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SubtitleCue {
+    /// Stable entity UID (format v4+; empty in older files until
+    /// migration assigns one deterministically).
+    #[serde(default, skip_serializing_if = "uid_is_empty")]
+    pub uid: String,
     pub start_frame: u64,
     pub end_frame: u64,
     pub text: String,
@@ -772,6 +840,10 @@ fn default_lower_third_font_size() -> f32 {
 /// tracks sampled by exact frame. Format v3+.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Layer {
+    /// Stable entity UID (format v4+; empty in older files until
+    /// migration assigns one deterministically).
+    #[serde(default, skip_serializing_if = "uid_is_empty")]
+    pub uid: String,
     pub id: String,
     #[serde(default)]
     pub start_frame: u64,
@@ -880,6 +952,10 @@ impl TransitionKind {
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Transition {
+    /// Stable entity UID (format v4+; empty in older files until
+    /// migration assigns one deterministically).
+    #[serde(default, skip_serializing_if = "uid_is_empty")]
+    pub uid: String,
     pub kind: TransitionKind,
     pub start_frame: u64,
     pub duration_frames: u64,
@@ -919,7 +995,155 @@ fn default_background() -> Color {
     Color::new(0.015, 0.025, 0.06, 1.0)
 }
 
-/// A complete RustMotion project (format versions 1 to 3).
+/// A scene-graph group (format v4+): nested via `parent`, carries a
+/// transform applied to member objects/characters, visibility and
+/// lock state. Members reference the group by id in their `parent`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Group {
+    #[serde(default, skip_serializing_if = "uid_is_empty")]
+    pub uid: String,
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    #[serde(default)]
+    pub transform: Transform,
+    #[serde(default = "default_true")]
+    pub visible: bool,
+    #[serde(default)]
+    pub locked: bool,
+}
+
+/// An explicit asset reference (format v4+): stable id + canonical
+/// project-relative path + optional content SHA-256 verified on
+/// load. Entities still carry their path fields for compatibility;
+/// the asset table is the authoritative inventory.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AssetRef {
+    #[serde(default, skip_serializing_if = "uid_is_empty")]
+    pub uid: String,
+    pub id: String,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
+    /// Free-form kind tag: "model", "audio", "image", "font", ...
+    #[serde(default)]
+    pub kind: String,
+}
+
+/// Cross-scene transition effect (format v4+). The transition
+/// overlaps the end of the outgoing scene with the start of the
+/// incoming scene: total duration = sum of scene durations minus
+/// transition overlaps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CrossTransitionKind {
+    Fade,
+    Dissolve,
+    Slide,
+    Wipe,
+    Zoom,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SequenceTransition {
+    #[serde(default, skip_serializing_if = "uid_is_empty")]
+    pub uid: String,
+    /// Index of the outgoing scene; the transition blends into the
+    /// next scene.
+    pub after_scene: usize,
+    pub kind: CrossTransitionKind,
+    pub duration_frames: u64,
+    #[serde(default)]
+    pub direction: SlideDirection,
+}
+
+/// One scene of a multi-scene project (format v4+). Holds the same
+/// content fields a v3 project held at top level; evaluation
+/// materializes a scene into a single-scene project so every
+/// existing renderer/compositor/audio path works unchanged.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Scene {
+    #[serde(default, skip_serializing_if = "uid_is_empty")]
+    pub uid: String,
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    pub duration_frames: u64,
+    #[serde(default = "default_background")]
+    pub background: Color,
+    #[serde(default)]
+    pub camera: Camera,
+    #[serde(default)]
+    pub lights: Lights,
+    #[serde(default)]
+    pub objects: Vec<SceneObject>,
+    #[serde(default)]
+    pub tracks: Vec<AnimationTrack>,
+    #[serde(default)]
+    pub characters: Vec<Character>,
+    #[serde(default)]
+    pub actions: Vec<ActionClip>,
+    #[serde(default)]
+    pub camera_track: Option<CameraTrack>,
+    #[serde(default)]
+    pub audio_clips: Vec<AudioClip>,
+    #[serde(default)]
+    pub dialogue: Vec<DialogueLine>,
+    #[serde(default)]
+    pub subtitle_cues: Vec<SubtitleCue>,
+    #[serde(default)]
+    pub layers: Vec<Layer>,
+    #[serde(default)]
+    pub transitions: Vec<Transition>,
+    #[serde(default)]
+    pub groups: Vec<Group>,
+}
+
+impl Scene {
+    pub fn new(id: &str, duration_frames: u64) -> Scene {
+        Scene {
+            uid: stable_uid("scene", id),
+            id: id.to_string(),
+            name: id.to_string(),
+            duration_frames,
+            background: default_background(),
+            camera: Camera::default(),
+            lights: Lights::default(),
+            objects: Vec::new(),
+            tracks: Vec::new(),
+            characters: Vec::new(),
+            actions: Vec::new(),
+            camera_track: None,
+            audio_clips: Vec::new(),
+            dialogue: Vec::new(),
+            subtitle_cues: Vec::new(),
+            layers: Vec::new(),
+            transitions: Vec::new(),
+            groups: Vec::new(),
+        }
+    }
+}
+
+/// Where a global frame lands in a multi-scene timeline.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FrameLocation {
+    pub scene_index: usize,
+    pub local_frame: u64,
+    /// Present during a cross-scene transition overlap: blend from
+    /// `scene_index` (at `local_frame`) to `next_scene` (at
+    /// `next_local_frame`) with `progress` in [0, 1].
+    pub transition: Option<TransitionLocation>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TransitionLocation {
+    pub next_scene: usize,
+    pub next_local_frame: u64,
+    pub progress: f32,
+    pub kind: CrossTransitionKind,
+    pub direction: SlideDirection,
+}
+
+/// A complete RustMotion project (format versions 1 to 4).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Project {
     pub format_version: u32,
@@ -966,6 +1190,22 @@ pub struct Project {
     /// Scene-boundary transitions (format v3+).
     #[serde(default)]
     pub transitions: Vec<Transition>,
+    /// Scene-graph groups for the single-scene form (format v4+;
+    /// multi-scene projects carry groups per scene).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<Group>,
+    /// Multi-scene sequence (format v4+). When non-empty, the
+    /// top-level per-scene fields above must be empty and each
+    /// scene carries its own content; `duration_frames` is the
+    /// computed sequence total (sum minus transition overlaps).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scenes: Vec<Scene>,
+    /// Cross-scene transitions (format v4+).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sequence_transitions: Vec<SequenceTransition>,
+    /// Explicit asset inventory with content hashes (format v4+).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub assets: Vec<AssetRef>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -1028,10 +1268,148 @@ impl Project {
 
         if !(MIN_FORMAT_VERSION..=CURRENT_FORMAT_VERSION).contains(&self.format_version) {
             return bad(format!(
-                "unsupported format_version {} (this build reads versions {}..={})",
+                "unsupported format_version {} (this build reads versions {}..={});                  upgrade RustMotion to open newer projects",
                 self.format_version, MIN_FORMAT_VERSION, CURRENT_FORMAT_VERSION
             ));
         }
+        if self.format_version < 4
+            && (!self.scenes.is_empty()
+                || !self.sequence_transitions.is_empty()
+                || !self.assets.is_empty()
+                || !self.groups.is_empty())
+        {
+            return bad(
+                "scenes, sequence_transitions, assets, and groups require format_version 4".into(),
+            );
+        }
+        if self.format_version >= 4 && !self.scenes.is_empty() {
+            return self.validate_v4();
+        }
+        self.validate_single_scene()
+    }
+
+    fn validate_v4(&self) -> Result<(), ProjectError> {
+        let bad = |msg: String| Err(ProjectError::Validation(msg));
+        if self.name.trim().is_empty() {
+            return bad("project name must not be empty".into());
+        }
+        if !(16..=7680).contains(&self.width) || !(16..=4320).contains(&self.height) {
+            return bad(format!(
+                "resolution {}x{} out of range (width 16..=7680, height 16..=4320)",
+                self.width, self.height
+            ));
+        }
+        if !(1..=240).contains(&self.fps) {
+            return bad(format!("fps {} out of range (1..=240)", self.fps));
+        }
+        // Top-level per-scene content must move into scenes.
+        if !self.objects.is_empty()
+            || !self.tracks.is_empty()
+            || !self.characters.is_empty()
+            || !self.actions.is_empty()
+            || self.camera_track.is_some()
+            || !self.audio_clips.is_empty()
+            || !self.dialogue.is_empty()
+            || !self.subtitle_cues.is_empty()
+            || !self.layers.is_empty()
+            || !self.transitions.is_empty()
+            || !self.groups.is_empty()
+        {
+            return bad(
+                "format_version 4 multi-scene projects must put content inside scenes,                  not at top level"
+                    .into(),
+            );
+        }
+        let mut scene_ids = HashSet::new();
+        for scene in &self.scenes {
+            if scene.id.trim().is_empty() || !scene_ids.insert(scene.id.as_str()) {
+                return bad(format!("duplicate or empty scene id '{}'", scene.id));
+            }
+            if scene.duration_frames == 0 {
+                return bad(format!(
+                    "scene '{}' duration_frames must be at least 1",
+                    scene.id
+                ));
+            }
+        }
+        let mut seen_after = HashSet::new();
+        for transition in &self.sequence_transitions {
+            if transition.after_scene + 1 >= self.scenes.len() {
+                return bad(format!(
+                    "sequence transition after_scene {} has no following scene ({} scenes)",
+                    transition.after_scene,
+                    self.scenes.len()
+                ));
+            }
+            if !seen_after.insert(transition.after_scene) {
+                return bad(format!(
+                    "duplicate sequence transition after scene {}",
+                    transition.after_scene
+                ));
+            }
+            let limit = self.scenes[transition.after_scene]
+                .duration_frames
+                .min(self.scenes[transition.after_scene + 1].duration_frames);
+            if transition.duration_frames == 0 || transition.duration_frames >= limit {
+                return bad(format!(
+                    "sequence transition after scene {} duration {} must be in 1..{}",
+                    transition.after_scene, transition.duration_frames, limit
+                ));
+            }
+        }
+        let total = self.computed_duration_frames();
+        if self.duration_frames != total {
+            return bad(format!(
+                "duration_frames {} does not match the sequence total {total}                  (sum of scene durations minus transition overlaps)",
+                self.duration_frames
+            ));
+        }
+        // Asset inventory.
+        let mut asset_ids = HashSet::new();
+        for asset in &self.assets {
+            if asset.id.trim().is_empty() || !asset_ids.insert(asset.id.as_str()) {
+                return bad(format!("duplicate or empty asset id '{}'", asset.id));
+            }
+            validate_asset_path(&asset.path).map_err(ProjectError::Validation)?;
+            if asset.path != canonical_asset_path(&asset.path) {
+                return bad(format!(
+                    "asset '{}' path '{}' is not canonical (expected '{}')",
+                    asset.id,
+                    asset.path,
+                    canonical_asset_path(&asset.path)
+                ));
+            }
+            if let Some(hash) = &asset.sha256 {
+                if hash.len() != 64 || !hash.chars().all(|c| c.is_ascii_hexdigit()) {
+                    return bad(format!(
+                        "asset '{}' sha256 must be 64 hex characters",
+                        asset.id
+                    ));
+                }
+            }
+        }
+        // UID uniqueness across every entity that carries one.
+        let mut uids = HashSet::new();
+        for uid in self.all_uids() {
+            if !uid.is_empty() && !uids.insert(uid) {
+                return bad(format!("duplicate entity uid '{uid}'"));
+            }
+        }
+        // Each scene validates as a single-scene project.
+        for index in 0..self.scenes.len() {
+            let scene = self.materialize_scene(index);
+            scene.validate_single_scene().map_err(|e| match e {
+                ProjectError::Validation(msg) => {
+                    ProjectError::Validation(format!("scene '{}': {msg}", self.scenes[index].id))
+                }
+                other => other,
+            })?;
+        }
+        Ok(())
+    }
+
+    fn validate_single_scene(&self) -> Result<(), ProjectError> {
+        let bad = |msg: String| Err(ProjectError::Validation(msg));
         if self.format_version < 2
             && (!self.characters.is_empty()
                 || !self.actions.is_empty()
@@ -1484,6 +1862,74 @@ impl Project {
             }
         }
 
+        // Scene-graph groups (v4): unique ids, known parents, no cycles.
+        {
+            let mut group_ids = HashSet::new();
+            for group in &self.groups {
+                if group.id.trim().is_empty() || !group_ids.insert(group.id.as_str()) {
+                    return bad(format!("duplicate or empty group id '{}'", group.id));
+                }
+                let t = &group.transform;
+                if !t.position.is_finite()
+                    || !t.rotation_euler_deg.is_finite()
+                    || !t.scale.is_finite()
+                    || t.scale.x == 0.0
+                    || t.scale.y == 0.0
+                    || t.scale.z == 0.0
+                {
+                    return bad(format!("group '{}' transform invalid", group.id));
+                }
+            }
+            for group in &self.groups {
+                let mut current = group.parent.as_deref();
+                let mut hops = 0;
+                while let Some(parent) = current {
+                    if !group_ids.contains(parent) {
+                        return bad(format!(
+                            "group '{}' parent '{parent}' is not a known group",
+                            group.id
+                        ));
+                    }
+                    hops += 1;
+                    if hops > self.groups.len() {
+                        return bad(format!("group '{}' parent chain has a cycle", group.id));
+                    }
+                    current = self
+                        .groups
+                        .iter()
+                        .find(|g| g.id == parent)
+                        .and_then(|g| g.parent.as_deref());
+                }
+            }
+            for object in &self.objects {
+                if let Some(parent) = &object.parent {
+                    if !group_ids.contains(parent.as_str()) {
+                        return bad(format!(
+                            "object '{}' parent '{parent}' is not a known group",
+                            object.id
+                        ));
+                    }
+                }
+            }
+            for character in &self.characters {
+                if let Some(parent) = &character.parent {
+                    if !group_ids.contains(parent.as_str()) {
+                        return bad(format!(
+                            "character '{}' parent '{parent}' is not a known group",
+                            character.id
+                        ));
+                    }
+                }
+            }
+            // UID uniqueness within the scene.
+            let mut uids = HashSet::new();
+            for uid in self.all_uids() {
+                if !uids.insert(uid) {
+                    return bad(format!("duplicate entity uid '{uid}'"));
+                }
+            }
+        }
+
         let mut transitions: Vec<&Transition> = self.transitions.iter().collect();
         transitions.sort_by_key(|t| t.start_frame);
         for transition in &transitions {
@@ -1670,6 +2116,555 @@ impl Project {
         Ok(())
     }
 
+    /// True for format v4 projects carrying a scene sequence.
+    pub fn is_multi_scene(&self) -> bool {
+        !self.scenes.is_empty()
+    }
+
+    /// Sequence total: sum of scene durations minus transition
+    /// overlaps. Single-scene projects return `duration_frames`.
+    pub fn computed_duration_frames(&self) -> u64 {
+        if self.scenes.is_empty() {
+            return self.duration_frames;
+        }
+        let sum: u64 = self.scenes.iter().map(|s| s.duration_frames).sum();
+        let overlap: u64 = self
+            .sequence_transitions
+            .iter()
+            .map(|t| t.duration_frames)
+            .sum();
+        sum.saturating_sub(overlap)
+    }
+
+    /// Global start frame of each scene (overlap-aware).
+    pub fn scene_starts(&self) -> Vec<u64> {
+        let mut starts = Vec::with_capacity(self.scenes.len());
+        let mut cursor = 0u64;
+        for (index, scene) in self.scenes.iter().enumerate() {
+            starts.push(cursor);
+            cursor += scene.duration_frames;
+            if let Some(t) = self
+                .sequence_transitions
+                .iter()
+                .find(|t| t.after_scene == index)
+            {
+                cursor = cursor.saturating_sub(t.duration_frames);
+            }
+        }
+        starts
+    }
+
+    /// Map a global frame to scene + local frame, including
+    /// cross-scene transition overlap. Pure function of frame.
+    pub fn locate_frame(&self, frame: u64) -> FrameLocation {
+        if self.scenes.is_empty() {
+            return FrameLocation {
+                scene_index: 0,
+                local_frame: frame,
+                transition: None,
+            };
+        }
+        let starts = self.scene_starts();
+        // Transition overlap first: frame inside [next_start,
+        // outgoing_end) blends outgoing -> incoming.
+        for t in &self.sequence_transitions {
+            let next = t.after_scene + 1;
+            if next >= self.scenes.len() {
+                continue;
+            }
+            let overlap_start = starts[next];
+            let overlap_end = starts[t.after_scene] + self.scenes[t.after_scene].duration_frames;
+            if frame >= overlap_start && frame < overlap_end {
+                let progress = (frame - overlap_start) as f32 / t.duration_frames.max(1) as f32;
+                return FrameLocation {
+                    scene_index: t.after_scene,
+                    local_frame: frame - starts[t.after_scene],
+                    transition: Some(TransitionLocation {
+                        next_scene: next,
+                        next_local_frame: frame - overlap_start,
+                        progress: progress.clamp(0.0, 1.0),
+                        kind: t.kind,
+                        direction: t.direction,
+                    }),
+                };
+            }
+        }
+        let mut index = 0usize;
+        for (i, start) in starts.iter().enumerate() {
+            if frame >= *start {
+                index = i;
+            }
+        }
+        FrameLocation {
+            scene_index: index,
+            local_frame: frame.saturating_sub(starts[index]),
+            transition: None,
+        }
+    }
+
+    /// Materialize one scene as a single-scene project (format v3
+    /// surface) so existing render/composite/audio paths evaluate
+    /// it unchanged. For single-scene projects, returns a clone.
+    pub fn materialize_scene(&self, index: usize) -> Project {
+        if self.scenes.is_empty() {
+            return self.clone();
+        }
+        let scene = &self.scenes[index.min(self.scenes.len() - 1)];
+        Project {
+            format_version: 3,
+            name: format!("{} / {}", self.name, scene.id),
+            width: self.width,
+            height: self.height,
+            fps: self.fps,
+            duration_frames: scene.duration_frames,
+            background: scene.background,
+            camera: scene.camera.clone(),
+            lights: scene.lights.clone(),
+            objects: scene.objects.clone(),
+            tracks: scene.tracks.clone(),
+            characters: scene.characters.clone(),
+            actions: scene.actions.clone(),
+            camera_track: scene.camera_track.clone(),
+            audio_clips: scene.audio_clips.clone(),
+            dialogue: scene.dialogue.clone(),
+            subtitle_cues: scene.subtitle_cues.clone(),
+            subtitle_style: self.subtitle_style.clone(),
+            layers: scene.layers.clone(),
+            transitions: scene.transitions.clone(),
+            groups: scene.groups.clone(),
+            scenes: Vec::new(),
+            sequence_transitions: Vec::new(),
+            assets: self.assets.clone(),
+        }
+    }
+
+    /// Every non-empty entity UID in the project.
+    pub fn all_uids(&self) -> Vec<&str> {
+        fn collect<'a>(out: &mut Vec<&'a str>, uid: &'a str) {
+            if !uid.is_empty() {
+                out.push(uid);
+            }
+        }
+        fn scene_uids<'a>(
+            out: &mut Vec<&'a str>,
+            objects: &'a [SceneObject],
+            tracks: &'a [AnimationTrack],
+            characters: &'a [Character],
+            actions: &'a [ActionClip],
+            audio: &'a [AudioClip],
+            dialogue: &'a [DialogueLine],
+            cues: &'a [SubtitleCue],
+            layers: &'a [Layer],
+            transitions: &'a [Transition],
+            groups: &'a [Group],
+        ) {
+            for e in objects {
+                collect(out, &e.uid);
+            }
+            for e in tracks {
+                collect(out, &e.uid);
+            }
+            for e in characters {
+                collect(out, &e.uid);
+            }
+            for e in actions {
+                collect(out, &e.uid);
+            }
+            for e in audio {
+                collect(out, &e.uid);
+            }
+            for e in dialogue {
+                collect(out, &e.uid);
+            }
+            for e in cues {
+                collect(out, &e.uid);
+            }
+            for e in layers {
+                collect(out, &e.uid);
+            }
+            for e in transitions {
+                collect(out, &e.uid);
+            }
+            for e in groups {
+                collect(out, &e.uid);
+            }
+        }
+        let mut out = Vec::new();
+        scene_uids(
+            &mut out,
+            &self.objects,
+            &self.tracks,
+            &self.characters,
+            &self.actions,
+            &self.audio_clips,
+            &self.dialogue,
+            &self.subtitle_cues,
+            &self.layers,
+            &self.transitions,
+            &self.groups,
+        );
+        for scene in &self.scenes {
+            collect(&mut out, &scene.uid);
+            scene_uids(
+                &mut out,
+                &scene.objects,
+                &scene.tracks,
+                &scene.characters,
+                &scene.actions,
+                &scene.audio_clips,
+                &scene.dialogue,
+                &scene.subtitle_cues,
+                &scene.layers,
+                &scene.transitions,
+                &scene.groups,
+            );
+        }
+        for t in &self.sequence_transitions {
+            collect(&mut out, &t.uid);
+        }
+        for a in &self.assets {
+            collect(&mut out, &a.uid);
+        }
+        out
+    }
+
+    /// Assign deterministic UIDs to every entity missing one.
+    /// Existing UIDs are preserved. Returns how many were assigned.
+    pub fn ensure_uids(&mut self) -> usize {
+        fn assign(uid: &mut String, kind: &str, seed: String, count: &mut usize) {
+            if uid.is_empty() {
+                *uid = stable_uid(kind, &seed);
+                *count += 1;
+            }
+        }
+        fn scene_assign(
+            prefix: &str,
+            objects: &mut [SceneObject],
+            tracks: &mut [AnimationTrack],
+            characters: &mut [Character],
+            actions: &mut [ActionClip],
+            audio: &mut [AudioClip],
+            dialogue: &mut [DialogueLine],
+            cues: &mut [SubtitleCue],
+            layers: &mut [Layer],
+            transitions: &mut [Transition],
+            groups: &mut [Group],
+            count: &mut usize,
+        ) {
+            for e in objects {
+                assign(&mut e.uid, "object", format!("{prefix}/{}", e.id), count);
+            }
+            for (i, e) in tracks.iter_mut().enumerate() {
+                assign(
+                    &mut e.uid,
+                    "track",
+                    format!("{prefix}/{}/{}", e.target, i),
+                    count,
+                );
+            }
+            for e in characters {
+                assign(&mut e.uid, "character", format!("{prefix}/{}", e.id), count);
+            }
+            for (i, e) in actions.iter_mut().enumerate() {
+                assign(
+                    &mut e.uid,
+                    "action",
+                    format!("{prefix}/{}/{}@{}", e.character, e.clip, i),
+                    count,
+                );
+            }
+            for e in audio {
+                assign(&mut e.uid, "audio", format!("{prefix}/{}", e.id), count);
+            }
+            for (i, e) in dialogue.iter_mut().enumerate() {
+                assign(
+                    &mut e.uid,
+                    "dialogue",
+                    format!("{prefix}/{}@{}", e.start_frame, i),
+                    count,
+                );
+            }
+            for (i, e) in cues.iter_mut().enumerate() {
+                assign(
+                    &mut e.uid,
+                    "cue",
+                    format!("{prefix}/{}@{}", e.start_frame, i),
+                    count,
+                );
+            }
+            for e in layers {
+                assign(&mut e.uid, "layer", format!("{prefix}/{}", e.id), count);
+            }
+            for (i, e) in transitions.iter_mut().enumerate() {
+                assign(
+                    &mut e.uid,
+                    "transition",
+                    format!("{prefix}/{}@{}", e.start_frame, i),
+                    count,
+                );
+            }
+            for e in groups {
+                assign(&mut e.uid, "group", format!("{prefix}/{}", e.id), count);
+            }
+        }
+        let mut count = 0usize;
+        scene_assign(
+            "main",
+            &mut self.objects,
+            &mut self.tracks,
+            &mut self.characters,
+            &mut self.actions,
+            &mut self.audio_clips,
+            &mut self.dialogue,
+            &mut self.subtitle_cues,
+            &mut self.layers,
+            &mut self.transitions,
+            &mut self.groups,
+            &mut count,
+        );
+        for scene in &mut self.scenes {
+            assign(&mut scene.uid, "scene", scene.id.clone(), &mut count);
+            let prefix = scene.id.clone();
+            scene_assign(
+                &prefix,
+                &mut scene.objects,
+                &mut scene.tracks,
+                &mut scene.characters,
+                &mut scene.actions,
+                &mut scene.audio_clips,
+                &mut scene.dialogue,
+                &mut scene.subtitle_cues,
+                &mut scene.layers,
+                &mut scene.transitions,
+                &mut scene.groups,
+                &mut count,
+            );
+        }
+        for t in &mut self.sequence_transitions {
+            assign(
+                &mut t.uid,
+                "seqtransition",
+                format!("after-{}", t.after_scene),
+                &mut count,
+            );
+        }
+        for a in &mut self.assets {
+            assign(&mut a.uid, "asset", a.path.clone(), &mut count);
+        }
+        count
+    }
+
+    /// All asset paths referenced by entities (characters, audio,
+    /// dialogue, image layers, subtitle font), canonicalized,
+    /// deduplicated, sorted.
+    pub fn referenced_asset_paths(&self) -> Vec<String> {
+        fn collect(
+            out: &mut Vec<String>,
+            characters: &[Character],
+            audio: &[AudioClip],
+            dialogue: &[DialogueLine],
+            layers: &[Layer],
+        ) {
+            for c in characters {
+                out.push(canonical_asset_path(&c.asset));
+            }
+            for a in audio {
+                out.push(canonical_asset_path(&a.file));
+            }
+            for d in dialogue {
+                if let Some(audio) = &d.audio {
+                    out.push(canonical_asset_path(audio));
+                }
+            }
+            for layer in layers {
+                if let LayerKind::Image { asset } = &layer.kind {
+                    out.push(canonical_asset_path(asset));
+                }
+            }
+        }
+        let mut out = Vec::new();
+        collect(
+            &mut out,
+            &self.characters,
+            &self.audio_clips,
+            &self.dialogue,
+            &self.layers,
+        );
+        for scene in &self.scenes {
+            collect(
+                &mut out,
+                &scene.characters,
+                &scene.audio_clips,
+                &scene.dialogue,
+                &scene.layers,
+            );
+        }
+        if let Some(font) = self
+            .subtitle_style
+            .as_ref()
+            .and_then(|s| s.font_file.as_ref())
+        {
+            out.push(canonical_asset_path(font));
+        }
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    /// Verify asset inventory against files on disk: every listed
+    /// asset exists and (when a hash is recorded) matches its
+    /// SHA-256. Returns human-readable problems; empty = clean.
+    pub fn verify_assets(&self, project_dir: &Path) -> Vec<String> {
+        use sha2::{Digest, Sha256};
+        let mut problems = Vec::new();
+        for asset in &self.assets {
+            let path = project_dir.join(&asset.path);
+            match std::fs::read(&path) {
+                Ok(bytes) => {
+                    if let Some(expected) = &asset.sha256 {
+                        let actual = format!("{:x}", Sha256::digest(&bytes));
+                        if &actual != expected {
+                            problems.push(format!(
+                                "asset '{}' ({}) sha256 mismatch: recorded {expected}, actual {actual}",
+                                asset.id, asset.path
+                            ));
+                        }
+                    }
+                }
+                Err(e) => problems.push(format!(
+                    "asset '{}' ({}) cannot be read: {e}",
+                    asset.id, asset.path
+                )),
+            }
+        }
+        problems
+    }
+
+    /// Stepwise migration to format v4: v1 -> v2 -> v3 -> v4.
+    /// Each step only adds defaults; the final step wraps the
+    /// single scene into a one-scene sequence, assigns stable
+    /// UIDs, and builds the asset inventory (hashes filled when
+    /// `project_dir` is given and files exist). Rendering the
+    /// migrated project must match the original pixel-for-pixel
+    /// (golden-statistics proof in CI).
+    pub fn migrate_to_v4(&self, project_dir: Option<&Path>) -> Result<Project, ProjectError> {
+        let mut project = self.clone();
+        // v1 -> v2, v2 -> v3: fields already default-filled by serde.
+        if project.format_version < 4 {
+            project.format_version = 4;
+        }
+        if project.scenes.is_empty() {
+            let scene = Scene {
+                uid: stable_uid("scene", "scene-1"),
+                id: "scene-1".to_string(),
+                name: project.name.clone(),
+                duration_frames: project.duration_frames,
+                background: project.background,
+                camera: project.camera.clone(),
+                lights: project.lights.clone(),
+                objects: std::mem::take(&mut project.objects),
+                tracks: std::mem::take(&mut project.tracks),
+                characters: std::mem::take(&mut project.characters),
+                actions: std::mem::take(&mut project.actions),
+                camera_track: project.camera_track.take(),
+                audio_clips: std::mem::take(&mut project.audio_clips),
+                dialogue: std::mem::take(&mut project.dialogue),
+                subtitle_cues: std::mem::take(&mut project.subtitle_cues),
+                layers: std::mem::take(&mut project.layers),
+                transitions: std::mem::take(&mut project.transitions),
+                groups: std::mem::take(&mut project.groups),
+            };
+            project.scenes = vec![scene];
+        }
+        project.duration_frames = project.computed_duration_frames();
+        project.ensure_uids();
+        if project.assets.is_empty() {
+            use sha2::{Digest, Sha256};
+            for path in project.referenced_asset_paths() {
+                let sha256 = project_dir.and_then(|dir| {
+                    std::fs::read(dir.join(&path))
+                        .ok()
+                        .map(|bytes| format!("{:x}", Sha256::digest(&bytes)))
+                });
+                let id = path.rsplit('/').next().unwrap_or(&path).to_string();
+                project.assets.push(AssetRef {
+                    uid: stable_uid("asset", &path),
+                    id,
+                    path,
+                    sha256,
+                    kind: String::new(),
+                });
+            }
+        }
+        project.validate()?;
+        Ok(project)
+    }
+
+    /// Downgrade a one-scene v4 project back to v3 (the reverse
+    /// migration). Multi-scene projects cannot downgrade; the
+    /// error says so instead of silently dropping scenes.
+    pub fn downgrade_to_v3(&self) -> Result<Project, ProjectError> {
+        if self.scenes.len() > 1 {
+            return Err(ProjectError::Validation(format!(
+                "cannot downgrade a {}-scene project to format v3 (single-scene only)",
+                self.scenes.len()
+            )));
+        }
+        if self.scenes.is_empty() {
+            let mut project = self.clone();
+            project.format_version = 3;
+            project.assets.clear();
+            project.sequence_transitions.clear();
+            project.groups.clear();
+            project.validate()?;
+            return Ok(project);
+        }
+        let mut project = self.materialize_scene(0);
+        project.name = self.name.clone();
+        project.assets.clear();
+        project.groups.clear();
+        project.validate()?;
+        Ok(project)
+    }
+
+    /// Group chain for a parent id, outermost first. Cycles and
+    /// unknown parents yield the partial chain (validation rejects
+    /// them before rendering).
+    pub fn group_chain(&self, parent: Option<&str>) -> Vec<&Group> {
+        let mut chain = Vec::new();
+        let mut current = parent;
+        let mut guard = 0;
+        while let Some(id) = current {
+            guard += 1;
+            if guard > 64 {
+                break;
+            }
+            match self.groups.iter().find(|g| g.id == id) {
+                Some(group) => {
+                    chain.push(group);
+                    current = group.parent.as_deref();
+                }
+                None => break,
+            }
+        }
+        chain.reverse();
+        chain
+    }
+
+    /// Effective visibility: own flag and every ancestor group.
+    pub fn entity_visible(&self, visible: bool, parent: Option<&str>) -> bool {
+        visible && self.group_chain(parent).iter().all(|g| g.visible)
+    }
+
+    /// Compose a local transform with its group chain.
+    pub fn world_transform(&self, local: Transform, parent: Option<&str>) -> Transform {
+        let mut result = local;
+        for group in self.group_chain(parent).into_iter().rev() {
+            result = compose_transform(group.transform, result);
+        }
+        result
+    }
+
     /// Object transform at an exact frame, with animation tracks applied.
     pub fn evaluated_transform(&self, object: &SceneObject, frame: u64) -> Transform {
         let mut transform = object.transform;
@@ -1681,7 +2676,7 @@ impl Project {
                 AnimatedProperty::Scale => transform.scale = value,
             }
         }
-        transform
+        self.world_transform(transform, object.parent.as_deref())
     }
 
     /// World position of a camera target (object with tracks applied,
@@ -1692,10 +2687,10 @@ impl Project {
         if let Some(object) = self.objects.iter().find(|o| o.id == id) {
             return Some(self.evaluated_transform(object, frame).position);
         }
-        self.characters
-            .iter()
-            .find(|c| c.id == id)
-            .map(|c| c.transform.position)
+        self.characters.iter().find(|c| c.id == id).map(|c| {
+            self.world_transform(c.transform, c.parent.as_deref())
+                .position
+        })
     }
 
     /// Camera at an exact frame: static camera with the camera
@@ -1873,6 +2868,62 @@ fn hash_unit(seed: u64, cell: i64) -> f32 {
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     z ^= z >> 31;
     ((z >> 40) as f32 / (1u64 << 24) as f32) * 2.0 - 1.0
+}
+
+/// Canonical form of a project-relative asset path: forward
+/// slashes, no `.` components, no duplicate separators.
+pub fn canonical_asset_path(asset: &str) -> String {
+    asset
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+/// Compose parent * child transforms (euler XYZ degrees).
+pub fn compose_transform(parent: Transform, child: Transform) -> Transform {
+    let scaled = Vec3::new(
+        child.position.x * parent.scale.x,
+        child.position.y * parent.scale.y,
+        child.position.z * parent.scale.z,
+    );
+    Transform {
+        position: parent.position + rotate_euler_deg(scaled, parent.rotation_euler_deg),
+        rotation_euler_deg: parent.rotation_euler_deg + child.rotation_euler_deg,
+        scale: Vec3::new(
+            parent.scale.x * child.scale.x,
+            parent.scale.y * child.scale.y,
+            parent.scale.z * child.scale.z,
+        ),
+    }
+}
+
+/// Rotate a vector by euler angles in degrees, applied X then Y
+/// then Z (matching the renderer's model matrix convention).
+pub fn rotate_euler_deg(v: Vec3, euler_deg: Vec3) -> Vec3 {
+    let (x, y, z) = (
+        euler_deg.x.to_radians(),
+        euler_deg.y.to_radians(),
+        euler_deg.z.to_radians(),
+    );
+    // X axis
+    let v = Vec3::new(
+        v.x,
+        v.y * x.cos() - v.z * x.sin(),
+        v.y * x.sin() + v.z * x.cos(),
+    );
+    // Y axis
+    let v = Vec3::new(
+        v.x * y.cos() + v.z * y.sin(),
+        v.y,
+        -v.x * y.sin() + v.z * y.cos(),
+    );
+    // Z axis
+    Vec3::new(
+        v.x * z.cos() - v.y * z.sin(),
+        v.x * z.sin() + v.y * z.cos(),
+        v.z,
+    )
 }
 
 /// Asset paths must be project-relative and stay inside the project:
@@ -2201,5 +3252,224 @@ mod tests {
         );
         let bad_gain = V3.replace("gain_db: -18.0", "gain_db: 99.0");
         assert!(Project::from_ron(&bad_gain).is_err(), "gain out of range");
+    }
+
+    const V4: &str = r#"(
+        format_version: 4,
+        name: "story",
+        width: 640,
+        height: 360,
+        fps: 30,
+        duration_frames: 205,
+        scenes: [
+            (
+                id: "one",
+                name: "One",
+                duration_frames: 100,
+                objects: [
+                    (id: "ground", kind: Plane),
+                    (id: "tree", parent: Some("props"), kind: Cube,
+                     transform: (position: (x: 1.0, y: 0.5, z: 0.0))),
+                ],
+                groups: [(
+                    id: "props",
+                    transform: (position: (x: 2.0, y: 0.0, z: 0.0)),
+                )],
+                dialogue: [(
+                    character: None,
+                    text: "প্রথম দৃশ্য",
+                    start_frame: 10,
+                    duration_frames: 30,
+                    language: "bn",
+                )],
+            ),
+            (
+                id: "two",
+                name: "Two",
+                duration_frames: 80,
+                objects: [(id: "ground", kind: Plane)],
+                dialogue: [(
+                    character: None,
+                    text: "দ্বিতীয় দৃশ্য",
+                    start_frame: 5,
+                    duration_frames: 30,
+                    language: "bn",
+                )],
+            ),
+            (
+                id: "three",
+                name: "Three",
+                duration_frames: 50,
+                objects: [(id: "ground", kind: Plane)],
+            ),
+        ],
+        sequence_transitions: [
+            (after_scene: 0, kind: Fade, duration_frames: 15),
+            (after_scene: 1, kind: Dissolve, duration_frames: 10),
+        ],
+        assets: [
+            (id: "music.wav", path: "audio/music.wav", kind: "audio"),
+        ],
+    )"#;
+
+    #[test]
+    fn v4_multi_scene_layout_and_locate() {
+        let project = Project::from_ron(V4).expect("v4 loads");
+        assert!(project.is_multi_scene());
+        // 100 + 80 + 50 - 15 - 10 = 205.
+        assert_eq!(project.computed_duration_frames(), 205);
+        assert_eq!(project.scene_starts(), vec![0, 85, 155]);
+        let first = project.locate_frame(0);
+        assert_eq!((first.scene_index, first.local_frame), (0, 0));
+        assert!(first.transition.is_none());
+        // Overlap a->b runs global 85..100.
+        let overlap = project.locate_frame(92);
+        assert_eq!((overlap.scene_index, overlap.local_frame), (0, 92));
+        let t = overlap.transition.expect("in transition");
+        assert_eq!((t.next_scene, t.next_local_frame), (1, 7));
+        assert!((t.progress - 7.0 / 15.0).abs() < 1e-6);
+        // At scene one's end the incoming scene is primary.
+        let second = project.locate_frame(100);
+        assert_eq!((second.scene_index, second.local_frame), (1, 15));
+        let last = project.locate_frame(204);
+        assert_eq!((last.scene_index, last.local_frame), (2, 49));
+        // Materialized scenes validate as single-scene projects.
+        let scene = project.materialize_scene(1);
+        assert_eq!(scene.duration_frames, 80);
+        assert_eq!(scene.dialogue.len(), 1);
+        assert!(scene.scenes.is_empty());
+        // Round-trip.
+        let text = project.to_ron().expect("serialize v4");
+        assert_eq!(Project::from_ron(&text).expect("re-parse v4"), project);
+    }
+
+    #[test]
+    fn v4_validation_rejects_bad_sequences() {
+        let bad_total = V4.replace("duration_frames: 205", "duration_frames: 230");
+        assert!(Project::from_ron(&bad_total).is_err(), "total mismatch");
+        let bad_after = V4.replace("after_scene: 1", "after_scene: 2");
+        assert!(
+            Project::from_ron(&bad_after).is_err(),
+            "transition after last"
+        );
+        let dup_after = V4.replace("after_scene: 1", "after_scene: 0");
+        assert!(
+            Project::from_ron(&dup_after).is_err(),
+            "duplicate transition"
+        );
+        let too_long = V4.replace(
+            "(after_scene: 1, kind: Dissolve, duration_frames: 10)",
+            "(after_scene: 1, kind: Dissolve, duration_frames: 50)",
+        );
+        assert!(Project::from_ron(&too_long).is_err(), "overlap >= scene");
+        let dup_scene = V4.replace("id: \"two\"", "id: \"one\"");
+        assert!(Project::from_ron(&dup_scene).is_err(), "duplicate scene id");
+        // v4 fields in a v3 file are rejected.
+        let v3 = V4.replace("format_version: 4", "format_version: 3");
+        assert!(Project::from_ron(&v3).is_err(), "scenes in v3 project");
+        // Newer than supported: clear upgrade error.
+        let future = V4.replace("format_version: 4", "format_version: 99");
+        let err = Project::from_ron(&future).expect_err("future version");
+        assert!(err.to_string().contains("upgrade RustMotion"), "{err}");
+    }
+
+    #[test]
+    fn migration_v1_v2_v3_to_v4_and_back() {
+        for (label, text) in [("v1", MINIMAL), ("v2", V2), ("v3", V3)] {
+            let original = Project::from_ron(text).expect(label);
+            let migrated = original.migrate_to_v4(None).expect("migrate");
+            assert_eq!(migrated.format_version, 4, "{label}");
+            assert_eq!(migrated.scenes.len(), 1, "{label}");
+            assert_eq!(migrated.duration_frames, original.duration_frames);
+            // Every entity gained a stable uid; scene content matches.
+            assert!(!migrated.scenes[0].uid.is_empty());
+            let uids = migrated.all_uids();
+            let unique: std::collections::HashSet<_> = uids.iter().collect();
+            assert_eq!(uids.len(), unique.len(), "{label} uid uniqueness");
+            // Deterministic: migrating again yields identical uids.
+            let again = original.migrate_to_v4(None).expect("migrate again");
+            assert_eq!(migrated, again, "{label} deterministic migration");
+            // Round-trip through RON and back down to v3 semantics.
+            let ron = migrated.to_ron().expect("serialize migrated");
+            let reparsed = Project::from_ron(&ron).expect("re-parse migrated");
+            assert_eq!(reparsed, migrated, "{label} ron round-trip");
+            let down = migrated.downgrade_to_v3().expect("downgrade one scene");
+            assert_eq!(down.format_version, 3);
+            assert_eq!(down.objects.len(), original.objects.len());
+            assert_eq!(down.dialogue.len(), original.dialogue.len());
+            assert_eq!(down.duration_frames, original.duration_frames);
+        }
+        // Multi-scene cannot downgrade.
+        let multi = Project::from_ron(V4).expect("v4");
+        assert!(multi.downgrade_to_v3().is_err());
+    }
+
+    #[test]
+    fn uids_are_preserved_and_groups_compose() {
+        let mut project = Project::from_ron(V4).expect("v4");
+        project.ensure_uids();
+        let scene_uid = project.scenes[0].uid.clone();
+        let tree_uid = project.scenes[0].objects[1].uid.clone();
+        assert!(!scene_uid.is_empty() && !tree_uid.is_empty());
+        project.ensure_uids();
+        assert_eq!(project.scenes[0].uid, scene_uid, "uid preserved");
+        assert_eq!(project.scenes[0].objects[1].uid, tree_uid);
+        // Group transform composes into the child's world transform.
+        let scene = project.materialize_scene(0);
+        let tree = &scene.objects[1];
+        let world = scene.evaluated_transform(tree, 0);
+        assert_eq!(world.position.x, 3.0);
+        assert!(scene.entity_visible(true, tree.parent.as_deref()));
+        let mut hidden = scene.clone();
+        hidden.groups[0].visible = false;
+        assert!(!hidden.entity_visible(true, tree.parent.as_deref()));
+        // Unknown parent and group cycles are rejected.
+        let bad_parent = V4.replace("parent: Some(\"props\")", "parent: Some(\"ghost\")");
+        assert!(Project::from_ron(&bad_parent).is_err());
+    }
+
+    #[test]
+    fn asset_paths_canonical_and_hashes_verified() {
+        assert_eq!(
+            canonical_asset_path("assets//./Fox.glb").as_deref(),
+            Some("assets/Fox.glb")
+        );
+        assert!(canonical_asset_path("../Fox.glb").is_none());
+        assert!(canonical_asset_path("/abs/Fox.glb").is_none());
+        assert!(canonical_asset_path("assets/../../Fox.glb").is_none());
+        // Hash verification against real files in a temp dir.
+        let dir = std::env::temp_dir().join("rustmotion-v4-asset-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("audio")).expect("mkdir");
+        std::fs::create_dir_all(dir.join("assets")).expect("mkdir assets");
+        std::fs::write(dir.join("audio/music.wav"), b"fake wav bytes").expect("write");
+        std::fs::write(dir.join("audio/line1.wav"), b"fake line").expect("write line");
+        std::fs::write(dir.join("assets/Fox.glb"), b"fake glb").expect("write glb");
+        let mut project = Project::from_ron(V4).expect("v4");
+        // No hash recorded yet: existence only.
+        assert!(project.verify_assets(&dir).is_empty());
+        // Migration fills the hash from disk.
+        let migrated = Project::from_ron(V3)
+            .expect("v3")
+            .migrate_to_v4(Some(&dir))
+            .expect("migrate with hashes");
+        let music = migrated
+            .assets
+            .iter()
+            .find(|a| a.path == "audio/music.wav")
+            .expect("music asset inventoried");
+        assert!(music.sha256.is_some());
+        assert!(migrated.verify_assets(&dir).is_empty());
+        // Tamper: hash mismatch is reported.
+        std::fs::write(dir.join("audio/music.wav"), b"tampered").expect("tamper");
+        let problems = migrated.verify_assets(&dir);
+        assert!(
+            problems.iter().any(|p| p.contains("SHA-256 mismatch")),
+            "{problems:?}"
+        );
+        // Missing file is reported too.
+        project.assets[0].path = "audio/gone.wav".to_string();
+        assert!(!project.verify_assets(&dir).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

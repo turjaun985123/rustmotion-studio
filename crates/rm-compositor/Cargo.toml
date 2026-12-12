@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 rm-core = { path = "../rm-core" }
 rm-animation = { path = "../rm-animation" }
+rm-render = { path = "../rm-render" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

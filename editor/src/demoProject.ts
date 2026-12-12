@@ -1,16 +1,19 @@
-import type { InspectReport, Project } from "./types";
+import type { InspectReport, Project, Scene } from "./types";
 
 // Bundled demo data: the fox-dialogue example project (same values
 // as projects/examples/fox-dialogue/project.ron) so the editor UI
 // runs in a plain browser — CI screenshot, design review — with
 // the same edit operations applied in-memory. In the Tauri app
 // this is replaced by the real project from rm-editor-bridge.
-export const demoProject: Project = {
-  format_version: 3,
-  name: "fox-dialogue",
-  width: 640,
-  height: 360,
-  fps: 30,
+//
+// Format v4: the whole film is one scene (so the default view at
+// frame 50 is unchanged), with the top-level arrays mirroring
+// scene 0 as the v4 model requires. Multi-scene layout is covered
+// by scenes.test.ts / edits.test.ts and by adding a scene in the UI.
+const foxScene: Scene = {
+  uid: "scene-fox-1",
+  id: "scene-1",
+  name: "Scene 1",
   duration_frames: 360,
   background: { r: 0.03, g: 0.05, b: 0.09, a: 1 },
   camera: {
@@ -23,7 +26,11 @@ export const demoProject: Project = {
   lights: {},
   objects: [
     {
+      uid: "obj-ground",
       id: "ground",
+      visible: true,
+      locked: false,
+      parent: null,
       kind: "Plane",
       transform: {
         position: { x: 0, y: 0, z: 0 },
@@ -36,7 +43,11 @@ export const demoProject: Project = {
   tracks: [],
   characters: [
     {
+      uid: "char-fox",
       id: "fox",
+      visible: true,
+      locked: false,
+      parent: null,
       asset: "assets/Fox.glb",
       transform: {
         position: { x: 0, y: 0, z: 0 },
@@ -47,12 +58,13 @@ export const demoProject: Project = {
     },
   ],
   actions: [
-    { character: "fox", clip: "Survey", start_frame: 0, duration_frames: 45, speed: 1, blend_in_frames: 0, loop_mode: "Once" },
-    { character: "fox", clip: "Walk", start_frame: 35, duration_frames: 165, speed: 1, blend_in_frames: 10, loop_mode: "Loop" },
-    { character: "fox", clip: "Run", start_frame: 190, duration_frames: 100, speed: 1, blend_in_frames: 10, loop_mode: "Loop" },
-    { character: "fox", clip: "Walk", start_frame: 280, duration_frames: 80, speed: 1, blend_in_frames: 10, loop_mode: "Loop" },
+    { uid: "act-1", character: "fox", clip: "Survey", start_frame: 0, duration_frames: 45, speed: 1, blend_in_frames: 0, loop_mode: "Once" },
+    { uid: "act-2", character: "fox", clip: "Walk", start_frame: 35, duration_frames: 165, speed: 1, blend_in_frames: 10, loop_mode: "Loop" },
+    { uid: "act-3", character: "fox", clip: "Run", start_frame: 190, duration_frames: 100, speed: 1, blend_in_frames: 10, loop_mode: "Loop" },
+    { uid: "act-4", character: "fox", clip: "Walk", start_frame: 280, duration_frames: 80, speed: 1, blend_in_frames: 10, loop_mode: "Loop" },
   ],
   camera_track: {
+    uid: "cam-track-1",
     start_frame: 0,
     duration_frames: 360,
     motion: {
@@ -72,6 +84,7 @@ export const demoProject: Project = {
   },
   audio_clips: [
     {
+      uid: "audio-music",
       id: "music",
       file: "audio/music.wav",
       start_frame: 0,
@@ -85,6 +98,7 @@ export const demoProject: Project = {
   ],
   dialogue: [
     {
+      uid: "dlg-1",
       character: "fox",
       text: "আমি স্কুলে যাচ্ছি, বিশ্বাস করো!",
       subtitle_text: null,
@@ -103,6 +117,7 @@ export const demoProject: Project = {
       ],
     },
     {
+      uid: "dlg-2",
       character: "fox",
       text: "ক্ষমা করো, আমি একটু দেরি করে ফেলেছি।",
       subtitle_text: null,
@@ -115,6 +130,7 @@ export const demoProject: Project = {
       words: [],
     },
     {
+      uid: "dlg-3",
       character: "fox",
       text: "The forest is beautiful today.",
       subtitle_text: null,
@@ -127,6 +143,7 @@ export const demoProject: Project = {
       words: [],
     },
     {
+      uid: "dlg-4",
       character: "fox",
       text: "বন্ধু, চলো একসাথে হাঁটি।",
       subtitle_text: null,
@@ -140,25 +157,9 @@ export const demoProject: Project = {
     },
   ],
   subtitle_cues: [],
-  subtitle_style: {
-    font_size_px: 27,
-    color: { r: 255, g: 255, b: 255, a: 255 },
-    bold: true,
-    outline_color: { r: 0, g: 0, b: 0, a: 255 },
-    outline_width_px: 2,
-    shadow_color: { r: 0, g: 0, b: 0, a: 160 },
-    shadow_offset_px: { x: 2, y: 2 },
-    background: { r: 0, g: 0, b: 0, a: 140 },
-    padding_px: 10,
-    position: "Bottom",
-    margin_px: 22,
-    align: "Center",
-    max_width_fraction: 0.92,
-    highlight_color: { r: 255, g: 210, b: 64, a: 255 },
-    font_file: null,
-  },
   layers: [
     {
+      uid: "layer-title",
       id: "title",
       start_frame: 0,
       duration_frames: 90,
@@ -172,6 +173,7 @@ export const demoProject: Project = {
       kind: { Text: { text: "শিয়ালের গল্প", font_size_px: 46, color: { r: 255, g: 226, b: 150, a: 255 }, bold: true, align: "Center" } },
     },
     {
+      uid: "layer-lower-third",
       id: "lower-third",
       start_frame: 90,
       duration_frames: 120,
@@ -194,6 +196,7 @@ export const demoProject: Project = {
       },
     },
     {
+      uid: "layer-badge",
       id: "badge",
       start_frame: 300,
       duration_frames: 60,
@@ -208,8 +211,60 @@ export const demoProject: Project = {
     },
   ],
   transitions: [
-    { kind: "DissolveIn", start_frame: 0, duration_frames: 18, color: { r: 0, g: 0, b: 0, a: 255 }, direction: "Left" },
-    { kind: "FadeOut", start_frame: 342, duration_frames: 18, color: { r: 0, g: 0, b: 0, a: 255 }, direction: "Left" },
+    { uid: "tr-in", kind: "DissolveIn", start_frame: 0, duration_frames: 18, color: { r: 0, g: 0, b: 0, a: 255 }, direction: "Left" },
+    { uid: "tr-out", kind: "FadeOut", start_frame: 342, duration_frames: 18, color: { r: 0, g: 0, b: 0, a: 255 }, direction: "Left" },
+  ],
+  groups: [],
+};
+
+function mirror<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+export const demoProject: Project = {
+  format_version: 4,
+  name: "fox-dialogue",
+  width: 640,
+  height: 360,
+  fps: 30,
+  duration_frames: 360,
+  // Top-level mirror of scene 0 (v4 legacy-reader compat).
+  background: mirror(foxScene.background),
+  camera: mirror(foxScene.camera),
+  lights: mirror(foxScene.lights),
+  objects: mirror(foxScene.objects),
+  tracks: mirror(foxScene.tracks),
+  characters: mirror(foxScene.characters),
+  actions: mirror(foxScene.actions),
+  camera_track: mirror(foxScene.camera_track),
+  audio_clips: mirror(foxScene.audio_clips),
+  dialogue: mirror(foxScene.dialogue),
+  subtitle_cues: mirror(foxScene.subtitle_cues),
+  subtitle_style: {
+    font_size_px: 27,
+    color: { r: 255, g: 255, b: 255, a: 255 },
+    bold: true,
+    outline_color: { r: 0, g: 0, b: 0, a: 255 },
+    outline_width_px: 2,
+    shadow_color: { r: 0, g: 0, b: 0, a: 160 },
+    shadow_offset_px: { x: 2, y: 2 },
+    background: { r: 0, g: 0, b: 0, a: 140 },
+    padding_px: 10,
+    position: "Bottom",
+    margin_px: 22,
+    align: "Center",
+    max_width_fraction: 0.92,
+    highlight_color: { r: 255, g: 210, b: 64, a: 255 },
+    font_file: null,
+  },
+  layers: mirror(foxScene.layers),
+  transitions: mirror(foxScene.transitions),
+  scenes: [foxScene],
+  sequence_transitions: [],
+  assets: [
+    { uid: "asset-fox-glb", id: "fox-glb", path: "assets/Fox.glb" },
+    { uid: "asset-music", id: "music", path: "audio/music.wav" },
+    { uid: "asset-badge", id: "badge", path: "assets/badge.png" },
   ],
 };
 

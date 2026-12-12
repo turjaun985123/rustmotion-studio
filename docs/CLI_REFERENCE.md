@@ -43,9 +43,18 @@ written. Event: `project.created`.
 ### `validate <project>`
 
 Parse and fully validate: field ranges, ids, tracks, actions,
-camera track, version gating — and open referenced assets (GLB
+camera track, version gating, v4 scene/sequence structure and
+asset SHA-256 inventory — and open referenced assets (GLB
 clips checked by name, overlay images/font opened, audio decoded).
 Event: `project.valid` with project summary counts. See
+[PROJECT_FORMAT.md](PROJECT_FORMAT.md).
+
+### `migrate <project> [--output FILE] [--dry-run]`
+
+Migrate a v1/v2/v3 project to format v4: wrap the scene,
+assign stable uids, build the hashed asset inventory. Atomic
+write with read-back verification; `--dry-run` reports only.
+Event: `project.migrated`. See
 [PROJECT_FORMAT.md](PROJECT_FORMAT.md).
 
 ### `render <project> --frames A-B --output DIR`

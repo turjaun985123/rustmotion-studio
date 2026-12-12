@@ -74,9 +74,18 @@ returns an MCP image block. Errors are tool errors
 | `project_validate` | Structural + asset diagnostics |
 | `project_save` | Atomic save with read-back verification |
 | `project_save_as` | Save elsewhere; `copy_assets` copies referenced asset files |
-| `scene_summary` / `timeline_summary` | Objects/characters/camera; tracks with overlap warnings |
+| `scene_summary` / `timeline_summary` | Objects/characters/camera (with uids); v4 scenes with global start frames, sequence transitions, hashed asset inventory; per-scene timeline entries at global frames; overlap warnings |
 | `asset_list` / `asset_inspect` / `examples_list` | Referenced assets with SHA-256; GLB manifest; example discovery |
 | `edit_apply` / `edit_apply_batch` | Typed edits (below); batch is atomic, one undo step |
+
+Format v4 edits: `addScene` / `removeScene` / `reorderScene` /
+`duplicateScene` / `renameScene` / `setSceneDuration` /
+`setSequenceTransition` manage the sequence; entity edits inside
+a scene are wrapped in `inScene` (scene-local addressing) or
+`byUid` (stable entity ID, inner index rewritten). Preview,
+render and export frames are **global** sequence frames,
+including transition overlaps. `selection_set` also accepts
+`scene` and `uid` kinds.
 | `undo` / `redo` | History navigation |
 | `selection_set` / `playhead_set` | Shared human/agent context |
 | `preview_frame` | Render one exact frame (image block + adapter metadata) |

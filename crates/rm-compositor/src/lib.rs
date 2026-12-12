@@ -25,8 +25,8 @@ use cosmic_text::{
     SwashCache, Weight, Wrap,
 };
 use rm_core::{
-    LayerKind, Project, SlideDirection, SrgbColor, SubtitlePosition, SubtitleStyle, TextAlign,
-    Transition, TransitionKind, Vec2,
+    CrossTransitionKind, LayerKind, Project, SlideDirection, SrgbColor, SubtitlePosition,
+    SubtitleStyle, TextAlign, Transition, TransitionKind, Vec2,
 };
 use subtitles::Cue;
 use unicode_script::Script;
@@ -485,6 +485,12 @@ impl Compositor {
             || !project.transitions.is_empty()
             || !project.dialogue.is_empty()
             || !project.subtitle_cues.is_empty()
+            || project.scenes.iter().any(|scene| {
+                !scene.layers.is_empty()
+                    || !scene.transitions.is_empty()
+                    || !scene.dialogue.is_empty()
+                    || !scene.subtitle_cues.is_empty()
+            })
     }
 
     pub fn new(project: &Project, project_dir: &Path) -> Result<Compositor, CompositorError> {
@@ -870,6 +876,241 @@ fn pixel_hash(x: u32, y: u32) -> f32 {
     (z >> 40) as f32 / (1u64 << 24) as f32
 }
 
+/// Blend an incoming scene frame over the outgoing scene frame for
+/// a cross-scene transition. `progress` 0 = outgoing only, 1 =
+/// incoming only. Pure function of the two frames + progress.
+pub fn blend_cross_scene(
+    frame: &mut [u8],
+    incoming: &[u8],
+    width: u32,
+    height: u32,
+    kind: CrossTransitionKind,
+    progress: f32,
+    direction: SlideDirection,
+) {
+    let progress = progress.clamp(0.0, 1.0);
+    if progress <= 0.0 || frame.len() != incoming.len() {
+        return;
+    }
+    if progress >= 1.0 {
+        frame.copy_from_slice(incoming);
+        return;
+    }
+    match kind {
+        CrossTransitionKind::Fade => {
+            for (dst, src) in frame.chunks_exact_mut(4).zip(incoming.chunks_exact(4)) {
+                for channel in 0..4 {
+                    dst[channel] = (dst[channel] as f32 * (1.0 - progress)
+                        + src[channel] as f32 * progress)
+                        .round() as u8;
+                }
+            }
+        }
+        CrossTransitionKind::Dissolve => {
+            for y in 0..height {
+                for x in 0..width {
+                    if pixel_hash(x, y) < progress {
+                        let index = ((y * width + x) * 4) as usize;
+                        frame[index..index + 4].copy_from_slice(&incoming[index..index + 4]);
+                    }
+                }
+            }
+        }
+        CrossTransitionKind::Wipe => {
+            for y in 0..height {
+                for x in 0..width {
+                    let fraction = match direction {
+                        SlideDirection::Left => x as f32 / width.max(1) as f32,
+                        SlideDirection::Right => 1.0 - x as f32 / width.max(1) as f32,
+                        SlideDirection::Top => y as f32 / height.max(1) as f32,
+                        SlideDirection::Bottom => 1.0 - y as f32 / height.max(1) as f32,
+                    };
+                    if fraction < progress {
+                        let index = ((y * width + x) * 4) as usize;
+                        frame[index..index + 4].copy_from_slice(&incoming[index..index + 4]);
+                    }
+                }
+            }
+        }
+        CrossTransitionKind::Slide => {
+            // Incoming slides in from the direction edge, pushing
+            // the outgoing frame out the opposite side.
+            let outgoing = frame.to_vec();
+            let shift_x = (progress * width as f32).round() as i32;
+            let shift_y = (progress * height as f32).round() as i32;
+            for y in 0..height as i32 {
+                for x in 0..width as i32 {
+                    let dst = ((y as u32 * width + x as u32) * 4) as usize;
+                    let (src, sx, sy) = match direction {
+                        SlideDirection::Left => {
+                            if x < shift_x {
+                                (incoming, x + (width as i32 - shift_x), y)
+                            } else {
+                                (&outgoing, x - shift_x, y)
+                            }
+                        }
+                        SlideDirection::Right => {
+                            if x >= width as i32 - shift_x {
+                                (incoming, x - (width as i32 - shift_x), y)
+                            } else {
+                                (&outgoing, x + shift_x, y)
+                            }
+                        }
+                        SlideDirection::Top => {
+                            if y < shift_y {
+                                (incoming, x, y + (height as i32 - shift_y))
+                            } else {
+                                (&outgoing, x, y - shift_y)
+                            }
+                        }
+                        SlideDirection::Bottom => {
+                            if y >= height as i32 - shift_y {
+                                (incoming, x, y - (height as i32 - shift_y))
+                            } else {
+                                (&outgoing, x, y + shift_y)
+                            }
+                        }
+                    };
+                    let src_index = ((sy as u32 * width + sx as u32) * 4) as usize;
+                    frame[dst..dst + 4].copy_from_slice(&src[src_index..src_index + 4]);
+                }
+            }
+        }
+        CrossTransitionKind::Zoom => {
+            // Incoming grows from 70% to full frame over the
+            // outgoing scene.
+            let outgoing = frame.to_vec();
+            let zoom = 0.7 + 0.3 * progress;
+            let cx = width as f32 / 2.0;
+            let cy = height as f32 / 2.0;
+            for y in 0..height {
+                for x in 0..width {
+                    let dst = ((y * width + x) * 4) as usize;
+                    let sx = cx + (x as f32 - cx) / zoom;
+                    let sy = cy + (y as f32 - cy) / zoom;
+                    let inside = sx >= 0.0
+                        && sy >= 0.0
+                        && sx < width as f32
+                        && sy < height as f32
+                        && (x as f32 - cx).abs() <= cx * zoom
+                        && (y as f32 - cy).abs() <= cy * zoom;
+                    if inside {
+                        let src_index = ((sy as u32 * width + sx as u32) * 4) as usize;
+                        // Crossfade the zooming layer in as well so
+                        // the start of the transition is not a pop.
+                        for channel in 0..4 {
+                            frame[dst + channel] = (outgoing[dst + channel] as f32
+                                * (1.0 - progress)
+                                + incoming[src_index + channel] as f32 * progress)
+                                .round() as u8;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Render one global frame of any project (single- or multi-scene)
+/// including overlays/subtitles and cross-scene transition blends.
+/// This is the one frame path CLI, editor bridge, session, and MCP
+/// all share, so preview == export at every frame. Compositors are
+/// cached per scene index in `compositors`.
+pub fn render_global_frame(
+    renderer: &rm_render::Renderer,
+    assets: &rm_render::LoadedAssets,
+    compositors: &mut HashMap<usize, Compositor>,
+    project: &Project,
+    project_dir: &Path,
+    frame: u64,
+    width: u32,
+    height: u32,
+) -> Result<rm_render::RenderedFrame, String> {
+    fn render_scene(
+        renderer: &rm_render::Renderer,
+        assets: &rm_render::LoadedAssets,
+        compositors: &mut HashMap<usize, Compositor>,
+        scene_project: &Project,
+        scene_index: usize,
+        project_dir: &Path,
+        local_frame: u64,
+        width: u32,
+        height: u32,
+    ) -> Result<rm_render::RenderedFrame, String> {
+        let mut rendered = renderer
+            .render_frame_with_assets(scene_project, assets, local_frame, width, height)
+            .map_err(|e| e.to_string())?;
+        if Compositor::has_overlays(scene_project) {
+            if !compositors.contains_key(&scene_index) {
+                let compositor =
+                    Compositor::new(scene_project, project_dir).map_err(|e| e.to_string())?;
+                compositors.insert(scene_index, compositor);
+            }
+            if let Some(compositor) = compositors.get_mut(&scene_index) {
+                compositor.apply(
+                    &mut rendered.rgba,
+                    width,
+                    height,
+                    scene_project,
+                    local_frame,
+                );
+            }
+        }
+        Ok(rendered)
+    }
+
+    if !project.is_multi_scene() {
+        return render_scene(
+            renderer,
+            assets,
+            compositors,
+            project,
+            0,
+            project_dir,
+            frame,
+            width,
+            height,
+        );
+    }
+    let location = project.locate_frame(frame);
+    let scene_project = project.materialize_scene(location.scene_index);
+    let mut rendered = render_scene(
+        renderer,
+        assets,
+        compositors,
+        &scene_project,
+        location.scene_index,
+        project_dir,
+        location.local_frame,
+        width,
+        height,
+    )?;
+    if let Some(transition) = location.transition {
+        let next_project = project.materialize_scene(transition.next_scene);
+        let incoming = render_scene(
+            renderer,
+            assets,
+            compositors,
+            &next_project,
+            transition.next_scene,
+            project_dir,
+            transition.next_local_frame,
+            width,
+            height,
+        )?;
+        blend_cross_scene(
+            &mut rendered.rgba,
+            &incoming.rgba,
+            width,
+            height,
+            transition.kind,
+            transition.progress,
+            transition.direction,
+        );
+    }
+    Ok(rendered)
+}
+
 /// Apply one scene-boundary transition to a frame. Reveal progress
 /// comes from rm-core (`Transition::reveal_at`): 0 = covered by the
 /// transition color, 1 = scene fully visible.
@@ -1037,6 +1278,7 @@ mod tests {
     #[test]
     fn transition_endpoints() {
         let fade_in = Transition {
+            uid: String::new(),
             kind: TransitionKind::FadeIn,
             start_frame: 0,
             duration_frames: 20,
@@ -1220,5 +1462,73 @@ mod tests {
         // Outside word timings: single normal span.
         let spans = karaoke_spans(&cue, 0.5, SrgbColor::WHITE, SrgbColor::BLACK);
         assert_eq!(spans.len(), 1);
+    }
+
+    #[test]
+    fn cross_scene_blends_endpoints_and_midpoints() {
+        let outgoing = vec![0u8, 0, 0, 255].repeat(16);
+        let incoming = vec![200u8, 100, 50, 255].repeat(16);
+        for kind in [
+            CrossTransitionKind::Fade,
+            CrossTransitionKind::Dissolve,
+            CrossTransitionKind::Slide,
+            CrossTransitionKind::Wipe,
+            CrossTransitionKind::Zoom,
+        ] {
+            let mut frame = outgoing.clone();
+            blend_cross_scene(&mut frame, &incoming, 4, 4, kind, 0.0, SlideDirection::Left);
+            assert_eq!(frame, outgoing, "{kind:?} at 0");
+            blend_cross_scene(&mut frame, &incoming, 4, 4, kind, 1.0, SlideDirection::Left);
+            assert_eq!(frame, incoming, "{kind:?} at 1");
+        }
+        // Fade midpoint is the channel average.
+        let mut frame = outgoing.clone();
+        blend_cross_scene(
+            &mut frame,
+            &incoming,
+            4,
+            4,
+            CrossTransitionKind::Fade,
+            0.5,
+            SlideDirection::Left,
+        );
+        assert_eq!(&frame[0..4], &[100, 50, 25, 255]);
+        // Wipe at 0.5 reveals the left half (direction Left).
+        let mut frame = outgoing.clone();
+        blend_cross_scene(
+            &mut frame,
+            &incoming,
+            4,
+            4,
+            CrossTransitionKind::Wipe,
+            0.5,
+            SlideDirection::Left,
+        );
+        assert_eq!(frame[0], 200);
+        assert_eq!(frame[3 * 4], 0);
+        // Dissolve is deterministic and partial at 0.5.
+        let mut a = outgoing.clone();
+        let mut b = outgoing.clone();
+        blend_cross_scene(
+            &mut a,
+            &incoming,
+            4,
+            4,
+            CrossTransitionKind::Dissolve,
+            0.5,
+            SlideDirection::Left,
+        );
+        blend_cross_scene(
+            &mut b,
+            &incoming,
+            4,
+            4,
+            CrossTransitionKind::Dissolve,
+            0.5,
+            SlideDirection::Left,
+        );
+        assert_eq!(a, b);
+        let revealed = a.chunks_exact(4).filter(|px| px[0] == 200).count();
+        assert!(revealed > 0 && revealed < 16, "revealed {revealed}");
     }
 }

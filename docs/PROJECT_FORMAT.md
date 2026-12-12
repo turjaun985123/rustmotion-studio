@@ -6,8 +6,8 @@ it references. Commands accept either the project directory or the
 comments with `//`, named fields, `Some(…)` / `None` for options,
 bare enum variants (`Cube`, `Loop`, `Bottom`).
 
-The format is versioned. This build reads versions **1–3**
-(`MIN_FORMAT_VERSION = 1`, `CURRENT_FORMAT_VERSION = 3`) and
+The format is versioned. This build reads versions **1–4**
+(`MIN_FORMAT_VERSION = 1`, `CURRENT_FORMAT_VERSION = 4`) and
 rejects anything outside that range rather than guessing.
 
 ## Version contents
@@ -55,6 +55,38 @@ Details: [CHARACTER_ANIMATION.md](CHARACTER_ANIMATION.md),
 Example: `projects/examples/fox-dialogue/project.ron`.
 Details: [AUDIO.md](AUDIO.md), [SUBTITLES.md](SUBTITLES.md).
 
+
+### v4 — multi-scene sequences, stable IDs, hashed assets (adds)
+
+A v4 project is either single-scene (same fields as v3, plus the
+v4 fields below) or **multi-scene**: content moves into `scenes`
+and the top-level per-scene fields must be empty.
+
+| Field | Meaning |
+| --- | --- |
+| `scenes` | Ordered scenes; each has `uid`, `id`, `name`, `duration_frames`, and its own `background`, `camera`, `lights`, `objects`, `tracks`, `characters`, `actions`, `camera_track`, `audio_clips`, `dialogue`, `subtitle_cues`, `layers`, `transitions`, `groups`. All frame numbers inside a scene are scene-local. |
+| `sequence_transitions` | Cross-scene transitions: `after_scene` (index of the outgoing scene), `kind` (`Fade`/`Dissolve`/`Slide`/`Wipe`/`Zoom`), `duration_frames`, `direction`. A transition **overlaps** the end of the outgoing scene with the start of the incoming scene. |
+| `assets` | Asset inventory: `uid`, `id`, canonical `path`, `kind`, optional `sha256` content hash, verified on validate/load. |
+| `uid` | Stable entity ID on scenes, objects, tracks, characters, actions, audio clips, dialogue, cues, layers, transitions, groups, assets. Deterministically generated when missing, preserved on save; edits can address entities by uid. |
+| `groups` | Scene-graph groups: `id`, optional `parent` group, `transform`, `visible`, `locked`. Objects/characters gain `parent`, `visible`, `locked`; group transforms compose into children, invisibility inherits. |
+| `subtitle_style` | Stays project-level, shared by all scenes. |
+
+Timeline math: scene starts are overlap-aware —
+`start[i+1] = start[i] + duration[i] − transition_after(i)` — and
+`duration_frames` must equal the computed total
+`Σ scene durations − Σ transition durations`. During an overlap
+both scenes evaluate (outgoing at its local frame, incoming at
+its local frame) and the compositor blends frame-exactly. Audio,
+dialogue and subtitles are offset by scene start on the global
+timeline. A transition must be shorter than both neighbouring
+scenes; at most one transition per boundary.
+
+Example: `projects/examples/three-scene-story/project.ron`
+(3 scenes, fade + dissolve, 330 frames).
+
+Nested sequences (a sequence inside a scene) are not part of v4;
+the container is one level deep.
+
 Fields with defaults may be omitted; RON deserialization fills
 them in. Unknown fields are not silently meaningful — if you typo
 a field name, expect a parse or validation error, not a guess.
@@ -72,9 +104,26 @@ a field name, expect a parse or validation error, not a guess.
   "… require format_version 3". To use newer features, bump
   `format_version` — that is the whole migration.
 - **Future versions are rejected.** `format_version: 99` fails
-  with "unsupported format_version 99 (this build reads versions
-  1..=3)". Breaking format changes bump the version; loaders
-  never guess.
+  with an upgrade-RustMotion error naming the supported range.
+  Breaking format changes bump the version; loaders never guess.
+- **Migration to v4 is explicit.** `rustmotion migrate <project>`
+  performs the stepwise v1→v2→v3→v4 migration: the single scene
+  is wrapped as `scene-1`, stable uids are assigned
+  deterministically, and the asset inventory is built with
+  SHA-256 hashes from disk. The write is atomic (temp + rename)
+  with read-back verification; `--dry-run` reports without
+  writing, `--output` writes elsewhere. Migrated projects render
+  identically — CI proves this by comparing the migrated
+  fox-dialogue frame 150 against the pre-migration golden
+  statistics. Downgrading is supported only for one-scene v4
+  projects (library `downgrade_to_v3`); multi-scene projects
+  refuse with a named error rather than dropping scenes.
+- **Asset hashes are verified.** When `assets` records a
+  `sha256`, `validate` (and editor/session validation) recomputes
+  it; a mismatch or missing file is a named error, never a
+  silent substitution. Asset paths are canonicalized
+  (`assets//./Fox.glb` → `assets/Fox.glb`) and traversal is
+  rejected as before.
 - The editor saves projects back to RON through the same model;
   save is atomic (temp file + rename). Note save-as does not copy
   asset files to the new directory yet — validation flags the

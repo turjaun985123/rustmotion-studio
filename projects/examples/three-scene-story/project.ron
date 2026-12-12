@@ -1,0 +1,439 @@
+// RustMotion Studio Wave 2 example: a three-scene story (format v4).
+//
+// Scene 1 "morning" (Survey -> Walk, Bangla dialogue, title),
+// scene 2 "forest" (Run, Bangla + English dialogue, lower-third),
+// scene 3 "sunset" (Walk, Bangla dialogue, badge). Cross-scene
+// transitions overlap scene boundaries: 3x120 frames minus two
+// 15-frame overlaps = 330 frames (11 s at 30 fps). Export with:
+//   rustmotion export projects/examples/three-scene-story \
+//     --output output/three-scene-story.mp4 --quality standard
+//
+// Audio is the same procedurally generated placeholder as
+// fox-dialogue (NOT voice acting). Fox asset license:
+// assets/LICENSE.md.
+(
+    format_version: 4,
+    name: "three-scene-story",
+    width: 640,
+    height: 360,
+    fps: 30,
+    duration_frames: 330,
+    subtitle_style: Some((
+        font_size_px: 27.0,
+        color: (r: 255, g: 255, b: 255),
+        bold: true,
+        outline_color: (r: 0, g: 0, b: 0),
+        outline_width_px: 2.0,
+        background: (r: 0, g: 0, b: 0, a: 140),
+        padding_px: 10.0,
+        position: Bottom,
+        margin_px: 22.0,
+        align: Center,
+        highlight_color: (r: 255, g: 210, b: 64),
+    )),
+    scenes: [
+        (
+            id: "morning",
+            name: "Morning",
+            duration_frames: 120,
+            background: (r: 0.05, g: 0.09, b: 0.16, a: 1.0),
+            camera: (
+                position: (x: 0.0, y: 1.35, z: 3.4),
+                look_at: (x: 0.0, y: 0.35, z: 0.0),
+                fov_degrees: 45.0,
+                near: 0.1,
+                far: 100.0,
+            ),
+            lights: (
+                directional: Some((
+                    direction: (x: -0.5, y: 1.0, z: 0.45),
+                    color: (r: 1.0, g: 0.95, b: 0.88, a: 1.0),
+                    intensity: 1.15,
+                )),
+                ambient: (
+                    color: (r: 0.7, g: 0.8, b: 1.0, a: 1.0),
+                    intensity: 0.32,
+                ),
+            ),
+            objects: [
+                (
+                    id: "ground",
+                    kind: Plane,
+                    transform: (
+                        position: (x: 0.0, y: 0.0, z: 0.0),
+                        rotation_euler_deg: (x: 0.0, y: 0.0, z: 0.0),
+                        scale: (x: 30.0, y: 1.0, z: 30.0),
+                    ),
+                    material: (base_color: (r: 0.08, g: 0.13, b: 0.07, a: 1.0)),
+                ),
+                (
+                    id: "tree-left",
+                    parent: Some("props"),
+                    kind: Cube,
+                    transform: (
+                        position: (x: -1.6, y: 0.55, z: -1.2),
+                        rotation_euler_deg: (x: 0.0, y: 20.0, z: 0.0),
+                        scale: (x: 0.35, y: 1.1, z: 0.35),
+                    ),
+                    material: (base_color: (r: 0.05, g: 0.22, b: 0.08, a: 1.0)),
+                ),
+                (
+                    id: "tree-right",
+                    parent: Some("props"),
+                    kind: Cube,
+                    transform: (
+                        position: (x: 1.7, y: 0.45, z: -1.5),
+                        rotation_euler_deg: (x: 0.0, y: -15.0, z: 0.0),
+                        scale: (x: 0.3, y: 0.9, z: 0.3),
+                    ),
+                    material: (base_color: (r: 0.06, g: 0.18, b: 0.07, a: 1.0)),
+                ),
+            ],
+            groups: [
+                (id: "props", visible: true, locked: false),
+            ],
+            characters: [
+                (
+                    id: "fox",
+                    asset: "assets/Fox.glb",
+                    transform: (
+                        position: (x: 0.0, y: 0.0, z: 0.0),
+                        rotation_euler_deg: (x: 0.0, y: 90.0, z: 0.0),
+                        scale: (x: 0.01, y: 0.01, z: 0.01),
+                    ),
+                    root_motion: false,
+                ),
+            ],
+            actions: [
+                (character: "fox", clip: "Survey", start_frame: 0,
+                 duration_frames: 45, blend_in_frames: 0, loop_mode: Once),
+                (character: "fox", clip: "Walk", start_frame: 35,
+                 duration_frames: 85, blend_in_frames: 10, loop_mode: Loop),
+            ],
+            camera_track: Some((
+                start_frame: 0,
+                duration_frames: Some(120),
+                motion: Orbit(
+                    center: (x: 0.0, y: 0.35, z: 0.0),
+                    radius_start: 3.6,
+                    radius_end: Some(2.9),
+                    height_start: 1.1,
+                    height_end: Some(0.85),
+                    angle_start_deg: -45.0,
+                    angle_end_deg: 0.0,
+                ),
+            )),
+            audio_clips: [
+                (
+                    id: "music",
+                    file: "audio/music.wav",
+                    start_frame: 0,
+                    duration_frames: Some(120),
+                    gain_db: -20.0,
+                    fade_in_frames: 20,
+                    fade_out_frames: 10,
+                ),
+            ],
+            dialogue: [
+                (
+                    character: Some("fox"),
+                    text: "আমি স্কুলে যাচ্ছি, বিশ্বাস করো!",
+                    audio: Some("audio/line1.wav"),
+                    gain_db: -8.0,
+                    start_frame: 18,
+                    duration_frames: 78,
+                    language: "bn",
+                    emotion: Some("excited"),
+                    words: [
+                        (text: "আমি", start_frame: 18, end_frame: 34),
+                        (text: "স্কুলে", start_frame: 34, end_frame: 50),
+                        (text: "যাচ্ছি,", start_frame: 50, end_frame: 66),
+                        (text: "বিশ্বাস", start_frame: 66, end_frame: 82),
+                        (text: "করো!", start_frame: 82, end_frame: 96),
+                    ],
+                ),
+            ],
+            layers: [
+                (
+                    id: "title",
+                    start_frame: 0,
+                    duration_frames: 90,
+                    position: (x: 0.5, y: 0.07),
+                    fade_in_frames: 12,
+                    fade_out_frames: 15,
+                    kind: Text(
+                        text: "তিন দৃশ্যের গল্প",
+                        font_size_px: 46.0,
+                        color: (r: 255, g: 226, b: 150),
+                        bold: true,
+                        align: Center,
+                    ),
+                ),
+            ],
+            transitions: [
+                (kind: DissolveIn, start_frame: 0, duration_frames: 15),
+            ],
+        ),
+        (
+            id: "forest",
+            name: "Forest",
+            duration_frames: 120,
+            background: (r: 0.02, g: 0.07, b: 0.05, a: 1.0),
+            camera: (
+                position: (x: 2.6, y: 1.1, z: 2.6),
+                look_at: (x: 0.0, y: 0.35, z: 0.0),
+                fov_degrees: 45.0,
+                near: 0.1,
+                far: 100.0,
+            ),
+            lights: (
+                directional: Some((
+                    direction: (x: 0.4, y: 1.0, z: 0.3),
+                    color: (r: 0.9, g: 1.0, b: 0.85, a: 1.0),
+                    intensity: 1.0,
+                )),
+                ambient: (
+                    color: (r: 0.6, g: 0.85, b: 0.7, a: 1.0),
+                    intensity: 0.3,
+                ),
+            ),
+            objects: [
+                (
+                    id: "ground",
+                    kind: Plane,
+                    transform: (
+                        position: (x: 0.0, y: 0.0, z: 0.0),
+                        rotation_euler_deg: (x: 0.0, y: 0.0, z: 0.0),
+                        scale: (x: 30.0, y: 1.0, z: 30.0),
+                    ),
+                    material: (base_color: (r: 0.05, g: 0.16, b: 0.06, a: 1.0)),
+                ),
+                (
+                    id: "rock",
+                    kind: Sphere,
+                    transform: (
+                        position: (x: -1.3, y: 0.18, z: -0.8),
+                        rotation_euler_deg: (x: 0.0, y: 0.0, z: 0.0),
+                        scale: (x: 0.55, y: 0.36, z: 0.55),
+                    ),
+                    material: (base_color: (r: 0.28, g: 0.30, b: 0.33, a: 1.0)),
+                ),
+            ],
+            characters: [
+                (
+                    id: "fox",
+                    asset: "assets/Fox.glb",
+                    transform: (
+                        position: (x: 0.0, y: 0.0, z: 0.0),
+                        rotation_euler_deg: (x: 0.0, y: 90.0, z: 0.0),
+                        scale: (x: 0.01, y: 0.01, z: 0.01),
+                    ),
+                    root_motion: false,
+                ),
+            ],
+            actions: [
+                (character: "fox", clip: "Run", start_frame: 0,
+                 duration_frames: 70, blend_in_frames: 0, loop_mode: Loop),
+                (character: "fox", clip: "Walk", start_frame: 60,
+                 duration_frames: 60, blend_in_frames: 10, loop_mode: Loop),
+            ],
+            camera_track: Some((
+                start_frame: 0,
+                duration_frames: Some(120),
+                motion: Dolly(
+                    from: (x: 3.2, y: 1.3, z: 3.2),
+                    to: (x: 1.9, y: 0.85, z: 1.9),
+                    look_at: (x: 0.0, y: 0.35, z: 0.0),
+                ),
+            )),
+            audio_clips: [
+                (
+                    id: "music",
+                    file: "audio/music.wav",
+                    start_frame: 0,
+                    trim_start_seconds: 4.0,
+                    duration_frames: Some(120),
+                    gain_db: -20.0,
+                    fade_in_frames: 10,
+                    fade_out_frames: 10,
+                ),
+            ],
+            dialogue: [
+                (
+                    character: Some("fox"),
+                    text: "ক্ষমা করো, আমি একটু দেরি করে ফেলেছি।",
+                    audio: Some("audio/line2.wav"),
+                    gain_db: -8.0,
+                    start_frame: 12,
+                    duration_frames: 54,
+                    language: "bn",
+                    emotion: Some("apologetic"),
+                ),
+                (
+                    character: Some("fox"),
+                    text: "The forest is beautiful today.",
+                    audio: Some("audio/line3.wav"),
+                    gain_db: -8.0,
+                    start_frame: 72,
+                    duration_frames: 42,
+                    language: "en",
+                ),
+            ],
+            layers: [
+                (
+                    id: "lower-third",
+                    start_frame: 8,
+                    duration_frames: 80,
+                    position: (x: 0.04, y: 0.55),
+                    size: Some((x: 0.56, y: 0.20)),
+                    fade_in_frames: 10,
+                    fade_out_frames: 10,
+                    kind: LowerThird(
+                        title: "বন (Forest)",
+                        subtitle: Some("RustMotion Studio — Wave 2"),
+                        accent: (r: 80, g: 200, b: 120),
+                        background: (r: 8, g: 14, b: 24, a: 190),
+                        text_color: (r: 255, g: 255, b: 255),
+                        font_size_px: 25.0,
+                    ),
+                ),
+            ],
+        ),
+        (
+            id: "sunset",
+            name: "Sunset",
+            duration_frames: 120,
+            background: (r: 0.14, g: 0.06, b: 0.05, a: 1.0),
+            camera: (
+                position: (x: -2.4, y: 1.0, z: 2.8),
+                look_at: (x: 0.0, y: 0.35, z: 0.0),
+                fov_degrees: 45.0,
+                near: 0.1,
+                far: 100.0,
+            ),
+            lights: (
+                directional: Some((
+                    direction: (x: -0.8, y: 0.45, z: 0.3),
+                    color: (r: 1.0, g: 0.72, b: 0.45, a: 1.0),
+                    intensity: 1.2,
+                )),
+                ambient: (
+                    color: (r: 0.9, g: 0.65, b: 0.55, a: 1.0),
+                    intensity: 0.3,
+                ),
+            ),
+            objects: [
+                (
+                    id: "ground",
+                    kind: Plane,
+                    transform: (
+                        position: (x: 0.0, y: 0.0, z: 0.0),
+                        rotation_euler_deg: (x: 0.0, y: 0.0, z: 0.0),
+                        scale: (x: 30.0, y: 1.0, z: 30.0),
+                    ),
+                    material: (base_color: (r: 0.14, g: 0.10, b: 0.05, a: 1.0)),
+                ),
+                (
+                    id: "sun",
+                    kind: Sphere,
+                    transform: (
+                        position: (x: -2.2, y: 1.15, z: -3.2),
+                        rotation_euler_deg: (x: 0.0, y: 0.0, z: 0.0),
+                        scale: (x: 0.7, y: 0.7, z: 0.7),
+                    ),
+                    material: (base_color: (r: 0.95, g: 0.55, b: 0.18, a: 1.0)),
+                ),
+            ],
+            characters: [
+                (
+                    id: "fox",
+                    asset: "assets/Fox.glb",
+                    transform: (
+                        position: (x: 0.0, y: 0.0, z: 0.0),
+                        rotation_euler_deg: (x: 0.0, y: 90.0, z: 0.0),
+                        scale: (x: 0.01, y: 0.01, z: 0.01),
+                    ),
+                    root_motion: false,
+                ),
+            ],
+            actions: [
+                (character: "fox", clip: "Walk", start_frame: 0,
+                 duration_frames: 70, blend_in_frames: 0, loop_mode: Loop),
+                (character: "fox", clip: "Survey", start_frame: 62,
+                 duration_frames: 58, blend_in_frames: 8, loop_mode: Once),
+            ],
+            camera_track: Some((
+                start_frame: 0,
+                duration_frames: Some(120),
+                motion: Orbit(
+                    center: (x: 0.0, y: 0.35, z: 0.0),
+                    radius_start: 3.0,
+                    radius_end: Some(3.8),
+                    height_start: 0.8,
+                    height_end: Some(1.25),
+                    angle_start_deg: 0.0,
+                    angle_end_deg: 45.0,
+                ),
+            )),
+            audio_clips: [
+                (
+                    id: "music",
+                    file: "audio/music.wav",
+                    start_frame: 0,
+                    trim_start_seconds: 8.0,
+                    duration_frames: Some(120),
+                    gain_db: -20.0,
+                    fade_in_frames: 10,
+                    fade_out_frames: 30,
+                ),
+            ],
+            dialogue: [
+                (
+                    character: Some("fox"),
+                    text: "বন্ধু, চলো একসাথে হাঁটি।",
+                    audio: Some("audio/line4.wav"),
+                    gain_db: -8.0,
+                    start_frame: 30,
+                    duration_frames: 60,
+                    language: "bn",
+                    emotion: Some("warm"),
+                ),
+            ],
+            layers: [
+                (
+                    id: "badge",
+                    start_frame: 55,
+                    duration_frames: 60,
+                    position: (x: 0.875, y: 0.045),
+                    size: Some((x: 0.09, y: 0.16)),
+                    fade_in_frames: 10,
+                    fade_out_frames: 10,
+                    kind: Image(asset: "assets/badge.png"),
+                ),
+            ],
+            transitions: [
+                (kind: FadeOut, start_frame: 105, duration_frames: 15),
+            ],
+        ),
+    ],
+    sequence_transitions: [
+        (after_scene: 0, kind: Fade, duration_frames: 15),
+        (after_scene: 1, kind: Dissolve, duration_frames: 15),
+    ],
+    assets: [
+        (id: "Fox.glb", path: "assets/Fox.glb", kind: "model",
+         sha256: Some("d97044e701822bac5a62696459b27d7b375aada5de8574ed4362edbba94771f7")),
+        (id: "badge.png", path: "assets/badge.png", kind: "image",
+         sha256: Some("97a7416fb9ea89165682c6bc60b1215defc99ce034f29669a1ae13e24fd0d1e8")),
+        (id: "music.wav", path: "audio/music.wav", kind: "audio",
+         sha256: Some("d8077b7e30695fe01e555981ee26a2b8ca197944c50adb71cc642b73e05e478d")),
+        (id: "line1.wav", path: "audio/line1.wav", kind: "audio",
+         sha256: Some("99b5f96f95937213f120023da59f09662121dae700eee46a722b5973a80ac398")),
+        (id: "line2.wav", path: "audio/line2.wav", kind: "audio",
+         sha256: Some("51c82d9695852778f8d6d3fad4425d048f7a90bcc80980952726c3e56e98fb5a")),
+        (id: "line3.wav", path: "audio/line3.wav", kind: "audio",
+         sha256: Some("6f449f3dad32d2530a1132cc5dcb3e3618d1777d9f001e0fce0e5f0bdf3d2b1e")),
+        (id: "line4.wav", path: "audio/line4.wav", kind: "audio",
+         sha256: Some("7c1a421a38a4bb8a4468280aef2b9cbf5e6387cc1fce557dd8a6a4f689819653")),
+    ],
+)

@@ -22,10 +22,10 @@ use rm_character::Model;
 /// Re-exported so the Tauri shell needs no direct rm-character
 /// dependency for the inspect command's return type.
 pub use rm_character::InspectReport;
-use rm_compositor::{subtitles, Compositor};
+use rm_compositor::{render_global_frame, subtitles, Compositor};
 use rm_core::{
-    Camera, Color, Project, ProjectError, SubtitleStyle, Transform, CURRENT_FORMAT_VERSION,
-    PROJECT_FILE_NAME,
+    Camera, Color, CrossTransitionKind, Project, ProjectError, Scene, SequenceTransition,
+    SlideDirection, SubtitleStyle, Transform, CURRENT_FORMAT_VERSION, PROJECT_FILE_NAME,
 };
 use rm_render::{AdapterInfo, LoadedAssets, Renderer};
 use serde::{Deserialize, Serialize};
@@ -68,6 +68,9 @@ pub struct ValidationReport {
     pub dialogue_lines: usize,
     pub subtitle_cues: usize,
     pub layers: usize,
+    /// Scene count (1 for single-scene projects).
+    #[serde(default)]
+    pub scenes: usize,
 }
 
 /// Everything the frontend needs to redraw after any operation.
@@ -269,6 +272,50 @@ pub enum Edit {
         fps: u32,
         duration_frames: u64,
     },
+    /// Add a scene (migrates a single-scene project to v4 first).
+    AddScene {
+        id: String,
+        duration_frames: u64,
+    },
+    RemoveScene {
+        index: usize,
+    },
+    ReorderScene {
+        from: usize,
+        to: usize,
+    },
+    DuplicateScene {
+        index: usize,
+    },
+    RenameScene {
+        index: usize,
+        name: String,
+    },
+    SetSceneDuration {
+        index: usize,
+        duration_frames: u64,
+    },
+    /// Set or clear (kind: None) the cross-scene transition after
+    /// a scene.
+    SetSequenceTransition {
+        after_scene: usize,
+        kind: Option<CrossTransitionKind>,
+        duration_frames: u64,
+        direction: SlideDirection,
+    },
+    /// Apply an inner edit inside one scene of a multi-scene
+    /// project. Inner index/id addressing is scene-local.
+    InScene {
+        scene: usize,
+        edit: Box<Edit>,
+    },
+    /// Apply an inner edit to the entity with this stable UID,
+    /// wherever it lives (any scene). The inner edit's index/id
+    /// fields are rewritten to the resolved entity.
+    ByUid {
+        uid: String,
+        edit: Box<Edit>,
+    },
 }
 
 const HISTORY_CAP: usize = 100;
@@ -288,7 +335,7 @@ pub struct EditorSession {
     renderer: Option<Renderer>,
     force_fallback_adapter: bool,
     assets: Option<LoadedAssets>,
-    compositor: Option<Option<Compositor>>,
+    compositor: Option<std::collections::HashMap<usize, Compositor>>,
 }
 
 impl EditorSession {
@@ -296,7 +343,10 @@ impl EditorSession {
     /// parse/validation errors are fatal; asset problems land in
     /// the validation report so the project still opens.
     pub fn open(path: &Path) -> Result<EditorSession, EditorError> {
-        let (project, file) = Project::load(path)?;
+        let (mut project, file) = Project::load(path)?;
+        // Stable UIDs for every entity from the moment it is open;
+        // deterministic, preserved on save.
+        project.ensure_uids();
         let project_dir = file
             .parent()
             .map(|p| p.to_path_buf())
@@ -516,14 +566,7 @@ impl EditorSession {
             );
         }
         if self.compositor.is_none() {
-            self.compositor = Some(if Compositor::has_overlays(&self.project) {
-                Some(
-                    Compositor::new(&self.project, &self.project_dir)
-                        .map_err(|e| EditorError::Asset(e.to_string()))?,
-                )
-            } else {
-                None
-            });
+            self.compositor = Some(std::collections::HashMap::new());
         }
         let renderer = self
             .renderer
@@ -533,24 +576,21 @@ impl EditorSession {
             .assets
             .as_ref()
             .ok_or_else(|| EditorError::Asset("assets unavailable".into()))?;
-        let mut rendered = renderer
-            .render_frame_with_assets(
-                &self.project,
-                assets,
-                frame,
-                self.project.width,
-                self.project.height,
-            )
-            .map_err(|e| EditorError::Render(e.to_string()))?;
-        if let Some(Some(compositor)) = self.compositor.as_mut() {
-            compositor.apply(
-                &mut rendered.rgba,
-                rendered.width,
-                rendered.height,
-                &self.project,
-                frame,
-            );
-        }
+        let compositors = self
+            .compositor
+            .as_mut()
+            .ok_or_else(|| EditorError::Render("compositor unavailable".into()))?;
+        let rendered = render_global_frame(
+            renderer,
+            assets,
+            compositors,
+            &self.project,
+            &self.project_dir,
+            frame,
+            self.project.width,
+            self.project.height,
+        )
+        .map_err(EditorError::Render)?;
         let png = encode_png(&rendered.rgba, rendered.width, rendered.height)?;
         Ok(PreviewFrame {
             frame,
@@ -642,14 +682,7 @@ impl EditorSession {
             );
         }
         if self.compositor.is_none() {
-            self.compositor = Some(if Compositor::has_overlays(&self.project) {
-                Some(
-                    Compositor::new(&self.project, &self.project_dir)
-                        .map_err(|e| EditorError::Asset(e.to_string()))?,
-                )
-            } else {
-                None
-            });
+            self.compositor = Some(std::collections::HashMap::new());
         }
         if self.renderer.is_none() || self.force_fallback_adapter != force_fallback_adapter {
             self.renderer = Some(
@@ -682,24 +715,21 @@ impl EditorSession {
                 .assets
                 .as_ref()
                 .ok_or_else(|| EditorError::Asset("assets unavailable".into()))?;
-            let mut rendered = renderer
-                .render_frame_with_assets(
-                    &self.project,
-                    assets,
-                    frame,
-                    self.project.width,
-                    self.project.height,
-                )
-                .map_err(|e| EditorError::Render(e.to_string()))?;
-            if let Some(Some(compositor)) = self.compositor.as_mut() {
-                compositor.apply(
-                    &mut rendered.rgba,
-                    rendered.width,
-                    rendered.height,
-                    &self.project,
-                    frame,
-                );
-            }
+            let compositors = self
+                .compositor
+                .as_mut()
+                .ok_or_else(|| EditorError::Render("compositor unavailable".into()))?;
+            let rendered = render_global_frame(
+                renderer,
+                assets,
+                compositors,
+                &self.project,
+                &self.project_dir,
+                frame,
+                self.project.width,
+                self.project.height,
+            )
+            .map_err(EditorError::Render)?;
             rendered
                 .save_png(&frames_dir.join(format!("frame_{frame:06}.png")))
                 .map_err(|e| EditorError::Export(e.to_string()))?;
@@ -786,26 +816,41 @@ pub fn list_examples(root: &Path) -> Result<Vec<ExampleProject>, EditorError> {
 }
 
 fn validate_assets(project: &Project, project_dir: &Path) -> ValidationReport {
+    let scene_views: Vec<Project> = if project.is_multi_scene() {
+        (0..project.scenes.len())
+            .map(|i| project.materialize_scene(i))
+            .collect()
+    } else {
+        vec![project.clone()]
+    };
+    let sum = |f: &dyn Fn(&Project) -> usize| scene_views.iter().map(f).sum::<usize>();
     let mut report = ValidationReport {
         valid: true,
         errors: Vec::new(),
         warnings: Vec::new(),
-        objects: project.objects.len(),
-        characters: project.characters.len(),
-        actions: project.actions.len(),
-        audio_clips: project.audio_clips.len(),
-        dialogue_lines: project.dialogue.len(),
+        objects: sum(&|p| p.objects.len()),
+        characters: sum(&|p| p.characters.len()),
+        actions: sum(&|p| p.actions.len()),
+        audio_clips: sum(&|p| p.audio_clips.len()),
+        dialogue_lines: sum(&|p| p.dialogue.len()),
         subtitle_cues: subtitles::cues_from_project(project).len(),
-        layers: project.layers.len(),
+        layers: sum(&|p| p.layers.len()),
+        scenes: scene_views.len(),
     };
+    for problem in project.verify_assets(project_dir) {
+        report.valid = false;
+        report.errors.push(problem);
+    }
     if let Err(e) = LoadedAssets::load(project, project_dir) {
         report.valid = false;
         report.errors.push(e.to_string());
     }
-    if Compositor::has_overlays(project) {
-        if let Err(e) = Compositor::new(project, project_dir) {
-            report.valid = false;
-            report.errors.push(e.to_string());
+    for scene in &scene_views {
+        if Compositor::has_overlays(scene) {
+            if let Err(e) = Compositor::new(scene, project_dir) {
+                report.valid = false;
+                report.errors.push(e.to_string());
+            }
         }
     }
     if let Err(e) = rm_audio::prepare_project_mix(project, project_dir) {
@@ -890,6 +935,10 @@ fn scaffold_project(name: &str) -> Project {
         lights: Lights::default(),
         objects: vec![
             SceneObject {
+                uid: String::new(),
+                parent: None,
+                visible: true,
+                locked: false,
                 id: "ground".into(),
                 kind: PrimitiveKind::Plane,
                 transform: Transform {
@@ -902,6 +951,10 @@ fn scaffold_project(name: &str) -> Project {
                 },
             },
             SceneObject {
+                uid: String::new(),
+                parent: None,
+                visible: true,
+                locked: false,
                 id: "cube".into(),
                 kind: PrimitiveKind::Cube,
                 transform: Transform {
@@ -915,6 +968,7 @@ fn scaffold_project(name: &str) -> Project {
             },
         ],
         tracks: vec![AnimationTrack {
+            uid: String::new(),
             target: "cube".into(),
             property: AnimatedProperty::RotationEulerDeg,
             loop_mode: LoopMode::Once,
@@ -940,6 +994,10 @@ fn scaffold_project(name: &str) -> Project {
         subtitle_style: None,
         layers: Vec::new(),
         transitions: Vec::new(),
+        groups: Vec::new(),
+        scenes: Vec::new(),
+        sequence_transitions: Vec::new(),
+        assets: Vec::new(),
     }
 }
 
@@ -1006,6 +1064,7 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
                 )));
             }
             let mut second = action.clone();
+            second.uid.clear();
             second.start_frame = *at_frame;
             second.duration_frames = action.end_frame() - at_frame;
             second.blend_in_frames = 0;
@@ -1015,6 +1074,7 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
         Edit::DuplicateAction { index } => {
             check_index(project.actions.len(), *index, "action")?;
             let mut copy = project.actions[*index].clone();
+            copy.uid.clear();
             copy.start_frame = copy.end_frame();
             copy.blend_in_frames = 0;
             project.actions.insert(index + 1, copy);
@@ -1062,6 +1122,7 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
                 )));
             }
             let mut second = clip.clone();
+            second.uid.clear();
             second.id = unique_id(&format!("{}-b", clip.id), project);
             second.start_frame = *at_frame;
             second.duration_frames = Some(end - at_frame);
@@ -1075,6 +1136,7 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
         Edit::DuplicateAudio { index } => {
             check_index(project.audio_clips.len(), *index, "audio clip")?;
             let mut copy = project.audio_clips[*index].clone();
+            copy.uid.clear();
             copy.id = unique_id(&format!("{}-copy", copy.id), project);
             if let Some(duration) = copy.duration_frames {
                 copy.start_frame += duration;
@@ -1119,6 +1181,7 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
         Edit::DuplicateDialogue { index } => {
             check_index(project.dialogue.len(), *index, "dialogue line")?;
             let mut copy = project.dialogue[*index].clone();
+            copy.uid.clear();
             let delta = copy.duration_frames as i64;
             copy.start_frame += copy.duration_frames;
             shift_words(&mut copy.words, delta);
@@ -1152,6 +1215,7 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
         Edit::DuplicateCue { index } => {
             check_index(project.subtitle_cues.len(), *index, "subtitle cue")?;
             let mut copy = project.subtitle_cues[*index].clone();
+            copy.uid.clear();
             let delta = (copy.end_frame - copy.start_frame) as i64;
             copy.start_frame = copy.end_frame;
             copy.end_frame = (copy.end_frame as i64 + delta).max(0) as u64;
@@ -1195,6 +1259,7 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
                 )));
             }
             let mut second = layer.clone();
+            second.uid.clear();
             second.id = unique_id(&format!("{}-b", layer.id), project);
             second.start_frame = *at_frame;
             second.duration_frames = layer.end_frame() - at_frame;
@@ -1206,6 +1271,7 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
         Edit::DuplicateLayer { index } => {
             check_index(project.layers.len(), *index, "layer")?;
             let mut copy = project.layers[*index].clone();
+            copy.uid.clear();
             copy.id = unique_id(&format!("{}-copy", copy.id), project);
             copy.start_frame = copy.end_frame();
             project.layers.insert(index + 1, copy);
@@ -1264,9 +1330,386 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
             project.height = *height;
             project.fps = *fps;
             project.duration_frames = *duration_frames;
+            if project.is_multi_scene() {
+                // Sequence total is computed, not authored.
+                project.duration_frames = project.computed_duration_frames();
+            }
+        }
+        Edit::AddScene {
+            id,
+            duration_frames,
+        } => {
+            ensure_multi_scene(project)?;
+            if project.scenes.iter().any(|s| &s.id == id) {
+                return Err(EditorError::Edit(format!("scene id '{id}' already exists")));
+            }
+            project.scenes.push(Scene::new(id, *duration_frames));
+            project.duration_frames = project.computed_duration_frames();
+        }
+        Edit::RemoveScene { index } => {
+            ensure_multi_scene(project)?;
+            check_index(project.scenes.len(), *index, "scene")?;
+            if project.scenes.len() <= 1 {
+                return Err(EditorError::Edit("cannot remove the only scene".into()));
+            }
+            project.scenes.remove(*index);
+            // Transitions touching the removed scene are dropped;
+            // later indices shift down.
+            project.sequence_transitions.retain_mut(|t| {
+                if t.after_scene == *index || t.after_scene + 1 == *index {
+                    false
+                } else {
+                    if t.after_scene > *index {
+                        t.after_scene -= 1;
+                    }
+                    true
+                }
+            });
+            project.duration_frames = project.computed_duration_frames();
+        }
+        Edit::ReorderScene { from, to } => {
+            ensure_multi_scene(project)?;
+            check_index(project.scenes.len(), *from, "scene")?;
+            check_index(project.scenes.len(), *to, "scene")?;
+            // Remember which scene pairs transitions join, by id.
+            let pairs: Vec<(String, String, SequenceTransition)> = project
+                .sequence_transitions
+                .iter()
+                .filter(|t| t.after_scene + 1 < project.scenes.len())
+                .map(|t| {
+                    (
+                        project.scenes[t.after_scene].id.clone(),
+                        project.scenes[t.after_scene + 1].id.clone(),
+                        t.clone(),
+                    )
+                })
+                .collect();
+            let scene = project.scenes.remove(*from);
+            project.scenes.insert(*to, scene);
+            project.sequence_transitions = pairs
+                .into_iter()
+                .filter_map(|(a, b, mut t)| {
+                    let pos = project.scenes.iter().position(|s| s.id == a)?;
+                    if pos + 1 < project.scenes.len() && project.scenes[pos + 1].id == b {
+                        t.after_scene = pos;
+                        Some(t)
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            project.duration_frames = project.computed_duration_frames();
+        }
+        Edit::DuplicateScene { index } => {
+            ensure_multi_scene(project)?;
+            check_index(project.scenes.len(), *index, "scene")?;
+            let mut copy = project.scenes[*index].clone();
+            copy.id = unique_scene_id(&format!("{}-copy", copy.id), project);
+            copy.name = format!("{} copy", copy.name);
+            copy.uid = rm_core::stable_uid("scene", &copy.id);
+            // Fresh UIDs for every entity in the copy.
+            clear_scene_uids(&mut copy);
+            project.scenes.insert(index + 1, copy);
+            for t in &mut project.sequence_transitions {
+                if t.after_scene > *index {
+                    t.after_scene += 1;
+                }
+            }
+            project.duration_frames = project.computed_duration_frames();
+        }
+        Edit::RenameScene { index, name } => {
+            ensure_multi_scene(project)?;
+            let scene = get_mut(&mut project.scenes, *index, "scene")?;
+            scene.name = name.clone();
+        }
+        Edit::SetSceneDuration {
+            index,
+            duration_frames,
+        } => {
+            ensure_multi_scene(project)?;
+            get_mut(&mut project.scenes, *index, "scene")?.duration_frames = *duration_frames;
+            project.duration_frames = project.computed_duration_frames();
+        }
+        Edit::SetSequenceTransition {
+            after_scene,
+            kind,
+            duration_frames,
+            direction,
+        } => {
+            ensure_multi_scene(project)?;
+            project
+                .sequence_transitions
+                .retain(|t| t.after_scene != *after_scene);
+            if let Some(kind) = kind {
+                project.sequence_transitions.push(SequenceTransition {
+                    uid: rm_core::stable_uid("seqtransition", &format!("after-{after_scene}")),
+                    after_scene: *after_scene,
+                    kind: *kind,
+                    duration_frames: *duration_frames,
+                    direction: *direction,
+                });
+                project.sequence_transitions.sort_by_key(|t| t.after_scene);
+            }
+            project.duration_frames = project.computed_duration_frames();
+        }
+        Edit::InScene { scene, edit } => {
+            ensure_multi_scene(project)?;
+            check_index(project.scenes.len(), *scene, "scene")?;
+            let mut scene_project = project.materialize_scene(*scene);
+            apply_edit(&mut scene_project, edit)?;
+            write_back_scene(project, *scene, scene_project);
+            project.duration_frames = project.computed_duration_frames();
+        }
+        Edit::ByUid { uid, edit } => {
+            let resolved = resolve_uid_edit(project, uid, edit)?;
+            apply_edit(project, &resolved)?;
         }
     }
+    project.ensure_uids();
     Ok(())
+}
+
+/// Convert a single-scene project to the v4 multi-scene form in
+/// place (migration), so scene edits always have scenes to edit.
+fn ensure_multi_scene(project: &mut Project) -> Result<(), EditorError> {
+    if project.scenes.is_empty() {
+        *project = project
+            .migrate_to_v4(None)
+            .map_err(|e| EditorError::Edit(e.to_string()))?;
+    }
+    Ok(())
+}
+
+fn unique_scene_id(base: &str, project: &Project) -> String {
+    if !project.scenes.iter().any(|s| s.id == base) {
+        return base.to_string();
+    }
+    for n in 2.. {
+        let candidate = format!("{base}-{n}");
+        if !project.scenes.iter().any(|s| s.id == candidate) {
+            return candidate;
+        }
+    }
+    unreachable!("infinite id space")
+}
+
+fn clear_scene_uids(scene: &mut Scene) {
+    for e in &mut scene.objects {
+        e.uid.clear();
+    }
+    for e in &mut scene.tracks {
+        e.uid.clear();
+    }
+    for e in &mut scene.characters {
+        e.uid.clear();
+    }
+    for e in &mut scene.actions {
+        e.uid.clear();
+    }
+    for e in &mut scene.audio_clips {
+        e.uid.clear();
+    }
+    for e in &mut scene.dialogue {
+        e.uid.clear();
+    }
+    for e in &mut scene.subtitle_cues {
+        e.uid.clear();
+    }
+    for e in &mut scene.layers {
+        e.uid.clear();
+    }
+    for e in &mut scene.transitions {
+        e.uid.clear();
+    }
+    for e in &mut scene.groups {
+        e.uid.clear();
+    }
+}
+
+/// Write a materialized scene project back into its scene slot.
+fn write_back_scene(project: &mut Project, index: usize, scene_project: Project) {
+    let scene = &mut project.scenes[index];
+    scene.duration_frames = scene_project.duration_frames;
+    scene.background = scene_project.background;
+    scene.camera = scene_project.camera;
+    scene.lights = scene_project.lights;
+    scene.objects = scene_project.objects;
+    scene.tracks = scene_project.tracks;
+    scene.characters = scene_project.characters;
+    scene.actions = scene_project.actions;
+    scene.camera_track = scene_project.camera_track;
+    scene.audio_clips = scene_project.audio_clips;
+    scene.dialogue = scene_project.dialogue;
+    scene.subtitle_cues = scene_project.subtitle_cues;
+    scene.layers = scene_project.layers;
+    scene.transitions = scene_project.transitions;
+    scene.groups = scene_project.groups;
+    if scene_project.subtitle_style.is_some() {
+        project.subtitle_style = scene_project.subtitle_style;
+    }
+}
+
+/// Resolve a ByUid edit: find the entity, rewrite the inner edit's
+/// index/id to point at it, and wrap in InScene when needed.
+fn resolve_uid_edit(project: &Project, uid: &str, edit: &Edit) -> Result<Edit, EditorError> {
+    // Search single-scene fields, then each scene.
+    let mut views: Vec<(Option<usize>, Project)> = Vec::new();
+    if project.is_multi_scene() {
+        for i in 0..project.scenes.len() {
+            views.push((Some(i), project.materialize_scene(i)));
+        }
+    } else {
+        views.push((None, project.clone()));
+    }
+    for (scene_index, view) in &views {
+        let found = find_uid(view, uid);
+        if let Some((kind, index, id)) = found {
+            let rewritten = rewrite_edit_index(edit, &kind, index, &id)?;
+            return Ok(match scene_index {
+                Some(scene) => Edit::InScene {
+                    scene: *scene,
+                    edit: Box::new(rewritten),
+                },
+                None => rewritten,
+            });
+        }
+    }
+    Err(EditorError::Edit(format!("unknown entity uid '{uid}'")))
+}
+
+fn find_uid(project: &Project, uid: &str) -> Option<(&'static str, usize, String)> {
+    for (i, e) in project.actions.iter().enumerate() {
+        if e.uid == uid {
+            return Some(("action", i, String::new()));
+        }
+    }
+    for (i, e) in project.audio_clips.iter().enumerate() {
+        if e.uid == uid {
+            return Some(("audio", i, e.id.clone()));
+        }
+    }
+    for (i, e) in project.dialogue.iter().enumerate() {
+        if e.uid == uid {
+            return Some(("dialogue", i, String::new()));
+        }
+    }
+    for (i, e) in project.subtitle_cues.iter().enumerate() {
+        if e.uid == uid {
+            return Some(("cue", i, String::new()));
+        }
+    }
+    for (i, e) in project.layers.iter().enumerate() {
+        if e.uid == uid {
+            return Some(("layer", i, e.id.clone()));
+        }
+    }
+    for (i, e) in project.objects.iter().enumerate() {
+        if e.uid == uid {
+            return Some(("object", i, e.id.clone()));
+        }
+    }
+    for (i, e) in project.characters.iter().enumerate() {
+        if e.uid == uid {
+            return Some(("character", i, e.id.clone()));
+        }
+    }
+    None
+}
+
+fn rewrite_edit_index(
+    edit: &Edit,
+    kind: &str,
+    index: usize,
+    id: &str,
+) -> Result<Edit, EditorError> {
+    let mut edit = edit.clone();
+    match &mut edit {
+        Edit::MoveAction { index: i, .. }
+        | Edit::TrimAction { index: i, .. }
+        | Edit::SetAction { index: i, .. }
+        | Edit::SplitAction { index: i, .. }
+        | Edit::DuplicateAction { index: i }
+        | Edit::DeleteAction { index: i } => {
+            if kind != "action" {
+                return Err(EditorError::Edit(format!(
+                    "uid addresses a {kind}, not an action"
+                )));
+            }
+            *i = index;
+        }
+        Edit::MoveAudio { index: i, .. }
+        | Edit::TrimAudio { index: i, .. }
+        | Edit::SetAudio { index: i, .. }
+        | Edit::SplitAudio { index: i, .. }
+        | Edit::DuplicateAudio { index: i }
+        | Edit::DeleteAudio { index: i } => {
+            if kind != "audio" {
+                return Err(EditorError::Edit(format!(
+                    "uid addresses a {kind}, not an audio clip"
+                )));
+            }
+            *i = index;
+        }
+        Edit::MoveDialogue { index: i, .. }
+        | Edit::TrimDialogue { index: i, .. }
+        | Edit::EditDialogue { index: i, .. }
+        | Edit::DuplicateDialogue { index: i }
+        | Edit::DeleteDialogue { index: i } => {
+            if kind != "dialogue" {
+                return Err(EditorError::Edit(format!(
+                    "uid addresses a {kind}, not a dialogue line"
+                )));
+            }
+            *i = index;
+        }
+        Edit::MoveCue { index: i, .. }
+        | Edit::TrimCue { index: i, .. }
+        | Edit::EditCueText { index: i, .. }
+        | Edit::DuplicateCue { index: i }
+        | Edit::DeleteCue { index: i } => {
+            if kind != "cue" {
+                return Err(EditorError::Edit(format!(
+                    "uid addresses a {kind}, not a subtitle cue"
+                )));
+            }
+            *i = index;
+        }
+        Edit::MoveLayer { index: i, .. }
+        | Edit::TrimLayer { index: i, .. }
+        | Edit::SetLayer { index: i, .. }
+        | Edit::SplitLayer { index: i, .. }
+        | Edit::DuplicateLayer { index: i }
+        | Edit::DeleteLayer { index: i } => {
+            if kind != "layer" {
+                return Err(EditorError::Edit(format!(
+                    "uid addresses a {kind}, not a layer"
+                )));
+            }
+            *i = index;
+        }
+        Edit::SetObjectTransform { id: target, .. } | Edit::SetObjectColor { id: target, .. } => {
+            if kind != "object" {
+                return Err(EditorError::Edit(format!(
+                    "uid addresses a {kind}, not an object"
+                )));
+            }
+            *target = id.to_string();
+        }
+        Edit::SetCharacterTransform { id: target, .. } => {
+            if kind != "character" {
+                return Err(EditorError::Edit(format!(
+                    "uid addresses a {kind}, not a character"
+                )));
+            }
+            *target = id.to_string();
+        }
+        _ => {
+            return Err(EditorError::Edit(
+                "this edit cannot be addressed by uid".into(),
+            ))
+        }
+    }
+    Ok(edit)
 }
 
 fn unique_id(base: &str, project: &Project) -> String {
@@ -1495,6 +1938,145 @@ mod tests {
                 start_frame: 30
             }
         ));
+    }
+
+    #[test]
+    fn scene_edits_undo_redo_and_uid_addressing() {
+        let mut session = EditorSession::open(&examples_root().join("three-scene-story"))
+            .expect("three-scene example opens");
+        let state = session.state();
+        assert!(state.validation.valid, "{:?}", state.validation.errors);
+        assert_eq!(state.validation.scenes, 3);
+        assert_eq!(state.project.duration_frames, 330);
+        assert_eq!(state.project.scenes.len(), 3);
+
+        // Rename + resize scene 2; total recomputes (330 + 30).
+        session
+            .apply(&Edit::RenameScene {
+                index: 1,
+                name: "Deep Forest".into(),
+            })
+            .expect("rename scene");
+        session
+            .apply(&Edit::SetSceneDuration {
+                index: 1,
+                duration_frames: 150,
+            })
+            .expect("resize scene");
+        assert_eq!(session.project().duration_frames, 360);
+
+        // InScene edit: move scene 3's dialogue (scene-local index).
+        session
+            .apply(&Edit::InScene {
+                scene: 2,
+                edit: Box::new(Edit::MoveDialogue {
+                    index: 0,
+                    start_frame: 40,
+                }),
+            })
+            .expect("in-scene dialogue move");
+        assert_eq!(session.project().scenes[2].dialogue[0].start_frame, 40);
+        assert_eq!(session.project().scenes[0].dialogue[0].start_frame, 18);
+
+        // ByUid edit: stale inner index is rewritten from the uid.
+        let uid = session.project().scenes[1].dialogue[1].uid.clone();
+        assert!(!uid.is_empty());
+        session
+            .apply(&Edit::ByUid {
+                uid,
+                edit: Box::new(Edit::MoveDialogue {
+                    index: 99,
+                    start_frame: 66,
+                }),
+            })
+            .expect("by-uid dialogue move");
+        assert_eq!(session.project().scenes[1].dialogue[1].start_frame, 66);
+        assert!(session
+            .apply(&Edit::ByUid {
+                uid: "rm-nope".into(),
+                edit: Box::new(Edit::MoveDialogue {
+                    index: 0,
+                    start_frame: 0,
+                }),
+            })
+            .is_err());
+
+        // Add, duplicate, reorder, remove scenes.
+        session
+            .apply(&Edit::AddScene {
+                id: "epilogue".into(),
+                duration_frames: 60,
+            })
+            .expect("add scene");
+        assert_eq!(session.project().scenes.len(), 4);
+        assert_eq!(session.project().duration_frames, 420);
+        session
+            .apply(&Edit::DuplicateScene { index: 0 })
+            .expect("duplicate scene");
+        assert_eq!(session.project().scenes.len(), 5);
+        let uids = session.project().all_uids();
+        let unique: std::collections::HashSet<_> = uids.iter().collect();
+        assert_eq!(uids.len(), unique.len(), "duplicate scene uids fresh");
+        session
+            .apply(&Edit::ReorderScene { from: 4, to: 0 })
+            .expect("reorder scene");
+        assert_eq!(session.project().scenes[0].id, "epilogue");
+        session
+            .apply(&Edit::RemoveScene { index: 0 })
+            .expect("remove scene");
+        assert_eq!(session.project().scenes.len(), 4);
+        session.project().validate().expect("still valid");
+
+        // Undo walks back across scene edits; redo replays.
+        session.undo().expect("undo remove");
+        assert_eq!(session.project().scenes.len(), 5);
+        session.undo().expect("undo reorder");
+        assert_eq!(session.project().scenes[4].id, "epilogue");
+        session.redo().expect("redo reorder");
+        assert_eq!(session.project().scenes[0].id, "epilogue");
+
+        // Sequence transition set/clear recomputes the total.
+        let before = session.project().duration_frames;
+        session
+            .apply(&Edit::SetSequenceTransition {
+                after_scene: 0,
+                kind: None,
+                duration_frames: 0,
+                direction: rm_core::SlideDirection::Left,
+            })
+            .expect("clear transition");
+        assert!(session.project().duration_frames >= before);
+        session.project().validate().expect("valid after clear");
+    }
+
+    #[test]
+    fn scene_edit_on_single_scene_migrates_and_last_scene_refused() {
+        let mut session = open_fox();
+        assert!(!session.project().is_multi_scene());
+        session
+            .apply(&Edit::AddScene {
+                id: "second".into(),
+                duration_frames: 90,
+            })
+            .expect("add scene migrates v3");
+        assert!(session.project().is_multi_scene());
+        assert_eq!(session.project().format_version, 4);
+        assert_eq!(session.project().scenes.len(), 2);
+        assert_eq!(session.project().scenes[0].dialogue.len(), 4);
+        assert_eq!(session.project().duration_frames, 450);
+        session
+            .apply(&Edit::RemoveScene { index: 1 })
+            .expect("remove second");
+        assert!(session.apply(&Edit::RemoveScene { index: 0 }).is_err());
+        // Edit JSON shapes for the new variants (frontend contract).
+        let edit: Edit = serde_json::from_str(
+            r#"{"type":"inScene","scene":1,"edit":{"type":"moveDialogue","index":0,"start_frame":5}}"#,
+        )
+        .expect("inScene JSON parses");
+        assert!(matches!(edit, Edit::InScene { scene: 1, .. }));
+        let edit: Edit = serde_json::from_str(r#"{"type":"reorderScene","from":2,"to":0}"#)
+            .expect("reorderScene JSON parses");
+        assert!(matches!(edit, Edit::ReorderScene { from: 2, to: 0 }));
     }
 
     /// Real preview render through wgpu. Ignored by default because

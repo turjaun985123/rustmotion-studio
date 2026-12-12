@@ -13,7 +13,7 @@ use std::process::ExitCode;
 use clap::{Args, Parser, Subcommand};
 use image::GenericImageView;
 use rm_character::Model;
-use rm_compositor::{subtitles, Compositor};
+use rm_compositor::{render_global_frame, subtitles, Compositor};
 use rm_core::governance::{ResourceLimits, ResourceProfile, ResourceSettings};
 use rm_core::Project;
 use rm_render::{LoadedAssets, Renderer};
@@ -292,6 +292,21 @@ enum Command {
         #[arg(long)]
         height: u32,
     },
+    /// Migrate a project to format v4 (multi-scene container,
+    /// stable UIDs, hashed asset inventory). Stepwise v1->v2->v3->v4;
+    /// writes atomically, optionally to a different directory.
+    /// --dry-run prints the migration report without writing.
+    Migrate {
+        /// Project directory or .ron file.
+        project: PathBuf,
+        /// Write the migrated project.ron here instead of in place
+        /// (assets are not copied; use the same directory tree).
+        #[arg(long)]
+        output: Option<PathBuf>,
+        /// Report only; do not write.
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Run the MCP stdio server (live agent control). All
     /// arguments are forwarded to rustmotion-mcp; see
     /// `rustmotion mcp --help` and docs/MCP.md.
@@ -489,6 +504,10 @@ fn cmd_validate(path: &Path) -> Result<(), CliError> {
     let _compositor = load_compositor(&project, &file)?;
     let audio_clips = rm_audio::prepare_project_mix(&project, &project_dir(&file))
         .map_err(|e| CliError::validation(e.to_string()))?;
+    let asset_problems = project.verify_assets(&project_dir(&file));
+    if !asset_problems.is_empty() {
+        return Err(CliError::validation(asset_problems.join("; ")));
+    }
     log_event(serde_json::json!({
         "event": "project.valid",
         "path": file.display().to_string(),
@@ -510,6 +529,54 @@ fn cmd_validate(path: &Path) -> Result<(), CliError> {
         "subtitle_cues": subtitles::cues_from_project(&project).len(),
         "layers": project.layers.len(),
         "transitions": project.transitions.len(),
+        "scenes": project.scenes.len(),
+        "scene_starts": project.scene_starts(),
+        "sequence_transitions": project.sequence_transitions.len(),
+        "assets": project.assets.len(),
+        "entity_uids": project.all_uids().len(),
+    }));
+    Ok(())
+}
+
+fn cmd_migrate(path: &Path, output: Option<&Path>, dry_run: bool) -> Result<(), CliError> {
+    let (project, file) = load_project(path)?;
+    let dir = project_dir(&file);
+    let migrated = project
+        .migrate_to_v4(Some(&dir))
+        .map_err(|e| CliError::validation(e.to_string()))?;
+    let problems = migrated.verify_assets(&dir);
+    let target = output
+        .map(|o| o.to_path_buf())
+        .unwrap_or_else(|| file.clone());
+    if !dry_run {
+        let text = migrated
+            .to_ron()
+            .map_err(|e| CliError::validation(e.to_string()))?;
+        // Atomic write: temp file in the same directory + rename.
+        let tmp = target.with_extension("ron.tmp");
+        std::fs::write(&tmp, &text)
+            .map_err(|e| CliError::io(format!("cannot write {}: {e}", tmp.display())))?;
+        std::fs::rename(&tmp, &target)
+            .map_err(|e| CliError::io(format!("cannot rename to {}: {e}", target.display())))?;
+        // Read-back verification.
+        let (reloaded, _) = load_project(&target)?;
+        if reloaded.format_version != 4 || reloaded.scenes.len() != migrated.scenes.len() {
+            return Err(CliError::verify(
+                "migrated project failed read-back verification",
+            ));
+        }
+    }
+    log_event(serde_json::json!({
+        "event": "project.migrated",
+        "path": target.display().to_string(),
+        "from_format_version": project.format_version,
+        "to_format_version": 4,
+        "scenes": migrated.scenes.len(),
+        "duration_frames": migrated.duration_frames,
+        "entity_uids": migrated.all_uids().len(),
+        "assets": migrated.assets.len(),
+        "asset_problems": problems,
+        "dry_run": dry_run,
     }));
     Ok(())
 }
@@ -576,6 +643,7 @@ fn cmd_render(
         render_one_frame(
             &renderer,
             &project,
+            &file,
             &assets,
             &mut compositor,
             frame,
@@ -652,6 +720,7 @@ fn cmd_preview(
     render_one_frame(
         &renderer,
         &project,
+        &file,
         &assets,
         &mut compositor,
         frame,
@@ -672,13 +741,29 @@ fn cmd_preview(
 /// Load the compositor (image layers, custom font, cues) when the
 /// project has overlays; Phase 1/2 projects skip it entirely so
 /// their pixels are untouched.
-fn load_compositor(project: &Project, file: &Path) -> Result<Option<Compositor>, CliError> {
-    if !Compositor::has_overlays(project) {
-        return Ok(None);
+/// Per-scene compositor cache (scene index -> compositor), filled
+/// lazily by `render_global_frame`. Validated eagerly here so a
+/// missing layer image/font fails before rendering starts.
+fn load_compositor(
+    project: &Project,
+    file: &Path,
+) -> Result<std::collections::HashMap<usize, Compositor>, CliError> {
+    let mut compositors = std::collections::HashMap::new();
+    if project.is_multi_scene() {
+        for index in 0..project.scenes.len() {
+            let scene = project.materialize_scene(index);
+            if Compositor::has_overlays(&scene) {
+                let compositor = Compositor::new(&scene, &project_dir(file))
+                    .map_err(|e| CliError::validation(e.to_string()))?;
+                compositors.insert(index, compositor);
+            }
+        }
+    } else if Compositor::has_overlays(project) {
+        let compositor = Compositor::new(project, &project_dir(file))
+            .map_err(|e| CliError::validation(e.to_string()))?;
+        compositors.insert(0, compositor);
     }
-    Compositor::new(project, &project_dir(file))
-        .map(Some)
-        .map_err(|e| CliError::validation(e.to_string()))
+    Ok(compositors)
 }
 
 /// Render + composite one frame and save it as PNG.
@@ -686,19 +771,25 @@ fn load_compositor(project: &Project, file: &Path) -> Result<Option<Compositor>,
 fn render_one_frame(
     renderer: &Renderer,
     project: &Project,
+    file: &Path,
     assets: &LoadedAssets,
-    compositor: &mut Option<Compositor>,
+    compositor: &mut std::collections::HashMap<usize, Compositor>,
     frame: u64,
     width: u32,
     height: u32,
     output: &Path,
 ) -> Result<(), CliError> {
-    let mut rendered = renderer
-        .render_frame_with_assets(project, assets, frame, width, height)
-        .map_err(|e| CliError::render(e.to_string()))?;
-    if let Some(compositor) = compositor.as_mut() {
-        compositor.apply(&mut rendered.rgba, width, height, project, frame);
-    }
+    let rendered = render_global_frame(
+        renderer,
+        assets,
+        compositor,
+        project,
+        &project_dir(file),
+        frame,
+        width,
+        height,
+    )
+    .map_err(CliError::render)?;
     rendered
         .save_png(output)
         .map_err(|e| CliError::io(e.to_string()))
@@ -875,6 +966,7 @@ fn export_inner(
         render_one_frame(
             &renderer,
             project,
+            file,
             &assets,
             &mut compositor,
             frame,
@@ -1072,6 +1164,7 @@ fn cmd_render_chunk(
         render_one_frame(
             &renderer,
             &project,
+            &file,
             &assets,
             &mut compositor,
             frame,
@@ -1611,6 +1704,11 @@ fn run(cli: Cli) -> Result<(), CliError> {
             width,
             height,
         } => cmd_verify_frames(&dir, expect_count, width, height),
+        Command::Migrate {
+            project,
+            output,
+            dry_run,
+        } => cmd_migrate(&project, output.as_deref(), dry_run),
         Command::Mcp { args } => {
             let code = rm_mcp::run_stdio_from_args(&args);
             if code == 0 {

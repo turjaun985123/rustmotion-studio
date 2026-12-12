@@ -30,8 +30,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rm_compositor::{subtitles, Compositor};
-use rm_core::{LayerKind, Project};
+use rm_compositor::{render_global_frame, subtitles};
+use rm_core::Project;
 use rm_editor_bridge::{Edit, EditorError, EditorSession};
 use rm_render::{LoadedAssets, Renderer};
 use serde::Serialize;
@@ -807,11 +807,32 @@ impl SessionManager {
             "resolution": [project.width, project.height],
             "fps": project.fps,
             "duration_frames": project.duration_frames,
+            "scenes": project.scenes.iter().enumerate().map(|(i, scene)| json!({
+                "index": i, "uid": scene.uid, "id": scene.id, "name": scene.name,
+                "duration_frames": scene.duration_frames,
+                "start_frame": project.scene_starts()[i],
+                "objects": scene.objects.len(),
+                "characters": scene.characters.len(),
+                "actions": scene.actions.len(),
+                "dialogue_lines": scene.dialogue.len(),
+                "layers": scene.layers.len(),
+                "groups": scene.groups.len(),
+            })).collect::<Vec<_>>(),
+            "sequence_transitions": project.sequence_transitions.iter().map(|t| json!({
+                "uid": t.uid, "after_scene": t.after_scene,
+                "kind": format!("{:?}", t.kind),
+                "duration_frames": t.duration_frames,
+            })).collect::<Vec<_>>(),
+            "assets": project.assets.iter().map(|a| json!({
+                "uid": a.uid, "id": a.id, "path": a.path, "sha256": a.sha256,
+            })).collect::<Vec<_>>(),
             "objects": project.objects.iter().map(|o| json!({
-                "id": o.id, "kind": format!("{:?}", o.kind),
+                "uid": o.uid, "id": o.id, "kind": format!("{:?}", o.kind),
+                "visible": o.visible, "locked": o.locked, "parent": o.parent,
             })).collect::<Vec<_>>(),
             "characters": project.characters.iter().map(|c| json!({
-                "id": c.id, "asset": c.asset, "root_motion": c.root_motion,
+                "uid": c.uid, "id": c.id, "asset": c.asset, "root_motion": c.root_motion,
+                "visible": c.visible, "locked": c.locked, "parent": c.parent,
             })).collect::<Vec<_>>(),
             "camera": {
                 "position": [project.camera.position.x, project.camera.position.y, project.camera.position.z],
@@ -858,9 +879,37 @@ impl SessionManager {
                 ));
             }
         }
+        let starts = project.scene_starts();
         Ok(json!({
             "duration_frames": project.duration_frames,
             "fps": project.fps,
+            "scenes": project.scenes.iter().enumerate().map(|(i, scene)| json!({
+                "index": i, "uid": scene.uid, "id": scene.id,
+                "start_frame": starts[i],
+                "duration_frames": scene.duration_frames,
+                "actions": scene.actions.iter().enumerate().map(|(j, a)| json!({
+                    "index": j, "uid": a.uid, "character": a.character, "clip": a.clip,
+                    "start_frame": starts[i] + a.start_frame,
+                    "local_start_frame": a.start_frame,
+                    "end_frame": starts[i] + a.end_frame(),
+                })).collect::<Vec<_>>(),
+                "dialogue": scene.dialogue.iter().enumerate().map(|(j, d)| json!({
+                    "index": j, "uid": d.uid, "character": d.character,
+                    "text": d.text, "language": d.language,
+                    "start_frame": starts[i] + d.start_frame,
+                    "local_start_frame": d.start_frame,
+                    "end_frame": starts[i] + d.end_frame(),
+                })).collect::<Vec<_>>(),
+                "audio_clips": scene.audio_clips.iter().enumerate().map(|(j, c)| json!({
+                    "index": j, "uid": c.uid, "id": c.id,
+                    "start_frame": starts[i] + c.start_frame,
+                })).collect::<Vec<_>>(),
+                "layers": scene.layers.iter().enumerate().map(|(j, l)| json!({
+                    "index": j, "uid": l.uid, "id": l.id,
+                    "start_frame": starts[i] + l.start_frame,
+                    "end_frame": starts[i] + l.end_frame(),
+                })).collect::<Vec<_>>(),
+            })).collect::<Vec<_>>(),
             "actions": project.actions.iter().enumerate().map(|(i, a)| json!({
                 "index": i, "character": a.character, "clip": a.clip,
                 "start_frame": a.start_frame, "end_frame": a.end_frame(),
@@ -994,6 +1043,11 @@ impl SessionManager {
                 .parse::<usize>()
                 .map(|i| i < subtitles::cues_from_project(project).len())
                 .unwrap_or(false),
+            "scene" => project
+                .scenes
+                .iter()
+                .any(|s| s.id == id || s.uid == id),
+            "uid" => project.all_uids().contains(&id.as_str()),
             _ => {
                 return Err(invalid(format!(
                     "unknown selection kind '{kind}' (object|character|layer|action|audio|dialogue|cue)"
@@ -1053,26 +1107,7 @@ impl SessionManager {
 }
 
 fn referenced_assets(project: &Project) -> Vec<String> {
-    let mut assets = Vec::new();
-    for character in &project.characters {
-        assets.push(character.asset.clone());
-    }
-    for clip in &project.audio_clips {
-        assets.push(clip.file.clone());
-    }
-    for line in &project.dialogue {
-        if let Some(audio) = &line.audio {
-            assets.push(audio.clone());
-        }
-    }
-    for layer in &project.layers {
-        if let LayerKind::Image { asset } = &layer.kind {
-            assets.push(asset.clone());
-        }
-    }
-    assets.sort();
-    assets.dedup();
-    assets
+    project.referenced_asset_paths()
 }
 
 fn asset_type(path: &str) -> &'static str {
@@ -1542,26 +1577,18 @@ fn render_one_frame(
         .map_err(|e| StructuredError::new("render_failed", e.to_string()))?;
     let assets = LoadedAssets::load(project, project_dir)
         .map_err(|e| StructuredError::new("asset_error", e.to_string()))?;
-    let mut compositor = if Compositor::has_overlays(project) {
-        Some(
-            Compositor::new(project, project_dir)
-                .map_err(|e| StructuredError::new("asset_error", e.to_string()))?,
-        )
-    } else {
-        None
-    };
-    let mut rendered = renderer
-        .render_frame_with_assets(project, &assets, frame, project.width, project.height)
-        .map_err(|e| StructuredError::new("render_failed", e.to_string()))?;
-    if let Some(compositor) = &mut compositor {
-        compositor.apply(
-            &mut rendered.rgba,
-            rendered.width,
-            rendered.height,
-            project,
-            frame,
-        );
-    }
+    let mut compositors = std::collections::HashMap::new();
+    let rendered = render_global_frame(
+        &renderer,
+        &assets,
+        &mut compositors,
+        project,
+        project_dir,
+        frame,
+        project.width,
+        project.height,
+    )
+    .map_err(|e| StructuredError::new("render_failed", e))?;
     let stddev = luminance_stddev(&rendered.rgba);
     let png = encode_png_bytes(&rendered.rgba, rendered.width, rendered.height)?;
     Ok(json!({
@@ -1621,14 +1648,7 @@ fn render_range_job(
         .map_err(|e| StructuredError::new("render_failed", e.to_string()))?;
     let assets = LoadedAssets::load(project, project_dir)
         .map_err(|e| StructuredError::new("asset_error", e.to_string()))?;
-    let mut compositor = if Compositor::has_overlays(project) {
-        Some(
-            Compositor::new(project, project_dir)
-                .map_err(|e| StructuredError::new("asset_error", e.to_string()))?,
-        )
-    } else {
-        None
-    };
+    let mut compositors = std::collections::HashMap::new();
     let total = end - start;
     let mut files = Vec::new();
     for frame in start..end {
@@ -1642,18 +1662,17 @@ fn render_range_job(
             total,
             &format!("rendering frame {frame}"),
         );
-        let mut rendered = renderer
-            .render_frame_with_assets(project, &assets, frame, project.width, project.height)
-            .map_err(|e| StructuredError::new("render_failed", e.to_string()))?;
-        if let Some(compositor) = &mut compositor {
-            compositor.apply(
-                &mut rendered.rgba,
-                rendered.width,
-                rendered.height,
-                project,
-                frame,
-            );
-        }
+        let rendered = render_global_frame(
+            &renderer,
+            &assets,
+            &mut compositors,
+            project,
+            project_dir,
+            frame,
+            project.width,
+            project.height,
+        )
+        .map_err(|e| StructuredError::new("render_failed", e))?;
         let name = format!("frame_{frame:06}.png");
         rendered
             .save_png(&output.join(&name))
@@ -1764,14 +1783,7 @@ fn export_inner(
         .map_err(|e| StructuredError::new("render_failed", e.to_string()))?;
     let assets = LoadedAssets::load(project, project_dir)
         .map_err(|e| StructuredError::new("asset_error", e.to_string()))?;
-    let mut compositor = if Compositor::has_overlays(project) {
-        Some(
-            Compositor::new(project, project_dir)
-                .map_err(|e| StructuredError::new("asset_error", e.to_string()))?,
-        )
-    } else {
-        None
-    };
+    let mut compositors = std::collections::HashMap::new();
     for frame in 0..total {
         if cancel.load(Ordering::SeqCst) {
             return Err(cancelled_error());
@@ -1783,18 +1795,17 @@ fn export_inner(
             total,
             &format!("rendering frame {frame} of {total}"),
         );
-        let mut rendered = renderer
-            .render_frame_with_assets(project, &assets, frame, project.width, project.height)
-            .map_err(|e| StructuredError::new("render_failed", e.to_string()))?;
-        if let Some(compositor) = &mut compositor {
-            compositor.apply(
-                &mut rendered.rgba,
-                rendered.width,
-                rendered.height,
-                project,
-                frame,
-            );
-        }
+        let rendered = render_global_frame(
+            &renderer,
+            &assets,
+            &mut compositors,
+            project,
+            project_dir,
+            frame,
+            project.width,
+            project.height,
+        )
+        .map_err(|e| StructuredError::new("render_failed", e))?;
         rendered
             .save_png(&frames_dir.join(format!("frame_{frame:06}.png")))
             .map_err(|e| StructuredError::new("export_failed", e.to_string()))?;

@@ -3,6 +3,17 @@ import { bridge, isTauri } from "./bridge";
 import { demoFoxInspect, demoProject } from "./demoProject";
 import { applyEditDemo, History } from "./edits";
 import {
+  hasScenes,
+  projectForScene,
+  sceneAtFrame,
+  sceneCount,
+  sceneStarts,
+  totalDuration,
+  transitionAfter,
+  transitionSpans,
+  type TransitionSpan,
+} from "./scenes";
+import {
   clampMove,
   clampTrim,
   frameToPx,
@@ -28,6 +39,7 @@ type TrackId = "actions" | "camera" | "audio" | "dialogue" | "cues" | "layers" |
 interface TimelineClip {
   track: TrackId;
   index: number;
+  uid?: string;
   start: number;
   duration: number;
   label: string;
@@ -54,13 +66,19 @@ function layerLabel(project: Project, index: number): string {
   return layer.id;
 }
 
-function buildClips(project: Project): TimelineClip[] {
+/**
+ * Clips for one scene's entities, positioned at global frames
+ * (`offset` = the scene's global start) so they line up under
+ * the scene bands. Entity times stay scene-local in the model.
+ */
+function buildClips(project: Project, offset = 0): TimelineClip[] {
   const clips: TimelineClip[] = [];
   project.actions.forEach((a, index) =>
     clips.push({
       track: "actions",
       index,
-      start: a.start_frame,
+      uid: a.uid,
+      start: offset + a.start_frame,
       duration: a.duration_frames,
       label: a.clip,
       sub: a.character,
@@ -73,7 +91,8 @@ function buildClips(project: Project): TimelineClip[] {
     clips.push({
       track: "camera",
       index: 0,
-      start: project.camera_track.start_frame,
+      uid: project.camera_track.uid,
+      start: offset + project.camera_track.start_frame,
       duration: project.camera_track.duration_frames ?? project.duration_frames,
       label: motion,
       sub: "preset (drag planned)",
@@ -85,7 +104,8 @@ function buildClips(project: Project): TimelineClip[] {
     clips.push({
       track: "audio",
       index,
-      start: c.start_frame,
+      uid: c.uid,
+      start: offset + c.start_frame,
       duration: c.duration_frames ?? Math.max(1, project.duration_frames - c.start_frame),
       label: c.id,
       sub: c.file,
@@ -97,7 +117,8 @@ function buildClips(project: Project): TimelineClip[] {
     clips.push({
       track: "dialogue",
       index,
-      start: d.start_frame,
+      uid: d.uid,
+      start: offset + d.start_frame,
       duration: d.duration_frames,
       label: d.text,
       sub: `${d.language}${d.emotion ? ` · ${d.emotion}` : ""}`,
@@ -109,7 +130,8 @@ function buildClips(project: Project): TimelineClip[] {
     clips.push({
       track: "cues",
       index,
-      start: c.start_frame,
+      uid: c.uid,
+      start: offset + c.start_frame,
       duration: Math.max(1, c.end_frame - c.start_frame),
       label: c.text,
       sub: c.language,
@@ -121,7 +143,8 @@ function buildClips(project: Project): TimelineClip[] {
     clips.push({
       track: "layers",
       index,
-      start: l.start_frame,
+      uid: l.uid,
+      start: offset + l.start_frame,
       duration: l.duration_frames,
       label: layerLabel(project, index),
       sub: l.id,
@@ -133,7 +156,8 @@ function buildClips(project: Project): TimelineClip[] {
     clips.push({
       track: "transitions",
       index,
-      start: t.start_frame,
+      uid: t.uid,
+      start: offset + t.start_frame,
       duration: t.duration_frames,
       label: t.kind,
       selection: { kind: "project" },
@@ -219,6 +243,7 @@ export default function App() {
   const [playhead, setPlayhead] = useState(50);
   const [playing, setPlaying] = useState(false);
   const [selection, setSelection] = useState<Selection>({ kind: "dialogue", index: 0 });
+  const [selectedScene, setSelectedScene] = useState(0);
   const [zoom, setZoom] = useState(2.2);
   const [snap, setSnap] = useState(true);
   const [locked, setLocked] = useState<Set<TrackId>>(new Set());
@@ -240,11 +265,49 @@ export default function App() {
   const historyRef = useRef(new History());
   const previewBusy = useRef(false);
 
-  const clips = useMemo(() => buildClips(project), [project]);
+  // Multi-scene (v4): playhead is a global frame; hierarchy,
+  // inspector and timeline tracks show the selected scene's
+  // entities, the viewport shows the playhead's scene. For v3
+  // there is one implicit scene and everything is as before.
+  const totalFrames = totalDuration(project);
+  const starts = useMemo(() => sceneStarts(project), [project]);
+  const count = sceneCount(project);
+  const sceneIndex = Math.max(0, Math.min(selectedScene, count - 1));
+  const viewProject = useMemo(
+    () => projectForScene(project, sceneIndex),
+    [project, sceneIndex],
+  );
+  const atPlayhead = sceneAtFrame(project, playhead);
+  const playheadProject = useMemo(
+    () => projectForScene(project, atPlayhead.sceneIndex),
+    [project, atPlayhead.sceneIndex],
+  );
+  const sceneRows = useMemo(
+    () =>
+      hasScenes(project)
+        ? (project.scenes ?? []).map((scene, index) => ({
+            name: scene.name,
+            duration: scene.duration_frames,
+            start: starts[index] ?? 0,
+          }))
+        : [{ name: "Scene 1", duration: totalFrames, start: 0 }],
+    [project, starts, totalFrames],
+  );
+  const clips = useMemo(
+    () => buildClips(viewProject, starts[sceneIndex] ?? 0),
+    [viewProject, starts, sceneIndex],
+  );
   const tracks = useMemo(() => {
     const order: TrackId[] = ["actions", "camera", "audio", "dialogue", "cues", "layers", "transitions"];
-    return order.filter((t) => t !== "cues" || project.subtitle_cues.length > 0);
-  }, [project]);
+    return order.filter((t) => t !== "cues" || viewProject.subtitle_cues.length > 0);
+  }, [viewProject]);
+
+  // Keep scene selection and playhead inside the sequence after
+  // edits that shrink it (delete scene, undo, open project...).
+  useEffect(() => {
+    if (selectedScene > count - 1) setSelectedScene(count - 1);
+    setPlayhead((f) => Math.max(0, Math.min(f, Math.max(0, totalFrames - 1))));
+  }, [count, totalFrames, selectedScene]);
 
   const adoptState = useCallback((state: SessionState) => {
     setProject(state.project);
@@ -253,7 +316,7 @@ export default function App() {
     setCanRedo(state.can_redo);
     setValidation(state.validation);
     setProjectDir(state.project_dir);
-    setPlayhead((f) => Math.min(f, Math.max(0, state.project.duration_frames - 1)));
+    setPlayhead((f) => Math.min(f, Math.max(0, totalDuration(state.project) - 1)));
   }, []);
 
   const fail = useCallback((e: unknown) => {
@@ -269,6 +332,9 @@ export default function App() {
           const next = applyEditDemo(project, edit);
           historyRef.current.push(project);
           setProject(next);
+          setPlayhead((f) =>
+            Math.max(0, Math.min(f, Math.max(0, totalDuration(next) - 1))),
+          );
           setDirty(true);
           setCanUndo(historyRef.current.canUndo);
           setCanRedo(historyRef.current.canRedo);
@@ -357,10 +423,10 @@ export default function App() {
   useEffect(() => {
     if (!playing) return;
     const timer = setInterval(() => {
-      setPlayhead((f) => (f + 1) % Math.max(1, project.duration_frames));
+      setPlayhead((f) => (f + 1) % Math.max(1, totalFrames));
     }, 1000 / Math.max(1, project.fps));
     return () => clearInterval(timer);
-  }, [playing, project.fps, project.duration_frames]);
+  }, [playing, project.fps, totalFrames]);
 
   useEffect(() => {
     if (tauri && playing) void requestPreview(playhead);
@@ -383,14 +449,14 @@ export default function App() {
         e.preventDefault();
         setPlaying((p) => !p);
       } else if (!typing && e.key === "ArrowRight") {
-        setPlayhead((f) => Math.min(project.duration_frames - 1, f + (e.shiftKey ? 10 : 1)));
+        setPlayhead((f) => Math.min(totalFrames - 1, f + (e.shiftKey ? 10 : 1)));
       } else if (!typing && e.key === "ArrowLeft") {
         setPlayhead((f) => Math.max(0, f - (e.shiftKey ? 10 : 1)));
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo, redo, save, project.duration_frames]);
+  }, [undo, redo, save, totalFrames]);
 
   const openProject = async () => {
     if (!tauri) {
@@ -399,6 +465,7 @@ export default function App() {
     }
     try {
       adoptState(await bridge.openProject(pathInput));
+      setSelectedScene(0);
       setPreviewImg(null);
       setStatus(`Opened ${pathInput}.`);
     } catch (e) {
@@ -410,6 +477,9 @@ export default function App() {
     if (!tauri) {
       historyRef.current.clear();
       setProject(demoProject);
+      setSelectedScene(0);
+      setPlayhead(50);
+      setSelection({ kind: "dialogue", index: 0 });
       setDirty(false);
       setCanUndo(false);
       setCanRedo(false);
@@ -419,6 +489,7 @@ export default function App() {
     try {
       const name = pathInput.split("/").filter(Boolean).pop() ?? "my-film";
       adoptState(await bridge.createProject(pathInput, name));
+      setSelectedScene(0);
       setStatus(`Created ${pathInput}.`);
     } catch (e) {
       fail(e);
@@ -428,7 +499,7 @@ export default function App() {
   const validate = async () => {
     if (!tauri) {
       setStatus(
-        `Demo validation: ${project.actions.length} actions, ${project.dialogue.length} dialogue lines, ${project.layers.length} layers (structural checks run in Rust).`,
+        `Demo validation: ${count} scene(s), selected scene has ${viewProject.actions.length} actions, ${viewProject.dialogue.length} dialogue lines, ${viewProject.layers.length} layers (structural checks run in Rust).`,
       );
       return;
     }
@@ -484,14 +555,59 @@ export default function App() {
     }
   };
 
+  /**
+   * Address an entity edit at the selected scene: wrap it in
+   * byUid (stable entity ID, when the entity has one) or inScene
+   * (scene-local addressing) so it lands in the right scene even
+   * if indices shifted. Scene/project/subtitle-style edits pass
+   * through untouched.
+   */
+  const applyInScene = useCallback(
+    (edit: Edit) => {
+      if (!hasScenes(project)) return apply(edit);
+      const e = edit as { type: string; index?: number; id?: string };
+      const passthrough = [
+        "addScene", "removeScene", "reorderScene", "duplicateScene",
+        "renameScene", "setSceneDuration", "setSequenceTransition",
+        "inScene", "byUid", "setProjectSettings",
+        "setSubtitleStyle",
+      ];
+      if (passthrough.includes(e.type)) return apply(edit);
+      let uid: string | undefined;
+      const lists: Record<string, { uid?: string }[]> = {
+        Action: viewProject.actions,
+        Audio: viewProject.audio_clips,
+        Dialogue: viewProject.dialogue,
+        Cue: viewProject.subtitle_cues,
+        Layer: viewProject.layers,
+      };
+      for (const [suffix, list] of Object.entries(lists)) {
+        if (e.type.endsWith(suffix) && e.index !== undefined) {
+          uid = list[e.index]?.uid;
+        }
+      }
+      if (e.type === "setObjectTransform" || e.type === "setObjectColor") {
+        uid = viewProject.objects.find((o) => o.id === e.id)?.uid;
+      }
+      if (e.type === "setCharacterTransform") {
+        uid = viewProject.characters.find((c) => c.id === e.id)?.uid;
+      }
+      if (uid) return apply({ type: "byUid", uid, edit });
+      return apply({ type: "inScene", scene: sceneIndex, edit });
+    },
+    [apply, project, viewProject, sceneIndex],
+  );
+
   const splitAtPlayhead = () => {
     if (!selection) return;
+    // Clip times are scene-local; the playhead is global.
+    const localFrame = playhead - (starts[sceneIndex] ?? 0);
     if (selection.kind === "action")
-      void apply({ type: "splitAction", index: selection.index, at_frame: playhead });
+      void applyInScene({ type: "splitAction", index: selection.index, at_frame: localFrame });
     else if (selection.kind === "audio")
-      void apply({ type: "splitAudio", index: selection.index, at_frame: playhead });
+      void applyInScene({ type: "splitAudio", index: selection.index, at_frame: localFrame });
     else if (selection.kind === "layer")
-      void apply({ type: "splitLayer", index: selection.index, at_frame: playhead });
+      void applyInScene({ type: "splitLayer", index: selection.index, at_frame: localFrame });
     else setStatus("Split works for action/audio/layer clips; dialogue split is planned.");
   };
   const duplicateSelection = () => {
@@ -504,7 +620,7 @@ export default function App() {
       layer: "duplicateLayer",
     } as const;
     const type = map[selection.kind as keyof typeof map];
-    if (type) void apply({ type, index: selection.index } as Edit);
+    if (type) void applyInScene({ type, index: selection.index } as Edit);
   };
   const deleteSelection = () => {
     if (!selection || !("index" in selection)) return;
@@ -517,9 +633,58 @@ export default function App() {
     } as const;
     const type = map[selection.kind as keyof typeof map];
     if (type) {
-      void apply({ type, index: selection.index } as Edit);
+      void applyInScene({ type, index: selection.index } as Edit);
       setSelection(null);
     }
+  };
+
+  // Scene switcher actions. Selection/playhead updates are
+  // optimistic (computed from the pre-edit layout); if Rust
+  // rejects the edit the status bar shows why and the clamp
+  // effect pulls selection/playhead back into range.
+  const selectScene = (index: number) => {
+    setSelectedScene(index);
+    setPlayhead(starts[index] ?? 0);
+    setSelection({ kind: "scene", index });
+  };
+  const addScene = () => {
+    const duration = Math.max(1, project.fps) * 5;
+    const newIndex = count;
+    const newStart = totalDuration(project);
+    const taken = new Set((project.scenes ?? []).map((scene) => scene.id));
+    let id = `scene-${count + 1}`;
+    for (let n = count + 2; taken.has(id); n += 1) id = `scene-${n}`;
+    void apply({ type: "addScene", id, duration_frames: duration });
+    setSelectedScene(newIndex);
+    setPlayhead(newStart);
+    setSelection({ kind: "scene", index: newIndex });
+  };
+  const duplicateSceneAt = (index: number) => {
+    const row = sceneRows[index];
+    const overlap = transitionAfter(project, index)?.duration_frames ?? 0;
+    void apply({ type: "duplicateScene", index });
+    setSelectedScene(index + 1);
+    setPlayhead(row.start + row.duration - overlap);
+    setSelection({ kind: "scene", index: index + 1 });
+  };
+  const deleteSceneAt = (index: number) => {
+    if (count <= 1) {
+      setStatus("Cannot delete the only scene.");
+      return;
+    }
+    void apply({ type: "removeScene", index });
+    const nextSelected =
+      index < sceneIndex ? sceneIndex - 1 : Math.min(sceneIndex, count - 2);
+    setSelectedScene(nextSelected);
+    setSelection({ kind: "scene", index: nextSelected });
+  };
+  const moveScene = (index: number, direction: -1 | 1) => {
+    const to = index + direction;
+    if (to < 0 || to >= count) return;
+    void apply({ type: "reorderScene", from: index, to });
+    if (index === sceneIndex) setSelectedScene(to);
+    else if (to === sceneIndex) setSelectedScene(index);
+    setSelection({ kind: "scene", index: to });
   };
 
   const startPanelDrag = (
@@ -549,7 +714,8 @@ export default function App() {
           {dirty ? " •" : ""}
           <span className="muted">
             {" "}
-            {project.width}×{project.height} · {project.fps}fps · {project.duration_frames}f
+            {project.width}×{project.height} · {project.fps}fps · {totalFrames}f · v
+            {project.format_version} · {count} scene{count === 1 ? "" : "s"}
           </span>
         </div>
         <input
@@ -584,8 +750,20 @@ export default function App() {
         style={{ gridTemplateColumns: `${leftWidth}px 5px 1fr 5px ${rightWidth}px` }}
       >
         <aside className="sidebar">
+          <ScenePanel
+            rows={sceneRows}
+            selected={sceneIndex}
+            isV4={hasScenes(project)}
+            onSelect={selectScene}
+            onAdd={addScene}
+            onDuplicate={duplicateSceneAt}
+            onDelete={deleteSceneAt}
+            onMove={moveScene}
+          />
           <Hierarchy
-            project={project}
+            project={viewProject}
+            sceneName={sceneRows[sceneIndex]?.name ?? "Scene 1"}
+            groups={project.scenes?.[sceneIndex]?.groups ?? []}
             selection={selection}
             onSelect={setSelection}
             onInspect={(asset) => void inspectAsset(asset)}
@@ -611,7 +789,6 @@ export default function App() {
             <ul className="plain muted">
               <li>Live 3D viewport</li>
               <li>Physics / particles</li>
-              <li>Multi-scene sequencing</li>
               <li>Camera preset drag</li>
             </ul>
           </section>
@@ -625,17 +802,26 @@ export default function App() {
         />
         <main className="center">
           <Viewport
-            project={project}
-            playhead={playhead}
+            project={playheadProject}
+            playhead={atPlayhead.localFrame}
+            globalFrame={playhead}
+            totalFrames={totalFrames}
+            sceneLabel={`Scene ${atPlayhead.sceneIndex + 1}/${count} · ${
+              sceneRows[atPlayhead.sceneIndex]?.name ?? ""
+            }${
+              atPlayhead.transition
+                ? ` → ${sceneRows[atPlayhead.transition.toIndex]?.name ?? ""} ${Math.round(
+                    atPlayhead.transition.progress * 100,
+                  )}%`
+                : ""
+            }`}
             playing={playing}
             previewImg={previewImg}
             adapterName={adapterName}
             tauri={tauri}
             onTogglePlay={() => setPlaying((p) => !p)}
             onStep={(delta) =>
-              setPlayhead((f) =>
-                Math.max(0, Math.min(project.duration_frames - 1, f + delta)),
-              )
+              setPlayhead((f) => Math.max(0, Math.min(totalFrames - 1, f + delta)))
             }
           />
           <section className="exportbar">
@@ -660,7 +846,19 @@ export default function App() {
           }}
         />
         <aside className="inspector">
-          <Inspector project={project} selection={selection} apply={apply} validation={validation} />
+          <Inspector
+            project={viewProject}
+            selection={selection}
+            apply={applyInScene}
+            validation={validation}
+            sceneIndex={sceneIndex}
+            sceneCount={count}
+            sceneName={sceneRows[sceneIndex]?.name ?? "Scene 1"}
+            sceneDuration={viewProject.duration_frames}
+            sceneStart={starts[sceneIndex] ?? 0}
+            totalFrames={totalFrames}
+            isV4={hasScenes(project)}
+          />
         </aside>
       </div>
 
@@ -675,7 +873,20 @@ export default function App() {
       />
       <section className="timeline" style={{ height: timelineHeight }}>
         <Timeline
-          project={project}
+          project={viewProject}
+          totalFrames={totalFrames}
+          clipOffset={starts[sceneIndex] ?? 0}
+          clipLimit={viewProject.duration_frames}
+          sceneBands={
+            hasScenes(project)
+              ? sceneRows.map((row, index) => ({ ...row, index }))
+              : []
+          }
+          selectedScene={sceneIndex}
+          onSelectScene={selectScene}
+          transitions={transitionSpans(project)}
+          playheadLocal={atPlayhead.localFrame}
+          playheadScene={sceneRows[atPlayhead.sceneIndex]?.name ?? ""}
           clips={clips}
           tracks={tracks}
           playhead={playhead}
@@ -690,7 +901,7 @@ export default function App() {
           setHidden={setHidden}
           selection={selection}
           onSelect={setSelection}
-          apply={apply}
+          apply={applyInScene}
           onSplit={splitAtPlayhead}
           onDuplicate={duplicateSelection}
           onDelete={deleteSelection}
@@ -699,7 +910,12 @@ export default function App() {
       <footer className="statusbar">
         <span>{status}</span>
         <span className="muted">
-          frame {playhead} · {frameToTimecode(playhead, project.fps)}
+          frame {playhead} · {frameToTimecode(playhead, project.fps)} · scene{" "}
+          {atPlayhead.sceneIndex + 1}/{count} {sceneRows[atPlayhead.sceneIndex]?.name} ·
+          local {atPlayhead.localFrame}
+          {atPlayhead.transition
+            ? ` · ${atPlayhead.transition.kind} ${Math.round(atPlayhead.transition.progress * 100)}%`
+            : ""}
           {validation ? (validation.valid ? " · valid" : " · INVALID") : ""}
         </span>
       </footer>
@@ -707,8 +923,81 @@ export default function App() {
   );
 }
 
+function ScenePanel(props: {
+  rows: { name: string; duration: number; start: number }[];
+  selected: number;
+  isV4: boolean;
+  onSelect: (index: number) => void;
+  onAdd: () => void;
+  onDuplicate: (index: number) => void;
+  onDelete: (index: number) => void;
+  onMove: (index: number, direction: -1 | 1) => void;
+}) {
+  return (
+    <section className="panel scene-panel">
+      <h3>
+        Scenes
+        <button className="mini scene-add" onClick={props.onAdd} title="Add scene after selected">
+          + Add
+        </button>
+      </h3>
+      <ul className="plain">
+        {props.rows.map((row, index) => (
+          <li key={`${index}-${row.name}`} className="scene-row-wrap">
+            <button
+              className={index === props.selected ? "tree scene-row selected" : "tree scene-row"}
+              onClick={() => props.onSelect(index)}
+              title={`Select scene, move playhead to frame ${row.start}`}
+            >
+              {index + 1}. {row.name}
+              <span className="muted">
+                {" "}
+                {row.duration}f @ {row.start}
+              </span>
+            </button>
+            <span className="scene-actions">
+              <button
+                className="mini"
+                title="Move scene up"
+                disabled={index === 0}
+                onClick={() => props.onMove(index, -1)}
+              >
+                ↑
+              </button>
+              <button
+                className="mini"
+                title="Move scene down"
+                disabled={index === props.rows.length - 1}
+                onClick={() => props.onMove(index, 1)}
+              >
+                ↓
+              </button>
+              <button className="mini" title="Duplicate scene" onClick={() => props.onDuplicate(index)}>
+                dup
+              </button>
+              <button
+                className="mini"
+                title={props.rows.length <= 1 ? "Cannot delete the only scene" : "Delete scene"}
+                disabled={props.rows.length <= 1}
+                onClick={() => props.onDelete(index)}
+              >
+                del
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {!props.isV4 && (
+        <p className="muted scene-note">v3 project — adding a scene upgrades it to v4.</p>
+      )}
+    </section>
+  );
+}
+
 function Hierarchy(props: {
   project: Project;
+  sceneName: string;
+  groups: { uid: string; id: string; visible: boolean; locked: boolean }[];
   selection: Selection;
   onSelect: (s: Selection) => void;
   onInspect: (asset: string) => void;
@@ -726,23 +1015,53 @@ function Hierarchy(props: {
     </li>
   );
   const assets = [
+    ...(project.assets ?? []).map((a) => a.path),
     ...project.characters.map((c) => c.asset),
     ...project.audio_clips.map((c) => c.file),
     ...project.dialogue.flatMap((d) => (d.audio ? [d.audio] : [])),
     ...project.layers.flatMap((l) => ("Image" in l.kind ? [l.kind.Image.asset] : [])),
-  ];
+  ].filter((asset, index, all) => all.indexOf(asset) === index);
   return (
     <>
       <section className="panel">
         <h3>Scene hierarchy</h3>
+        <p className="muted hierarchy-scene">{props.sceneName}</p>
         <h4>Objects</h4>
         <ul className="plain">
-          {project.objects.map((o) => item(o.id, { kind: "object", id: o.id }, o.kind))}
+          {project.objects.map((o) =>
+            item(
+              o.id,
+              { kind: "object", id: o.id },
+              `${o.kind}${o.visible === false ? " · hidden" : ""}${o.locked ? " · locked" : ""}`,
+            ),
+          )}
         </ul>
         <h4>Characters</h4>
         <ul className="plain">
-          {project.characters.map((c) => item(c.id, { kind: "character", id: c.id }, c.asset))}
+          {project.characters.map((c) =>
+            item(
+              c.id,
+              { kind: "character", id: c.id },
+              `${c.asset}${c.visible === false ? " · hidden" : ""}${c.locked ? " · locked" : ""}`,
+            ),
+          )}
         </ul>
+        {props.groups.length > 0 && (
+          <>
+            <h4>Groups</h4>
+            <ul className="plain">
+              {props.groups.map((g) => (
+                <li key={g.uid} className="tree group-row">
+                  {g.id}
+                  <span className="muted">
+                    {g.visible ? "" : " hidden"}
+                    {g.locked ? " locked" : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
         <h4>Layers</h4>
         <ul className="plain">
           {project.layers.map((l, index) => item(l.id, { kind: "layer", index }))}
@@ -778,7 +1097,11 @@ function Hierarchy(props: {
 
 function Viewport(props: {
   project: Project;
+  /** Scene-local frame within `project` (the playhead's scene). */
   playhead: number;
+  globalFrame: number;
+  totalFrames: number;
+  sceneLabel: string;
   playing: boolean;
   previewImg: string | null;
   adapterName: string;
@@ -816,7 +1139,7 @@ function Viewport(props: {
     <section className="viewport-wrap">
       <div className="viewport">
         {props.previewImg ? (
-          <img src={props.previewImg} alt={`Rendered frame ${playhead}`} />
+          <img src={props.previewImg} alt={`Rendered frame ${props.globalFrame}`} />
         ) : (
           <div className="schematic" aria-label="Schematic demo preview">
             <div className="sky" />
@@ -849,14 +1172,15 @@ function Viewport(props: {
             )}
             <div className="vp-badge">
               {props.tauri ? "Press Preview frame for a real render" : "Demo schematic preview"}
+              {` · ${props.sceneLabel}`}
               {activeAction ? ` · ${activeAction.clip}` : ""}
               {orbit ? ` · orbit ${angle.toFixed(0)}°` : ""}
             </div>
           </div>
         )}
         <div className="vp-frame">
-          frame {playhead} / {project.duration_frames - 1} ·{" "}
-          {frameToTimecode(playhead, project.fps)}
+          frame {props.globalFrame} / {props.totalFrames - 1} · local {playhead} ·{" "}
+          {frameToTimecode(props.globalFrame, project.fps)}
           {props.adapterName ? ` · ${props.adapterName}` : ""}
         </div>
       </div>
@@ -908,12 +1232,52 @@ function Inspector(props: {
   selection: Selection;
   apply: (edit: Edit) => Promise<void>;
   validation: ValidationReport | null;
+  sceneIndex: number;
+  sceneCount: number;
+  sceneName: string;
+  sceneDuration: number;
+  sceneStart: number;
+  totalFrames: number;
+  isV4: boolean;
 }) {
   const { project, selection, apply } = props;
   let body: ReactNode = <p className="muted">Select a clip or scene item.</p>;
   let title = "Inspector";
 
-  if (selection?.kind === "action" && project.actions[selection.index]) {
+  if (selection?.kind === "scene") {
+    title = `Scene ${props.sceneIndex + 1}/${props.sceneCount}`;
+    body = (
+      <>
+        <TextField
+          label="name"
+          value={props.sceneName}
+          onCommit={(name) =>
+            void apply({ type: "renameScene", index: props.sceneIndex, name })
+          }
+        />
+        <NumField
+          label="duration frames"
+          value={props.sceneDuration}
+          onCommit={(v) =>
+            void apply({
+              type: "setSceneDuration",
+              index: props.sceneIndex,
+              duration_frames: Math.max(1, Math.round(v)),
+            })
+          }
+        />
+        <p className="muted">
+          global start frame {props.sceneStart} · sequence total {props.totalFrames}f ·{" "}
+          {project.objects.length} objects · {project.characters.length} characters ·{" "}
+          {project.dialogue.length} dialogue lines
+        </p>
+        <p className="muted">
+          Add / duplicate / delete / reorder scenes in the Scenes panel. Hierarchy,
+          inspector and timeline tracks show this scene.
+        </p>
+      </>
+    );
+  } else if (selection?.kind === "action" && project.actions[selection.index]) {
     const a = project.actions[selection.index];
     const index = selection.index;
     title = `Action · ${a.clip}`;
@@ -1143,7 +1507,7 @@ function Inspector(props: {
         width: patch.width ?? project.width,
         height: patch.height ?? project.height,
         fps: patch.fps ?? project.fps,
-        duration_frames: patch.duration_frames ?? project.duration_frames,
+        duration_frames: patch.duration_frames ?? props.totalFrames,
       });
     body = (
       <>
@@ -1151,7 +1515,14 @@ function Inspector(props: {
         <NumField label="width" value={project.width} onCommit={(v) => settings({ width: Math.round(v) })} />
         <NumField label="height" value={project.height} onCommit={(v) => settings({ height: Math.round(v) })} />
         <NumField label="fps" value={project.fps} onCommit={(v) => settings({ fps: Math.round(v) })} />
-        <NumField label="duration frames" value={project.duration_frames} onCommit={(v) => settings({ duration_frames: Math.round(v) })} />
+        {props.isV4 ? (
+          <p className="muted">
+            duration {props.totalFrames}f (derived from {props.sceneCount} scene
+            {props.sceneCount === 1 ? "" : "s"} minus transition overlaps)
+          </p>
+        ) : (
+          <NumField label="duration frames" value={project.duration_frames} onCommit={(v) => settings({ duration_frames: Math.round(v) })} />
+        )}
         <p className="muted">format v{project.format_version}</p>
         {props.validation && (
           <div>
@@ -1176,7 +1547,19 @@ function Inspector(props: {
 }
 
 function Timeline(props: {
+  /** Selected scene as a Project view (entity times scene-local). */
   project: Project;
+  totalFrames: number;
+  /** Global start of the selected scene; clips are pre-offset. */
+  clipOffset: number;
+  /** Selected scene duration: clip drag/trim limit in local frames. */
+  clipLimit: number;
+  sceneBands: { name: string; duration: number; start: number; index: number }[];
+  selectedScene: number;
+  onSelectScene: (index: number) => void;
+  transitions: TransitionSpan[];
+  playheadLocal: number;
+  playheadScene: string;
   clips: TimelineClip[];
   tracks: TrackId[];
   playhead: number;
@@ -1198,21 +1581,26 @@ function Timeline(props: {
 }) {
   const { project, zoom } = props;
   const [drag, setDrag] = useState<{ clip: TimelineClip; span: ClipSpan } | null>(null);
-  const laneWidth = Math.max(600, frameToPx(project.duration_frames, zoom) + 80);
+  const laneWidth = Math.max(600, frameToPx(props.totalFrames, zoom) + 80);
   const step = rulerStep(zoom, project.fps);
   const ticks: number[] = [];
-  for (let f = 0; f <= project.duration_frames; f += step) ticks.push(f);
+  for (let f = 0; f <= props.totalFrames; f += step) ticks.push(f);
 
   const snapCandidates = (exclude?: TimelineClip) => [
     props.playhead,
-    ...gridCandidates(project.duration_frames, project.fps),
+    ...gridCandidates(props.totalFrames, project.fps),
+    ...props.sceneBands.flatMap((b) => [b.start, b.start + b.duration]),
     ...props.clips
       .filter((c) => c !== exclude)
       .flatMap((c) => [c.start, c.start + c.duration]),
   ];
 
-  const commitSpan = (clip: TimelineClip, span: ClipSpan, mode: "move" | "trim") => {
+  const commitSpan = (clip: TimelineClip, globalSpan: ClipSpan, mode: "move" | "trim") => {
     const index = clip.index;
+    const span: ClipSpan = {
+      start: globalSpan.start - props.clipOffset,
+      duration: globalSpan.duration,
+    };
     if (clip.track === "actions")
       void props.apply(
         mode === "move"
@@ -1255,17 +1643,30 @@ function Timeline(props: {
       offsetX < 8 ? "left" : offsetX > rect.width - 8 ? "right" : "move";
     const startX = e.clientX;
     const orig: ClipSpan = { start: clip.start, duration: clip.duration };
+    // Clamp in scene-local frames so a clip cannot leave its
+    // scene; snap candidates and display stay global.
+    const origLocal: ClipSpan = {
+      start: orig.start - props.clipOffset,
+      duration: orig.duration,
+    };
     let current = orig;
     const move = (ev: PointerEvent) => {
       const delta = pxToFrame(ev.clientX - startX, zoom);
       if (mode === "move") {
         const snapped = snapFrame(orig.start + delta, snapCandidates(clip), 4, props.snap);
-        current = clampMove(orig, snapped, project.duration_frames);
+        const local = clampMove(origLocal, snapped - props.clipOffset, props.clipLimit);
+        current = { start: local.start + props.clipOffset, duration: local.duration };
       } else {
         const edgeFrame =
           mode === "left" ? orig.start + delta : orig.start + orig.duration + delta;
         const snapped = snapFrame(edgeFrame, snapCandidates(clip), 4, props.snap);
-        current = clampTrim(orig, mode, snapped, project.duration_frames);
+        const local = clampTrim(
+          origLocal,
+          mode,
+          snapped - props.clipOffset,
+          props.clipLimit,
+        );
+        current = { start: local.start + props.clipOffset, duration: local.duration };
       }
       setDrag({ clip, span: current });
     };
@@ -1284,7 +1685,7 @@ function Timeline(props: {
   const scrub = (e: ReactPointerEvent) => {
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const toFrame = (clientX: number) =>
-      Math.max(0, Math.min(project.duration_frames - 1, pxToFrame(clientX - rect.left, zoom)));
+      Math.max(0, Math.min(props.totalFrames - 1, pxToFrame(clientX - rect.left, zoom)));
     props.setPlayhead(toFrame(e.clientX));
     const move = (ev: PointerEvent) => props.setPlayhead(toFrame(ev.clientX));
     const up = () => {
@@ -1335,12 +1736,15 @@ function Timeline(props: {
           />
         </label>
         <span className="muted">
-          drag clip to move · drag edges to trim · click ruler to scrub
+          frame {props.playhead} global · local {props.playheadLocal} in{" "}
+          {props.playheadScene} · drag clip to move · drag edges to trim · click ruler
+          to scrub
         </span>
       </div>
       <div className="timeline-body">
         <div className="track-labels">
           <div className="ruler-label">frame / time</div>
+          {props.sceneBands.length > 0 && <div className="scenes-label">Scenes</div>}
           {props.tracks.map((track) => (
             <div
               className="track-label"
@@ -1374,6 +1778,28 @@ function Timeline(props: {
                 </span>
               ))}
             </div>
+            {props.sceneBands.length > 0 && (
+              <div className="scene-band-row">
+                {props.sceneBands.map((band) => (
+                  <button
+                    key={band.index}
+                    className={
+                      band.index === props.selectedScene
+                        ? "scene-band selected"
+                        : "scene-band"
+                    }
+                    style={{
+                      left: frameToPx(band.start, zoom),
+                      width: Math.max(24, frameToPx(band.duration, zoom)),
+                    }}
+                    title={`${band.name} · ${band.start}..${band.start + band.duration}`}
+                    onClick={() => props.onSelectScene(band.index)}
+                  >
+                    {band.index + 1}. {band.name}
+                  </button>
+                ))}
+              </div>
+            )}
             {props.tracks.map((track) => (
               <div
                 className={`lane lane-${track}`}
@@ -1397,7 +1823,7 @@ function Timeline(props: {
                             left: frameToPx(span.start, zoom),
                             width: Math.max(10, frameToPx(span.duration, zoom)),
                           }}
-                          title={`${clip.label} · ${span.start}..${span.start + span.duration}`}
+                          title={`${clip.label} · global ${span.start}..${span.start + span.duration} · local ${span.start - props.clipOffset}..${span.start - props.clipOffset + span.duration}`}
                           onPointerDown={(e) => startClipDrag(e, clip)}
                         >
                           <span className="clip-label">{clip.label}</span>
@@ -1406,6 +1832,27 @@ function Timeline(props: {
                       );
                     })}
               </div>
+            ))}
+            {props.transitions.map((t) => (
+              <div
+                key={`transition-${t.fromIndex}`}
+                className="transition-shade"
+                style={{
+                  left: frameToPx(t.start, zoom),
+                  width: Math.max(2, frameToPx(t.duration, zoom)),
+                }}
+                title={`${t.kind} overlap · ${t.start}..${t.end}`}
+              >
+                <span>{t.kind}</span>
+              </div>
+            ))}
+            {props.sceneBands.slice(1).map((band) => (
+              <div
+                key={`boundary-${band.index}`}
+                className="scene-boundary"
+                style={{ left: frameToPx(band.start, zoom) }}
+                title={`Scene ${band.index + 1} starts at ${band.start}`}
+              />
             ))}
             <div className="playhead" style={{ left: frameToPx(props.playhead, zoom) }} />
           </div>

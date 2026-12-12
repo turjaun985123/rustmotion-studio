@@ -159,25 +159,52 @@ impl LoadedAssets {
     /// and unknown clips are errors here, not at frame 500.
     pub fn load(project: &Project, project_dir: &Path) -> Result<LoadedAssets, RenderError> {
         let mut models = HashMap::new();
-        for character in &project.characters {
-            let path = rm_core::resolve_asset_path(project_dir, &character.asset)
-                .map_err(|e| RenderError::Asset(e.to_string()))?;
-            let model = Model::load(&path).map_err(|e| {
-                RenderError::Asset(format!(
-                    "character '{}' asset {}: {e}",
-                    character.id,
-                    path.display()
-                ))
-            })?;
-            let actions: Vec<_> = project
-                .actions
-                .iter()
-                .filter(|a| a.character == character.id)
-                .cloned()
-                .collect();
-            rm_character::validate_actions(&model, &actions)
-                .map_err(|e| RenderError::Asset(e.to_string()))?;
-            models.insert(character.id.clone(), model);
+        // Multi-scene: load every scene's characters. Models are
+        // keyed by character id; the same id must reference the
+        // same asset in every scene (validated here, not silently
+        // overwritten).
+        let mut seen_assets: HashMap<String, String> = HashMap::new();
+        let scene_projects: Vec<Project> = if project.is_multi_scene() {
+            (0..project.scenes.len())
+                .map(|i| project.materialize_scene(i))
+                .collect()
+        } else {
+            vec![project.clone()]
+        };
+        for scene_project in &scene_projects {
+            for character in &scene_project.characters {
+                if let Some(previous) = seen_assets.get(&character.id) {
+                    if previous != &character.asset {
+                        return Err(RenderError::Asset(format!(
+                        "character '{}' references different assets across scenes ('{}' vs '{}');                          use distinct character ids per asset",
+                        character.id, previous, character.asset
+                    )));
+                    }
+                    continue;
+                }
+                seen_assets.insert(character.id.clone(), character.asset.clone());
+                let path = rm_core::resolve_asset_path(project_dir, &character.asset)
+                    .map_err(|e| RenderError::Asset(e.to_string()))?;
+                let model = Model::load(&path).map_err(|e| {
+                    RenderError::Asset(format!(
+                        "character '{}' asset {}: {e}",
+                        character.id,
+                        path.display()
+                    ))
+                })?;
+                // Validate clips from every scene using this character.
+                for other in &scene_projects {
+                    let actions: Vec<_> = other
+                        .actions
+                        .iter()
+                        .filter(|a| a.character == character.id)
+                        .cloned()
+                        .collect();
+                    rm_character::validate_actions(&model, &actions)
+                        .map_err(|e| RenderError::Asset(e.to_string()))?;
+                }
+                models.insert(character.id.clone(), model);
+            }
         }
         Ok(LoadedAssets { models })
     }
@@ -526,6 +553,9 @@ impl Renderer {
     ) -> Result<Vec<DrawItem>, RenderError> {
         let mut items = Vec::new();
         for object in &project.objects {
+            if !project.entity_visible(object.visible, object.parent.as_deref()) {
+                continue;
+            }
             let transform = project.evaluated_transform(object, frame);
             let mesh = primitive(object.kind);
             let base = object.material.base_color;
@@ -544,6 +574,9 @@ impl Renderer {
             });
         }
         for character in &project.characters {
+            if !project.entity_visible(character.visible, character.parent.as_deref()) {
+                continue;
+            }
             let model = assets.model(&character.id).ok_or_else(|| {
                 RenderError::Asset(format!(
                     "character '{}' asset not loaded; use LoadedAssets::load",
@@ -557,11 +590,9 @@ impl Renderer {
                 .cloned()
                 .collect();
             let pose = model.evaluate_actions(&actions, frame, project.fps, character.root_motion);
-            let placement = Mat4::from_transform(
-                character.transform.position,
-                character.transform.rotation_euler_deg,
-                character.transform.scale,
-            );
+            let world = project.world_transform(character.transform, character.parent.as_deref());
+            let placement =
+                Mat4::from_transform(world.position, world.rotation_euler_deg, world.scale);
             for primitive in model.skin(&pose) {
                 let material = primitive
                     .material

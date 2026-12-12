@@ -3007,6 +3007,7 @@ dependencies = [
  "image",
  "rm-animation",
  "rm-core",
+ "rm-render",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -3020,6 +3021,7 @@ dependencies = [
  "rm-animation",
  "ron",
  "serde",
+ "sha2",
  "thiserror 2.0.21",
 ]
 

@@ -4,6 +4,14 @@ import type { Edit, InspectReport, PreviewFrame, SessionState } from "./types";
 // goes through invoke() to rm-editor-bridge in Rust. In a plain
 // browser there is no bridge: App runs demo mode with bundled
 // data and the in-memory edit implementation in edits.ts.
+//
+// Format v4 (no bridge API change): SessionState.project may
+// carry `scenes`, `sequence_transitions` (after_scene = index)
+// and `assets`; entities carry `uid` (plus visible/locked/parent
+// on objects/characters, groups inside scenes). apply_edit
+// accepts the scene Edit variants plus inScene/byUid wrappers
+// for entity edits; preview/export frames are global sequence
+// frames. edits.ts mirrors the Rust semantics for demo mode.
 
 export function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;

@@ -12,3 +12,4 @@ rm-animation = { path = "../rm-animation" }
 serde.workspace = true
 ron.workspace = true
 thiserror.workspace = true
+sha2.workspace = true

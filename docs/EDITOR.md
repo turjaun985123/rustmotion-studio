@@ -75,6 +75,19 @@ push, so layout regressions are caught without a display.
 - Asset inspect for GLB files (joints, clips, meshes) in the
   sidebar.
 
+## Multi-scene projects (format v4)
+
+The Scenes panel lists the sequence with each scene's duration
+and global start frame; add / duplicate / delete / reorder act
+on the sequence, and the scene inspector renames and resizes.
+The timeline shows scene name bands, boundary markers and
+hatched transition-overlap shading; clips sit at global frames
+and drag/trim clamp inside their scene. Hierarchy, inspector
+and tracks show the selected scene; the viewport renders the
+playhead's global frame (including cross-scene blends). Entity
+edits are addressed by stable uid where available, otherwise
+scene-locally. Undo/redo cover scene edits like any other edit.
+
 ## Planned (marked in the UI)
 
 - Live embedded 3D viewport — Phase 4 is rendered-frame preview
@@ -82,7 +95,7 @@ push, so layout regressions are caught without a display.
   is the user's to judge on their PC.
 - Camera preset (orbit/dolly/follow) drag editing; static camera
   fields edit today.
-- Dialogue split; multi-scene sequencing; physics/particles.
+- Dialogue split; physics/particles.
 - Save-as does not copy asset files to the new directory yet —
   the validation report flags missing assets there.
 

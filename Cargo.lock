@@ -1148,6 +1148,7 @@ dependencies = [
  "image",
  "rm-animation",
  "rm-core",
+ "rm-render",
  "serde",
  "serde_json",
  "swash",
@@ -1162,6 +1163,7 @@ dependencies = [
  "rm-animation",
  "ron",
  "serde",
+ "sha2",
  "thiserror",
 ]
 
