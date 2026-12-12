@@ -743,7 +743,7 @@ fn cmd_render(
     let sequential = if parallel > 1 {
         start..start
     } else {
-        start..=end + 1
+        start..end + 1
     };
     for frame in sequential {
         let name = format!("frame_{frame:06}.png");
