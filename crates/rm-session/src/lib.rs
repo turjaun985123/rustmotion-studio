@@ -717,8 +717,8 @@ impl SessionManager {
     fn cmd_project_state(&mut self, session_id: &str, args: &Value) -> SessionResult<Value> {
         self.require("read")?;
         let full = arg_str_opt(args, "mode") == Some("full");
-        let session = self.session_mut(session_id);
-        self.state_json(session, full)
+        self.session_mut(session_id);
+        self.state_json_for(session_id, full)
     }
 
     fn cmd_project_validate(&mut self, session_id: &str) -> SessionResult<Value> {
@@ -1108,8 +1108,8 @@ impl SessionManager {
         };
         let (mime, text) = match base {
             "rustmotion://session/state" => {
-                let session = self.session_mut(&session_id);
-                let value = self.state_json(session, false)?;
+                self.session_mut(&session_id);
+                let value = self.state_json_for(&session_id, false)?;
                 ("application/json", value.to_string())
             }
             "rustmotion://project/ron" => {
