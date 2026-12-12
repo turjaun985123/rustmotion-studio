@@ -27,7 +27,7 @@ use crate::{
     ScriptError, ScriptHost, ScriptResult, ScriptRun, Span, Value,
 };
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Instant;
 
 /// Bytecode format version (RM-1132). Bump on any instruction
@@ -91,14 +91,14 @@ pub struct Chunk {
     pub functions: Vec<FunctionTemplate>,
     /// Original AST body, retained so the reference interpreter
     /// can execute VM-created closures identically.
-    pub body: Rc<Vec<Stmt>>,
+    pub body: Arc<Vec<Stmt>>,
     pub doc: Option<String>,
     pub bytecode_version: u32,
 }
 
 #[derive(Debug)]
 pub struct FunctionTemplate {
-    pub chunk: Rc<Chunk>,
+    pub chunk: Arc<Chunk>,
 }
 
 #[derive(Debug, Clone)]
@@ -173,15 +173,15 @@ pub enum PathSegKind {
 }
 
 /// Compile a parsed program to the top-level chunk (RM-1101).
-pub fn compile_program(program: &Program) -> Rc<Chunk> {
+pub fn compile_program(program: &Program) -> Arc<Chunk> {
     let mut compiler = Compiler::new();
     compiler.compile_stmts(&program.stmts);
-    Rc::new(compiler.finish("<main>", Vec::new(), Rc::new(Vec::new()), None))
+    Arc::new(compiler.finish("<main>", Vec::new(), Arc::new(Vec::new()), None))
 }
 
 /// Compile RMScript source to bytecode without running it.
 /// Returns the chunk; use `disassemble` for a readable listing.
-pub fn compile(source: &str) -> ScriptResult<Rc<Chunk>> {
+pub fn compile(source: &str) -> ScriptResult<Arc<Chunk>> {
     let program = crate::parser::parse(source).map_err(|e| e.with_snippet(source))?;
     Ok(compile_program(&program))
 }
@@ -244,7 +244,7 @@ impl Compiler {
         self,
         name: &str,
         params: Vec<String>,
-        body: Rc<Vec<Stmt>>,
+        body: Arc<Vec<Stmt>>,
         doc: Option<String>,
     ) -> Chunk {
         Chunk {
@@ -295,12 +295,12 @@ impl Compiler {
         &mut self,
         name: &str,
         params: &[String],
-        body: &Rc<Vec<Stmt>>,
+        body: &Arc<Vec<Stmt>>,
         doc: Option<String>,
     ) -> usize {
         let mut inner = Compiler::new();
         inner.compile_stmts(body);
-        let chunk = Rc::new(inner.finish(name, params.to_vec(), body.clone(), doc));
+        let chunk = Arc::new(inner.finish(name, params.to_vec(), body.clone(), doc));
         self.functions.push(FunctionTemplate { chunk });
         self.functions.len() - 1
     }
@@ -700,7 +700,7 @@ pub enum StepKind {
 }
 
 struct Frame {
-    chunk: Rc<Chunk>,
+    chunk: Arc<Chunk>,
     ip: usize,
     env: Env,
     stack: Vec<Value>,
@@ -776,7 +776,7 @@ impl Vm {
     /// Push the main chunk and run to completion.
     pub fn run_main(
         &mut self,
-        chunk: Rc<Chunk>,
+        chunk: Arc<Chunk>,
         host: &mut dyn ScriptHost,
     ) -> ScriptResult<ScriptRun> {
         self.push_frame(chunk, seeded_env(), Span::new(0, 0, 1, 1), None);
@@ -790,7 +790,7 @@ impl Vm {
     /// bindings persist across inputs). Returns the scope back.
     pub fn run_with_globals(
         &mut self,
-        chunk: Rc<Chunk>,
+        chunk: Arc<Chunk>,
         globals: BTreeMap<String, Value>,
         host: &mut dyn ScriptHost,
     ) -> ScriptResult<(ScriptRun, BTreeMap<String, Value>)> {
@@ -805,7 +805,7 @@ impl Vm {
     }
 
     /// Push the main chunk without running (debugger).
-    pub fn push_main(&mut self, chunk: Rc<Chunk>) {
+    pub fn push_main(&mut self, chunk: Arc<Chunk>) {
         self.push_frame(chunk, seeded_env(), Span::new(0, 0, 1, 1), None);
     }
 
@@ -821,7 +821,7 @@ impl Vm {
     /// discarded so inspection has no side effects.
     pub fn eval_watch(
         &mut self,
-        chunk: Rc<Chunk>,
+        chunk: Arc<Chunk>,
         host: &mut dyn ScriptHost,
     ) -> ScriptResult<Value> {
         let env = self
@@ -867,7 +867,7 @@ impl Vm {
         }
     }
 
-    fn push_frame(&mut self, chunk: Rc<Chunk>, env: Env, call_span: Span, module: Option<String>) {
+    fn push_frame(&mut self, chunk: Arc<Chunk>, env: Env, call_span: Span, module: Option<String>) {
         self.frames.push(Frame {
             chunk,
             ip: 0,
@@ -1311,7 +1311,7 @@ impl Vm {
                 let frame = self.frames.last().expect("frame");
                 let chunk = frame.chunk.functions[template].chunk.clone();
                 let captured = capture_env(&frame.env);
-                let function = Value::Function(Rc::new(Function {
+                let function = Value::Function(Arc::new(Function {
                     name: chunk.name.clone(),
                     params: chunk.params.clone(),
                     body: chunk.body.clone(),
@@ -1455,7 +1455,7 @@ impl Vm {
 
     fn push_call_frame(
         &mut self,
-        function: &Rc<Function>,
+        function: &Arc<Function>,
         args: Vec<Value>,
         span: Span,
     ) -> ScriptResult<()> {
@@ -1491,7 +1491,7 @@ impl Vm {
                 // Interpreter-created closure: compile its body.
                 let mut compiler = Compiler::new();
                 compiler.compile_stmts(&function.body);
-                Rc::new(compiler.finish(
+                Arc::new(compiler.finish(
                     &function.name,
                     function.params.clone(),
                     function.body.clone(),
@@ -1617,7 +1617,7 @@ impl Vm {
         };
         self.import_stack.push(name.to_string());
         self.import_pending = true;
-        self.push_frame(Rc::new(named), seeded_env(), span, Some(name.to_string()));
+        self.push_frame(Arc::new(named), seeded_env(), span, Some(name.to_string()));
         Ok(Value::Null)
     }
 }

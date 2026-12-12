@@ -29,7 +29,7 @@ mod vm;
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::rc::Rc;
+use std::sync::Arc;
 
 pub use analysis::{
     builtin_doc, completions, definition, diagnostics, document_symbols, hover, references,
@@ -179,7 +179,7 @@ pub enum Value {
     Angle(f64),
     List(Vec<Value>),
     Record(BTreeMap<String, Value>),
-    Function(Rc<Function>),
+    Function(Arc<Function>),
     Builtin(&'static str),
 }
 
@@ -187,14 +187,14 @@ pub enum Value {
 pub struct Function {
     pub name: String,
     pub params: Vec<String>,
-    pub body: Rc<Vec<parser::Stmt>>,
+    pub body: Arc<Vec<parser::Stmt>>,
     pub captured: Vec<(String, Value)>,
     pub doc: Option<String>,
     /// Compiled bytecode when created by the VM (Wave 8). The
     /// AST body is always retained so the reference interpreter
     /// can execute the same value; both engines are
     /// differential-tested for identical semantics.
-    pub chunk: Option<Rc<vm::Chunk>>,
+    pub chunk: Option<Arc<vm::Chunk>>,
 }
 
 impl Value {

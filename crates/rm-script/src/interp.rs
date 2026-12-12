@@ -11,7 +11,7 @@ use crate::{
     ScriptError, ScriptHost, ScriptResult, ScriptRun, Span, Value,
 };
 use std::collections::BTreeMap;
-use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Instant;
 
 pub struct Interpreter<'h> {
@@ -231,7 +231,7 @@ impl<'h> Interpreter<'h> {
                 doc,
             } => {
                 let captured = capture_env(env);
-                let function = Value::Function(Rc::new(Function {
+                let function = Value::Function(Arc::new(Function {
                     name: name.clone(),
                     params: params.clone(),
                     body: body.clone(),
@@ -459,7 +459,7 @@ impl<'h> Interpreter<'h> {
                 let index = self.eval(index, env)?;
                 index_access(&value, &index, expr.span)
             }
-            ExprKind::Lambda { params, body } => Ok(Value::Function(Rc::new(Function {
+            ExprKind::Lambda { params, body } => Ok(Value::Function(Arc::new(Function {
                 name: "<lambda>".to_string(),
                 params: params.clone(),
                 body: body.clone(),

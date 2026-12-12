@@ -45,7 +45,7 @@ pub struct DebugState {
 
 pub struct DebugSession {
     vm: Vm,
-    host: Box<dyn ScriptHost>,
+    host: Box<dyn ScriptHost + Send>,
     source: String,
     breakpoints: BTreeSet<u32>,
     status: String,
@@ -59,7 +59,7 @@ impl DebugSession {
     /// Compile `source` and pause before its first instruction.
     pub fn start(
         source: &str,
-        host: Box<dyn ScriptHost>,
+        host: Box<dyn ScriptHost + Send>,
         options: &Options,
         breakpoints: &[u32],
     ) -> ScriptResult<DebugSession> {

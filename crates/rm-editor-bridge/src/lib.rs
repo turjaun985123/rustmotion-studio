@@ -797,7 +797,7 @@ impl EditorSession {
     /// project, for debugger/REPL sessions (Wave 8). Queries
     /// see the snapshot taken here; collected edits apply
     /// through `apply_script_edits` when the caller decides.
-    pub fn script_host(&self) -> Box<dyn rm_script::ScriptHost> {
+    pub fn script_host(&self) -> Box<dyn rm_script::ScriptHost + Send> {
         Box::new(BridgeScriptHost {
             project: self.project.clone(),
             validation: self.validation.clone(),

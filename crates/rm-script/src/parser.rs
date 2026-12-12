@@ -5,7 +5,7 @@
 
 use crate::lexer::{Lexer, StrPart, Token, TokenKind};
 use crate::{ErrorKind, ScriptError, ScriptResult, Span};
-use std::rc::Rc;
+use std::sync::Arc;
 
 #[derive(Debug)]
 pub struct Program {
@@ -40,7 +40,7 @@ pub enum StmtKind {
     FnDecl {
         name: String,
         params: Vec<String>,
-        body: Rc<Vec<Stmt>>,
+        body: Arc<Vec<Stmt>>,
         doc: Option<String>,
     },
     If {
@@ -105,7 +105,7 @@ pub enum ExprKind {
     Index(Box<Expr>, Box<Expr>),
     Lambda {
         params: Vec<String>,
-        body: Rc<Vec<Stmt>>,
+        body: Arc<Vec<Stmt>>,
     },
 }
 
@@ -299,7 +299,7 @@ impl Parser {
                     self.bump();
                     let name = self.parse_ident("function name")?;
                     let params = self.parse_params()?;
-                    let body = Rc::new(self.parse_block()?);
+                    let body = Arc::new(self.parse_block()?);
                     let doc = self.pending_doc.take();
                     StmtKind::FnDecl {
                         name,
@@ -775,7 +775,7 @@ impl Parser {
             }
             TokenKind::Fn => {
                 let params = self.parse_params()?;
-                let body = Rc::new(self.parse_block()?);
+                let body = Arc::new(self.parse_block()?);
                 ExprKind::Lambda { params, body }
             }
             other => {
