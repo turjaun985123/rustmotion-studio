@@ -1866,7 +1866,18 @@ fn export_inner(
         subtitles_srt: srt_path,
         output: output.to_path_buf(),
         quality,
+        codec,
+        loudnorm,
+        chapters: project
+            .chapters()
+            .into_iter()
+            .map(|(start_seconds, title)| rm_encoding::Chapter {
+                start_seconds,
+                title,
+            })
+            .collect(),
         threads: 4,
+        ..Default::default()
     })
     .map_err(|e| StructuredError::new("export_failed", e.to_string()))?;
     set_job(state, "validate", total, total, "validating MP4");
