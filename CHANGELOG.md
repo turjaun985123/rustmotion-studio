@@ -6,6 +6,82 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The 10,000-item program (`PROGRAM_STATUS.md`): six waves on top
+of 0.1.0, each closed only on a green GitHub Actions run with
+the counts recorded in `docs/dashboard/trend.json`. CI proof is
+Mesa llvmpipe software Vulkan unless stated otherwise;
+real-GPU rendering and real-display editor interaction remain
+verified on user hardware, not in CI.
+
+### Added
+
+- **Wave 1 — Agent-controlled studio.** `rm-session` control
+  plane (named sessions, typed commands, async jobs with
+  progress/cancellation, workspace-root + read/write/export
+  capability scopes, append-only audit log, structured errors)
+  and `rm-mcp`, a real Model Context Protocol server over stdio
+  (protocol revisions 2025-06-18 / 2025-03-26 / 2024-11-05
+  negotiated honestly) with a conformance test. An MCP-capable
+  agent can open a project, apply typed edits, preview exact
+  frames, and export — with proof-carrying results, not shell
+  scraping.
+- **Wave 2 — Project format v4 + multi-scene.** Scene/sequence
+  container with overlap-aware cross-scene transitions, stable
+  entity uids, scene-graph groups, hashed asset inventory, and
+  explicit `rustmotion migrate` (v1→v4, atomic, read-back
+  verified; migrated fox-dialogue proven frame-identical to
+  the pre-migration golden). Editor scene UI; three-scene-story
+  example. Formats v1–v3 load and render unchanged.
+- **Wave 3 — Production render quality.** PBR materials,
+  shadow mapping, point/spot/hemisphere lights, fog, tone
+  mapping, bloom/vignette post, render profiles
+  (Preview/Standard/Film), parallel rendering proven
+  frame-identical to sequential, and export codecs/loudnorm/
+  chapters (HEVC proven; loudnorm measured to target). All
+  additive v4 fields: projects without them render exactly as
+  before (golden hamming distance 0).
+- **Wave 4 — Editor.** Typed store, command palette,
+  frame-cache viewport, asset browser, keyframe curve editor,
+  timeline markers/regions (exported as MP4 chapters),
+  autosave/recovery/recent projects, English/Bangla UI.
+- **Wave 5 — Collaboration & ecosystem.** Comments, review
+  and approvals; entity- and frame-level diff; project
+  templates; capability-scoped plugins (`api_version = 1`,
+  exact-match negotiation, per-callback capability gate,
+  audit-logged); worker queue with leases and lease-retry
+  assembly.
+- **Wave 6 — Scale and trust.** HTTP MCP transport alongside
+  stdio; session journal with crash recovery; a stable error
+  registry for machine-readable error codes; release supply
+  chain — CycloneDX 1.5 SBOM (`scripts/sbom.py`), keyless
+  Sigstore build-provenance attestations, deterministic CLI
+  tarball packaging (`SOURCE_DATE_EPOCH`, path remapping), and
+  least-privilege release-workflow permissions (write tokens
+  only on the publishing job); format compatibility fixtures
+  for v1–v4 with load/validate/migrate/round-trip tests and a
+  documented compatibility policy (`docs/COMPATIBILITY.md`);
+  regression dashboard (`scripts/dashboard.py`,
+  `docs/dashboard/`) tracking test counts and items closed per
+  wave.
+
+### Known limits
+
+- CI proof is Mesa llvmpipe software Vulkan. Real-GPU
+  rendering (maintainer's Vega 7) and real-display editor
+  interaction are unverified in CI; no GPU performance claims
+  are made. GitHub Actions is proof/preview only — production
+  rendering belongs on your own GPU machine.
+- CPU skinning, up to 4 joints per vertex; no physics,
+  particles, animation state machines, or live embedded 3D
+  viewport (editor preview is rendered frames, by design —
+  preview pixels equal export pixels).
+- Alpha-blend glTF materials, morph targets, and
+  Draco/meshopt compression are typed load errors, never
+  silent wrong rendering.
+- Plugins are a subprocess plus a capability gate on the
+  session API, not an OS sandbox; only run plugins you trust.
+- FFmpeg + ffprobe are required for MP4 export/assembly.
+
 ## [0.1.0] - 2026-12-12
 
 First public release: Phases 1–6 of the roadmap. Everything below

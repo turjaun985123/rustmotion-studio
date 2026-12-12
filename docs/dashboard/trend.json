@@ -1,0 +1,37 @@
+[
+  {
+    "ci_run": 49003924426,
+    "items_closed": 41,
+    "rust_tests": 98,
+    "vitest": 17,
+    "wave": 1
+  },
+  {
+    "ci_run": 49007101654,
+    "items_closed": 50,
+    "rust_tests": 107,
+    "vitest": 38,
+    "wave": 2
+  },
+  {
+    "ci_run": 49012081113,
+    "items_closed": 54,
+    "rust_tests": 123,
+    "vitest": 44,
+    "wave": 3
+  },
+  {
+    "ci_run": 49014067167,
+    "items_closed": 67,
+    "rust_tests": 135,
+    "vitest": 80,
+    "wave": 4
+  },
+  {
+    "ci_run": 49016486502,
+    "items_closed": 82,
+    "rust_tests": 151,
+    "vitest": 95,
+    "wave": 5
+  }
+]

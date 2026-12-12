@@ -851,6 +851,65 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      # Wave 6 scale & trust proofs.
+      - name: Session soak test (ignored suite, explicit run)
+        run: |
+          RUSTMOTION_SOAK_CYCLES=200 cargo test --release --locked -p rm-session --test soak -- --ignored --nocapture
+
+      - name: Reproducibility check (double build + deterministic tar)
+        run: |
+          set -euo pipefail
+          mkdir -p output/wave6
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          export CARGO_INCREMENTAL=0
+          export RUSTFLAGS="--remap-path-prefix=$GITHUB_WORKSPACE=/rustmotion --remap-path-prefix=$HOME/.cargo=/cargo"
+          cargo build --release --locked -p rm-cli -p rm-mcp
+          sha256sum target/release/rustmotion target/release/rustmotion-mcp > output/wave6/build1.sha256
+          touch crates/rm-cli/src/main.rs
+          cargo build --release --locked -p rm-cli -p rm-mcp
+          sha256sum target/release/rustmotion target/release/rustmotion-mcp > output/wave6/build2.sha256
+          if cmp -s output/wave6/build1.sha256 output/wave6/build2.sha256; then
+            echo "binaries bit-identical across rebuild" | tee output/wave6/reproducibility.txt
+          else
+            echo "binaries NOT bit-identical across rebuild (reported honestly; see hashes)" | tee output/wave6/reproducibility.txt
+            diff output/wave6/build1.sha256 output/wave6/build2.sha256 || true
+          fi
+          cat output/wave6/build1.sha256 output/wave6/build2.sha256
+          # Deterministic packaging is a hard assert: same inputs,
+          # same tarball bytes.
+          for i in 1 2; do
+            mkdir -p "output/wave6/stage$i/pkg"
+            cp target/release/rustmotion README.md LICENSE "output/wave6/stage$i/pkg/"
+            tar --sort=name --owner=0 --group=0 --numeric-owner \
+              --mtime="@$SOURCE_DATE_EPOCH" \
+              -cf - -C "output/wave6/stage$i" pkg | gzip -n -9 > "output/wave6/pkg$i.tar.gz"
+          done
+          cmp output/wave6/pkg1.tar.gz output/wave6/pkg2.tar.gz
+          echo "deterministic tarball: identical" >> output/wave6/reproducibility.txt
+
+      - name: SBOM + regression dashboard generation
+        run: |
+          set -euo pipefail
+          python3 scripts/sbom.py --output output/wave6/sbom.cdx.json
+          python3 -c "import json; d=json.load(open('output/wave6/sbom.cdx.json')); print('SBOM components:', len(d['components'])); assert len(d['components']) > 100"
+          python3 scripts/dashboard.py
+          test -s docs/dashboard/index.html
+          cp docs/dashboard/index.html docs/dashboard/trend.json output/wave6/
+
+      - name: Upload Wave 6 trust proof
+        uses: actions/upload-artifact@v4
+        with:
+          name: wave6-trust-proof
+          path: |
+            output/wave6/reproducibility.txt
+            output/wave6/build1.sha256
+            output/wave6/build2.sha256
+            output/wave6/sbom.cdx.json
+            output/wave6/index.html
+            output/wave6/trend.json
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Install cargo-audit
         uses: taiki-e/install-action@v2
         with:

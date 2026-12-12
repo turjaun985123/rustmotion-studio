@@ -3,27 +3,44 @@ name: Release
 # Tag-driven release: push a v* tag (e.g. v0.1.0) after CI is green
 # on that commit. Builds the CLI tarball and the editor .deb
 # (AppImage attempted, non-blocking), then publishes a GitHub
-# release with SHA256SUMS. This is the only workflow with a
-# write token, and it never runs on pull requests.
+# release with a CycloneDX SBOM, build-provenance attestations,
+# and SHA256SUMS.
+#
+# Permission model: the workflow token is read-only by default.
+# Only the release job — the one that publishes — gets
+# contents:write plus the id-token/attestations pair that
+# actions/attest-build-provenance needs for keyless Sigstore
+# signing. The build jobs never hold a write token. This
+# workflow never runs on pull requests.
 on:
   push:
     tags:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
+  # Incremental artifacts embed absolute paths/timestamps and
+  # defeat reproducibility; release builds are clean anyway.
+  CARGO_INCREMENTAL: "0"
 
 jobs:
   cli:
     name: CLI binary (linux x86_64)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # Reproducible-builds convention: every timestamp we emit
+      # derives from the tagged commit, never from wall clock.
+      - name: Set SOURCE_DATE_EPOCH from tag commit
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
 
       - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@master
@@ -34,9 +51,15 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Build release CLI
+        env:
+          # Strip build-machine paths out of the binaries so the
+          # same source + toolchain produce the same bytes.
+          RUSTFLAGS: >-
+            --remap-path-prefix=${{ github.workspace }}=/rustmotion
+            --remap-path-prefix=/home/runner/.cargo=/cargo
         run: cargo build --release --locked -p rm-cli -p rm-mcp
 
-      - name: Package CLI tarball
+      - name: Package CLI tarball (deterministic)
         run: |
           set -euo pipefail
           VERSION="${GITHUB_REF_NAME#v}"
@@ -46,7 +69,12 @@ jobs:
           cp README.md LICENSE CHANGELOG.md "dist/${STAGE}/"
           cp -r projects docs "dist/${STAGE}/"
           ./target/release/rustmotion --version
-          tar -czf "dist/${STAGE}.tar.gz" -C dist "${STAGE}"
+          # Sorted entries, root ownership, commit-time mtimes,
+          # gzip without a stored name/timestamp: identical stage
+          # contents produce an identical tarball.
+          tar --sort=name --owner=0 --group=0 --numeric-owner \
+              --mtime="@${SOURCE_DATE_EPOCH}" \
+              -cf - -C dist "${STAGE}" | gzip -n -9 > "dist/${STAGE}.tar.gz"
           ls -la dist/
 
       - name: Upload CLI tarball
@@ -60,9 +88,14 @@ jobs:
     name: Editor bundle (.deb; AppImage attempted)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Set SOURCE_DATE_EPOCH from tag commit
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
 
       - name: Install Tauri Linux prerequisites
         run: |
@@ -101,6 +134,10 @@ jobs:
 
       - name: Build editor .deb bundle
         working-directory: editor
+        env:
+          RUSTFLAGS: >-
+            --remap-path-prefix=${{ github.workspace }}=/rustmotion
+            --remap-path-prefix=/home/runner/.cargo=/cargo
         run: npm run tauri build -- --bundles deb
 
       # AppImage needs linuxdeploy/FUSE tooling that is flaky on
@@ -111,6 +148,10 @@ jobs:
         id: appimage
         continue-on-error: true
         working-directory: editor
+        env:
+          RUSTFLAGS: >-
+            --remap-path-prefix=${{ github.workspace }}=/rustmotion
+            --remap-path-prefix=/home/runner/.cargo=/cargo
         run: npm run tauri build -- --bundles appimage
 
       - name: Collect bundles
@@ -134,9 +175,20 @@ jobs:
     needs: [cli, editor]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # The only job with write access: publish the release
+    # (contents), mint the OIDC token Sigstore signing needs
+    # (id-token), and store the provenance attestation
+    # (attestations). Build jobs above stay read-only.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
-      - name: Checkout (for release notes)
+      - name: Checkout (for release notes and SBOM inputs)
         uses: actions/checkout@v4
+
+      - name: Set SOURCE_DATE_EPOCH from tag commit
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
 
       - name: Download all assets
         uses: actions/download-artifact@v4
@@ -144,11 +196,27 @@ jobs:
           path: assets
           merge-multiple: true
 
+      # CycloneDX 1.5 SBOM over Cargo.lock,
+      # editor/src-tauri/Cargo.lock and editor/package-lock.json.
+      # Deterministic; its only timestamp is SOURCE_DATE_EPOCH.
+      - name: Generate SBOM
+        run: python3 scripts/sbom.py --output assets/sbom.cdx.json
+
+      # Keyless build provenance (Sigstore) for every asset,
+      # SBOM included. SHA256SUMS is computed afterwards so it
+      # can cover the SBOM too; it is itself verified by the
+      # attested assets it lists, not attested separately.
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: assets/*
+
       - name: Checksums
         run: |
           set -euo pipefail
           cd assets
           ls -la
+          rm -f SHA256SUMS
           sha256sum -- * > SHA256SUMS
           cat SHA256SUMS
 
@@ -157,21 +225,45 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          VERSION="${GITHUB_REF_NAME#v}"
           {
-            echo "RustMotion Studio ${GITHUB_REF_NAME} — first release."
+            echo "RustMotion Studio ${GITHUB_REF_NAME}."
             echo
             echo "Assets in this release (exactly what is attached below):"
             for f in assets/*; do echo "- \`$(basename "$f")\`"; done
             echo
-            echo "Verify downloads against \`SHA256SUMS\`."
+            echo "## Verify your download"
             echo
-            echo "Honest limits: rendering is proven headlessly on Mesa llvmpipe"
-            echo "(software Vulkan) in CI; real-GPU rendering and real-display"
-            echo "editor interaction are not yet verified on user hardware."
-            echo "Diffuse-only shading (no PBR/shadows/transparency),"
-            echo "single-scene projects, no physics/particles yet."
-            echo "See CHANGELOG.md and docs/ in the repository."
+            echo "Checksums (covers every asset except SHA256SUMS itself):"
+            echo
+            echo '```sh'
+            echo "sha256sum -c SHA256SUMS"
+            echo '```'
+            echo
+            echo "Build provenance (keyless Sigstore attestation, per asset):"
+            echo
+            echo '```sh'
+            echo "gh attestation verify <asset-file> --repo ${GITHUB_REPOSITORY}"
+            echo '```'
+            echo
+            echo "\`sbom.cdx.json\` is a CycloneDX 1.5 software bill of"
+            echo "materials covering the Cargo and npm dependency trees."
+            echo "The CLI tarball is packaged deterministically (sorted"
+            echo "entries, SOURCE_DATE_EPOCH mtimes, path-remapped build)."
+            echo
+            echo "## Honest limits"
+            echo
+            echo "Rendering is proven headlessly on Mesa llvmpipe"
+            echo "(software Vulkan) in CI; real-GPU rendering and"
+            echo "real-display editor interaction are verified on user"
+            echo "hardware, not in CI, and no GPU performance is claimed."
+            echo "CPU skinning (up to 4 joints per vertex); no physics,"
+            echo "particles, or live embedded 3D viewport (editor preview"
+            echo "is rendered frames, by design). Alpha-blend glTF"
+            echo "materials, morph targets, and Draco/meshopt compression"
+            echo "are typed load errors, never silent wrong rendering."
+            echo "FFmpeg + ffprobe are required for MP4 export/assembly."
+            echo "See CHANGELOG.md, docs/COMPATIBILITY.md and docs/ in"
+            echo "the repository."
           } > /tmp/release-notes.md
           cat /tmp/release-notes.md
           gh release create "${GITHUB_REF_NAME}" assets/* \

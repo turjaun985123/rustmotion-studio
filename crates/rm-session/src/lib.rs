@@ -15,7 +15,10 @@
 //!   canonicalized and rejected if it escapes the root,
 //! - read/write/export capability scopes per server,
 //! - an append-only audit log (JSON lines) of every command,
-//! - structured errors with stable codes and hints.
+//! - an opt-in crash-recovery journal of successful mutating
+//!   commands, replayable after a crash (see `journal`),
+//! - structured errors with stable codes and hints (registry
+//!   in `error_codes`, mirrored in `docs/ERROR_CODES.md`).
 //!
 //! Determinism contract: renders remain a pure function of
 //! project data + frame + explicit options. Wall-clock time
@@ -24,6 +27,8 @@
 #![forbid(unsafe_code)]
 
 mod collab;
+mod error_codes;
+mod journal;
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -40,6 +45,11 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+pub use error_codes::{error_code_info, ErrorCodeInfo, ERROR_CODES};
+pub use journal::{
+    is_journaled_command, recover_from_journal, JournalEntry, RecoveryError, RecoveryReport,
+    JOURNAL_COMMANDS,
+};
 pub use rm_editor_bridge::{
     base64_encode, inspect_asset, list_examples, ExampleProject, ExportOutcome, ExportProgress,
     InspectReport, PreviewFrame, SessionState, ValidationReport,
@@ -145,6 +155,12 @@ pub struct SessionConfig {
     /// Append-only JSON-lines audit log; `None` disables it
     /// (only sensible in tests).
     pub audit_log: Option<PathBuf>,
+    /// Opt-in crash-recovery journal (JSON lines of successful
+    /// mutating commands, arguments included); `None` disables
+    /// it. The journal contains project content, so it is off
+    /// unless explicitly configured — see `journal` module docs
+    /// and `docs/ERROR_CODES.md`.
+    pub journal_log: Option<PathBuf>,
     pub capabilities: Capabilities,
     /// Force the software (fallback) GPU adapter for previews,
     /// renders and exports — CI sets this for llvmpipe.
@@ -156,6 +172,7 @@ impl SessionConfig {
         SessionConfig {
             workspace_root,
             audit_log: None,
+            journal_log: None,
             capabilities: Capabilities::default(),
             force_fallback_adapter: false,
         }
@@ -273,6 +290,9 @@ impl Session {
 pub struct SessionManager {
     root: PathBuf,
     audit_log: Option<PathBuf>,
+    journal_log: Option<PathBuf>,
+    /// Next journal sequence number (see `journal` module).
+    journal_seq: u64,
     capabilities: Capabilities,
     force_fallback_adapter: bool,
     sessions: HashMap<String, Session>,
@@ -317,9 +337,15 @@ impl SessionManager {
                     )
                 })?;
         }
+        let journal_seq = match &config.journal_log {
+            Some(journal) => journal::prepare_journal(journal)?,
+            None => 1,
+        };
         Ok(SessionManager {
             root,
             audit_log: config.audit_log,
+            journal_log: config.journal_log,
+            journal_seq,
             capabilities: config.capabilities,
             force_fallback_adapter: config.force_fallback_adapter,
             sessions: HashMap::new(),
@@ -336,6 +362,11 @@ impl SessionManager {
 
     pub fn capabilities(&self) -> Capabilities {
         self.capabilities
+    }
+
+    /// The configured crash-recovery journal, if enabled.
+    pub fn journal_log(&self) -> Option<&Path> {
+        self.journal_log.as_deref()
     }
 
     fn session_mut(&mut self, id: &str) -> &mut Session {
@@ -567,7 +598,26 @@ impl SessionManager {
         result
     }
 
+    /// Dispatch plus crash-recovery journaling. Journaling
+    /// lives here, below both `dispatch` and the plugin
+    /// session-command callback, so mutating commands a plugin
+    /// makes are journaled individually even though `plugin_run`
+    /// itself is not. Only successful allowlisted commands are
+    /// recorded; see the `journal` module.
     fn dispatch_inner(
+        &mut self,
+        command: &str,
+        session_id: &str,
+        args: &Value,
+    ) -> SessionResult<Value> {
+        let result = self.dispatch_command(command, session_id, args);
+        if result.is_ok() && journal::is_journaled_command(command) {
+            self.append_journal(session_id, command, args)?;
+        }
+        result
+    }
+
+    fn dispatch_command(
         &mut self,
         command: &str,
         session_id: &str,

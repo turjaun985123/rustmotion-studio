@@ -1,8 +1,9 @@
-//! MCP stdio server for RustMotion Studio (10,000-item program,
-//! Wave 1).
+//! MCP server for RustMotion Studio (10,000-item program,
+//! Waves 1 + 6).
 //!
 //! Implements the Model Context Protocol wire format directly:
-//! newline-delimited JSON-RPC 2.0 over stdio, `initialize`
+//! JSON-RPC 2.0 over stdio (newline-delimited, the default)
+//! or streamable HTTP (`--http`, see [`http`]), `initialize`
 //! handshake with honest protocol-version negotiation,
 //! `tools/list` / `tools/call`, `resources/list` /
 //! `resources/read` / `resources/templates/list`, `ping`, and
@@ -16,10 +17,13 @@
 #![forbid(unsafe_code)]
 
 use std::io::{BufRead, Write};
+use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use rm_session::{Capabilities, SessionConfig, SessionManager};
 use serde_json::{json, Value};
+
+pub mod http;
 
 /// MCP protocol revisions this server speaks. Negotiation echoes
 /// the client's version when supported, otherwise answers with
@@ -315,68 +319,142 @@ fn resource_templates() -> Vec<Value> {
     ]
 }
 
-/// Parse server arguments and run the stdio loop until EOF.
-/// Returns a process exit code.
-pub fn run_stdio_from_args(args: &[String]) -> i32 {
-    let mut workspace_root: Option<PathBuf> = None;
-    let mut audit_log: Option<PathBuf> = None;
-    let mut no_audit = false;
-    let mut read_only = false;
-    let mut force_fallback = false;
+/// Parsed `rustmotion-mcp` command line. Stdio is the
+/// default transport; `--http` selects streamable HTTP.
+#[derive(Debug, Default)]
+struct CliArgs {
+    workspace_root: Option<PathBuf>,
+    audit_log: Option<PathBuf>,
+    journal_log: Option<PathBuf>,
+    no_audit: bool,
+    read_only: bool,
+    force_fallback: bool,
+    http: Option<SocketAddr>,
+    token_env: Option<String>,
+    token_file: Option<PathBuf>,
+    allow_remote: bool,
+}
+
+impl CliArgs {
+    fn session_config(&self) -> SessionConfig {
+        let root = self
+            .workspace_root
+            .clone()
+            .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+        let audit = if self.no_audit {
+            None
+        } else {
+            Some(
+                self.audit_log
+                    .clone()
+                    .unwrap_or_else(|| root.join(".rustmotion").join("audit.jsonl")),
+            )
+        };
+        let mut config = SessionConfig::new(root);
+        config.audit_log = audit;
+        config.journal_log = self.journal_log.clone();
+        config.force_fallback_adapter = self.force_fallback;
+        if self.read_only {
+            config.capabilities = Capabilities::read_only();
+        }
+        config
+    }
+}
+
+const HELP: &str = "\
+rustmotion-mcp — MCP server for RustMotion Studio
+Usage: rustmotion-mcp [--workspace-root PATH] [--audit-log PATH]
+                      [--no-audit] [--journal-log PATH] [--read-only] [--force-fallback-adapter]
+                      [--http IP:PORT (--token-env VAR | --token-file PATH)
+                       [--allow-remote]]
+
+Default transport: newline-delimited JSON-RPC 2.0 (MCP) on stdin/stdout.
+With --http: streamable-HTTP MCP at POST /mcp (DELETE /mcp ends a
+session, GET /healthz is an auth-free liveness probe). HTTP requires a
+bearer token (never logged); binds loopback unless --allow-remote is
+given. Plain HTTP only — use a TLS reverse proxy for remote exposure.
+All file access is confined to the workspace root (default: cwd).";
+
+/// Parse arguments. `Err(code)` means a message was already
+/// printed and the process should exit with `code`.
+fn parse_args(args: &[String]) -> Result<CliArgs, i32> {
+    let mut cli = CliArgs::default();
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
+        // Value-taking flags share one missing-value path.
+        let mut value = |flag: &str| -> Result<String, i32> {
+            iter.next().cloned().ok_or_else(|| {
+                eprintln!("rustmotion-mcp: {flag} needs a value");
+                2
+            })
+        };
         match arg.as_str() {
-            "--workspace-root" => match iter.next() {
-                Some(value) => workspace_root = Some(PathBuf::from(value)),
-                None => {
-                    eprintln!("rustmotion-mcp: --workspace-root needs a path");
-                    return 2;
-                }
-            },
-            "--audit-log" => match iter.next() {
-                Some(value) => audit_log = Some(PathBuf::from(value)),
-                None => {
-                    eprintln!("rustmotion-mcp: --audit-log needs a path");
-                    return 2;
-                }
-            },
-            "--no-audit" => no_audit = true,
-            "--read-only" => read_only = true,
-            "--force-fallback-adapter" => force_fallback = true,
+            "--workspace-root" => cli.workspace_root = Some(PathBuf::from(value(arg)?)),
+            "--audit-log" => cli.audit_log = Some(PathBuf::from(value(arg)?)),
+            "--journal-log" => cli.journal_log = Some(PathBuf::from(value(arg)?)),
+            "--no-audit" => cli.no_audit = true,
+            "--read-only" => cli.read_only = true,
+            "--force-fallback-adapter" => cli.force_fallback = true,
+            "--http" => {
+                let raw = value(arg)?;
+                cli.http = Some(raw.parse::<SocketAddr>().map_err(|_| {
+                    eprintln!(
+                        "rustmotion-mcp: --http needs an IP:PORT address \
+                         (e.g. 127.0.0.1:8765), got {raw}"
+                    );
+                    2
+                })?);
+            }
+            "--token-env" => cli.token_env = Some(value(arg)?),
+            "--token-file" => cli.token_file = Some(PathBuf::from(value(arg)?)),
+            "--allow-remote" => cli.allow_remote = true,
             "--help" | "-h" => {
-                eprintln!(
-                    "rustmotion-mcp — MCP stdio server for RustMotion Studio\n\
-                     Usage: rustmotion-mcp [--workspace-root PATH] [--audit-log PATH]\n\
-                     \x20                     [--no-audit] [--read-only] [--force-fallback-adapter]\n\
-                     Speaks newline-delimited JSON-RPC 2.0 (MCP) on stdin/stdout.\n\
-                     All file access is confined to the workspace root (default: cwd)."
-                );
-                return 0;
+                eprintln!("{HELP}");
+                return Err(0);
             }
             "--version" | "-V" => {
                 eprintln!("rustmotion-mcp {}", env!("CARGO_PKG_VERSION"));
-                return 0;
+                return Err(0);
             }
             other => {
                 eprintln!("rustmotion-mcp: unknown argument {other} (try --help)");
-                return 2;
+                return Err(2);
             }
         }
     }
-    let root = workspace_root
-        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-    let audit = if no_audit {
-        None
-    } else {
-        Some(audit_log.unwrap_or_else(|| root.join(".rustmotion").join("audit.jsonl")))
-    };
-    let mut config = SessionConfig::new(root);
-    config.audit_log = audit;
-    config.force_fallback_adapter = force_fallback;
-    if read_only {
-        config.capabilities = Capabilities::read_only();
+    if cli.http.is_none()
+        && (cli.token_env.is_some() || cli.token_file.is_some() || cli.allow_remote)
+    {
+        eprintln!("rustmotion-mcp: --token-env/--token-file/--allow-remote only apply with --http");
+        return Err(2);
     }
-    let manager = match SessionManager::new(config) {
+    Ok(cli)
+}
+
+/// Parse server arguments and run the selected transport
+/// (stdio by default, streamable HTTP with `--http`) until
+/// EOF / process termination. Returns a process exit code.
+pub fn run_from_args(args: &[String]) -> i32 {
+    let cli = match parse_args(args) {
+        Ok(cli) => cli,
+        Err(code) => return code,
+    };
+    if let Some(addr) = cli.http {
+        let token = match http::resolve_token(cli.token_env.as_deref(), cli.token_file.as_deref()) {
+            Ok(token) => token,
+            Err(message) => {
+                eprintln!("rustmotion-mcp: {message}");
+                return 2;
+            }
+        };
+        return http::run_http(http::HttpConfig {
+            addr,
+            token,
+            session_config: cli.session_config(),
+            allow_remote: cli.allow_remote,
+        });
+    }
+    let manager = match SessionManager::new(cli.session_config()) {
         Ok(manager) => manager,
         Err(e) => {
             eprintln!("rustmotion-mcp: {e}");
@@ -399,6 +477,12 @@ pub fn run_stdio_from_args(args: &[String]) -> i32 {
         let _ = out.flush();
     }
     0
+}
+
+/// Historical name kept for existing callers; identical to
+/// [`run_from_args`] (stdio unless `--http` is passed).
+pub fn run_stdio_from_args(args: &[String]) -> i32 {
+    run_from_args(args)
 }
 
 fn tool(

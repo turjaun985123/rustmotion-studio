@@ -1,0 +1,86 @@
+// Compatibility fixture: minimal format v3 project.
+// Exercises v3 additions without external assets: dialogue with
+// no voice file, a subtitle cue with karaoke word timings, a
+// text overlay layer, and a scene-boundary transition.
+// Audio clips need a media file, so they are covered by
+// projects/examples/fox-dialogue instead.
+// See tests/fixtures/README.md.
+(
+    format_version: 3,
+    name: "compat-v3",
+    width: 320,
+    height: 180,
+    fps: 30,
+    duration_frames: 60,
+    background: (r: 0.015, g: 0.025, b: 0.06, a: 1.0),
+    camera: (
+        position: (x: 3.2, y: 2.0, z: 4.6),
+        look_at: (x: 0.0, y: 0.0, z: 0.0),
+        fov_degrees: 45.0,
+        near: 0.1,
+        far: 100.0,
+    ),
+    lights: (
+        directional: Some((
+            direction: (x: -0.5, y: 1.0, z: 0.45),
+            color: (r: 1.0, g: 0.95, b: 0.88, a: 1.0),
+            intensity: 1.15,
+        )),
+        ambient: (
+            color: (r: 0.7, g: 0.8, b: 1.0, a: 1.0),
+            intensity: 0.28,
+        ),
+    ),
+    objects: [
+        (
+            id: "cube",
+            kind: Cube,
+            transform: (
+                position: (x: 0.0, y: 0.0, z: 0.0),
+                rotation_euler_deg: (x: 18.0, y: 0.0, z: 0.0),
+                scale: (x: 1.25, y: 1.25, z: 1.25),
+            ),
+            material: (base_color: (r: 0.85, g: 0.30, b: 0.05, a: 1.0)),
+        ),
+    ],
+    dialogue: [
+        (
+            text: "Hello from format v3.",
+            start_frame: 5,
+            duration_frames: 30,
+            language: "en",
+        ),
+    ],
+    subtitle_cues: [
+        (
+            start_frame: 40,
+            end_frame: 58,
+            text: "compat fixture",
+            language: "en",
+            words: [
+                (text: "compat", start_frame: 40, end_frame: 49),
+                (text: "fixture", start_frame: 49, end_frame: 58),
+            ],
+        ),
+    ],
+    layers: [
+        (
+            id: "title",
+            start_frame: 0,
+            duration_frames: 45,
+            position: (x: 0.5, y: 0.1),
+            fade_in_frames: 5,
+            fade_out_frames: 5,
+            kind: Text(
+                text: "Format v3",
+                font_size_px: 32.0,
+                color: (r: 255, g: 226, b: 150),
+                bold: true,
+                align: Center,
+            ),
+        ),
+    ],
+    transitions: [
+        (kind: FadeIn, start_frame: 0, duration_frames: 10),
+    ],
+)

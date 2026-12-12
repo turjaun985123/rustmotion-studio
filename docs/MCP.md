@@ -13,8 +13,9 @@ this on two crates:
   commands, asynchronous jobs with progress/cancellation,
   workspace-root capability scope, read/write/export scopes,
   append-only audit log, structured errors.
-- `rm-mcp` — the transport: newline-delimited JSON-RPC 2.0
-  over stdio, MCP `initialize` / `tools/list` / `tools/call` /
+- `rm-mcp` — the transport: JSON-RPC 2.0 over stdio
+  (newline-delimited, default) or streamable HTTP (`--http`,
+  Wave 6), MCP `initialize` / `tools/list` / `tools/call` /
   `resources/*`, server notifications for state changes and job
   progress. Protocol revisions 2025-06-18, 2025-03-26 and
   2024-11-05 are negotiated honestly (client version echoed
@@ -39,6 +40,10 @@ Flags:
 | `--no-audit` | Disable the audit log (tests only; not recommended) |
 | `--read-only` | Grant only the read capability (no edits, saves or exports) |
 | `--force-fallback-adapter` | Force the software GPU adapter (CI / llvmpipe) |
+| `--http IP:PORT` | Serve streamable-HTTP MCP instead of stdio (see below) |
+| `--token-env VAR` | Bearer token for `--http`, read from environment variable `VAR` |
+| `--token-file PATH` | Bearer token for `--http`, read from a file (trimmed) |
+| `--allow-remote` | Permit a non-loopback `--http` bind (plaintext; see below) |
 
 ## Client configuration
 
@@ -54,6 +59,68 @@ For MCP hosts that take a JSON server config:
   }
 }
 ```
+
+## Streamable-HTTP transport
+
+For MCP hosts that connect over HTTP instead of spawning a
+process:
+
+```sh
+export RUSTMOTION_MCP_TOKEN="$(head -c 32 /dev/urandom | base64)"
+rustmotion-mcp --workspace-root /path/to/workspace \
+  --http 127.0.0.1:8765 --token-env RUSTMOTION_MCP_TOKEN
+# equivalently: rustmotion mcp --workspace-root ... --http ...
+```
+
+Endpoints:
+
+| Request | Behaviour |
+| --- | --- |
+| `POST /mcp` | One JSON-RPC message. Requests → `200 application/json`; notifications (no `id`) → `202` empty. Server notifications drained before a response travel with it as a JSON array, response last |
+| `DELETE /mcp` | Terminate the session in `Mcp-Session-Id` → `204` (unknown id → `404`) |
+| `GET /healthz` | Auth-free liveness only: `{"status":"ok"}`, no session/workspace data |
+| `GET /mcp` | `405` — there is no server-push SSE stream (below) |
+| anything else | `404`; wrong method on a known path `405` |
+
+**Auth.** `/mcp` requires `Authorization: Bearer <token>`
+(`401` + `WWW-Authenticate: Bearer` otherwise). The token
+comes from `--token-env VAR` or `--token-file PATH`
+(exactly one; minimum 16 characters, no whitespace), is
+compared in constant time, and is never logged or echoed.
+No token configured → the server refuses to start (fail
+closed). Token flags without `--http` are also refused:
+stdio is not authenticated and must not look it.
+
+**Sessions.** `initialize` without a session header creates
+an isolated session (its own session manager and state;
+same workspace root, shared audit-log path) and returns a
+random `Mcp-Session-Id` response header. Send it on every
+later request: missing → `400`, unknown/terminated → `404`.
+At most 16 concurrent sessions (`503` beyond); sessions
+idle for 30 minutes are reaped. Named `session_id` tool
+arguments still work inside each HTTP session.
+
+**Bind + TLS.** Loopback only by default; a non-loopback
+`--http` address needs the explicit `--allow-remote` flag
+and prints a warning. The transport is plain HTTP/1.1 —
+**TLS is a reverse proxy's responsibility** (terminate TLS
+there, forward to the loopback port, keep the bearer token
+on). A foreign browser `Origin` header is refused (`403`,
+DNS-rebinding guard).
+
+**Limits.** Request body ≤ 1 MiB (`413`), header block
+≤ 16 KiB (`431`), `Content-Type: application/json` required
+(`415`), unsupported `MCP-Protocol-Version` refused (`400`),
+per-session rate limit 600 requests/minute (`429` +
+`Retry-After`), 30 s read timeout, one request per
+connection (`Connection: close`, no chunked encoding).
+
+**Honest limits.** No SSE server-push stream: job progress
+and state-change notifications are returned with the next
+response (or via `job_events`), never pushed. No OAuth —
+one static bearer token for the whole server; rotate it by
+restarting. No keep-alive. Sessions do not survive a
+restart.
 
 ## Tools
 
@@ -138,9 +205,11 @@ The server emits `rustmotion/state_changed`,
 `rustmotion/selection_changed`, `rustmotion/job_started`,
 `rustmotion/job_progress`, `rustmotion/job_completed`,
 `rustmotion/job_failed` and `rustmotion/job_cancelled`
-notifications with monotonic sequence numbers. Because stdio
-is request/response, notifications are drained before each
-response; `job_events` returns the same log on demand.
+notifications with monotonic sequence numbers. Because both
+transports are request/response (no SSE push stream),
+notifications are drained before each response — over HTTP
+they arrive as a JSON array with the response last;
+`job_events` returns the same log on demand.
 
 ## Security model
 
@@ -158,8 +227,12 @@ response; `job_events` returns the same log on demand.
   timestamp, session, command, SHA-256 of arguments, outcome
   (`ok` or `error:<code>`). The log is opened at startup; if it
   is not writable the server refuses to start (fail closed).
-- **Local stdio only.** Remote HTTP/WebSocket transport is a
-  later program item and will need authentication first.
+- **HTTP is authenticated, loopback-first.** The
+  streamable-HTTP transport requires a bearer token, binds
+  loopback unless `--allow-remote` is explicit, caps
+  sessions/body/rate, and leaves TLS to a reverse proxy.
+  Stdio remains unauthenticated local IPC — whoever can
+  spawn the binary already has the workspace.
 
 ## Conformance proof
 
@@ -171,3 +244,11 @@ image block, async preview job with non-blank proof, undo/redo,
 save, resources, MP4 export job with probe assertions,
 overwrite approval, the other two examples in named sessions,
 cancellation, audit log contents, clean EOF shutdown.
+`crates/rm-mcp/tests/http_conformance.rs` does the same for
+the HTTP transport with raw `TcpStream` requests: health
+probe, 401 without/with wrong token, session creation,
+tools/list, examples_list + project_open, scope escape,
+session isolation, unknown session `404`, DELETE then `404`,
+oversized body `413`, wrong content type `415`, and
+fail-closed startup (no token, short token, non-loopback
+bind).

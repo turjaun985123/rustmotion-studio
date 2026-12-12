@@ -1,0 +1,103 @@
+// Compatibility fixture: minimal format v4 multi-scene project.
+// Two scenes (30 + 30 frames) with a 6-frame cross-scene fade
+// overlap: duration_frames = 30 + 30 - 6 = 54. Exercises stable
+// uids and a scene-graph group; no external assets, so the
+// asset inventory is empty. See tests/fixtures/README.md.
+(
+    format_version: 4,
+    name: "compat-v4",
+    width: 320,
+    height: 180,
+    fps: 30,
+    duration_frames: 54,
+    scenes: [
+        (
+            uid: "rm-scene-00000000000000a1",
+            id: "opening",
+            name: "Opening",
+            duration_frames: 30,
+            background: (r: 0.05, g: 0.09, b: 0.16, a: 1.0),
+            camera: (
+                position: (x: 3.2, y: 2.0, z: 4.6),
+                look_at: (x: 0.0, y: 0.0, z: 0.0),
+                fov_degrees: 45.0,
+                near: 0.1,
+                far: 100.0,
+            ),
+            lights: (
+                directional: Some((
+                    direction: (x: -0.5, y: 1.0, z: 0.45),
+                    color: (r: 1.0, g: 0.95, b: 0.88, a: 1.0),
+                    intensity: 1.15,
+                )),
+                ambient: (
+                    color: (r: 0.7, g: 0.8, b: 1.0, a: 1.0),
+                    intensity: 0.28,
+                ),
+            ),
+            objects: [
+                (
+                    uid: "rm-object-00000000000000b1",
+                    id: "cube",
+                    parent: Some("props"),
+                    kind: Cube,
+                    transform: (
+                        position: (x: 0.0, y: 0.0, z: 0.0),
+                        rotation_euler_deg: (x: 18.0, y: 0.0, z: 0.0),
+                        scale: (x: 1.25, y: 1.25, z: 1.25),
+                    ),
+                    material: (base_color: (r: 0.85, g: 0.30, b: 0.05, a: 1.0)),
+                ),
+            ],
+            groups: [
+                (
+                    uid: "rm-group-00000000000000c1",
+                    id: "props",
+                    visible: true,
+                    locked: false,
+                ),
+            ],
+        ),
+        (
+            uid: "rm-scene-00000000000000a2",
+            id: "closing",
+            name: "Closing",
+            duration_frames: 30,
+            background: (r: 0.14, g: 0.06, b: 0.05, a: 1.0),
+            camera: (
+                position: (x: -3.2, y: 2.0, z: 4.6),
+                look_at: (x: 0.0, y: 0.0, z: 0.0),
+                fov_degrees: 45.0,
+                near: 0.1,
+                far: 100.0,
+            ),
+            lights: (
+                directional: Some((
+                    direction: (x: 0.5, y: 1.0, z: 0.45),
+                    color: (r: 1.0, g: 0.95, b: 0.88, a: 1.0),
+                    intensity: 1.15,
+                )),
+                ambient: (
+                    color: (r: 0.7, g: 0.8, b: 1.0, a: 1.0),
+                    intensity: 0.28,
+                ),
+            ),
+            objects: [
+                (
+                    uid: "rm-object-00000000000000b2",
+                    id: "sphere",
+                    kind: Sphere,
+                    transform: (
+                        position: (x: 0.0, y: 0.0, z: 0.0),
+                        rotation_euler_deg: (x: 0.0, y: 0.0, z: 0.0),
+                        scale: (x: 1.0, y: 1.0, z: 1.0),
+                    ),
+                    material: (base_color: (r: 0.10, g: 0.35, b: 0.85, a: 1.0)),
+                ),
+            ],
+        ),
+    ],
+    sequence_transitions: [
+        (after_scene: 0, kind: Fade, duration_frames: 6),
+    ],
+)

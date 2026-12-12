@@ -1,0 +1,78 @@
+// Compatibility fixture: minimal format v2 project.
+// Exercises the v2 addition that needs no external asset: a
+// camera_track (Orbit). Characters/actions need a GLB file, so
+// they are covered by projects/examples/character-walk instead.
+// See tests/fixtures/README.md.
+(
+    format_version: 2,
+    name: "compat-v2",
+    width: 320,
+    height: 180,
+    fps: 30,
+    duration_frames: 60,
+    background: (r: 0.015, g: 0.025, b: 0.06, a: 1.0),
+    camera: (
+        position: (x: 3.2, y: 2.0, z: 4.6),
+        look_at: (x: 0.0, y: 0.0, z: 0.0),
+        fov_degrees: 45.0,
+        near: 0.1,
+        far: 100.0,
+    ),
+    lights: (
+        directional: Some((
+            direction: (x: -0.5, y: 1.0, z: 0.45),
+            color: (r: 1.0, g: 0.95, b: 0.88, a: 1.0),
+            intensity: 1.15,
+        )),
+        ambient: (
+            color: (r: 0.7, g: 0.8, b: 1.0, a: 1.0),
+            intensity: 0.28,
+        ),
+    ),
+    objects: [
+        (
+            id: "ground",
+            kind: Plane,
+            transform: (
+                position: (x: 0.0, y: -0.75, z: 0.0),
+                rotation_euler_deg: (x: 0.0, y: 0.0, z: 0.0),
+                scale: (x: 14.0, y: 1.0, z: 14.0),
+            ),
+            material: (base_color: (r: 0.10, g: 0.14, b: 0.12, a: 1.0)),
+        ),
+        (
+            id: "sphere",
+            kind: Sphere,
+            transform: (
+                position: (x: 0.0, y: 0.0, z: 0.0),
+                rotation_euler_deg: (x: 0.0, y: 0.0, z: 0.0),
+                scale: (x: 1.0, y: 1.0, z: 1.0),
+            ),
+            material: (base_color: (r: 0.10, g: 0.35, b: 0.85, a: 1.0)),
+        ),
+    ],
+    tracks: [
+        (
+            target: "sphere",
+            property: Position,
+            loop_mode: Once,
+            keys: [
+                (time: 0.0, value: (x: -1.0, y: 0.0, z: 0.0), easing: Linear),
+                (time: 2.0, value: (x: 1.0, y: 0.5, z: 0.0), easing: Linear),
+            ],
+        ),
+    ],
+    camera_track: Some((
+        start_frame: 0,
+        duration_frames: Some(60),
+        motion: Orbit(
+            center: (x: 0.0, y: 0.0, z: 0.0),
+            radius_start: 5.5,
+            radius_end: Some(4.0),
+            height_start: 2.0,
+            height_end: Some(1.2),
+            angle_start_deg: -30.0,
+            angle_end_deg: 30.0,
+        ),
+    )),
+)
