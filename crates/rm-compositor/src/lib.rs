@@ -1016,6 +1016,7 @@ pub fn blend_cross_scene(
 /// This is the one frame path CLI, editor bridge, session, and MCP
 /// all share, so preview == export at every frame. Compositors are
 /// cached per scene index in `compositors`.
+#[allow(clippy::too_many_arguments)]
 pub fn render_global_frame(
     renderer: &rm_render::Renderer,
     assets: &rm_render::LoadedAssets,
@@ -1026,6 +1027,7 @@ pub fn render_global_frame(
     width: u32,
     height: u32,
 ) -> Result<rm_render::RenderedFrame, String> {
+    #[allow(clippy::too_many_arguments)]
     fn render_scene(
         renderer: &rm_render::Renderer,
         assets: &rm_render::LoadedAssets,
@@ -1041,10 +1043,11 @@ pub fn render_global_frame(
             .render_frame_with_assets(scene_project, assets, local_frame, width, height)
             .map_err(|e| e.to_string())?;
         if Compositor::has_overlays(scene_project) {
-            if !compositors.contains_key(&scene_index) {
+            if let std::collections::hash_map::Entry::Vacant(entry) = compositors.entry(scene_index)
+            {
                 let compositor =
                     Compositor::new(scene_project, project_dir).map_err(|e| e.to_string())?;
-                compositors.insert(scene_index, compositor);
+                entry.insert(compositor);
             }
             if let Some(compositor) = compositors.get_mut(&scene_index) {
                 compositor.apply(
@@ -1469,8 +1472,8 @@ mod tests {
 
     #[test]
     fn cross_scene_blends_endpoints_and_midpoints() {
-        let outgoing = vec![0u8, 0, 0, 255].repeat(16);
-        let incoming = vec![200u8, 100, 50, 255].repeat(16);
+        let outgoing = [0u8, 0, 0, 255].repeat(16);
+        let incoming = [200u8, 100, 50, 255].repeat(16);
         for kind in [
             CrossTransitionKind::Fade,
             CrossTransitionKind::Dissolve,
