@@ -725,8 +725,8 @@ impl SessionManager {
         self.require("read")?;
         let session = self.session_mut(session_id);
         let report = session.editor_mut()?.validate();
-        Ok(serde_json::to_value(report)
-            .map_err(|e| StructuredError::new("serialize_failed", e.to_string()))?)
+        serde_json::to_value(report)
+            .map_err(|e| StructuredError::new("serialize_failed", e.to_string()))
     }
 
     fn cmd_project_save(&mut self, session_id: &str) -> SessionResult<Value> {
