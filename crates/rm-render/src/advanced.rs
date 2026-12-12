@@ -910,7 +910,7 @@ pub fn render_advanced(
                 .get(&(samples, item.transparent, item.double_sided))
                 .expect("scene pipeline variant");
             pass.set_pipeline(pipeline);
-            let uniforms = pack_uniforms(
+            let uniforms = pack_uniforms(&PackUniforms {
                 project,
                 lights,
                 item,
@@ -918,8 +918,8 @@ pub fn render_advanced(
                 light_vp,
                 shadow_enabled,
                 shadow_size,
-                camera.position,
-            );
+                camera_pos: camera.position,
+            });
             let uniform = renderer.pooled_buffer(
                 wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 &uniforms,
@@ -1211,16 +1211,28 @@ pub fn render_advanced(
     })
 }
 
-fn pack_uniforms(
-    project: &Project,
-    lights: &Lights,
-    item: &DrawItem,
+struct PackUniforms<'a> {
+    project: &'a Project,
+    lights: &'a Lights,
+    item: &'a DrawItem,
     view_projection: Mat4,
     light_vp: Mat4,
     shadow_enabled: bool,
     shadow_size: u32,
     camera_pos: Vec3,
-) -> Vec<u8> {
+}
+
+fn pack_uniforms(args: &PackUniforms<'_>) -> Vec<u8> {
+    let PackUniforms {
+        project,
+        lights,
+        item,
+        view_projection,
+        light_vp,
+        shadow_enabled,
+        shadow_size,
+        camera_pos,
+    } = *args;
     let look = project.look;
     let mut v: Vec<f32> = Vec::with_capacity(324);
     let mvp = view_projection * item.model;
