@@ -34,7 +34,7 @@ pub(crate) fn script_options(args: &Value) -> SessionResult<rm_script::Options> 
                     .ok_or_else(|| invalid("capabilities must be an array of strings"))
             })
             .collect::<SessionResult<Vec<_>>>()?;
-        let declared = rm_script::Capabilities::from_names(&names).map_err(|e| invalid(e))?;
+        let declared = rm_script::Capabilities::from_names(&names).map_err(invalid)?;
         options.capabilities = options.capabilities.intersect(&declared);
     }
     if let Some(steps) = arg_u64_opt(args, "max_steps") {
