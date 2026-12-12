@@ -1731,7 +1731,7 @@ mod tests {
             "fn make(n) { return fn(x) { return x + n; }; } let f = make(10); f(5);",
             "let x = 1; { let x = 2; log(x); } x;",
             "add_scene({id: \"forest\", duration_frames: 90}); add_dialogue({scene: 1, character: \"fox\", text: \"ক্ষমা করো\", start_frame: 10, duration_frames: 60});",
-            "[random(42, 0), random(42, 1), noise1(3.5)];",
+            "[random(42, 0), random(42, 1), noise1(42, 3.5)];",
             "let s = \"\"; for i in range(3) { s += \"${i},\"; } s;",
             "if 1 > 2 { \"a\"; } else if 2 > 1 { \"b\"; } else { \"c\"; }",
             "let fns = []; for i in range(3) { fns = push(fns, fn() { return i; }); } [fns[0](), fns[1](), fns[2]()];",

@@ -299,8 +299,10 @@ impl Parser {
                     self.bump();
                     let name = self.parse_ident("function name")?;
                     let params = self.parse_params()?;
-                    let body = Arc::new(self.parse_block()?);
+                    // Take the doc before parsing the body: nested
+                    // declarations must not steal it.
                     let doc = self.pending_doc.take();
+                    let body = Arc::new(self.parse_block()?);
                     StmtKind::FnDecl {
                         name,
                         params,

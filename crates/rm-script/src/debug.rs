@@ -215,7 +215,7 @@ mod tests {
             DebugSession::start(SOURCE, Box::new(NullHost), &Options::default(), &[3])
                 .expect("debug start");
         let state = session.continue_run();
-        assert_eq!(state.status, "paused");
+        assert_eq!(state.status, "paused", "error: {:?}", state.error);
         assert_eq!(state.reason, "breakpoint");
         assert_eq!(state.line, 3);
         assert_eq!(state.locals["n"], serde_json::json!(0.0));
