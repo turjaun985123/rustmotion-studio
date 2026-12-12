@@ -180,8 +180,8 @@
             id: "lower-third",
             start_frame: 90,
             duration_frames: 120,
-            position: (x: 0.04, y: 0.66),
-            size: Some((x: 0.56, y: 0.17)),
+            position: (x: 0.04, y: 0.55),
+            size: Some((x: 0.56, y: 0.20)),
             fade_in_frames: 10,
             fade_out_frames: 10,
             offset_keys: [

@@ -332,6 +332,15 @@ impl TextEngine {
             text_w = text_w.max(run.line_w);
             text_h = text_h.max(run.line_top + run.line_height);
         }
+        // cosmic-text aligns lines inside the buffer width
+        // (max_width); the sprite is only as wide as the widest
+        // line, so drawing must shift back by the alignment offset
+        // or centered/right text clips off the sprite's right edge.
+        let align_shift = match align {
+            TextAlign::Left => 0.0,
+            TextAlign::Center => ((max_width - text_w) / 2.0).max(0.0),
+            TextAlign::Right => (max_width - text_w).max(0.0),
+        };
         let outline_w = outline.map(|(_, w)| w).unwrap_or(0.0);
         let bg_pad = background.map(|(_, p)| p).unwrap_or(0.0);
         let shadow_pad = shadow
@@ -391,7 +400,7 @@ impl TextEngine {
                 .map(|(text, color)| (text.clone(), recolor.unwrap_or(*color)))
                 .collect();
             let mut pass_buffer = self.make_buffer(&pass_spans, font_size, bold, align, max_width);
-            let origin_x = pad + dx;
+            let origin_x = pad + dx - align_shift.round() as i32;
             let origin_y = pad + dy;
             let sprite_ref = &mut sprite;
             pass_buffer.draw(
@@ -749,7 +758,7 @@ impl Compositor {
         );
         let mut y = (panel_h as i32 - title_sprite.height as i32) / 2;
         if subtitle.is_some() {
-            y = (6.0 * scale).round() as i32;
+            y = (2.0 * scale).round() as i32;
         }
         blit_sprite(
             &mut sprite.rgba,
@@ -777,7 +786,7 @@ impl Compositor {
                 panel_h,
                 &sub_sprite,
                 text_x,
-                y + title_sprite.height as i32 - (4.0 * scale).round() as i32,
+                y + title_sprite.height as i32 - (8.0 * scale).round() as i32,
                 1.0,
             );
         }
@@ -1135,6 +1144,43 @@ mod tests {
             .filter(|p| p[0] > 200 && p[1] > 200 && p[2] > 200)
             .count();
         assert!(bright > 100, "glyph pixels present: {bright}");
+    }
+
+    #[test]
+    fn centered_text_is_not_clipped_in_sprite() {
+        // Regression: cosmic-text centers inside the buffer width;
+        // the sprite must shift drawing back or the right side of
+        // centered subtitles/title clips off.
+        let mut engine = TextEngine::new(None);
+        let sprite = engine.render_text_sprite(
+            &[("আমি স্কুলে যাচ্ছি, বিশ্বাস করো!".to_string(), SrgbColor::WHITE)],
+            27.0,
+            true,
+            TextAlign::Center,
+            640.0 * 0.92,
+            Some((SrgbColor::BLACK, 2.0)),
+            None,
+            Some((SrgbColor::new(0, 0, 0, 140), 10.0)),
+        );
+        let mut min_x = sprite.width;
+        let mut max_x = 0u32;
+        for y in 0..sprite.height {
+            for x in 0..sprite.width {
+                let i = ((y * sprite.width + x) * 4) as usize;
+                if sprite.rgba[i] > 200 && sprite.rgba[i + 1] > 200 {
+                    min_x = min_x.min(x);
+                    max_x = max_x.max(x);
+                }
+            }
+        }
+        assert!(max_x > min_x, "glyph pixels found");
+        let left_margin = min_x as i32;
+        let right_margin = sprite.width as i32 - 1 - max_x as i32;
+        assert!(
+            (left_margin - right_margin).abs() <= 6,
+            "centered glyphs roughly symmetric: left {left_margin}, right {right_margin}, sprite {}",
+            sprite.width
+        );
     }
 
     #[test]
