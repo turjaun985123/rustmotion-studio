@@ -190,7 +190,7 @@
             ],
             kind: LowerThird(
                 title: "শিয়াল (Fox)",
-                subtitle: "RustMotion Studio — Phase 3",
+                subtitle: Some("RustMotion Studio — Phase 3"),
                 accent: (r: 255, g: 140, b: 40),
                 background: (r: 8, g: 14, b: 24, a: 190),
                 text_color: (r: 255, g: 255, b: 255),
