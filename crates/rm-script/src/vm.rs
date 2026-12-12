@@ -838,7 +838,12 @@ impl Vm {
         };
         let result = self.run_until(host, &pause);
         self.logs.truncate(logs_before);
-        result?;
+        if let Err(error) = result {
+            // A failed watch must not leave its frame (or frames
+            // it called) on the debuggee's stack.
+            self.frames.truncate(base_depth);
+            return Err(error);
+        }
         if base_depth == 0 {
             return Ok(self.finished_output.take().unwrap_or(Value::Null));
         }
@@ -1679,10 +1684,25 @@ impl CallContext for VmContext<'_> {
 mod tests {
     use crate::{run_interpreted, run_with_options, Engine, NullHost, Options};
 
+    /// Answers host queries with fixed data so query-using
+    /// examples (fox-story's `state()`) run identically on both
+    /// engines.
+    struct StubHost;
+    impl crate::ScriptHost for StubHost {
+        fn query(&mut self, name: &str) -> Result<serde_json::Value, String> {
+            Ok(match name {
+                "project_state" => serde_json::json!({
+                    "project_name": "Stub", "scene_count": 3,
+                }),
+                _ => serde_json::json!({}),
+            })
+        }
+    }
+
     fn both(source: &str) -> (crate::ScriptRun, crate::ScriptRun) {
-        let vm = run_with_options(source, &mut NullHost, &Options::default()).expect("vm run");
+        let vm = run_with_options(source, &mut StubHost, &Options::default()).expect("vm run");
         let interp =
-            run_interpreted(source, &mut NullHost, &Options::default()).expect("interp run");
+            run_interpreted(source, &mut StubHost, &Options::default()).expect("interp run");
         (vm, interp)
     }
 
