@@ -127,35 +127,10 @@ the user's.
 
 ## Next wave
 
-**Wave 3 — production render quality** (execution-plan Phase 3):
-PBR materials, shadows, transparency, tone mapping,
-post-processing; render profiles (preview/standard/film);
-frame-parallel rendering + persistent GPU resources; encoder
-options (H.264/HEVC/AV1, loudness, chapters). Gate: 1080p
-render fast enough on a real GPU, visually reviewed,
-reproducible — with llvmpipe CI proof and golden updates only
-after visual inspection; real-GPU numbers remain the user's
-Vega 7 verdict.
-
-## Wave 3 — items closed (4, honest partials not counted)
-
-Evidence: `crates/rm-render/src/advanced.rs`,
-`projects/examples/render-quality-showcase`, `docs/RENDERING.md`,
-CI showcase/codec/chapter steps.
-
-- RM-0201 versioned material schema shared by renderer/editor/session/import
-- RM-0212 directional + point + spot + ambient/hemisphere lighting model
-- RM-0224 bloom threshold/intensity/radius, multi-pass blur
-- RM-0250 visual-quality invariants documented; unsupported combos typed errors
-
-Implemented but **not counted** (item text not fully met):
-RM-0202 PBR (no normal-map input), RM-0211 alpha modes (no
-premultiplied), RM-0214 shadow mapping (no cascades; directional
-only), RM-0221 tone mapping (no white-point), RM-0222 grading
-(no temperature/tint), RM-0227 vignette only of its four effects,
-RM-0230 fixed-order effect stack, RM-0249 showcase frame-stats
-equality but no committed golden set for the new effects,
-RM-0416 loudnorm (peak normalization is the mix limiter, not a
-separate labeled operation). Also shipped without a roadmap ID
-claim: render profiles, frame-parallel rendering, persistent GPU
-resources, HEVC/AV1 codec choice, chapter metadata.
+**Wave 4 — editor that humans choose** (execution-plan Phase 4):
+typed store shared with MCP, embedded viewport or low-latency
+frame streaming, asset browser with drag/drop + relink + hashes,
+keyframe editor with curves/markers/regions, autosave + crash
+recovery + recent projects. Gate: CI green both jobs + editor
+screenshot inspected + bridge/session tests; real-display verdict
+remains the user's.
