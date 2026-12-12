@@ -946,28 +946,28 @@ pub fn blend_cross_scene(
                             if x < shift_x {
                                 (incoming, x + (width as i32 - shift_x), y)
                             } else {
-                                (&outgoing, x - shift_x, y)
+                                (outgoing.as_slice(), x - shift_x, y)
                             }
                         }
                         SlideDirection::Right => {
                             if x >= width as i32 - shift_x {
                                 (incoming, x - (width as i32 - shift_x), y)
                             } else {
-                                (&outgoing, x + shift_x, y)
+                                (outgoing.as_slice(), x + shift_x, y)
                             }
                         }
                         SlideDirection::Top => {
                             if y < shift_y {
                                 (incoming, x, y + (height as i32 - shift_y))
                             } else {
-                                (&outgoing, x, y - shift_y)
+                                (outgoing.as_slice(), x, y - shift_y)
                             }
                         }
                         SlideDirection::Bottom => {
                             if y >= height as i32 - shift_y {
                                 (incoming, x, y - (height as i32 - shift_y))
                             } else {
-                                (&outgoing, x, y + shift_y)
+                                (outgoing.as_slice(), x, y + shift_y)
                             }
                         }
                     };
