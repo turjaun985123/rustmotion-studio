@@ -445,8 +445,7 @@ impl EditorSession {
                     .map_err(|e| CallbackError::new("serialize_failed", e.to_string()))
             }
             "templates_list" => {
-                let templates =
-                    templates_list(arg("root").map(|r| Path::new(r))).map_err(editor_error)?;
+                let templates = templates_list(arg("root").map(Path::new)).map_err(editor_error)?;
                 to_value(json!({"templates": templates}))
             }
             "plugins_list" => {
@@ -499,7 +498,7 @@ impl EditorSession {
                     required("template_id")?,
                     Path::new(required("dest")?),
                     &variables,
-                    arg("root").map(|r| Path::new(r)),
+                    arg("root").map(Path::new),
                 )
                 .map_err(editor_error)?;
                 serde_json::to_value(outcome)
