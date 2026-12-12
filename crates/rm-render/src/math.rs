@@ -129,6 +129,8 @@ impl Mat4 {
     }
 
     /// Transform a point (w = 1), returning clip-space xyzw.
+    /// Test-only for now; the renderer uploads matrices to the GPU.
+    #[cfg(test)]
     pub fn transform_point(self, p: Vec3) -> [f32; 4] {
         let m = self.0;
         [
