@@ -1564,7 +1564,7 @@ fn resolve_uid_edit(project: &Project, uid: &str, edit: &Edit) -> Result<Edit, E
     for (scene_index, view) in &views {
         let found = find_uid(view, uid);
         if let Some((kind, index, id)) = found {
-            let rewritten = rewrite_edit_index(edit, &kind, index, &id)?;
+            let rewritten = rewrite_edit_index(edit, kind, index, &id)?;
             return Ok(match scene_index {
                 Some(scene) => Edit::InScene {
                     scene: *scene,
