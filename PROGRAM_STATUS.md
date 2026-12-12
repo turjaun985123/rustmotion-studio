@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 135 / 10,000 items closed.**
+**Total: 164 / 10,000 items closed.**
 
 ## Wave log
 
@@ -21,7 +21,7 @@ tested in CI — this ledger never inflates.
 | 5 | Phase 5 collaboration & ecosystem: comments/review/approvals, entity+frame diff, templates, capability-scoped plugins, worker queue with leases | CI green both jobs + two-reviewer proof + template renders + plugin denial + lease-retry assemble | **GREEN** — CI run 49016486502 on `616219b`, both jobs; 151 Rust tests + 95 vitest; editor screenshot inspected (comments panel, Bangla comment+reply, review-mode badge, Diff/Templates/Plugins tabs, no overflow). One fix round (clippy redundant closures); editor job was green on first push |
 | 7 | Plan 2 RMScript language core: rm-script lexer/parser/interpreter, scene builtins over typed edits, CLI/MCP/editor surfaces | CI green both jobs + script-built example renders/exports + error-span tests | **GREEN** — CI run 49022691235 on `9dcc8eb`, both jobs; 191 Rust tests + 102 vitest; fox-story.rms builds 3-scene Bangla project (47 edits, one atomic batch), MP4 8.00s h264+aac+mov_text, stills inspected. Five fix rounds preceded it |
 | 8 | Plan 2 RMScript runtime/tooling: bytecode VM + differential tests, capabilities/limits, debugger, profiler, REPL, LSP, packages | CI green both jobs + debugger/LSP/REPL/profile/package scripted proofs | **GREEN** — CI run 49030092150 on `4fe5f07`, both jobs; 225 Rust tests + 102 vitest; VM edits byte-identical to interpreter on fox-story (47 edits), packaged fox story applied+validated, LSP proof OK. Fifteen fix rounds preceded it |
-| 9 | Plan 2 3D scene graph & world model: explicit nodes, prefabs/scene refs, bounds/picking/spatial queries, renderer/editor/session/MCP/RMScript surfaces | CI green both jobs + golden unchanged + scene-graph showcase render/export + world query/pick proof + editor screenshot inspected | **PENDING CI** — implementation in tree; verdict, run id, commits, and exact test counts to be recorded after the gate. Items below are counted only after that green run |
+| 9 | Plan 2 3D scene graph & world model: explicit nodes, prefabs/scene refs, bounds/picking/spatial queries, renderer/editor/session/MCP/RMScript surfaces | CI green both jobs + golden unchanged + scene-graph showcase render/export + world query/pick proof + editor screenshot inspected | **GREEN** — CI run 49039251784 on `6bcb898`, both jobs; 242 Rust tests + 114 vitest; showcase stage 26 authored/40 evaluated, pick hits expanded prefab bulb, MP4 5.00s 640x360 h264, stills + editor screenshot inspected (scene graph tree visible; prefab bulbs render as thin slivers under post scale). Fourteen fix rounds preceded it |
 | 2 | Phase 2 project format v4 + multi-scene: scene/sequence container, stable UIDs, groups, hashed assets, migration, cross-scene transitions, editor scene UI | CI green both jobs + 3-scene MP4 + migration golden proof + MCP conformance | **GREEN** — CI run 49007101654 on `88116d3`, both jobs; 107 Rust tests + 38 vitest; three-scene-story MP4 11.00s h264+aac+mov_text, distributed multi-scene MP4 11.00s, fox-dialogue v3→v4 migration frame hamming 0 vs golden. Five fix rounds preceded it (Copy/uid, sha2 hex, slide slice, clippy, conformance discard) |
 
 ## Wave 1 — items closed (41)
@@ -408,7 +408,7 @@ reload, scheduler/tasks, WASM, type checker, or editor
 debugger UI yet; real-GPU Vega 7 + real-display verdicts
 remain the user's.
 
-## Wave 9 — items implemented for closure (29; counted after CI gate)
+## Wave 9 — items closed (29)
 
 Plan 2 workstream 04 (3D scene graph & world model), evidence:
 `crates/rm-core/src/world.rs`, rm-core project integration,
@@ -419,9 +419,9 @@ Plan 2 workstream 04 (3D scene graph & world model), evidence:
 semantic diff, editor hierarchy/inspector/demo data,
 `projects/examples/scene-graph-showcase`, `docs/WORLD_MODEL.md`,
 CI Wave 9 showcase/world-query/pick/render/export step and
-`wave9-scene-graph-proof` artifact. The total above stays at
-135 until the CI gate is green and the verdict is recorded;
-then these 29 items bring the ledger to 164 / 10,000.
+`wave9-scene-graph-proof` artifact. Gate: CI run 49039251784
+on `6bcb898`, both jobs green, 242 Rust tests + 114 vitest.
+These 29 items bring the ledger to 164 / 10,000.
 
 - RM-1152 explicit node kinds: group, mesh, camera, light, rig,
   character, particle, audio, overlay, plus text, sprite,
