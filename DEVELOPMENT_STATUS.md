@@ -1,6 +1,6 @@
 # Development Status
 
-Last updated: 2026-12-12 (Phase 2 implementation; CI verdict pending).
+Last updated: 2026-12-12 (Phase 2 CI gate green).
 
 ## Completed
 
@@ -33,10 +33,26 @@ Last updated: 2026-12-12 (Phase 2 implementation; CI verdict pending).
 
 ## Current
 
-- Phase 2 code complete locally (written + formatted only; no
-  local build/test per workspace law). Awaiting the CI verdict on
-  the Phase 2 push: fmt, clippy, unit tests, both example
-  renders, frame verification, artifacts.
+- **Phase 2 CI gate: GREEN.** Run 48958474498 on commit 5911152
+  (2026-12-12): fmt, clippy -D warnings, 40 unit tests, release
+  build, cube validate/render/verify, Fox inspect, character
+  validate/render/verify, and both artifact uploads all passed.
+  - Adapter: llvmpipe (LLVM 20.1.2, 256 bits), Vulkan, Cpu
+    device, Mesa 25.2.8 — software rendering, no physical GPU.
+  - Character frames: 90 PNGs at 640x360; verify-frames reported
+    min luminance stddev 19.77 (non-blank) and first/mid mean
+    abs diff 2.08 (motion present), zero failures. Cube example
+    unchanged: 60 frames, stddev 31.07, diff 1.78.
+  - Inspect proof: 24 joints, clips Survey 3.417s / Walk 0.708s /
+    Run 1.158s, 1728 vertices, 576 triangles, 1024x1024 texture.
+  - Downloaded frames visually inspected: frame 5 Survey pose,
+    frame 50 mid-walk stride, textured fox correctly framed by
+    the orbiting push-in camera. Not a T-pose, not mangled.
+  - Three CI fix rounds preceded the green run (Vec3 Add/Sub
+    trait impls, elided lifetimes, dead Mesh byte helpers), each
+    diagnosed from the failing log. No local build/test was run.
+- Phase 3 is unblocked by the gate but not started; it needs its
+  own launch order.
 
 ## Outstanding
 
@@ -60,7 +76,6 @@ Last updated: 2026-12-12 (Phase 2 implementation; CI verdict pending).
 
 ## Next exact tasks
 
-1. Phase 2 CI verdict: record run id, adapter, frame
-   verification numbers, and visual frame inspection here.
-2. Phase 3 planning — on user order only.
-3. Keep CI green on every push; report every verdict.
+1. Phase 3 planning (audio/dialogue/subtitles/MP4) — on user
+   order only.
+2. Keep CI green on every push; report every verdict.
