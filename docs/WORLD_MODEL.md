@@ -221,6 +221,9 @@ Picking is bounds picking:
 - stable evaluated UID, authored source UID, template UID for
   prefab expansions, name, kind, distance, point, and normal;
 - selectable-only and include-hidden options;
+- group, prefab-instance, and scene-reference containers are
+  excluded so their union bounds do not shadow child hits
+  (select containers through the tree or queries);
 - mesh-triangle picking is not implemented.
 
 Queries support tag, kind, name substring, layer, parent,

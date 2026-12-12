@@ -2084,6 +2084,15 @@ impl WorldEvaluation {
     pub fn pick_all(&self, ray: Ray, options: PickOptions) -> Vec<PickHit> {
         let mut hits: Vec<PickHit> = Vec::new();
         for node in &self.nodes {
+            // Container bounds union their children; picking them
+            // would shadow every child hit. Containers stay
+            // selectable through the tree/query surfaces.
+            if matches!(
+                node.kind,
+                NodeKind::Group | NodeKind::PrefabInstance { .. } | NodeKind::SceneRef { .. }
+            ) {
+                continue;
+            }
             if !options.include_hidden && !node.visible {
                 continue;
             }
