@@ -1844,8 +1844,10 @@ mod tests {
         .unwrap_err();
         assert_eq!(err.kind, crate::ErrorKind::Capability);
 
-        let mut options = Options::default();
-        options.capabilities = crate::Capabilities::none();
+        let options = Options {
+            capabilities: crate::Capabilities::none(),
+            ..Options::default()
+        };
         let run = run_with_options("// @capabilities: write\n1 + 1;", &mut NullHost, &options)
             .expect("pure computation needs no grant");
         assert_eq!(run.output, serde_json::json!(2.0));

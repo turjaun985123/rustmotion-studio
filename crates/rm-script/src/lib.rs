@@ -156,6 +156,7 @@ impl fmt::Display for ScriptError {
 
 impl std::error::Error for ScriptError {}
 
+#[allow(clippy::borrowed_box)] // serde skip_serializing_if signature
 fn trace_is_empty(trace: &Box<Vec<String>>) -> bool {
     trace.is_empty()
 }
