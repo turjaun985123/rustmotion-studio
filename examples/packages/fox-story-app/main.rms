@@ -1,0 +1,33 @@
+// @capabilities: read, write
+/// fox-story-app — package entry point. Dependencies resolve
+/// from the local registry; import() returns the module record.
+
+let helpers = import("fox-helpers");
+log("fox-helpers ${helpers.helper_version}");
+
+set_project({
+    name: "packaged-fox-story",
+    width: 640, height: 360, fps: 30,
+    duration_frames: 180,
+});
+set_scene_duration({index: 0, duration_frames: 90});
+rename_scene({index: 0, name: "Morning"});
+add_scene({id: "forest", duration_frames: 90});
+set_transition({after: 0, kind: "fade", duration_frames: 15});
+
+for scene in [0, 1] {
+    helpers.dress_forest(scene, 5, scene + 7);
+    add_character({
+        scene: scene, id: "fox", asset: "assets/Fox.glb",
+        position: vec3(0, 0, 0), rotation: vec3(0, 90, 0),
+        scale: vec3(0.01, 0.01, 0.01),
+    });
+    add_action({
+        scene: scene, character: "fox", clip: "Walk",
+        start_frame: 0, duration_frames: 90,
+        loop_mode: "loop",
+    });
+}
+helpers.fox_line(0, "আমি স্কুলে যাচ্ছি, বিশ্বাস করো!", 12);
+helpers.fox_line(1, "ক্ষমা করো… বনটা অনেক বড়!", 12);
+"packaged story built";

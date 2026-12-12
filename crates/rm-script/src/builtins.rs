@@ -5,7 +5,7 @@
 //! through the validated session path (RM-1092, RM-1093,
 //! RM-1095). Scripts never touch the filesystem directly.
 
-use crate::interp::Interpreter;
+use crate::{CallContext, Capabilities};
 use crate::{ErrorKind, ScriptError, ScriptResult, Span, Value};
 use serde_json::{json, Value as Json};
 use std::collections::BTreeMap;
@@ -35,7 +35,6 @@ pub fn builtin_names() -> &'static [&'static str] {
         "cos",
         "tan",
         "atan2",
-        "log",
         "exp",
         "pi",
         "tau",
@@ -82,6 +81,7 @@ pub fn builtin_names() -> &'static [&'static str] {
         "reverse",
         // Control / diagnostics
         "log",
+        "import",
         "assert",
         "type_of",
         // Host queries
@@ -398,16 +398,62 @@ fn maybe_scene(map: &BTreeMap<String, Value>, edit: Json, span: Span) -> ScriptR
     }
 }
 
-fn push_edit(interp: &mut Interpreter<'_>, edit: Json, span: Span) -> ScriptResult<Value> {
-    if interp.edits.len() >= interp.limits.max_edits {
-        return Err(ScriptError::new(
-            ErrorKind::Budget,
-            format!("edit budget exhausted ({} edits)", interp.limits.max_edits),
-            Some(span),
-        ));
+fn push_edit(ctx: &mut dyn CallContext, edit: Json, span: Span) -> ScriptResult<Value> {
+    ctx.push_edit(edit, span)
+}
+
+/// Capability a builtin requires, if any (RM-1107). Pure
+/// computation needs no grant; host queries need `query`,
+/// scene construction needs `write`, module import needs
+/// `read`. No builtin requires `export` yet.
+pub fn builtin_capability(name: &str) -> Option<&'static str> {
+    match name {
+        "state" | "scene_summary" | "timeline_summary" | "validate" => Some("query"),
+        "import" => Some("read"),
+        "set_project"
+        | "add_scene"
+        | "remove_scene"
+        | "rename_scene"
+        | "set_scene_duration"
+        | "set_transition"
+        | "add_object"
+        | "set_object_transform"
+        | "set_object_color"
+        | "set_material"
+        | "add_character"
+        | "set_character_transform"
+        | "add_action"
+        | "add_dialogue"
+        | "edit_dialogue"
+        | "move_dialogue"
+        | "add_subtitle_cue"
+        | "set_subtitle_style"
+        | "add_text_layer"
+        | "add_rect_layer"
+        | "add_image_layer"
+        | "add_audio"
+        | "set_camera"
+        | "set_lights"
+        | "set_look"
+        | "keyframes"
+        | "add_marker"
+        | "add_region"
+        | "apply_edit" => Some("write"),
+        _ => None,
     }
-    interp.edits.push(edit);
-    Ok(Value::Number(interp.edits.len() as f64))
+}
+
+pub fn check_capability(capabilities: &Capabilities, name: &str, span: Span) -> ScriptResult<()> {
+    if let Some(required) = builtin_capability(name) {
+        if !capabilities.allows(required) {
+            return Err(ScriptError::new(
+                ErrorKind::Capability,
+                format!("builtin '{name}' requires capability '{required}' which was not granted"),
+                Some(span),
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn capitalized(s: &str) -> String {
@@ -421,11 +467,12 @@ fn capitalized(s: &str) -> String {
 // ---- dispatch ----------------------------------------------------------
 
 pub fn call_builtin(
-    interp: &mut Interpreter<'_>,
+    ctx: &mut dyn CallContext,
     name: &'static str,
     args: Vec<Value>,
     span: Span,
 ) -> ScriptResult<Value> {
+    check_capability(ctx.capabilities(), name, span)?;
     match name {
         // -- constructors --
         "vec3" => {
@@ -1015,7 +1062,7 @@ pub fn call_builtin(
             let function = args[1].clone();
             let mut out = Vec::new();
             for item in items {
-                let result = interp.call(function.clone(), vec![item.clone()], span)?;
+                let result = ctx.call(function.clone(), vec![item.clone()], span)?;
                 if name == "map" {
                     out.push(result);
                 } else if result.truthy() {
@@ -1039,7 +1086,7 @@ pub fn call_builtin(
             let mut acc = args[1].clone();
             let function = args[2].clone();
             for item in items {
-                acc = interp.call(function.clone(), vec![acc, item], span)?;
+                acc = ctx.call(function.clone(), vec![acc, item], span)?;
             }
             Ok(acc)
         }
@@ -1110,12 +1157,15 @@ pub fn call_builtin(
                 )),
             }
         }
+        "import" => {
+            arity(name, &args, "1", args.len() == 1, span)?;
+            let module = string(&args[0], "import module name", span)?;
+            ctx.import_module(&module, span)
+        }
         // -- diagnostics --
         "log" => {
             arity(name, &args, "1", args.len() == 1, span)?;
-            if interp.logs.len() < interp.limits.max_logs {
-                interp.logs.push(args[0].display());
-            }
+            ctx.push_log(args[0].display());
             Ok(Value::Null)
         }
         "assert" => {
@@ -1151,7 +1201,7 @@ pub fn call_builtin(
             } else {
                 name
             };
-            match interp.host.query(query) {
+            match ctx.host_query(query) {
                 Ok(value) => Ok(Value::from_json(&value)),
                 Err(message) => Err(ScriptError::new(ErrorKind::Host, message, Some(span))),
             }
@@ -1169,7 +1219,7 @@ pub fn call_builtin(
             Ok(Value::Record(map))
         }
         // -- scene construction --
-        _ => scene_builtin(interp, name, args, span),
+        _ => scene_builtin(ctx, name, args, span),
     }
 }
 
@@ -1203,7 +1253,7 @@ fn seeded_unit(seed: u64, index: u64) -> f64 {
 }
 
 fn scene_builtin(
-    interp: &mut Interpreter<'_>,
+    ctx: &mut dyn CallContext,
     name: &'static str,
     args: Vec<Value>,
     span: Span,
@@ -1316,7 +1366,7 @@ fn scene_builtin(
                 }),
                 span,
             )?;
-            push_edit(interp, add, span)?;
+            push_edit(ctx, add, span)?;
             if field(&map, "position").is_some()
                 || field(&map, "rotation").is_some()
                 || field(&map, "scale").is_some()
@@ -1331,9 +1381,9 @@ fn scene_builtin(
                     }),
                     span,
                 )?;
-                return push_edit(interp, place, span);
+                return push_edit(ctx, place, span);
             }
-            return Ok(Value::Number(interp.edits.len() as f64));
+            return Ok(Value::Number(ctx.edits_len() as f64));
         }
         "set_character_transform" => maybe_scene(
             &map,
@@ -1513,7 +1563,7 @@ fn scene_builtin(
             ))
         }
     };
-    push_edit(interp, edit, span)
+    push_edit(ctx, edit, span)
 }
 
 fn loop_mode_json(map: &BTreeMap<String, Value>, span: Span) -> ScriptResult<Json> {

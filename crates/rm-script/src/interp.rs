@@ -7,7 +7,8 @@ use crate::parser::{
     AssignOp, BinOp, Expr, ExprKind, PathSeg, Program, Stmt, StmtKind, StrSegment, UnOp,
 };
 use crate::{
-    ErrorKind, Function, Limits, ScriptError, ScriptHost, ScriptResult, ScriptRun, Span, Value,
+    value_size, CallContext, Capabilities, ErrorKind, Function, Limits, ModuleSource, Options,
+    ScriptError, ScriptHost, ScriptResult, ScriptRun, Span, Value,
 };
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -15,12 +16,18 @@ use std::time::Instant;
 
 pub struct Interpreter<'h> {
     pub host: &'h mut dyn ScriptHost,
-    pub limits: &'h Limits,
+    pub limits: Limits,
+    pub capabilities: Capabilities,
+    pub modules: BTreeMap<String, ModuleSource>,
     pub edits: Vec<serde_json::Value>,
     pub logs: Vec<String>,
     steps: u64,
     depth: usize,
     started: Instant,
+    heap_bytes: usize,
+    call_stack: Vec<String>,
+    import_cache: BTreeMap<String, Value>,
+    import_stack: Vec<String>,
 }
 
 enum Flow {
@@ -30,19 +37,41 @@ enum Flow {
     Return(Value),
 }
 
-type Env = Vec<BTreeMap<String, Value>>;
+pub(crate) type Env = Vec<BTreeMap<String, Value>>;
 
 impl<'h> Interpreter<'h> {
-    pub fn new(host: &'h mut dyn ScriptHost, limits: &'h Limits) -> Interpreter<'h> {
+    pub fn new(host: &'h mut dyn ScriptHost, options: &Options) -> Interpreter<'h> {
         Interpreter {
             host,
-            limits,
+            limits: options.limits.clone(),
+            capabilities: options.capabilities,
+            modules: options.modules.clone(),
             edits: Vec::new(),
             logs: Vec::new(),
             steps: 0,
             depth: 0,
             started: Instant::now(),
+            heap_bytes: 0,
+            call_stack: Vec::new(),
+            import_cache: BTreeMap::new(),
+            import_stack: Vec::new(),
         }
+    }
+
+    /// Charge estimated allocation against the heap budget.
+    pub fn charge(&mut self, value: &Value, span: Span) -> ScriptResult<()> {
+        self.heap_bytes = self.heap_bytes.saturating_add(value_size(value));
+        if self.heap_bytes > self.limits.max_heap_bytes {
+            return Err(ScriptError::new(
+                ErrorKind::Budget,
+                format!(
+                    "memory budget exhausted ({} bytes); raise max_heap_bytes or simplify the script",
+                    self.limits.max_heap_bytes
+                ),
+                Some(span),
+            ));
+        }
+        Ok(())
     }
 
     pub fn run_program(&mut self, program: &Program) -> ScriptResult<ScriptRun> {
@@ -74,6 +103,11 @@ impl<'h> Interpreter<'h> {
             logs: std::mem::take(&mut self.logs),
             edits: std::mem::take(&mut self.edits),
             steps: self.steps,
+            engine: "interpreter".to_string(),
+            instructions: self.steps,
+            peak_stack: 0,
+            heap_bytes: self.heap_bytes,
+            profile: None,
         })
     }
 
@@ -102,11 +136,11 @@ impl<'h> Interpreter<'h> {
         Ok(())
     }
 
-    fn lookup(env: &Env, name: &str) -> Option<Value> {
+    pub(crate) fn lookup(env: &Env, name: &str) -> Option<Value> {
         env.iter().rev().find_map(|scope| scope.get(name).cloned())
     }
 
-    fn assign(env: &mut Env, name: &str, value: Value) -> bool {
+    pub(crate) fn assign(env: &mut Env, name: &str, value: Value) -> bool {
         for scope in env.iter_mut().rev() {
             if scope.contains_key(name) {
                 scope.insert(name.to_string(), value);
@@ -157,7 +191,7 @@ impl<'h> Interpreter<'h> {
                     rhs
                 } else {
                     let current = Self::lookup(env, name)
-                        .ok_or_else(|| self.unknown_name(name, stmt.span, env))?;
+                        .ok_or_else(|| Self::unknown_name(name, stmt.span, env))?;
                     let binop = match op {
                         AssignOp::Add => BinOp::Add,
                         AssignOp::Sub => BinOp::Sub,
@@ -165,17 +199,17 @@ impl<'h> Interpreter<'h> {
                         AssignOp::Div => BinOp::Div,
                         AssignOp::Set => unreachable!(),
                     };
-                    self.binary_op(&current, binop, &rhs, stmt.span)?
+                    Self::binary_op(&current, binop, &rhs, stmt.span)?
                 };
                 if !Self::assign(env, name, next) {
-                    return Err(self.unknown_name(name, stmt.span, env));
+                    return Err(Self::unknown_name(name, stmt.span, env));
                 }
                 Ok(Flow::Normal)
             }
             StmtKind::AssignPath { name, path, value } => {
                 let rhs = self.eval(value, env)?;
                 let mut root = Self::lookup(env, name)
-                    .ok_or_else(|| self.unknown_name(name, stmt.span, env))?;
+                    .ok_or_else(|| Self::unknown_name(name, stmt.span, env))?;
                 // Resolve index expressions first.
                 let mut segs: Vec<PathSegValue> = Vec::new();
                 for seg in path {
@@ -203,6 +237,7 @@ impl<'h> Interpreter<'h> {
                     body: body.clone(),
                     captured,
                     doc: doc.clone(),
+                    chunk: None,
                 }));
                 env.last_mut()
                     .expect("env has a scope")
@@ -303,7 +338,7 @@ impl<'h> Interpreter<'h> {
         Ok(Flow::Normal)
     }
 
-    fn unknown_name(&self, name: &str, span: Span, env: &Env) -> ScriptError {
+    pub(crate) fn unknown_name(name: &str, span: Span, env: &Env) -> ScriptError {
         let mut candidates: Vec<String> = Vec::new();
         for scope in env {
             candidates.extend(scope.keys().cloned());
@@ -333,24 +368,30 @@ impl<'h> Interpreter<'h> {
                         StrSegment::Expr(inner) => out.push_str(&self.eval(inner, env)?.display()),
                     }
                 }
-                Ok(Value::String(out))
+                let value = Value::String(out);
+                self.charge(&value, expr.span)?;
+                Ok(value)
             }
             ExprKind::Ident(name) => {
-                Self::lookup(env, name).ok_or_else(|| self.unknown_name(name, expr.span, env))
+                Self::lookup(env, name).ok_or_else(|| Self::unknown_name(name, expr.span, env))
             }
             ExprKind::List(items) => {
                 let mut values = Vec::with_capacity(items.len());
                 for item in items {
                     values.push(self.eval(item, env)?);
                 }
-                Ok(Value::List(values))
+                let value = Value::List(values);
+                self.charge(&value, expr.span)?;
+                Ok(value)
             }
             ExprKind::Record(fields) => {
                 let mut map = BTreeMap::new();
                 for (key, value) in fields {
                     map.insert(key.clone(), self.eval(value, env)?);
                 }
-                Ok(Value::Record(map))
+                let value = Value::Record(map);
+                self.charge(&value, expr.span)?;
+                Ok(value)
             }
             ExprKind::Unary(op, inner) => {
                 let value = self.eval(inner, env)?;
@@ -395,7 +436,7 @@ impl<'h> Interpreter<'h> {
                 }
                 let l = self.eval(left, env)?;
                 let r = self.eval(right, env)?;
-                self.binary_op(&l, *op, &r, expr.span)
+                Self::binary_op(&l, *op, &r, expr.span)
             }
             ExprKind::Call(callee, arg_exprs) => {
                 let callee_value = self.eval(callee, env)?;
@@ -424,6 +465,7 @@ impl<'h> Interpreter<'h> {
                 body: body.clone(),
                 captured: capture_env(env),
                 doc: None,
+                chunk: None,
             }))),
         }
     }
@@ -467,9 +509,19 @@ impl<'h> Interpreter<'h> {
                 }
                 env.push(scope);
                 self.depth += 1;
+                self.call_stack
+                    .push(format!("{} at {}:{}", function.name, span.line, span.col));
                 let mut output = Value::Null;
                 let result = self.exec_block_inner(&function.body, &mut env, &mut output);
+                let trace = self.call_stack.clone();
+                self.call_stack.pop();
                 self.depth -= 1;
+                let result = result.map_err(|mut e| {
+                    if e.trace.is_empty() {
+                        e.trace = trace;
+                    }
+                    e
+                });
                 match result? {
                     Flow::Return(value) => Ok(value),
                     Flow::Break | Flow::Continue => Err(ScriptError::new(
@@ -488,7 +540,12 @@ impl<'h> Interpreter<'h> {
         }
     }
 
-    fn binary_op(&self, left: &Value, op: BinOp, right: &Value, span: Span) -> ScriptResult<Value> {
+    pub(crate) fn binary_op(
+        left: &Value,
+        op: BinOp,
+        right: &Value,
+        span: Span,
+    ) -> ScriptResult<Value> {
         let type_err = |l: &Value, r: &Value| {
             ScriptError::new(
                 ErrorKind::Type,
@@ -611,7 +668,7 @@ impl<'h> Interpreter<'h> {
     }
 }
 
-fn capture_env(env: &Env) -> Vec<(String, Value)> {
+pub(crate) fn capture_env(env: &Env) -> Vec<(String, Value)> {
     // Capture-by-value, innermost binding wins; builtins are
     // re-seeded at call time so they are not captured.
     let mut seen = std::collections::BTreeSet::new();
@@ -629,12 +686,17 @@ fn capture_env(env: &Env) -> Vec<(String, Value)> {
     captured
 }
 
-enum PathSegValue {
+pub(crate) enum PathSegValue {
     Field(String),
     Index(Value),
 }
 
-fn set_path(root: &mut Value, segs: &[PathSegValue], value: Value, span: Span) -> ScriptResult<()> {
+pub(crate) fn set_path(
+    root: &mut Value,
+    segs: &[PathSegValue],
+    value: Value,
+    span: Span,
+) -> ScriptResult<()> {
     if segs.is_empty() {
         *root = value;
         return Ok(());
@@ -686,7 +748,12 @@ fn as_index(value: &Value, len: usize, span: Span) -> ScriptResult<usize> {
     }
 }
 
-fn field_access(value: &Value, field: &str, span: Span, optional: bool) -> ScriptResult<Value> {
+pub(crate) fn field_access(
+    value: &Value,
+    field: &str,
+    span: Span,
+    optional: bool,
+) -> ScriptResult<Value> {
     match value {
         Value::Null if optional => Ok(Value::Null),
         Value::Record(map) => match map.get(field) {
@@ -742,7 +809,7 @@ fn field_access(value: &Value, field: &str, span: Span, optional: bool) -> Scrip
     }
 }
 
-fn index_access(value: &Value, index: &Value, span: Span) -> ScriptResult<Value> {
+pub(crate) fn index_access(value: &Value, index: &Value, span: Span) -> ScriptResult<Value> {
     match (value, index) {
         (Value::List(items), _) => Ok(items[as_index(index, items.len(), span)?].clone()),
         (Value::Record(map), Value::String(key)) => {
@@ -811,5 +878,107 @@ fn op_name(op: BinOp) -> &'static str {
         BinOp::And => "'&&'",
         BinOp::Or => "'||'",
         BinOp::NullCoalesce => "'??'",
+    }
+}
+
+impl CallContext for Interpreter<'_> {
+    fn host_query(&mut self, name: &str) -> Result<serde_json::Value, String> {
+        self.host.query(name)
+    }
+    fn push_edit(&mut self, edit: serde_json::Value, span: Span) -> ScriptResult<Value> {
+        if self.edits.len() >= self.limits.max_edits {
+            return Err(ScriptError::new(
+                ErrorKind::Budget,
+                format!("edit budget exhausted ({} edits)", self.limits.max_edits),
+                Some(span),
+            ));
+        }
+        self.edits.push(edit);
+        Ok(Value::Number(self.edits.len() as f64))
+    }
+    fn push_log(&mut self, line: String) {
+        if self.logs.len() < self.limits.max_logs {
+            self.logs.push(line);
+        }
+    }
+    fn edits_len(&self) -> usize {
+        self.edits.len()
+    }
+    fn limits(&self) -> &Limits {
+        &self.limits
+    }
+    fn capabilities(&self) -> &Capabilities {
+        &self.capabilities
+    }
+    fn call(&mut self, callee: Value, args: Vec<Value>, span: Span) -> ScriptResult<Value> {
+        Interpreter::call(self, callee, args, span)
+    }
+    fn import_module(&mut self, name: &str, span: Span) -> ScriptResult<Value> {
+        if let Some(cached) = self.import_cache.get(name) {
+            return Ok(cached.clone());
+        }
+        if self.import_stack.iter().any(|n| n == name) {
+            let mut cycle = self.import_stack.clone();
+            cycle.push(name.to_string());
+            return Err(ScriptError::new(
+                ErrorKind::Runtime,
+                format!("import cycle: {}", cycle.join(" -> ")),
+                Some(span),
+            ));
+        }
+        let module = self.modules.get(name).cloned().ok_or_else(|| {
+            let mut err = ScriptError::new(
+                ErrorKind::Name,
+                format!("unknown module '{name}' (host provided no such package)"),
+                Some(span),
+            );
+            let candidates: Vec<String> = self.modules.keys().cloned().collect();
+            err.suggestion = builtins::suggest(name, &candidates);
+            err
+        })?;
+        if let Err(missing) = self.capabilities.covers(&module.capabilities) {
+            return Err(ScriptError::new(
+                ErrorKind::Capability,
+                format!("module '{name}' requires capability '{missing}' which was not granted"),
+                Some(span),
+            ));
+        }
+        let program =
+            crate::parser::parse(&module.source).map_err(|e| e.with_snippet(&module.source))?;
+        let mut env: Env = vec![BTreeMap::new()];
+        for builtin in builtins::builtin_names() {
+            env[0].insert(builtin.to_string(), Value::Builtin(builtin));
+        }
+        self.import_stack.push(name.to_string());
+        let mut output = Value::Null;
+        let mut result = Ok(());
+        for stmt in &program.stmts {
+            match self.exec(stmt, &mut env, &mut output) {
+                Ok(Flow::Normal) => {}
+                Ok(Flow::Return(_)) => break,
+                Ok(Flow::Break | Flow::Continue) => {
+                    result = Err(ScriptError::new(
+                        ErrorKind::Runtime,
+                        "break/continue outside a loop",
+                        Some(stmt.span),
+                    ));
+                    break;
+                }
+                Err(e) => {
+                    result = Err(e);
+                    break;
+                }
+            }
+        }
+        self.import_stack.pop();
+        result?;
+        let bindings: BTreeMap<String, Value> = env[0]
+            .iter()
+            .filter(|(_, v)| !matches!(v, Value::Builtin(_)))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        let value = Value::Record(bindings);
+        self.import_cache.insert(name.to_string(), value.clone());
+        Ok(value)
     }
 }

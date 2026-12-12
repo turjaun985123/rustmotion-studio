@@ -1,7 +1,8 @@
 # RMScript — Language Reference
 
 RMScript is RustMotion's deterministic scene-construction
-language (Wave 7, Plan 2 workstream RM-1051..RM-1100). A script
+language (Wave 7 language core, RM-1051..RM-1100; Wave 8
+runtime/debugger/tooling, RM-1101..RM-1150). A script
 builds or edits a project by collecting typed edits; the host
 (CLI, MCP session, or editor) applies them through the same
 validated, atomic, undoable, audit-logged path as every other
@@ -19,21 +20,49 @@ rustmotion script lint  examples/scripts/fox-story.rms
 rustmotion script fmt   examples/scripts/fox-story.rms --write
 ```
 
-The same engine is the MCP `script_run` tool
-(`{source, dry_run}`) and the editor's Script panel.
+The same engine is the MCP `script_run` tool and the editor's
+Script panel. Wave 8 tooling:
+
+```bash
+rustmotion script debug  examples/scripts/fox-story.rms --break 30
+rustmotion script profile examples/scripts/fox-story.rms
+rustmotion script repl --registry examples/registry
+rustmotion script lsp                     # language server (stdio)
+rustmotion script package check   examples/packages/fox-story-app
+rustmotion script package resolve examples/packages/fox-story-app \
+  --registry examples/registry
+rustmotion script run --package examples/packages/fox-story-app \
+  --registry examples/registry --project target/scripted-scene --save
+rustmotion script test examples/scripts/runtime-test.rms
+rustmotion script doc  examples/scripts/fox-story.rms
+```
 
 ## Determinism and limits
 
 - No wall clock and no ambient randomness. `random(seed, index)`
   and `noise1(seed, x)` are seeded and reproducible; record
   iteration is sorted by key.
-- Resource limits per run: 1,000,000 interpreter steps, call
+- Resource limits per run: 1,000,000 instructions, call
   depth 64, 10 s deadline, 10,000 collected edits, 1,000 log
-  lines. Exhaustion is a `script_error` with a source span,
-  never a hang.
-- Capability scoping matches plugins: a read-only MCP server
-  may run query-only scripts and dry runs; applying edits
-  requires the write capability (`capability_denied` otherwise).
+  lines, 8,192 operand-stack values, 64 MiB estimated heap
+  allocation. Exhaustion is a `script_error` with a source
+  span and call trace, never a hang. Hosts may tighten limits
+  per run (`max_steps`, `deadline_ms`, `max_heap_bytes`,
+  `max_stack`); scripts may only narrow them further with a
+  header directive (below).
+- Capability grants are explicit (RM-1107): `read` gates
+  `import`, `query` gates host read queries, `write` gates
+  scene-construction builtins, `export` is reserved. Pure
+  computation needs no grant. A read-only MCP server may run
+  query-only scripts and dry runs; applying edits requires
+  the server write capability (`capability_denied` otherwise).
+- Header directives declare what a script needs; they can
+  only narrow host grants/limits, never widen them:
+
+  ```rmscript
+  // @capabilities: read, write
+  // @limits: steps=100000 deadline_ms=2000 memory=1048576
+  ```
 - Applied edits land as **one atomic batch = one undo step**.
   A validation failure anywhere leaves the project untouched.
 - `script_run` is audit-logged and journaled; crash recovery
@@ -138,16 +167,123 @@ script error: 3:1: unknown name 'add_scnee' (did you mean 'add_scene'?)
 Over MCP this surfaces as structured error code `script_error`
 (see [ERROR_CODES.md](ERROR_CODES.md)).
 
+## Runtime: bytecode VM (Wave 8)
+
+Scripts compile to a typed intermediate representation — a
+flat bytecode instruction list per function with a parallel
+source-span map — and execute on a deterministic stack VM
+with bounded operand stack, heap accounting, and instruction
+budget. The tree-walking interpreter remains the semantic
+reference (`--engine interpreter`); a differential test
+corpus (hand-written programs, generated programs, error
+cases, and the fox-story example) proves identical output,
+logs, edits, and error kinds/messages/spans on both engines.
+
+There is no wall-clock or ambient-random builtin: time is
+explicit (`frames`, `seconds_of`, seeded `random`/`noise1`),
+so a script cannot read nondeterministic time by default
+(RM-1141). Errors carry a call-stack trace connecting the
+fault to function names and call-site spans (RM-1142).
+
+Usage is reported per run (`instructions`, `peak_stack`,
+`heap_bytes`) and audit-logged through the session; the
+profiler adds per-function/per-line instruction counts and
+builtin call counts:
+
+```bash
+rustmotion script profile examples/scripts/fox-story.rms        # markdown
+rustmotion script profile examples/scripts/fox-story.rms --json
+```
+
+## Debugger
+
+`rustmotion script debug <file> [--project <dir>] [--break N]`
+pauses before the first instruction and reads commands from
+stdin: `continue`, `step` (into), `over`, `out`,
+`watch <expr>`, `locals`, `stack`, `break <line>`, `state`,
+`quit`. Each command prints one JSON state object (status,
+line, call stack with spans, locals, logs, edits collected).
+Watch expressions evaluate read-only — the write capability
+is revoked during evaluation, so inspection cannot collect
+edits. With `--project --apply`, edits collected by a
+finished run land as one atomic batch.
+
+The same sessions are MCP tools: `script_debug_start`,
+`script_debug_step`, `script_debug_state`,
+`script_debug_watch`, `script_debug_stop`, plus
+`script_diagnostics` (stable-coded diagnostics + symbols)
+and `script_compile` (bytecode disassembly) for agents.
+
+## REPL
+
+`rustmotion script repl [--capabilities read,query]
+[--registry <dir>]` keeps bindings across inputs, accepts
+bare trailing expressions, continues multi-line input until
+braces balance, and supports `:help`, `:quit`, `:bindings`,
+`:complete <prefix>`. It runs inside the same capability
+scope as any script; registry packages are importable.
+
+## Language server
+
+`rustmotion script lsp` speaks LSP over stdio: diagnostics
+with stable codes (`rmscript.parse`, `rmscript.lex`,
+`rmscript.unknown-function`, `rmscript.duplicate-function`),
+completion (keywords, builtins with docs, local definitions),
+hover, go-to-definition, references, and document symbols.
+Positions convert between LSP UTF-16 and RMScript
+Unicode-scalar columns, so Bangla identifiers line up.
+
+## Packages
+
+A package is a directory with `rmscript-package.json`
+(name, semver version, entry `.rms` file, declared
+capabilities, dependencies with exact/caret version
+requirements, engine requirement) plus its entry script.
+A local registry is `<registry>/<name>/<version>/` package
+directories. Resolution picks the highest satisfying
+version, rejects dependency cycles and incompatible engine
+versions, checks that every package's declared capabilities
+fit the granted set, and produces a lockfile with SHA-256
+checksums of entry sources:
+
+```bash
+rustmotion script package check   examples/packages/fox-story-app
+rustmotion script package resolve examples/packages/fox-story-app \
+  --registry examples/registry
+rustmotion script package lock    examples/packages/fox-story-app \
+  --registry examples/registry   # writes rmscript.lock.json
+rustmotion script run --package examples/packages/fox-story-app \
+  --registry examples/registry --project target/scripted-scene --save
+```
+
+Inside a script, `import("fox-helpers")` returns the
+module's top-level bindings as a record. Modules execute
+once per run (cached), cycles are rejected with the cycle
+path, and a module whose declared capabilities exceed the
+grants is denied. Scripts still have no filesystem access:
+only host-provided modules can be imported.
+
+## Tests and docs
+
+`rustmotion script test <files...>` runs assert-based test
+files in isolation (`examples/scripts/runtime-test.rms`).
+`rustmotion script doc [file]` generates markdown from doc
+comments plus the builtin reference with capability notes.
+See [RMSCRIPT_COOKBOOK.md](RMSCRIPT_COOKBOOK.md) for worked
+examples.
+
 ## Compatibility
 
-RMScript v1 (this document) is the Wave 7 language. Scripts are
-plain text (`.rms`); there is no bytecode format to migrate.
+Language, stdlib, and bytecode version independently
+(RM-1132): language 1.0, stdlib 1.0, bytecode v1. Bytecode
+is never persisted across versions — chunks always recompile
+from source, and the chunk header carries its version.
 New builtins may be added; existing builtin names, record
 fields, and semantics will not change silently — removals go
 through the deprecation policy in
 [COMPATIBILITY.md](COMPATIBILITY.md).
 
-Not yet in the language (tracked in `analysis/plan-2/roadmap/
-02-script-language-core.md`, partials in `PROGRAM_STATUS.md`):
-modules/imports, enums/pattern matching, generics, typed
-parameter annotations, lifecycle hooks, and state blocks.
+Not yet in the language (partials in `PROGRAM_STATUS.md`):
+enums/pattern matching, generics, typed parameter
+annotations, lifecycle hooks, state blocks, hot reload,
+cooperative tasks, and WASM compilation.

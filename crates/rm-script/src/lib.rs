@@ -17,16 +17,38 @@
 //! - **Span-precise errors.** Every error carries a source span
 //!   (line/column) plus the offending source line.
 
+mod analysis;
 mod builtins;
+mod debug;
 mod interp;
 mod lexer;
+mod package;
 mod parser;
+mod repl;
+mod vm;
 
 use std::collections::BTreeMap;
 use std::fmt;
 use std::rc::Rc;
 
-pub use builtins::builtin_names;
+pub use analysis::{
+    builtin_doc, completions, definition, diagnostics, document_symbols, hover, references,
+    word_at, Completion, Diagnostic, Symbol,
+};
+pub use builtins::{builtin_capability, builtin_names};
+pub use debug::{DebugSession, DebugState, StepMode};
+pub use package::{
+    checksum_source, compare_versions, lockfile_from, parse_manifest, resolve, scan_registry,
+    verify_lockfile, version_satisfies, LockedPackage, Lockfile, PackageManifest, ResolvedPackage,
+};
+pub use repl::ReplSession;
+pub use vm::{compile, disassemble, Chunk, Profile, BYTECODE_VERSION};
+
+/// RMScript language version (RM-1132). The bytecode format and
+/// standard library version independently; see docs/RMSCRIPT.md
+/// for the compatibility rules.
+pub const LANGUAGE_VERSION: &str = "1.0";
+pub const STDLIB_VERSION: &str = "1.0";
 
 /// A source span: byte offsets plus 1-based line/column of the
 /// start. Columns count Unicode scalar values, so Bangla text
@@ -62,6 +84,7 @@ pub enum ErrorKind {
     Runtime,
     Budget,
     Host,
+    Capability,
 }
 
 /// One script error with span and source snippet.
@@ -74,6 +97,11 @@ pub struct ScriptError {
     pub snippet: Option<String>,
     /// "did you mean" suggestion for unknown names, when close.
     pub suggestion: Option<String>,
+    /// Call-stack trace (innermost last) connecting a VM or
+    /// interpreter fault to the functions and spans that led to
+    /// it (RM-1142). Empty for parse/lex errors.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trace: Vec<String>,
 }
 
 impl ScriptError {
@@ -84,6 +112,7 @@ impl ScriptError {
             span,
             snippet: None,
             suggestion: None,
+            trace: Vec::new(),
         }
     }
 
@@ -106,6 +135,9 @@ impl fmt::Display for ScriptError {
         }
         if let Some(s) = &self.suggestion {
             write!(f, " (did you mean '{s}'?)")?;
+        }
+        for frame in &self.trace {
+            write!(f, "\n  at {frame}")?;
         }
         if let Some(snippet) = &self.snippet {
             write!(f, "\n  {snippet}")?;
@@ -153,6 +185,11 @@ pub struct Function {
     pub body: Rc<Vec<parser::Stmt>>,
     pub captured: Vec<(String, Value)>,
     pub doc: Option<String>,
+    /// Compiled bytecode when created by the VM (Wave 8). The
+    /// AST body is always retained so the reference interpreter
+    /// can execute the same value; both engines are
+    /// differential-tested for identical semantics.
+    pub chunk: Option<Rc<vm::Chunk>>,
 }
 
 impl Value {
@@ -316,6 +353,14 @@ pub struct Limits {
     pub max_edits: usize,
     /// Cap on log lines kept.
     pub max_logs: usize,
+    /// Cap on total VM operand-stack values across frames.
+    pub max_stack: usize,
+    /// Cap on estimated heap bytes allocated by script values
+    /// (strings, lists, records; see `value_size`). Accounting
+    /// is cumulative allocation, not live bytes — deterministic
+    /// and identical in spirit across both engines (RM-1105,
+    /// RM-1108).
+    pub max_heap_bytes: usize,
 }
 
 impl Default for Limits {
@@ -326,6 +371,8 @@ impl Default for Limits {
             deadline_ms: 10_000,
             max_edits: 10_000,
             max_logs: 1_000,
+            max_stack: 8_192,
+            max_heap_bytes: 64 * 1024 * 1024,
         }
     }
 }
@@ -340,15 +387,348 @@ pub struct ScriptRun {
     /// session's atomic batch application.
     pub edits: Vec<serde_json::Value>,
     pub steps: u64,
+    /// Engine that executed the run: "vm" or "interpreter".
+    pub engine: String,
+    /// VM instructions executed (interpreter: same as steps).
+    pub instructions: u64,
+    /// Peak VM operand-stack depth (interpreter: 0).
+    pub peak_stack: usize,
+    /// Estimated heap bytes allocated by script values.
+    pub heap_bytes: usize,
+    /// Execution profile when requested (RM-1115).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<vm::Profile>,
 }
 
-/// Parse + run `source` against `host`.
+/// Explicit capability grants for one script run (RM-1106,
+/// RM-1107). Scripts are sandboxed by default: no filesystem,
+/// network, process, or environment access exists at all. The
+/// grants gate the effectful builtins:
+///
+/// - `read` — `import` of provided modules;
+/// - `query` — host read queries (`state`, `scene_summary`,
+///   `timeline_summary`, `validate`);
+/// - `write` — scene-construction builtins collecting edits;
+/// - `export` — reserved for export builtins; no builtin
+///   requires it yet, but hosts may grant/deny it so package
+///   manifests can declare it honestly.
+///
+/// Pure computation (math, strings, collections, `log`,
+/// `assert`) needs no grant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Capabilities {
+    pub read: bool,
+    pub write: bool,
+    pub export: bool,
+    pub query: bool,
+}
+
+impl Default for Capabilities {
+    /// The Wave 7 behavior: read/query/write granted, export not.
+    fn default() -> Capabilities {
+        Capabilities {
+            read: true,
+            write: true,
+            export: false,
+            query: true,
+        }
+    }
+}
+
+impl Capabilities {
+    pub fn none() -> Capabilities {
+        Capabilities {
+            read: false,
+            write: false,
+            export: false,
+            query: false,
+        }
+    }
+    pub fn all() -> Capabilities {
+        Capabilities {
+            read: true,
+            write: true,
+            export: true,
+            query: true,
+        }
+    }
+    pub fn allows(&self, capability: &str) -> bool {
+        match capability {
+            "read" => self.read,
+            "write" => self.write,
+            "export" => self.export,
+            "query" => self.query,
+            _ => false,
+        }
+    }
+    pub fn grant(&mut self, capability: &str) -> bool {
+        match capability {
+            "read" => self.read = true,
+            "write" => self.write = true,
+            "export" => self.export = true,
+            "query" => self.query = true,
+            _ => return false,
+        }
+        true
+    }
+    /// Names of granted capabilities, sorted.
+    pub fn granted(&self) -> Vec<&'static str> {
+        let mut out = Vec::new();
+        for name in ["export", "query", "read", "write"] {
+            if self.allows(name) {
+                out.push(name);
+            }
+        }
+        out
+    }
+    /// Intersection: a script may only narrow host grants.
+    pub fn intersect(&self, other: &Capabilities) -> Capabilities {
+        Capabilities {
+            read: self.read && other.read,
+            write: self.write && other.write,
+            export: self.export && other.export,
+            query: self.query && other.query,
+        }
+    }
+    /// True when every capability in `required` is granted.
+    pub fn covers(&self, required: &[String]) -> Result<(), String> {
+        for name in required {
+            if !self.allows(name) {
+                return Err(name.clone());
+            }
+        }
+        Ok(())
+    }
+    pub fn from_names(names: &[String]) -> Result<Capabilities, String> {
+        let mut caps = Capabilities::none();
+        for name in names {
+            if !caps.grant(name) {
+                return Err(format!("unknown capability '{name}'"));
+            }
+        }
+        Ok(caps)
+    }
+}
+
+/// One importable module provided by the host (package system,
+/// RM-1118). Scripts can only `import` modules the host
+/// explicitly provides; there is no filesystem access.
+#[derive(Debug, Clone)]
+pub struct ModuleSource {
+    pub source: String,
+    /// Capabilities the module declares; must be covered by the
+    /// run grants or the import is denied.
+    pub capabilities: Vec<String>,
+}
+
+/// Which engine executes a run. The bytecode VM is the default
+/// (Wave 8); the tree-walking interpreter remains the semantic
+/// reference and is differential-tested against the VM.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Engine {
+    Vm,
+    Interpreter,
+}
+
+impl Engine {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Engine::Vm => "vm",
+            Engine::Interpreter => "interpreter",
+        }
+    }
+    pub fn parse(name: &str) -> Option<Engine> {
+        match name {
+            "vm" => Some(Engine::Vm),
+            "interpreter" | "interp" => Some(Engine::Interpreter),
+            _ => None,
+        }
+    }
+}
+
+/// Full run configuration: limits, capability grants, importable
+/// modules, engine choice, profiling.
+#[derive(Debug, Clone)]
+pub struct Options {
+    pub limits: Limits,
+    pub capabilities: Capabilities,
+    pub modules: BTreeMap<String, ModuleSource>,
+    pub engine: Engine,
+    pub profile: bool,
+}
+
+impl Default for Options {
+    fn default() -> Options {
+        Options {
+            limits: Limits::default(),
+            capabilities: Capabilities::default(),
+            modules: BTreeMap::new(),
+            engine: Engine::Vm,
+            profile: false,
+        }
+    }
+}
+
+/// The effect surface builtins may use. Both engines implement
+/// it; builtins never touch engine internals directly.
+pub trait CallContext {
+    fn host_query(&mut self, name: &str) -> Result<serde_json::Value, String>;
+    fn push_edit(&mut self, edit: serde_json::Value, span: Span) -> ScriptResult<Value>;
+    fn push_log(&mut self, line: String);
+    fn edits_len(&self) -> usize;
+    fn limits(&self) -> &Limits;
+    fn capabilities(&self) -> &Capabilities;
+    fn call(&mut self, callee: Value, args: Vec<Value>, span: Span) -> ScriptResult<Value>;
+    fn import_module(&mut self, name: &str, span: Span) -> ScriptResult<Value>;
+}
+
+/// Estimated heap size of a script value in bytes, for the
+/// allocation budget. Deterministic; functions are flat.
+pub fn value_size(value: &Value) -> usize {
+    match value {
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::Duration(_) | Value::Angle(_) => {
+            16
+        }
+        Value::Vec3(_) | Value::Quat(_) | Value::Color(_) => 32,
+        Value::String(s) => 24 + s.len(),
+        Value::List(items) => 24 + items.iter().map(value_size).sum::<usize>(),
+        Value::Record(map) => {
+            24 + map
+                .iter()
+                .map(|(k, v)| k.len() + value_size(v))
+                .sum::<usize>()
+        }
+        Value::Function(_) | Value::Builtin(_) => 64,
+    }
+}
+
+/// Script header directives (RM-1107, RM-1108). Leading comment
+/// lines may declare required capabilities and tighter limits:
+///
+/// ```text
+/// // @capabilities: read, query
+/// // @limits: steps=100000 deadline_ms=2000 memory=1048576 stack=2048
+/// ```
+///
+/// Declared capabilities intersect the host grants (a script can
+/// never widen them); declared limits take the minimum with the
+/// host limits. Unknown directives are ignored; malformed known
+/// directives are errors so typos cannot silently widen access.
+pub fn apply_header_directives(source: &str, options: &mut Options) -> ScriptResult<()> {
+    for line in source.lines().take(32) {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let Some(comment) = line.strip_prefix("//") else {
+            break;
+        };
+        let comment = comment.trim();
+        if let Some(rest) = comment.strip_prefix("@capabilities:") {
+            let names: Vec<String> = rest
+                .split(|c: char| c == ',' || c.is_whitespace())
+                .filter(|s| !s.is_empty())
+                .map(|s| s.to_string())
+                .collect();
+            let declared = Capabilities::from_names(&names)
+                .map_err(|e| ScriptError::new(ErrorKind::Capability, e, None))?;
+            options.capabilities = options.capabilities.intersect(&declared);
+        } else if let Some(rest) = comment.strip_prefix("@limits:") {
+            for pair in rest.split_whitespace() {
+                let Some((key, value)) = pair.split_once('=') else {
+                    return Err(ScriptError::new(
+                        ErrorKind::Parse,
+                        format!("malformed @limits entry '{pair}' (expected key=value)"),
+                        None,
+                    ));
+                };
+                let number: u64 = value.parse().map_err(|_| {
+                    ScriptError::new(
+                        ErrorKind::Parse,
+                        format!("@limits {key}={value} is not a number"),
+                        None,
+                    )
+                })?;
+                match key {
+                    "steps" => options.limits.max_steps = options.limits.max_steps.min(number),
+                    "deadline_ms" => {
+                        options.limits.deadline_ms = if options.limits.deadline_ms == 0 {
+                            number
+                        } else {
+                            options.limits.deadline_ms.min(number)
+                        }
+                    }
+                    "memory" => {
+                        options.limits.max_heap_bytes =
+                            options.limits.max_heap_bytes.min(number as usize)
+                    }
+                    "stack" => {
+                        options.limits.max_stack = options.limits.max_stack.min(number as usize)
+                    }
+                    "edits" => {
+                        options.limits.max_edits = options.limits.max_edits.min(number as usize)
+                    }
+                    other => {
+                        return Err(ScriptError::new(
+                            ErrorKind::Parse,
+                            format!("unknown @limits key '{other}'"),
+                            None,
+                        ))
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Parse + run `source` against `host` with default options
+/// (bytecode VM, Wave 7 capability grants).
 pub fn run(source: &str, host: &mut dyn ScriptHost, limits: &Limits) -> ScriptResult<ScriptRun> {
+    let options = Options {
+        limits: limits.clone(),
+        ..Options::default()
+    };
+    run_with_options(source, host, &options)
+}
+
+/// Run with the reference tree-walking interpreter.
+pub fn run_interpreted(
+    source: &str,
+    host: &mut dyn ScriptHost,
+    options: &Options,
+) -> ScriptResult<ScriptRun> {
+    let mut options = options.clone();
+    options.engine = Engine::Interpreter;
+    run_with_options(source, host, &options)
+}
+
+/// Parse + run with full options (engine, capabilities,
+/// modules, profiling). Header directives in the source may
+/// only narrow grants and limits.
+pub fn run_with_options(
+    source: &str,
+    host: &mut dyn ScriptHost,
+    options: &Options,
+) -> ScriptResult<ScriptRun> {
+    let mut options = options.clone();
+    apply_header_directives(source, &mut options)?;
     let program = parser::parse(source).map_err(|e| e.with_snippet(source))?;
-    let mut interp = interp::Interpreter::new(host, limits);
-    interp
-        .run_program(&program)
-        .map_err(|e| e.with_snippet(source))
+    match options.engine {
+        Engine::Interpreter => {
+            let mut interp = interp::Interpreter::new(host, &options);
+            interp
+                .run_program(&program)
+                .map_err(|e| e.with_snippet(source))
+        }
+        Engine::Vm => {
+            let chunk = vm::compile_program(&program);
+            let mut machine = vm::Vm::new(&options);
+            machine
+                .run_main(chunk, host)
+                .map_err(|e| e.with_snippet(source))
+        }
+    }
 }
 
 /// Parse only (syntax check + AST node count), for tooling.

@@ -504,6 +504,21 @@ pub struct ScriptOutcome {
     pub logs: Vec<String>,
     pub edits_applied: usize,
     pub dry_run: bool,
+    /// Engine that ran the script ("vm" or "interpreter").
+    #[serde(default)]
+    pub engine: String,
+    /// VM instructions executed (usage accounting for audit).
+    #[serde(default)]
+    pub instructions: u64,
+    /// Estimated heap bytes allocated by script values.
+    #[serde(default)]
+    pub heap_bytes: usize,
+    /// Execution profile when requested.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<rm_script::Profile>,
+    /// Collected edits (for debugger apply-on-finish).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub edits: Vec<serde_json::Value>,
 }
 
 /// Read-query host for RMScript inside the editor bridge.
@@ -723,30 +738,69 @@ impl EditorSession {
         source: &str,
         dry_run: bool,
     ) -> Result<ScriptOutcome, EditorError> {
+        self.run_script_with_options(source, dry_run, &rm_script::Options::default())
+    }
+
+    /// Run RMScript with explicit engine/capabilities/limits/
+    /// modules/profiling (Wave 8).
+    pub fn run_script_with_options(
+        &mut self,
+        source: &str,
+        dry_run: bool,
+        options: &rm_script::Options,
+    ) -> Result<ScriptOutcome, EditorError> {
         let mut host = BridgeScriptHost {
             project: self.project.clone(),
             validation: self.validation.clone(),
         };
-        let run = rm_script::run(source, &mut host, &rm_script::Limits::default())
+        let run = rm_script::run_with_options(source, &mut host, options)
             .map_err(|e| EditorError::Script(e.to_string()))?;
         let edits_applied = run.edits.len();
         if !dry_run && !run.edits.is_empty() {
-            let edits: Vec<Edit> = run
-                .edits
-                .iter()
-                .map(|edit| {
-                    serde_json::from_value(edit.clone()).map_err(|e| {
-                        EditorError::Edit(format!("script produced an invalid edit: {e}"))
-                    })
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            self.apply_batch(&edits)?;
+            self.apply_script_edits(&run.edits)?;
         }
         Ok(ScriptOutcome {
             output: run.output,
             logs: run.logs,
             edits_applied,
             dry_run,
+            engine: run.engine,
+            instructions: run.instructions,
+            heap_bytes: run.heap_bytes,
+            profile: run.profile,
+            edits: run.edits,
+        })
+    }
+
+    /// Apply edits collected by a script/debug session as one
+    /// atomic batch (one undo step).
+    pub fn apply_script_edits(
+        &mut self,
+        script_edits: &[serde_json::Value],
+    ) -> Result<usize, EditorError> {
+        if script_edits.is_empty() {
+            return Ok(0);
+        }
+        let edits: Vec<Edit> = script_edits
+            .iter()
+            .map(|edit| {
+                serde_json::from_value(edit.clone())
+                    .map_err(|e| EditorError::Edit(format!("script produced an invalid edit: {e}")))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let count = edits.len();
+        self.apply_batch(&edits)?;
+        Ok(count)
+    }
+
+    /// A read-query host over a snapshot of the current
+    /// project, for debugger/REPL sessions (Wave 8). Queries
+    /// see the snapshot taken here; collected edits apply
+    /// through `apply_script_edits` when the caller decides.
+    pub fn script_host(&self) -> Box<dyn rm_script::ScriptHost> {
+        Box::new(BridgeScriptHost {
+            project: self.project.clone(),
+            validation: self.validation.clone(),
         })
     }
 

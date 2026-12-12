@@ -1,0 +1,9 @@
+{
+  "name": "fox-helpers",
+  "version": "1.0.0",
+  "entry": "helpers.rms",
+  "description": "Reusable scene-dressing helpers for fox stories",
+  "capabilities": ["write"],
+  "dependencies": {},
+  "engine": "^0.1"
+}

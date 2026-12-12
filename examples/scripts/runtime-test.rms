@@ -1,0 +1,21 @@
+/// runtime-test.rms — assert-based RMScript test file for
+/// `rustmotion script test` (Wave 8 test harness).
+
+fn fib(n) {
+    if n < 2 { return n; }
+    return fib(n - 1) + fib(n - 2);
+}
+assert(fib(10) == 55, "fib(10)");
+
+let total = 0;
+for i in range(100) { total += i; }
+assert(total == 4950, "range sum");
+
+let নাম = "শিয়াল";
+assert("আমি ${নাম}" == "আমি শিয়াল", "bangla interpolation");
+
+let rec = {b: 2, a: 1};
+assert(keys(rec) == ["a", "b"], "sorted record keys");
+assert(map([1, 2, 3], fn(x) { return x * x; }) == [1, 4, 9], "map");
+assert(random(42, 0) == random(42, 0), "seeded random is reproducible");
+log("runtime-test: all assertions passed");

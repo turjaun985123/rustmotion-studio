@@ -1248,6 +1248,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -1262,6 +1263,7 @@ dependencies = [
  "rm-editor-bridge",
  "rm-encoding",
  "rm-render",
+ "rm-script",
  "serde",
  "serde_json",
  "sha2",

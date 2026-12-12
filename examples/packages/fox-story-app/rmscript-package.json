@@ -1,0 +1,9 @@
+{
+  "name": "fox-story-app",
+  "version": "0.1.0",
+  "entry": "main.rms",
+  "description": "Two-scene fox story built from the fox-helpers package",
+  "capabilities": ["read", "write"],
+  "dependencies": { "fox-helpers": "^1.0" },
+  "engine": "^0.1"
+}

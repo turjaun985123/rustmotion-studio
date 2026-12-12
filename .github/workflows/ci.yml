@@ -977,6 +977,152 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      # Wave 8: RMScript VM runtime, debugger, profiler, REPL,
+      # language server, and packages — scripted proofs against
+      # the real binary.
+      - name: RMScript runtime tooling (debug/profile/repl/lsp/package)
+        run: |
+          set -euo pipefail
+          mkdir -p output/wave8
+          # Debugger: breakpoint inside add(), watch, continue.
+          cat > output/wave8/debug-target.rms <<'RMS'
+          let total = 0;
+          fn add(n) {
+              total += n;
+              return total;
+          }
+          add(2);
+          add(3);
+          total;
+          RMS
+          printf 'continue\nwatch total + n\nlocals\nstack\nover\ncontinue\ncontinue\nquit\n' \
+            | ./target/release/rustmotion script debug output/wave8/debug-target.rms --break 3 \
+            | tee output/wave8/debug.log
+          grep -q '"reason":"breakpoint"' output/wave8/debug.log
+          grep -q '"value":2.0' output/wave8/debug.log
+          grep -q '"status":"finished"' output/wave8/debug.log
+          grep -q '"output":5.0' output/wave8/debug.log
+          # Profiler: markdown + JSON.
+          ./target/release/rustmotion script profile examples/scripts/fox-story.rms \
+            | tee output/wave8/profile.md
+          grep -q 'RMScript profile' output/wave8/profile.md
+          grep -q 'dress_scene' output/wave8/profile.md
+          ./target/release/rustmotion script profile examples/scripts/fox-story.rms --json \
+            | tee output/wave8/profile.json.log
+          grep -q '"instructions"' output/wave8/profile.json.log
+          # REPL: persistent bindings, multi-line fn, completion.
+          printf 'let x = 40;\nfn double(n) {\n return n * 2;\n}\ndouble(x) + 2\n:complete add_\n:bindings\n:quit\n' \
+            | ./target/release/rustmotion script repl \
+            | tee output/wave8/repl.log
+          grep -q '"output":82.0' output/wave8/repl.log
+          grep -q 'add_scene' output/wave8/repl.log
+          # Script test harness + doc generation.
+          ./target/release/rustmotion script test examples/scripts/runtime-test.rms \
+            | tee output/wave8/test.log
+          grep -q '"passed":1' output/wave8/test.log
+          ./target/release/rustmotion script doc examples/scripts/fox-story.rms \
+            > output/wave8/reference.md
+          grep -q 'dress_scene' output/wave8/reference.md
+          grep -q 'import' output/wave8/reference.md
+          # Packages: check, resolve, lock, run against a project.
+          ./target/release/rustmotion script package check examples/packages/fox-story-app \
+            | tee output/wave8/package-check.log
+          grep -q '"ok":true' output/wave8/package-check.log
+          ./target/release/rustmotion script package resolve examples/packages/fox-story-app \
+            --registry examples/registry | tee output/wave8/package-resolve.log
+          grep -q 'fox-helpers' output/wave8/package-resolve.log
+          cp -r examples/packages/fox-story-app output/wave8/fox-story-app
+          ./target/release/rustmotion script package lock output/wave8/fox-story-app \
+            --registry examples/registry | tee output/wave8/package-lock.log
+          test -f output/wave8/fox-story-app/rmscript.lock.json
+          grep -q 'checksum' output/wave8/fox-story-app/rmscript.lock.json
+          rm -rf output/wave8/packaged-scene
+          ./target/release/rustmotion new output/wave8/packaged-scene
+          mkdir -p output/wave8/packaged-scene/assets
+          cp projects/examples/character-walk/assets/Fox.glb \
+            output/wave8/packaged-scene/assets/Fox.glb
+          ./target/release/rustmotion script run --package examples/packages/fox-story-app \
+            --registry examples/registry \
+            --project output/wave8/packaged-scene --save \
+            | tee output/wave8/package-run.log
+          grep -q '"saved":true' output/wave8/package-run.log
+          ./target/release/rustmotion validate output/wave8/packaged-scene
+          # Capability denial is a structured failure, not a crash.
+          if ./target/release/rustmotion script run examples/scripts/fox-story.rms \
+              --capabilities read,query > output/wave8/capability.log 2>&1; then
+            echo "capability denial missing" >&2; exit 1
+          fi
+          grep -qi 'capability' output/wave8/capability.log
+          # Language server: initialize, diagnostics, completion,
+          # hover, definition over stdio.
+          python3 - <<'PYEOF'
+          import json, subprocess, sys
+          proc = subprocess.Popen(
+              ["./target/release/rustmotion", "script", "lsp"],
+              stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+          def send(msg):
+              body = json.dumps(msg).encode()
+              proc.stdin.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+              proc.stdin.flush()
+          def read():
+              length = None
+              while True:
+                  line = proc.stdout.readline().decode().strip()
+                  if not line:
+                      break
+                  if line.lower().startswith("content-length:"):
+                      length = int(line.split(":", 1)[1])
+              return json.loads(proc.stdout.read(length))
+          send({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+          init = read()
+          assert init["result"]["capabilities"]["hoverProvider"], init
+          source = "fn greet(name) {\n    return name;\n}\nadd_scnee({});\ngreet(\"fox\");\n"
+          send({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {
+              "textDocument": {"uri": "file:///tmp/test.rms", "languageId": "rmscript",
+                               "version": 1, "text": source}}})
+          diag = read()
+          codes = [d["code"] for d in diag["params"]["diagnostics"]]
+          assert "rmscript.unknown-function" in codes, codes
+          send({"jsonrpc": "2.0", "id": 2, "method": "textDocument/completion", "params": {
+              "textDocument": {"uri": "file:///tmp/test.rms"},
+              "position": {"line": 4, "character": 2}}})
+          completion = read()
+          labels = [item["label"] for item in completion["result"]]
+          assert "greet" in labels, labels
+          send({"jsonrpc": "2.0", "id": 3, "method": "textDocument/hover", "params": {
+              "textDocument": {"uri": "file:///tmp/test.rms"},
+              "position": {"line": 4, "character": 2}}})
+          hover = read()
+          assert "greet" in hover["result"]["contents"]["value"], hover
+          send({"jsonrpc": "2.0", "id": 4, "method": "textDocument/definition", "params": {
+              "textDocument": {"uri": "file:///tmp/test.rms"},
+              "position": {"line": 4, "character": 2}}})
+          definition = read()
+          assert definition["result"]["range"]["start"]["line"] == 0, definition
+          send({"jsonrpc": "2.0", "id": 5, "method": "shutdown", "params": None})
+          read()
+          send({"jsonrpc": "2.0", "method": "exit"})
+          proc.stdin.close()
+          assert proc.wait(timeout=30) == 0
+          print("LSP proof OK")
+          PYEOF
+
+      - name: Upload Wave 8 RMScript runtime proof
+        uses: actions/upload-artifact@v4
+        with:
+          name: wave8-rmscript-runtime-proof
+          path: |
+            output/wave8/debug.log
+            output/wave8/profile.md
+            output/wave8/repl.log
+            output/wave8/test.log
+            output/wave8/reference.md
+            output/wave8/package-resolve.log
+            output/wave8/package-run.log
+            output/wave8/fox-story-app/rmscript.lock.json
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Install cargo-audit
         uses: taiki-e/install-action@v2
         with:

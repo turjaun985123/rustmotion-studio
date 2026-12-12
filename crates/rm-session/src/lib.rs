@@ -29,6 +29,7 @@
 mod collab;
 mod error_codes;
 mod journal;
+mod scripting;
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -297,6 +298,10 @@ pub struct SessionManager {
     capabilities: Capabilities,
     force_fallback_adapter: bool,
     sessions: HashMap<String, Session>,
+    /// Live RMScript debug sessions: debug_id -> (owner
+    /// session_id, session). Wave 8.
+    debug_sessions: HashMap<String, (String, rm_script::DebugSession)>,
+    next_debug: u64,
     sequence: u64,
     next_job: u64,
     events: Vec<Event>,
@@ -350,6 +355,8 @@ impl SessionManager {
             capabilities: config.capabilities,
             force_fallback_adapter: config.force_fallback_adapter,
             sessions: HashMap::new(),
+            debug_sessions: HashMap::new(),
+            next_debug: 0,
             sequence: 0,
             next_job: 1,
             events: Vec::new(),
@@ -672,8 +679,15 @@ impl SessionManager {
             "plugin_enable" => self.cmd_plugin_set_enabled(session_id, args, true),
             "plugin_disable" => self.cmd_plugin_set_enabled(session_id, args, false),
             "plugin_run" => self.cmd_plugin_run(session_id, args),
-            // Wave 7: RMScript.
-            "script_run" => self.cmd_script_run(session_id, args),
+            // Wave 7: RMScript. Wave 8: runtime/debugger.
+            "script_run" => self.cmd_script_run_v2(session_id, args),
+            "script_diagnostics" => self.cmd_script_diagnostics(session_id, args),
+            "script_compile" => self.cmd_script_compile(session_id, args),
+            "script_debug_start" => self.cmd_script_debug_start(session_id, args),
+            "script_debug_step" => self.cmd_script_debug_step(session_id, args),
+            "script_debug_state" => self.cmd_script_debug_state(session_id, args),
+            "script_debug_watch" => self.cmd_script_debug_watch(session_id, args),
+            "script_debug_stop" => self.cmd_script_debug_stop(session_id, args),
             other => Err(StructuredError::new(
                 "unknown_tool",
                 format!("unknown command '{other}'"),
@@ -1075,49 +1089,6 @@ impl SessionManager {
             session_id,
             "state_changed",
             json!({"reason": "edit", "edits": edits.len()}),
-        );
-        Ok(value)
-    }
-
-    /// Run RMScript against the open project (Wave 7). The
-    /// script is first executed dry to collect its typed edits;
-    /// a read-only server may run query-only scripts and dry
-    /// runs, but applying edits requires the write capability.
-    /// Execution is deterministic, so the applying run collects
-    /// exactly the edits the dry run reported. Applied edits
-    /// land as one atomic batch (one undo step); the command is
-    /// audit-logged by `dispatch` and journaled for recovery.
-    fn cmd_script_run(&mut self, session_id: &str, args: &Value) -> SessionResult<Value> {
-        self.require("read")?;
-        let source = arg_str(args, "source")?.to_string();
-        let dry_run = arg_bool(args, "dry_run", false);
-        let session = self.session_mut(session_id);
-        let editor = session.editor_mut()?;
-        let probe = editor.run_script(&source, true)?;
-        if dry_run || probe.edits_applied == 0 {
-            return Ok(json!({
-                "output": probe.output,
-                "logs": probe.logs,
-                "edits_applied": if dry_run { 0 } else { probe.edits_applied },
-                "edits_collected": probe.edits_applied,
-                "dry_run": dry_run,
-            }));
-        }
-        self.require("write")?;
-        let session = self.session_mut(session_id);
-        let outcome = session.editor_mut()?.run_script(&source, false)?;
-        let value = json!({
-            "output": outcome.output,
-            "logs": outcome.logs,
-            "edits_applied": outcome.edits_applied,
-            "edits_collected": outcome.edits_applied,
-            "dry_run": false,
-            "state": self.state_json_for(session_id, false)?,
-        });
-        self.emit(
-            session_id,
-            "state_changed",
-            json!({"reason": "script_run", "edits": outcome.edits_applied}),
         );
         Ok(value)
     }
