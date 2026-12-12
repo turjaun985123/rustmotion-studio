@@ -1002,12 +1002,17 @@ jobs:
           grep -q '"value":2.0' output/wave8/debug.log
           grep -q '"status":"finished"' output/wave8/debug.log
           grep -q '"output":5.0' output/wave8/debug.log
-          # Profiler: markdown + JSON.
+          # Profiler: markdown + JSON (project host answers
+          # fox-story's state() query).
+          rm -rf output/wave8/profile-scene
+          ./target/release/rustmotion new output/wave8/profile-scene
           ./target/release/rustmotion script profile examples/scripts/fox-story.rms \
+            --project output/wave8/profile-scene \
             | tee output/wave8/profile.md
           grep -q 'RMScript profile' output/wave8/profile.md
           grep -q 'dress_scene' output/wave8/profile.md
-          ./target/release/rustmotion script profile examples/scripts/fox-story.rms --json \
+          ./target/release/rustmotion script profile examples/scripts/fox-story.rms \
+            --project output/wave8/profile-scene --json \
             | tee output/wave8/profile.json.log
           grep -q '"instructions"' output/wave8/profile.json.log
           # REPL: persistent bindings, multi-line fn, completion.
