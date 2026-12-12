@@ -59,7 +59,7 @@ impl Vec3 {
         Self::new(a[0], a[1], a[2])
     }
 
-    fn is_finite(self) -> bool {
+    pub fn is_finite(self) -> bool {
         self.x.is_finite() && self.y.is_finite() && self.z.is_finite()
     }
 
