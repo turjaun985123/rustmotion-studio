@@ -1881,7 +1881,6 @@ fn export_inner(
             })
             .collect(),
         threads: 4,
-        ..Default::default()
     })
     .map_err(|e| StructuredError::new("export_failed", e.to_string()))?;
     set_job(state, "validate", total, total, "validating MP4");

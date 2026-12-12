@@ -1118,7 +1118,6 @@ fn export_inner(
             })
             .collect(),
         threads: limits.workers,
-        ..Default::default()
     })
     .map_err(|e| CliError::encode(e.to_string()))?;
 
@@ -1525,7 +1524,6 @@ fn assemble_inner(
             })
             .collect(),
         threads: limits.workers,
-        ..Default::default()
     })
     .map_err(|e| CliError::encode(e.to_string()))?;
 
