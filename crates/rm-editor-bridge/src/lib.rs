@@ -1411,6 +1411,133 @@ fn fresh_uid(project: &Project, kind: &str, seed: &str) -> String {
     unreachable!("infinite uid space")
 }
 
+/// An edit inside a materialized scene only sees that scene's
+/// UIDs, so `fresh_uid` can mint a UID another scene already
+/// owns (e.g. character "fox" added to every scene by a script).
+/// After write-back, regenerate any UID in this scene that
+/// collides with the rest of the project.
+fn dedupe_scene_uids(project: &mut Project, scene_index: usize) {
+    // UIDs owned outside this scene.
+    let mut taken: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for (i, scene) in project.scenes.iter().enumerate() {
+        if i == scene_index {
+            if !scene.uid.is_empty() {
+                taken.insert(scene.uid.clone());
+            }
+            continue;
+        }
+        for uid in scene_entity_uids(scene) {
+            taken.insert(uid.to_string());
+        }
+        if !scene.uid.is_empty() {
+            taken.insert(scene.uid.clone());
+        }
+    }
+    for t in &project.sequence_transitions {
+        if !t.uid.is_empty() {
+            taken.insert(t.uid.clone());
+        }
+    }
+    for m in &project.markers {
+        if !m.uid.is_empty() {
+            taken.insert(m.uid.clone());
+        }
+    }
+    for r in &project.regions {
+        if !r.uid.is_empty() {
+            taken.insert(r.uid.clone());
+        }
+    }
+    for a in &project.assets {
+        if !a.uid.is_empty() {
+            taken.insert(a.uid.clone());
+        }
+    }
+    let scene = &mut project.scenes[scene_index];
+    let mut uids: Vec<&mut String> = Vec::new();
+    for e in &mut scene.objects {
+        uids.push(&mut e.uid);
+    }
+    for e in &mut scene.tracks {
+        uids.push(&mut e.uid);
+    }
+    for e in &mut scene.characters {
+        uids.push(&mut e.uid);
+    }
+    for e in &mut scene.actions {
+        uids.push(&mut e.uid);
+    }
+    for e in &mut scene.audio_clips {
+        uids.push(&mut e.uid);
+    }
+    for e in &mut scene.dialogue {
+        uids.push(&mut e.uid);
+    }
+    for e in &mut scene.subtitle_cues {
+        uids.push(&mut e.uid);
+    }
+    for e in &mut scene.layers {
+        uids.push(&mut e.uid);
+    }
+    for e in &mut scene.transitions {
+        uids.push(&mut e.uid);
+    }
+    for e in &mut scene.groups {
+        uids.push(&mut e.uid);
+    }
+    for uid in uids {
+        if uid.is_empty() {
+            continue;
+        }
+        if taken.contains(uid.as_str()) {
+            let base = uid.clone();
+            for n in 2.. {
+                let candidate = rm_core::stable_uid("entity", &format!("{base}#{n}"));
+                if !taken.contains(&candidate) {
+                    *uid = candidate;
+                    break;
+                }
+            }
+        }
+        taken.insert(uid.clone());
+    }
+}
+
+fn scene_entity_uids(scene: &Scene) -> Vec<&str> {
+    let mut out = Vec::new();
+    for e in &scene.objects {
+        out.push(e.uid.as_str());
+    }
+    for e in &scene.tracks {
+        out.push(e.uid.as_str());
+    }
+    for e in &scene.characters {
+        out.push(e.uid.as_str());
+    }
+    for e in &scene.actions {
+        out.push(e.uid.as_str());
+    }
+    for e in &scene.audio_clips {
+        out.push(e.uid.as_str());
+    }
+    for e in &scene.dialogue {
+        out.push(e.uid.as_str());
+    }
+    for e in &scene.subtitle_cues {
+        out.push(e.uid.as_str());
+    }
+    for e in &scene.layers {
+        out.push(e.uid.as_str());
+    }
+    for e in &scene.transitions {
+        out.push(e.uid.as_str());
+    }
+    for e in &scene.groups {
+        out.push(e.uid.as_str());
+    }
+    out.into_iter().filter(|uid| !uid.is_empty()).collect()
+}
+
 /// Guess an asset kind tag from a path extension.
 fn guess_asset_kind(path: &str) -> &'static str {
     let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
@@ -2295,6 +2422,7 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
             let mut scene_project = project.materialize_scene(*scene);
             apply_edit(&mut scene_project, edit)?;
             write_back_scene(project, *scene, scene_project);
+            dedupe_scene_uids(project, *scene);
             project.duration_frames = project.computed_duration_frames();
         }
         Edit::ByUid { uid, edit } => {
