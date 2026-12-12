@@ -3,14 +3,14 @@
 /// Add a ground plane and a row of seeded trees to a scene.
 fn dress_forest(scene, tree_count, seed) {
     add_object({
-        scene: scene, id: "ground", kind: "plane",
+        scene: scene, id: "ground-${scene}", kind: "plane",
         position: vec3(0, 0, 0), scale: vec3(30, 1, 30),
         color: color("#3d6b35"),
     });
     for i in range(tree_count) {
         let height = 0.8 + random(seed, i) * 0.7;
         add_object({
-            scene: scene, id: "tree-${i}", kind: "cube",
+            scene: scene, id: "tree-${scene}-${i}", kind: "cube",
             position: vec3(-2.4 + i * 1.2, height / 2, -1.6),
             scale: vec3(0.32, height, 0.32),
             color: color("#2c5227"),
