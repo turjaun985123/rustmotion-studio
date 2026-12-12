@@ -701,7 +701,6 @@ fn cmd_render(
                 let slice_end = (slice_start + per - 1).min(end);
                 let project = &project;
                 let file = &file;
-                let output = output;
                 handles.push(scope.spawn(move || {
                     let assets = load_assets(project, file)?;
                     let mut compositor = load_compositor(project, file)?;
