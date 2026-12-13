@@ -1614,6 +1614,58 @@ export function applyEditDemo(project: Project, editInput: Edit): Project {
       next.material_instances = edit.material_instances;
       break;
     }
+    case "setSimulation": {
+      if (scene) scene.simulation = edit.simulation;
+      else next.simulation = edit.simulation;
+      break;
+    }
+    case "upsertSimBody": {
+      const system = { ...(next.simulation ?? {}) };
+      const bodies = [...(system.bodies ?? [])];
+      const at = bodies.findIndex((b) => b.id === edit.body.id);
+      if (at >= 0) bodies[at] = edit.body;
+      else bodies.push(edit.body);
+      system.bodies = bodies;
+      if (scene) scene.simulation = system;
+      else next.simulation = system;
+      break;
+    }
+    case "deleteSimBody": {
+      const system = { ...(next.simulation ?? {}) };
+      const bodies = (system.bodies ?? []).filter((b) => b.id !== edit.id);
+      if (bodies.length === (system.bodies ?? []).length) {
+        throw new Error(`unknown sim body '${edit.id}'`);
+      }
+      system.bodies = bodies;
+      system.joints = (system.joints ?? []).filter(
+        (j) => j.body_a !== edit.id && j.body_b !== edit.id,
+      );
+      if (scene) scene.simulation = system;
+      else next.simulation = system;
+      break;
+    }
+    case "upsertSimJoint": {
+      const system = { ...(next.simulation ?? {}) };
+      const joints = [...(system.joints ?? [])];
+      const at = joints.findIndex((j) => j.id === edit.joint.id);
+      if (at >= 0) joints[at] = edit.joint;
+      else joints.push(edit.joint);
+      system.joints = joints;
+      if (scene) scene.simulation = system;
+      else next.simulation = system;
+      break;
+    }
+    case "upsertSimEmitter": {
+      const system = { ...(next.simulation ?? {}) };
+      const emitters = [...(system.emitters ?? [])];
+      const at = emitters.findIndex((e) => e.id === edit.emitter.id);
+      if (at >= 0) emitters[at] = edit.emitter;
+      else emitters.push(edit.emitter);
+      system.emitters = emitters;
+      if (scene) scene.simulation = system;
+      else next.simulation = system;
+      break;
+    }
     case "setLook": {
       const look = normalizeLook(edit.look);
       validateLook(look);

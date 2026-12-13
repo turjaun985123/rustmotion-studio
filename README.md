@@ -159,7 +159,7 @@ Every command and flag: [docs/CLI_REFERENCE.md](docs/CLI_REFERENCE.md).
   law, golden-image procedure, asset licensing
 - Topic guides: [ARCHITECTURE](docs/ARCHITECTURE.md),
   [CHARACTER_ANIMATION](docs/CHARACTER_ANIMATION.md),
-  [RIGGING](docs/RIGGING.md),
+  [RIGGING](docs/RIGGING.md), [SIMULATION](docs/SIMULATION.md),
   [CAMERA_SYSTEM](docs/CAMERA_SYSTEM.md), [AUDIO](docs/AUDIO.md),
   [SUBTITLES](docs/SUBTITLES.md), [EXPORT](docs/EXPORT.md),
   [EDITOR](docs/EDITOR.md), [GITHUB_ACTIONS](docs/GITHUB_ACTIONS.md)

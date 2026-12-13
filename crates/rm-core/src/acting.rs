@@ -2407,6 +2407,7 @@ mod tests {
             animation: Default::default(),
             rigs: Vec::new(),
             acting: CharacterActingSystem::default(),
+            simulation: crate::sim::SimulationSystem::default(),
         };
         let mut profile = CharacterProfile::new("fox-acting", "fox");
         profile.locomotion = Some(LocomotionConfig {

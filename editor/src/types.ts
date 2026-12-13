@@ -1507,6 +1507,217 @@ export interface CharacterActingSystem {
   notes?: ActingNote[];
 }
 
+// ---- Wave 15: deterministic simulation system ----------------
+// Mirror of rm-core::sim (serde JSON). Absent/empty means no
+// simulation; Rust remains authoritative for evaluation.
+
+export type SimQuality = "Preview" | "Review" | "Final" | "LowResource";
+export type SimBodyKind = "Dynamic" | "Kinematic" | "Static";
+
+export type SimCollider =
+  | { Sphere: { radius: number } }
+  | { Box: { half_extents: Vec3 } }
+  | { Capsule: { radius: number; half_height: number } }
+  | { Plane: { normal: Vec3; offset: number } }
+  | { Convex: { points: Vec3[] } }
+  | { Mesh: { points: Vec3[] } };
+
+export interface SimSettings {
+  gravity?: Vec3;
+  timestep?: number;
+  substeps?: number;
+  solver_iterations?: number;
+  seed?: number;
+  quality?: SimQuality;
+  limits?: {
+    max_bodies?: number;
+    max_particles?: number;
+    max_pairs?: number;
+    max_steps?: number;
+    max_memory_bytes?: number;
+  };
+  enabled?: boolean;
+  debug_overlay?: boolean;
+  sleep_speed?: number;
+  sleep_time?: number;
+}
+
+export interface SimRigidBody {
+  id: string;
+  kind?: SimBodyKind;
+  target?: string | null;
+  position?: Vec3;
+  rotation_euler_deg?: Vec3;
+  velocity?: Vec3;
+  angular_velocity?: Vec3;
+  mass?: number;
+  friction?: number;
+  restitution?: number;
+  linear_damping?: number;
+  angular_damping?: number;
+  gravity_scale?: number;
+  collider?: SimCollider;
+  layer?: number;
+  mask?: number;
+  ccd?: boolean;
+  allow_sleep?: boolean;
+  start_frame?: number;
+  impulse?: Vec3;
+  angular_impulse?: Vec3;
+}
+
+export interface SimJoint {
+  id: string;
+  kind: "Fixed" | "Hinge" | "Ball" | "Spring" | "Distance" | "Angular";
+  body_a: string;
+  body_b: string;
+  anchor_a?: Vec3;
+  anchor_b?: Vec3;
+  axis?: Vec3;
+  min_angle_deg?: number;
+  max_angle_deg?: number;
+  rest_length?: number;
+  stiffness?: number;
+  damping?: number;
+  break_force?: number;
+}
+
+export interface SimForceField {
+  id: string;
+  kind: "Wind" | "Turbulence" | "Attractor" | "Vortex";
+  center?: Vec3;
+  direction?: Vec3;
+  strength?: number;
+  radius?: number;
+  seed?: number;
+  affects_soft?: boolean;
+}
+
+export interface SimTrigger {
+  id: string;
+  center?: Vec3;
+  half_extents?: Vec3;
+  event?: string;
+}
+
+export interface SimCloth {
+  id: string;
+  cols?: number;
+  rows?: number;
+  spacing?: number;
+  origin?: Vec3;
+  u_axis?: Vec3;
+  v_axis?: Vec3;
+  pins?: [number, number][];
+  iterations?: number;
+  damping?: number;
+  wind_scale?: number;
+  self_collision?: boolean;
+  color?: Color;
+  start_frame?: number;
+}
+
+export interface SimHair {
+  id: string;
+  roots?: Vec3[];
+  segments?: number;
+  segment_length?: number;
+  direction?: Vec3;
+  damping?: number;
+  stiffness?: number;
+  color?: Color;
+  start_frame?: number;
+}
+
+export interface SimSoftBody {
+  id: string;
+  target?: string | null;
+  position?: Vec3;
+  velocity?: Vec3;
+  radius?: number;
+  stiffness?: number;
+  damping?: number;
+  squash?: number;
+  color?: Color;
+  start_frame?: number;
+}
+
+export interface SimEmitter {
+  id: string;
+  position?: Vec3;
+  direction?: Vec3;
+  spread_deg?: number;
+  rate?: number;
+  burst?: number;
+  lifetime?: number;
+  speed?: number;
+  size?: number;
+  end_size?: number;
+  color?: Color;
+  end_color?: Color;
+  gravity_scale?: number;
+  drag?: number;
+  bounce?: number;
+  collide?: boolean;
+  seed?: number;
+  start_frame?: number;
+  duration_frames?: number;
+  emissive?: number;
+}
+
+export interface SimDestruction {
+  id: string;
+  chunks?: string[];
+  trigger_frame?: number;
+  center?: Vec3;
+  impulse?: number;
+  seed?: number;
+}
+
+export interface SimTerrain {
+  id: string;
+  origin?: Vec3;
+  cell_size?: number;
+  cols?: number;
+  rows?: number;
+  heights?: number[];
+}
+
+export interface SimRagdollBone {
+  body: string;
+  bone: string;
+  animated_position?: Vec3;
+  animated_rotation_euler_deg?: Vec3;
+  size?: Vec3;
+  color?: Color;
+}
+
+export interface SimRagdoll {
+  id: string;
+  character?: string | null;
+  bones?: SimRagdollBone[];
+  start_frame?: number;
+  recover_frame?: number;
+  recover_duration_frames?: number;
+}
+
+export interface SimulationSystem {
+  schema_version?: number;
+  settings?: SimSettings;
+  bodies?: SimRigidBody[];
+  joints?: SimJoint[];
+  force_fields?: SimForceField[];
+  triggers?: SimTrigger[];
+  cloths?: SimCloth[];
+  hairs?: SimHair[];
+  soft_bodies?: SimSoftBody[];
+  emitters?: SimEmitter[];
+  destruction?: SimDestruction[];
+  terrains?: SimTerrain[];
+  ragdolls?: SimRagdoll[];
+  cache?: { key: string; frames: number; path: string } | null;
+}
+
 export interface Scene {
   uid: string;
   id: string;
@@ -1538,6 +1749,8 @@ export interface Scene {
   rigs?: Rig[];
   /** Wave 14 character acting system for this scene. */
   acting?: CharacterActingSystem;
+  /** Wave 15 simulation system for this scene. */
+  simulation?: SimulationSystem;
 }
 export interface Project {
   format_version: number;
@@ -1585,6 +1798,8 @@ export interface Project {
   rigs?: Rig[];
   /** Wave 14 character acting (single-scene form; multi-scene: per scene). */
   acting?: CharacterActingSystem;
+  /** Wave 15 simulation (single-scene form; multi-scene: per scene). */
+  simulation?: SimulationSystem;
 }
 
 export interface ValidationReport {
@@ -1811,5 +2026,12 @@ export type Edit =
   | { type: "addPrefab"; prefab: PrefabDef }
   | { type: "deletePrefab"; id: string }
   | { type: "setActiveLayers"; layers: string[] }
+  // Wave 15: simulation edits (scene content; inScene-wrapped
+  // on multi-scene projects, mirroring Rust).
+  | { type: "setSimulation"; simulation: SimulationSystem }
+  | { type: "upsertSimBody"; body: SimRigidBody }
+  | { type: "deleteSimBody"; id: string }
+  | { type: "upsertSimJoint"; joint: SimJoint }
+  | { type: "upsertSimEmitter"; emitter: SimEmitter }
   | { type: "inScene"; scene: number; edit: Edit }
   | { type: "byUid"; uid: string; edit: Edit };

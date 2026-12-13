@@ -2044,6 +2044,193 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      - name: Wave 15 simulation showcase proof (physics, cloth, particles, ragdoll)
+        run: |
+          set -euo pipefail
+          mkdir -p output/wave15/stills
+          BIN=./target/release/rustmotion
+          PROJ=projects/examples/sim-showcase
+          $BIN validate $PROJ
+          $BIN sim validate $PROJ > output/wave15/sim-validate.json
+          $BIN sim inspect $PROJ > output/wave15/sim-inspect.json
+          $BIN sim health $PROJ > output/wave15/sim-health.json
+          $BIN sim metrics $PROJ > output/wave15/sim-metrics.json
+          $BIN sim metrics $PROJ --profile low-resource > output/wave15/sim-metrics-low.json
+          $BIN sim preset --quality final > output/wave15/sim-preset-final.json
+          $BIN sim preset --quality low-resource > output/wave15/sim-preset-low.json
+          $BIN sim explain $PROJ --body crate-body-1 --frame 60 > output/wave15/sim-explain.json
+          $BIN sim ground $PROJ --x 2.45 --z -1.15 > output/wave15/sim-ground.json
+          for frame in 10 30 90 150 200 240 300 350; do
+            $BIN sim evaluate $PROJ --frame $frame \
+              > output/wave15/evaluate-$frame.json
+          done
+          $BIN sim evaluate $PROJ --frame 200 > output/wave15/evaluate-200-repeat.json
+          cmp output/wave15/evaluate-200.json output/wave15/evaluate-200-repeat.json
+          $BIN sim evaluate $PROJ --frame 200 --workers 4 > output/wave15/evaluate-200-workers.json
+          $BIN sim bake $PROJ --output output/wave15/sim-cache.json > output/wave15/sim-bake.json
+          $BIN sim replay $PROJ output/wave15/sim-cache.json --frame 200 > output/wave15/sim-replay-200.json
+          if $BIN sim replay projects/examples/character-showcase output/wave15/sim-cache.json --frame 200 > output/wave15/sim-replay-stale.json 2>&1; then
+            echo "stale cache replay unexpectedly succeeded" >&2
+            exit 1
+          fi
+          grep -qi "cache" output/wave15/sim-replay-stale.json
+          $BIN script check examples/scripts/sim-fox.rms | tee output/wave15/script-check.log
+          grep -q '"ok":true' output/wave15/script-check.log
+          $BIN script run examples/scripts/sim-fox.rms --project $PROJ --dry-run \
+            | tee output/wave15/script-run.log
+          grep -q 'deterministic replay: true' output/wave15/script-run.log
+          grep -q '"edits_collected":1' output/wave15/script-run.log
+          $BIN sim export $PROJ --output output/wave15/sim-export.json
+          cp -r $PROJ output/wave15/import-copy
+          $BIN sim import output/wave15/import-copy output/wave15/sim-export.json
+          $BIN sim validate output/wave15/import-copy > output/wave15/sim-validate-imported.json
+          $BIN sim evaluate output/wave15/import-copy --frame 200 > output/wave15/evaluate-imported-200.json
+          for frame in 45 120 200 280 350; do
+            $BIN preview $PROJ --frame $frame \
+              --output output/wave15/stills/frame-$frame.png \
+              --force-fallback-adapter
+            $BIN frame-stats output/wave15/stills/frame-$frame.png \
+              > output/wave15/stills/frame-$frame.stats.json
+          done
+          $BIN render $PROJ --frames 198-201 --output output/wave15/frames \
+            --force-fallback-adapter > output/wave15/render.log
+          $BIN export $PROJ --output output/wave15/sim-showcase.mp4 \
+            --quality standard --force-fallback-adapter
+          ffprobe -v error -show_streams -show_format -of json \
+            output/wave15/sim-showcase.mp4 | tee output/wave15/probe.json
+          i=1
+          for t in 1.5 4.0 6.5 9.0 11.0; do
+            ffmpeg -v error -ss $t -i output/wave15/sim-showcase.mp4 \
+              -frames:v 1 output/wave15/stills/mp4-still-$i.png
+            i=$((i + 1))
+          done
+          python3 - <<'PYEOF7'
+          import json, math, os
+          load = lambda p: json.load(open(p))
+          validate = load("output/wave15/sim-validate.json")
+          assert validate["valid"] is True, validate
+          inspect = load("output/wave15/sim-inspect.json")
+          assert len(inspect["bodies"]) == 24, len(inspect["bodies"])
+          assert inspect["joints"] == 7, inspect
+          assert inspect["emitters"] == 2 and inspect["cloths"] == 1, inspect
+          assert inspect["ragdolls"] == 1 and inspect["terrains"] == 1, inspect
+          assert inspect["cache_key"], inspect
+          approx = {b["id"]: b["approximation"] for b in inspect["bodies"]}
+          assert approx["gem-body"]["exact"] is False, approx["gem-body"]
+          assert approx["crate-body-1"]["exact"] is True, approx["crate-body-1"]
+          health = load("output/wave15/sim-health.json")
+          assert health["valid"] is True, health
+          assert health["standard_preflight_ok"] is True, health
+          assert health["low_resource_preflight_ok"] is True, health
+          metrics = load("output/wave15/sim-metrics.json")["metrics"]
+          assert metrics["bodies"] == 24, metrics
+          assert metrics["steps"] > 0, metrics
+          preset = load("output/wave15/sim-preset-final.json")
+          assert preset["effective_substeps"] == 4, preset
+          assert preset["effective_iterations"] == 32, preset
+          preset_low = load("output/wave15/sim-preset-low.json")
+          assert preset_low["particle_cap"] == 5000, preset_low
+          ground = load("output/wave15/sim-ground.json")["ground"]
+          assert ground["source"] == "mound", ground
+          assert ground["height"] > 0.15, ground
+          explain = load("output/wave15/sim-explain.json")["forces"]
+          assert explain["gravity"][1] < -9.0, explain
+          assert len(explain["fields"]) == 3, explain
+          def ev(frame):
+              return load(f"output/wave15/evaluate-{frame}.json")
+          def body(frame, bid):
+              return next(b for b in ev(frame)["bodies"] if b["id"] == bid)
+          # CCD ball never tunnels below the ground plane.
+          for frame in (10, 30, 90, 150):
+              ball = body(frame, "ccd-ball-body")
+              assert ball["position"]["y"] > 0.05, (frame, ball)
+          # Trigger + destruction events fired.
+          events90 = ev(90)["events"]
+          assert any(e["kind"] == "trigger_enter" and e["id"] == "ball-zone"
+                     for e in events90), events90
+          events240 = ev(240)["events"]
+          assert any(e["kind"] == "destruction" and e["id"] == "wall-fracture"
+                     for e in events240), events240
+          # Crate stack stable at frame 300 (no explosion).
+          heights = [body(300, f"crate-body-{i}")["position"]["y"] for i in (1, 2, 3)]
+          for got, want in zip(heights, (0.25, 0.75, 1.25)):
+              assert abs(got - want) < 0.14, heights
+          for i in (1, 2, 3):
+              pos = body(300, f"crate-body-{i}")["position"]
+              assert abs(pos["x"] + 1.95) < 0.4, pos
+          print("crate stack heights:", [round(h, 3) for h in heights])
+          # Particles + cloth primitives alive mid-scene.
+          mid = ev(150)
+          assert mid["metrics"]["particles"] > 50, mid["metrics"]
+          assert mid["metrics"]["cloth_vertices"] == 77, mid["metrics"]
+          assert mid["primitives"] > 120, mid["primitives"]
+          assert mid["metrics"]["contacts"] > 0, mid["metrics"]
+          # Ragdoll: held, collapsed, recovered.
+          head90 = body(90, "rag-head")["position"]["y"]
+          head200 = body(200, "rag-head")["position"]["y"]
+          head350 = body(350, "rag-head")["position"]["y"]
+          print(f"ragdoll head y: 90={head90:.2f} 200={head200:.2f} 350={head350:.2f}")
+          assert head90 > 1.3, head90
+          assert head200 < 0.8, head200
+          assert head350 > 1.25, head350
+          # Destruction chunks actually moved.
+          moved = 0
+          for row in range(3):
+              for col in range(2):
+                  pos = body(300, f"wall-{row}-{col}-body")["position"]
+                  dx = pos["x"] - (-2.78 + col * 0.34)
+                  dz = pos["z"] - (-0.55)
+                  if math.hypot(dx, dz) > 0.25:
+                      moved += 1
+          assert moved >= 3, moved
+          # Determinism: parallel = sequential, replay = evaluate,
+          # import roundtrip = original.
+          assert ev(200)["state_hash"] == load("output/wave15/evaluate-200-workers.json")["state_hash"]
+          replay = load("output/wave15/sim-replay-200.json")
+          assert replay["state_hash"] == ev(200)["state_hash"], replay
+          imported = load("output/wave15/evaluate-imported-200.json")
+          assert imported["state_hash"] == ev(200)["state_hash"], imported
+          bake = load("output/wave15/sim-bake.json")
+          assert bake["frames"] == 361, bake
+          # Render manifest carries the simulation hash.
+          manifest = load("output/wave15/frames/render-manifest.json")
+          assert manifest["simulation_hash"] == inspect["cache_key"], manifest.get("simulation_hash")
+          for frame in (45, 120, 200, 280, 350):
+              stats = load(f"output/wave15/stills/frame-{frame}.stats.json")
+              assert (stats["width"], stats["height"]) == (960, 540), stats
+              assert max(stats["stddev_rgb"]) > 5, (frame, stats)
+          probe = load("output/wave15/probe.json")
+          video = next(s for s in probe["streams"] if s["codec_type"] == "video")
+          assert video["codec_name"] == "h264", video
+          assert (video["width"], video["height"]) == (960, 540), video
+          duration = float(probe["format"]["duration"])
+          assert 11.7 <= duration <= 12.3, duration
+          for i in range(1, 6):
+              assert os.path.getsize(f"output/wave15/stills/mp4-still-{i}.png") > 1000
+          print("Wave 15 simulation showcase proof OK")
+          print(f"  particles@150 {mid['metrics']['particles']}, contacts {mid['metrics']['contacts']}, primitives {mid['primitives']}")
+          PYEOF7
+
+      - name: Upload Wave 15 simulation showcase proof
+        uses: actions/upload-artifact@v4
+        with:
+          name: wave15-simulation-showcase-proof
+          path: |
+            output/wave15/sim-showcase.mp4
+            output/wave15/probe.json
+            output/wave15/stills
+            output/wave15/sim-inspect.json
+            output/wave15/sim-health.json
+            output/wave15/sim-metrics.json
+            output/wave15/evaluate-90.json
+            output/wave15/evaluate-200.json
+            output/wave15/evaluate-300.json
+            output/wave15/evaluate-350.json
+            output/wave15/sim-bake.json
+            output/wave15/frames/render-manifest.json
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Install cargo-audit
         uses: taiki-e/install-action@v2
         with:

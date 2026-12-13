@@ -688,6 +688,27 @@ pub enum Edit {
     UpsertActingBeat {
         beat: rm_core::acting::ActingBeat,
     },
+    /// Wave 15: replace the simulation system.
+    SetSimulation {
+        simulation: Box<rm_core::sim::SimulationSystem>,
+    },
+    /// Wave 15: upsert one rigid body by id.
+    UpsertSimBody {
+        body: rm_core::sim::RigidBody,
+    },
+    /// Wave 15: delete a rigid body by id (joints referencing
+    /// it are removed too).
+    DeleteSimBody {
+        id: String,
+    },
+    /// Wave 15: upsert one joint by id.
+    UpsertSimJoint {
+        joint: rm_core::sim::Joint,
+    },
+    /// Wave 15: upsert one particle emitter by id.
+    UpsertSimEmitter {
+        emitter: rm_core::sim::ParticleEmitter,
+    },
     /// Apply an inner edit inside one scene of a multi-scene
     /// project. Inner index/id addressing is scene-local.
     InScene {
@@ -806,9 +827,8 @@ impl rm_script::ScriptHost for BridgeScriptHost {
             }
             "scene_nodes" | "node_query" | "scene_stats" | "animation_state"
             | "animation_evaluate" | "rig_state" | "rig_health" | "character_state"
-            | "character_inspect" | "character_health" | "character_lipsync" => {
-                self.query_with_args(name, &serde_json::json!({}))
-            }
+            | "character_inspect" | "character_health" | "character_lipsync" | "sim_state"
+            | "sim_evaluate" | "sim_metrics" => self.query_with_args(name, &serde_json::json!({})),
             other => Err(format!("unknown script query '{other}'")),
         }
     }
@@ -985,6 +1005,32 @@ impl rm_script::ScriptHost for BridgeScriptHost {
                     "speaking_frames": speaking,
                     "viseme_sequence": sequence,
                 }))
+            }
+            "sim_state" => Ok(serde_json::json!({
+                "bodies": view.simulation.bodies.len(),
+                "joints": view.simulation.joints.len(),
+                "emitters": view.simulation.emitters.len(),
+                "cloths": view.simulation.cloths.len(),
+                "ragdolls": view.simulation.ragdolls.len(),
+                "cache_key": view.simulation_hash(),
+                "diagnostics": view.simulation.validate(),
+                "invariants": rm_core::sim::SIM_INVARIANTS,
+            })),
+            "sim_evaluate" => {
+                let evaluation = view
+                    .simulation_evaluation(frame)
+                    .map_err(|e| e.to_string())?;
+                Ok(serde_json::json!({
+                    "frame": frame,
+                    "evaluation": evaluation,
+                }))
+            }
+            "sim_metrics" => {
+                let metrics = view
+                    .simulation
+                    .preflight(view.duration_frames, view.fps, "standard")
+                    .map_err(|e| e.to_string())?;
+                Ok(serde_json::to_value(metrics).unwrap_or(serde_json::Value::Null))
             }
             other => Err(format!("unknown script query '{other}'")),
         }
@@ -1845,6 +1891,7 @@ fn scaffold_project(name: &str) -> Project {
         animation: Default::default(),
         rigs: Vec::new(),
         acting: Default::default(),
+        simulation: Default::default(),
     }
 }
 
@@ -3125,6 +3172,53 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
                 None => project.acting.acting_beats.push(beat.clone()),
             }
         }
+        Edit::SetSimulation { simulation } => {
+            project.simulation = (**simulation).clone();
+        }
+        Edit::UpsertSimBody { body } => {
+            match project
+                .simulation
+                .bodies
+                .iter_mut()
+                .find(|b| b.id == body.id)
+            {
+                Some(existing) => *existing = body.clone(),
+                None => project.simulation.bodies.push(body.clone()),
+            }
+        }
+        Edit::DeleteSimBody { id } => {
+            let before = project.simulation.bodies.len();
+            project.simulation.bodies.retain(|b| &b.id != id);
+            if project.simulation.bodies.len() == before {
+                return Err(EditorError::Edit(format!("unknown sim body '{id}'")));
+            }
+            project
+                .simulation
+                .joints
+                .retain(|j| &j.body_a != id && &j.body_b != id);
+        }
+        Edit::UpsertSimJoint { joint } => {
+            match project
+                .simulation
+                .joints
+                .iter_mut()
+                .find(|j| j.id == joint.id)
+            {
+                Some(existing) => *existing = joint.clone(),
+                None => project.simulation.joints.push(joint.clone()),
+            }
+        }
+        Edit::UpsertSimEmitter { emitter } => {
+            match project
+                .simulation
+                .emitters
+                .iter_mut()
+                .find(|e| e.id == emitter.id)
+            {
+                Some(existing) => *existing = emitter.clone(),
+                None => project.simulation.emitters.push(emitter.clone()),
+            }
+        }
         Edit::InScene { scene, edit } => {
             ensure_multi_scene(project)?;
             check_index(project.scenes.len(), *scene, "scene")?;
@@ -3252,6 +3346,7 @@ fn write_back_scene(project: &mut Project, index: usize, scene_project: Project)
     scene.animation = scene_project.animation;
     scene.rigs = scene_project.rigs;
     scene.acting = scene_project.acting;
+    scene.simulation = scene_project.simulation;
     if scene_project.subtitle_style.is_some() {
         project.subtitle_style = scene_project.subtitle_style;
     }

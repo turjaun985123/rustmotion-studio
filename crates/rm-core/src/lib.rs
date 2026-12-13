@@ -12,6 +12,7 @@ pub mod governance;
 pub mod materials;
 pub mod render_graph;
 pub mod rig;
+pub mod sim;
 pub mod world;
 
 pub use materials::{
@@ -2050,6 +2051,9 @@ pub struct Scene {
         skip_serializing_if = "acting::CharacterActingSystem::is_empty"
     )]
     pub acting: acting::CharacterActingSystem,
+    /// Wave 15 deterministic simulation (additive).
+    #[serde(default, skip_serializing_if = "sim::SimulationSystem::is_empty")]
+    pub simulation: sim::SimulationSystem,
 }
 
 impl Scene {
@@ -2079,6 +2083,7 @@ impl Scene {
             animation: AnimationSystem::default(),
             rigs: Vec::new(),
             acting: acting::CharacterActingSystem::default(),
+            simulation: sim::SimulationSystem::default(),
         }
     }
 }
@@ -2213,6 +2218,10 @@ pub struct Project {
         skip_serializing_if = "acting::CharacterActingSystem::is_empty"
     )]
     pub acting: acting::CharacterActingSystem,
+    /// Wave 15 deterministic simulation for the single-scene
+    /// form (multi-scene projects carry it per scene).
+    #[serde(default, skip_serializing_if = "sim::SimulationSystem::is_empty")]
+    pub simulation: sim::SimulationSystem,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -2410,6 +2419,7 @@ impl Project {
             || !self.active_layers.is_empty()
             || !self.rigs.is_empty()
             || !self.acting.is_empty()
+            || !self.simulation.is_empty()
         {
             return bad(
                 "format_version 4 multi-scene projects must put content inside scenes,                  not at top level"
@@ -2931,6 +2941,11 @@ impl Project {
         }
         let rig_problems = self.validate_rigs();
         if let Some(problem) = rig_problems.first() {
+            return bad(problem.clone());
+        }
+        // Wave 15 simulation invariants (RM-1500).
+        let sim_problems = self.simulation.validate();
+        if let Some(problem) = sim_problems.first() {
             return bad(problem.clone());
         }
         Ok(())
@@ -3572,6 +3587,7 @@ impl Project {
             animation: scene.animation.clone(),
             rigs: scene.rigs.clone(),
             acting: scene.acting.clone(),
+            simulation: scene.simulation.clone(),
         }
     }
 
@@ -4139,6 +4155,7 @@ impl Project {
                 animation: std::mem::take(&mut project.animation),
                 rigs: std::mem::take(&mut project.rigs),
                 acting: std::mem::take(&mut project.acting),
+                simulation: std::mem::take(&mut project.simulation),
             };
             project.scenes = vec![scene];
         }
@@ -4187,6 +4204,13 @@ impl Project {
         if !self.acting.is_empty() || self.scenes.iter().any(|scene| !scene.acting.is_empty()) {
             return Err(ProjectError::Validation(
                 "cannot downgrade to format v3: project uses the Wave 14 acting system".into(),
+            ));
+        }
+        if !self.simulation.is_empty()
+            || self.scenes.iter().any(|scene| !scene.simulation.is_empty())
+        {
+            return Err(ProjectError::Validation(
+                "cannot downgrade to format v3: project uses the Wave 15 simulation system".into(),
             ));
         }
         if self.scenes.len() > 1 {

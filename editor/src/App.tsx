@@ -27,6 +27,7 @@ import {
   AnimationPanel,
   CharacterPanel,
   RigPanel,
+  SimulationPanel,
   AssetBrowser,
   CommandPalette,
   CommentsPanel,
@@ -362,6 +363,7 @@ export default function App() {
   const [bottomTab, setBottomTab] = useState<
     | "comments"
     | "character"
+    | "simulation"
     | "rig"
     | "animation"
     | "keyframes"
@@ -1456,6 +1458,10 @@ export default function App() {
       setBottomOpen(true);
       setBottomTab("character");
     },
+    showSimulation: () => {
+      setBottomOpen(true);
+      setBottomTab("simulation");
+    },
     showActivity: () => {
       setBottomOpen(true);
       setBottomTab("activity");
@@ -1508,6 +1514,7 @@ export default function App() {
     { id: "show-animation", title: "Show animation panel", keywords: "animation layers curves state machine shots parameters অ্যানিমেশন", run: (c) => c.showAnimation() },
     { id: "show-rig", title: "Show rig panel", keywords: "rig bones ik skinning weights pose socket রিগ", run: (c) => c.showRig() },
     { id: "show-character", title: "Show character acting panel", keywords: "character acting locomotion blend space facial lip-sync viseme crowd gesture চরিত্র", run: (c) => c.showCharacter() },
+    { id: "show-simulation", title: "Show simulation panel", keywords: "simulation physics rigid body cloth hair particles ragdoll destruction debug overlay সিমুলেশন পদার্থ", run: (c) => c.showSimulation() },
     { id: "show-activity", title: "Show session activity log", run: (c) => c.showActivity() },
     { id: "show-markers", title: "Show markers & regions panel", run: (c) => c.showMarkers() },
     { id: "lights", title: "Edit lights", keywords: "directional point spot hemisphere ambient shadow", run: (c) => c.selectLights() },
@@ -1941,6 +1948,7 @@ export default function App() {
               [
                 ["comments", t("comments")],
                 ["character", t("characterActing")],
+                ["simulation", t("simulation")],
                 ["rig", t("rig")],
                 ["animation", t("animation")],
                 ["keyframes", t("keyframes")],
@@ -1989,6 +1997,15 @@ export default function App() {
               playheadLocal={atPlayhead.localFrame}
               sceneIndex={sceneIndex}
               selection={selection}
+              t={t}
+            />
+          )}
+          {bottomOpen && bottomTab === "simulation" && (
+            <SimulationPanel
+              project={viewProject}
+              playheadLocal={atPlayhead.localFrame}
+              sceneIndex={sceneIndex}
+              onEdit={(edit) => void applyInScene(edit)}
               t={t}
             />
           )}

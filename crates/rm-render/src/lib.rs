@@ -1661,6 +1661,13 @@ impl Renderer {
         expand_instances: bool,
     ) -> Result<Vec<DrawItem>, RenderError> {
         let mut items = Vec::new();
+        // Wave 15 deterministic simulation (RM-1451..1500):
+        // evaluated once per frame; body targets override object
+        // transforms, dynamic primitives append after nodes.
+        // Projects without simulation skip this entirely.
+        let sim_evaluation = project
+            .simulation_evaluation(frame)
+            .map_err(|e| RenderError::Asset(format!("simulation: {e}")))?;
         // Wave 13 attachment sockets (RM-1373): scene objects
         // named as socket targets follow the socket world
         // position (rotation/scale stay authored).
@@ -1752,6 +1759,12 @@ impl Renderer {
                 continue;
             }
             let mut transform = project.evaluated_transform(object, frame);
+            if let Some(sim) = &sim_evaluation {
+                if let Some((position, rotation)) = sim.target_transform(&object.id) {
+                    transform.position = position;
+                    transform.rotation_euler_deg = rotation;
+                }
+            }
             if let Some((socket_position, weight, grip_offset, grip_rotation)) =
                 prop_targets.get(&object.id)
             {
@@ -2490,6 +2503,57 @@ impl Renderer {
                         });
                     }
                 }
+            }
+        }
+        if let Some(sim) = &sim_evaluation {
+            for prim in &sim.primitives {
+                let kind = match prim.kind {
+                    rm_core::sim::SimPrimitiveKind::Cube => PrimitiveKind::Cube,
+                    rm_core::sim::SimPrimitiveKind::Sphere => PrimitiveKind::Sphere,
+                };
+                let mesh = primitive(kind);
+                let transparent = prim.color.a < 0.999;
+                let mut material = Material::default();
+                material.base_color = prim.color;
+                material.emissive = Color {
+                    r: prim.color.r,
+                    g: prim.color.g,
+                    b: prim.color.b,
+                    a: 1.0,
+                };
+                material.emissive_intensity = prim.emissive;
+                material.roughness = 0.55;
+                if transparent {
+                    material.alpha_mode = MaterialAlphaMode::Blend;
+                }
+                items.push(DrawItem {
+                    vertices: mesh.vertices,
+                    indices: mesh.indices,
+                    model: Mat4::from_transform(prim.position, prim.rotation_euler_deg, prim.scale),
+                    base_color: [prim.color.r, prim.color.g, prim.color.b, prim.color.a],
+                    alpha_cutoff: -1.0,
+                    double_sided: true,
+                    texture_key: None,
+                    metallic: 0.0,
+                    roughness: 0.55,
+                    emissive: [
+                        prim.color.r * prim.emissive,
+                        prim.color.g * prim.emissive,
+                        prim.color.b * prim.emissive,
+                    ],
+                    transparent,
+                    cast_shadow: !transparent,
+                    receive_shadow: true,
+                    centroid: prim.position,
+                    name: prim.name.clone(),
+                    class: draw_class(transparent, -1.0),
+                    radius: prim.scale.length() * 0.87,
+                    premultiplied: false,
+                    instances: Vec::new(),
+                    material,
+                    slots: empty_slots(),
+                    object_id: 0,
+                });
             }
         }
         for (index, item) in items.iter_mut().enumerate() {

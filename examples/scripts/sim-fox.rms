@@ -1,0 +1,49 @@
+/// sim-fox.rms — Wave 15 simulation from RMScript: state /
+/// evaluate / metrics queries (deterministic, frame-exact)
+/// and a queued emitter edit. Run against the sim showcase:
+///   rustmotion script run examples/scripts/sim-fox.rms \
+///     --project projects/examples/sim-showcase
+/// Without --save the project on disk is unchanged.
+
+let state = sim_state();
+log("sim bodies: ${state.bodies}");
+log("sim emitters: ${state.emitters}");
+log("sim cache key: ${state.cache_key}");
+
+let at200 = sim_evaluate({frame: 200});
+log("frame 200 hash: ${at200.evaluation.hash}");
+log("frame 200 particles: ${at200.evaluation.metrics.particles}");
+log("frame 200 contacts: ${at200.evaluation.metrics.contacts}");
+
+let again = sim_evaluate({frame: 200});
+log("deterministic replay: ${again.evaluation.hash == at200.evaluation.hash}");
+
+let metrics = sim_metrics();
+log("preflight bodies: ${metrics.bodies}");
+log("preflight steps: ${metrics.steps}");
+
+add_sim_emitter({
+    emitter: {
+        id: "scripted-sparks",
+        position: {x: 1.05, y: 0.7, z: 0.55},
+        direction: {x: 0.0, y: 1.0, z: 0.0},
+        spread_deg: 40.0,
+        rate: 30.0,
+        burst: 40,
+        lifetime: 1.4,
+        speed: 1.2,
+        size: 0.04,
+        end_size: 0.01,
+        color: {r: 0.4, g: 0.85, b: 1.0, a: 1.0},
+        end_color: {r: 0.2, g: 0.4, b: 1.0, a: 0.2},
+        gravity_scale: 0.3,
+        drag: 0.2,
+        bounce: 0.4,
+        collide: true,
+        seed: 1234,
+        start_frame: 240,
+        duration_frames: 90,
+        emissive: 0.9,
+    },
+});
+log("queued add_sim_emitter edit for scripted-sparks");

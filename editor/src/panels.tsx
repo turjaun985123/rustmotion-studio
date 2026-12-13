@@ -46,6 +46,16 @@ import {
   saccadeAt,
   visemeAt,
 } from "./character";
+import {
+  colliderKind,
+  debugOverlayEdit,
+  hasSimulationData,
+  qualityBudget,
+  ragdollWeightAt,
+  simulationForProject,
+  simulationSummary,
+  validateSimulation,
+} from "./simulation";
 import { filterCommands } from "./commands";
 import {
   boneTreeRows,
@@ -3112,6 +3122,144 @@ export function CharacterPanel(props: {
               </span>
             </div>
           ))}
+        </>
+      )}
+    </div>
+  );
+}
+
+// ---- Wave 15: simulation panel ---------------------------------
+// Deterministic physics/cloth/hair/particles inspector: summary
+// counts, quality budget, body/joint/emitter lists, ragdoll
+// weight at the playhead, structural problems, and the debug
+// overlay toggle (a real setSimulation edit via onEdit).
+
+export function SimulationPanel(props: {
+  /** Selected scene as a Project view (scenes pass through). */
+  project: Project;
+  /** Scene-local playhead frame. */
+  playheadLocal: number;
+  /** Selected scene index, for scene-level simulation data. */
+  sceneIndex?: number;
+  /** Apply an edit (debug overlay toggle); absent = read-only. */
+  onEdit?: (edit: ReturnType<typeof debugOverlayEdit>) => void;
+  t: Translate;
+}) {
+  const { t } = props;
+  const frame = props.playheadLocal;
+  const system = simulationForProject(props.project, props.sceneIndex);
+  const summary = simulationSummary(props.project, props.sceneIndex);
+
+  if (!hasSimulationData(system)) {
+    return (
+      <div className="collab-panel anim-panel" aria-label={t("simulation")}>
+        <p className="muted">{t("noSimulation")}</p>
+      </div>
+    );
+  }
+
+  const budget = qualityBudget(
+    system.settings.quality,
+    system.settings.substeps,
+    system.settings.solver_iterations,
+    system.settings.limits?.max_particles,
+  );
+  const problems = validateSimulation(system);
+
+  return (
+    <div className="collab-panel anim-panel" aria-label={t("simulation")}>
+      <p>
+        {t("simBodies")}: {summary.bodies} ({summary.dynamicBodies} dynamic) ·{" "}
+        {t("simJoints")}: {summary.joints} · {t("simEmitters")}:{" "}
+        {summary.emitters} · {t("simCloths")}: {summary.cloths} (
+        {summary.clothVertices} v) · {t("simRagdolls")}: {summary.ragdolls}
+      </p>
+      <p className="muted">
+        {t("simQuality")}: {summary.quality} · {t("simSeed")}: {summary.seed}{" "}
+        · substeps {budget.substeps} · iterations {budget.iterations} ·{" "}
+        {t("simParticlesEst")}: {summary.estimatedParticles} /{" "}
+        {budget.particleCap}
+        {summary.enabled ? "" : " · disabled"}
+      </p>
+      <label>
+        <input
+          type="checkbox"
+          checked={summary.debugOverlay}
+          disabled={!props.onEdit}
+          onChange={(e) =>
+            props.onEdit?.(debugOverlayEdit(system, e.target.checked))
+          }
+        />{" "}
+        {t("debugOverlay")}
+      </label>
+      {problems.length > 0 && (
+        <p className="muted">
+          {t("simProblems")}: {problems.join("; ")}
+        </p>
+      )}
+      <h4>{t("simBodies")}</h4>
+      <ul>
+        {system.bodies.map((body) => (
+          <li key={body.id}>
+            {body.id} · {body.kind ?? "Dynamic"} · {colliderKind(body.collider)}
+            {body.target ? ` → ${body.target}` : ""}
+            {body.ccd ? " · CCD" : ""}
+          </li>
+        ))}
+      </ul>
+      {system.joints.length > 0 && (
+        <>
+          <h4>{t("simJoints")}</h4>
+          <ul>
+            {system.joints.map((joint) => (
+              <li key={joint.id}>
+                {joint.id} · {joint.kind} · {joint.body_a} ↔ {joint.body_b}
+                {joint.break_force ? ` · break ${joint.break_force}` : ""}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {system.emitters.length > 0 && (
+        <>
+          <h4>{t("simEmitters")}</h4>
+          <ul>
+            {system.emitters.map((emitter) => (
+              <li key={emitter.id}>
+                {emitter.id} · rate {emitter.rate ?? 60}/s · burst{" "}
+                {emitter.burst ?? 0} · seed {emitter.seed ?? 0} · from frame{" "}
+                {emitter.start_frame ?? 0}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {system.ragdolls.length > 0 && (
+        <>
+          <h4>{t("simRagdolls")}</h4>
+          <ul>
+            {system.ragdolls.map((ragdoll) => (
+              <li key={ragdoll.id}>
+                {ragdoll.id} · {(ragdoll.bones ?? []).length} bones ·{" "}
+                {t("ragdollWeight")} @ {frame}:{" "}
+                {ragdollWeightAt(ragdoll, frame).toFixed(2)}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {system.cloths.length > 0 && (
+        <>
+          <h4>{t("simCloths")}</h4>
+          <ul>
+            {system.cloths.map((cloth) => (
+              <li key={cloth.id}>
+                {cloth.id} · {cloth.cols ?? 10}×{cloth.rows ?? 8} · pins{" "}
+                {(cloth.pins ?? []).length}
+                {cloth.self_collision ? " · self-collision" : ""}
+              </li>
+            ))}
+          </ul>
         </>
       )}
     </div>

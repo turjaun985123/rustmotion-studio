@@ -171,6 +171,7 @@ fn collect(project: &Project) -> Vec<Entity> {
         nodes: &'a [rm_core::SceneNode],
         rigs: &'a [rm_core::rig::Rig],
         acting: &'a rm_core::acting::CharacterActingSystem,
+        simulation: &'a rm_core::sim::SimulationSystem,
     }
     let views: Vec<SceneView<'_>> = if project.is_multi_scene() {
         project
@@ -191,6 +192,7 @@ fn collect(project: &Project) -> Vec<Entity> {
                 nodes: &scene.nodes,
                 rigs: &scene.rigs,
                 acting: &scene.acting,
+                simulation: &scene.simulation,
             })
             .collect()
     } else {
@@ -209,6 +211,7 @@ fn collect(project: &Project) -> Vec<Entity> {
             nodes: &project.nodes,
             rigs: &project.rigs,
             acting: &project.acting,
+            simulation: &project.simulation,
         }]
     };
 
@@ -229,6 +232,7 @@ fn collect(project: &Project) -> Vec<Entity> {
                 "nodes",
                 "rigs",
                 "acting",
+                "simulation",
             ] {
                 obj.remove(nested);
             }
@@ -381,6 +385,38 @@ fn collect(project: &Project) -> Vec<Entity> {
                 profile.character.clone(),
                 scene.clone(),
                 to_value(profile),
+            );
+        }
+        // Wave 15 simulation bodies/joints/emitters diff as
+        // their own kinds.
+        for body in &view.simulation.bodies {
+            push(
+                "sim_body",
+                body.id.clone(),
+                "",
+                body.id.clone(),
+                scene.clone(),
+                to_value(body),
+            );
+        }
+        for joint in &view.simulation.joints {
+            push(
+                "sim_joint",
+                joint.id.clone(),
+                "",
+                joint.id.clone(),
+                scene.clone(),
+                to_value(joint),
+            );
+        }
+        for emitter in &view.simulation.emitters {
+            push(
+                "sim_emitter",
+                emitter.id.clone(),
+                "",
+                emitter.id.clone(),
+                scene.clone(),
+                to_value(emitter),
             );
         }
         // Wave 13 rigs diff as their own entity kind (RM-1393).

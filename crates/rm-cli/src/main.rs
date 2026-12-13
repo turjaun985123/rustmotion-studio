@@ -13,6 +13,7 @@ mod wave11;
 mod wave12;
 mod wave13;
 mod wave14;
+mod wave15;
 mod wave5;
 
 use std::path::{Path, PathBuf};
@@ -492,6 +493,13 @@ enum Command {
     Character {
         #[command(subcommand)]
         command: wave14::CharacterCommand,
+    },
+    /// Physics, cloth, hair, particles & simulation (Wave 15):
+    /// inspect/validate/evaluate/metrics/bake/replay/explain/
+    /// ground/export/import/preset/health.
+    Sim {
+        #[command(subcommand)]
+        command: wave15::SimCommand,
     },
 }
 
@@ -1029,6 +1037,7 @@ fn cmd_render(
         "width": width,
         "height": height,
         "fps": project.fps,
+        "simulation_hash": project.simulation_hash(),
         "characters": project.characters.iter().map(|c| serde_json::json!({
             "id": c.id,
             "asset": c.asset,
@@ -2207,6 +2216,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
         Command::Anim { command } => wave12::cmd_anim(command),
         Command::Rig { command } => wave13::cmd_rig(command),
         Command::Character { command } => wave14::cmd_character(command),
+        Command::Sim { command } => wave15::cmd_sim(command),
         Command::Mcp { args } => {
             let code = rm_mcp::run_stdio_from_args(&args);
             if code == 0 {

@@ -108,6 +108,10 @@ pub fn builtin_names() -> &'static [&'static str] {
         "character_inspect",
         "character_health",
         "character_lipsync",
+        // Wave 15 simulation queries
+        "sim_state",
+        "sim_evaluate",
+        "sim_metrics",
         "viseme_for",
         "blink_at",
         // Wave 11 materials/lighting/post (pure helpers)
@@ -180,6 +184,12 @@ pub fn builtin_names() -> &'static [&'static str] {
         "delete_character_profile",
         "set_crowd",
         "add_acting_beat",
+        // Wave 15 simulation construction
+        "set_simulation",
+        "add_sim_body",
+        "delete_sim_body",
+        "add_sim_joint",
+        "add_sim_emitter",
         // Timeline helpers
         "at",
         "over",
@@ -480,7 +490,8 @@ pub fn builtin_capability(name: &str) -> Option<&'static str> {
         "state" | "scene_summary" | "timeline_summary" | "validate" | "scene_nodes"
         | "node_query" | "scene_stats" | "visual_validate" | "animation_state"
         | "animation_evaluate" | "rig_state" | "rig_health" | "character_state"
-        | "character_inspect" | "character_health" | "character_lipsync" => Some("query"),
+        | "character_inspect" | "character_health" | "character_lipsync" | "sim_state"
+        | "sim_evaluate" | "sim_metrics" => Some("query"),
         "import" => Some("read"),
         "set_project"
         | "add_scene"
@@ -542,7 +553,12 @@ pub fn builtin_capability(name: &str) -> Option<&'static str> {
         | "add_character_profile"
         | "delete_character_profile"
         | "set_crowd"
-        | "add_acting_beat" => Some("write"),
+        | "add_acting_beat"
+        | "set_simulation"
+        | "add_sim_body"
+        | "delete_sim_body"
+        | "add_sim_joint"
+        | "add_sim_emitter" => Some("write"),
         _ => None,
     }
 }
@@ -1379,7 +1395,8 @@ pub fn call_builtin(
             Ok(Value::from_json(&json!(rm_core::rig::weight_color(weight))))
         }
         "animation_state" | "animation_evaluate" | "rig_state" | "rig_health"
-        | "character_state" | "character_inspect" | "character_health" | "character_lipsync" => {
+        | "character_state" | "character_inspect" | "character_health" | "character_lipsync"
+        | "sim_state" | "sim_evaluate" | "sim_metrics" => {
             arity(name, &args, "0 or 1", args.len() <= 1, span)?;
             let query_args = match args.first() {
                 Some(Value::Number(frame)) => json!({"frame": *frame as u64}),
@@ -2357,6 +2374,46 @@ fn scene_builtin(
             json!({
                 "type": "upsertActingBeat",
                 "beat": field(&map, "beat").map(|v| v.to_json()).unwrap_or_else(|| json!({})),
+            }),
+            span,
+        )?,
+        "set_simulation" => maybe_scene(
+            &map,
+            json!({
+                "type": "setSimulation",
+                "simulation": field(&map, "simulation").map(|v| v.to_json()).unwrap_or_else(|| json!({})),
+            }),
+            span,
+        )?,
+        "add_sim_body" => maybe_scene(
+            &map,
+            json!({
+                "type": "upsertSimBody",
+                "body": field(&map, "body").map(|v| v.to_json()).unwrap_or_else(|| json!({})),
+            }),
+            span,
+        )?,
+        "delete_sim_body" => maybe_scene(
+            &map,
+            json!({
+                "type": "deleteSimBody",
+                "id": req_str(&map, "id", name, span)?,
+            }),
+            span,
+        )?,
+        "add_sim_joint" => maybe_scene(
+            &map,
+            json!({
+                "type": "upsertSimJoint",
+                "joint": field(&map, "joint").map(|v| v.to_json()).unwrap_or_else(|| json!({})),
+            }),
+            span,
+        )?,
+        "add_sim_emitter" => maybe_scene(
+            &map,
+            json!({
+                "type": "upsertSimEmitter",
+                "emitter": field(&map, "emitter").map(|v| v.to_json()).unwrap_or_else(|| json!({})),
             }),
             span,
         )?,

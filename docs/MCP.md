@@ -272,3 +272,12 @@ Wave 13 adds rig tools mirroring the session commands:
 `rig_export`, `rig_import`, `rig_diff`, `rig_weights`.
 Mutations are typed, journaled bridge edits. See
 [RIGGING.md](RIGGING.md).
+
+Wave 15 adds simulation tools mirroring the session commands:
+`sim_state`, `sim_inspect`, `sim_validate`, `sim_evaluate`,
+`sim_set`, `sim_body_set`, `sim_body_delete`, `sim_joint_set`,
+`sim_emitter_set`, `sim_bake`, `sim_replay`, `sim_metrics`,
+`sim_explain`, `sim_ground`, `sim_export`, `sim_import`,
+`sim_health`. Evaluation is deterministic and frame-exact;
+mutations are typed bridge edits. See
+[SIMULATION.md](SIMULATION.md).

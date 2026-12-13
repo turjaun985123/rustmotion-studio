@@ -280,3 +280,15 @@ a template rig, template export, builder-graph construction,
 normalized rig JSON export/import, skin-weight reports, and
 LBS-vs-dual-quaternion comparison. JSON per line; validation
 failures exit 2, I/O failures 4. See [RIGGING.md](RIGGING.md).
+
+## Simulation commands (Wave 15)
+
+`rustmotion sim inspect|validate|evaluate|metrics|bake|replay|explain|ground|export|import|preset|health`
+— deterministic physics/cloth/hair/particles: summary with
+collider approximation reports, frame evaluation (bodies,
+events, metrics, state hash; `--workers N` proves parallel =
+sequential), preflight budgets, hash-keyed cache bake/replay
+(stale caches rejected), force explanation, terrain ground
+queries, JSON export/import, quality presets, health. JSON per
+line; validation failures exit 2. See
+[SIMULATION.md](SIMULATION.md).

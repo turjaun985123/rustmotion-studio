@@ -34,6 +34,7 @@ mod wave11;
 mod wave12;
 mod wave13;
 mod wave14;
+mod wave15;
 mod world;
 
 use std::collections::HashMap;
@@ -793,6 +794,24 @@ impl SessionManager {
             "character_import" => self.cmd_character_import(session_id, args),
             "character_health" => self.cmd_character_health(session_id, args),
             "character_template" => self.cmd_character_template(session_id, args),
+            // Wave 15: simulation (src/wave15.rs).
+            "sim_state" => self.cmd_sim_state(session_id, args),
+            "sim_inspect" => self.cmd_sim_inspect(session_id, args),
+            "sim_validate" => self.cmd_sim_validate(session_id, args),
+            "sim_evaluate" => self.cmd_sim_evaluate(session_id, args),
+            "sim_set" => self.cmd_sim_set(session_id, args),
+            "sim_body_set" => self.cmd_sim_body_set(session_id, args),
+            "sim_body_delete" => self.cmd_sim_body_delete(session_id, args),
+            "sim_joint_set" => self.cmd_sim_joint_set(session_id, args),
+            "sim_emitter_set" => self.cmd_sim_emitter_set(session_id, args),
+            "sim_bake" => self.cmd_sim_bake(session_id, args),
+            "sim_replay" => self.cmd_sim_replay(session_id, args),
+            "sim_metrics" => self.cmd_sim_metrics(session_id, args),
+            "sim_explain" => self.cmd_sim_explain(session_id, args),
+            "sim_ground" => self.cmd_sim_ground(session_id, args),
+            "sim_export" => self.cmd_sim_export(session_id, args),
+            "sim_import" => self.cmd_sim_import(session_id, args),
+            "sim_health" => self.cmd_sim_health(session_id, args),
             other => Err(StructuredError::new(
                 "unknown_tool",
                 format!("unknown command '{other}'"),
