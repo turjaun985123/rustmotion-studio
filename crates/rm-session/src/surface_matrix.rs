@@ -193,7 +193,7 @@ pub const fn evidence_file_for_dimension(dimension: u32) -> &'static str {
         4 | 7 => "crates/rm-session/src/surface_command.rs",
         5 | 6 => "crates/rm-session/src/surface_script_editor.rs",
         8 | 29 | 30 => "crates/rm-session/src/surface_io.rs",
-        26 | 27 | 28 => "crates/rm-session/src/surface_docs.rs",
+        26..=28 => "crates/rm-session/src/surface_docs.rs",
         _ => "crates/rm-session/src/surface_catalog.rs",
     }
 }

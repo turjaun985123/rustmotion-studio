@@ -134,7 +134,7 @@ pub fn origin_allowed(origin: Option<&str>, allowlist: &[&str]) -> bool {
     if origin == "null" || origin.contains('*') {
         return false;
     }
-    allowlist.iter().any(|allowed| *allowed == origin)
+    allowlist.contains(&origin)
 }
 
 /// Transport policy (RM-1879): non-loopback binds require TLS;

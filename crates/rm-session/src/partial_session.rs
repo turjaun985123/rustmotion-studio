@@ -81,9 +81,9 @@ pub struct SchemaField {
 pub fn schema_field_status(f: &SchemaField, version: u32) -> &'static str {
     if version < f.since {
         "not_yet"
-    } else if f.removed_in.map_or(false, |r| version >= r) {
+    } else if f.removed_in.is_some_and(|r| version >= r) {
         "removed"
-    } else if f.deprecated_since.map_or(false, |d| version >= d) {
+    } else if f.deprecated_since.is_some_and(|d| version >= d) {
         "deprecated"
     } else {
         "active"

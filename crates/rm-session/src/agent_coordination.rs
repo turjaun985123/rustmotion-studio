@@ -88,19 +88,10 @@ pub struct ActivityEntry {
 
 /// Bounded ring of activity entries, oldest evicted first.
 /// Eviction is counted, not silent (D13/D16).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ActivityFeed {
     pub entries: Vec<ActivityEntry>,
     pub evicted_count: u64,
-}
-
-impl Default for ActivityFeed {
-    fn default() -> Self {
-        ActivityFeed {
-            entries: Vec::new(),
-            evicted_count: 0,
-        }
-    }
 }
 
 impl ActivityFeed {
@@ -350,7 +341,7 @@ pub fn select_context(items: &[ContextItem], budget_tokens: u64) -> ContextSelec
 /// available: ~4 chars/token, documented as an estimate (D26).
 pub fn estimate_tokens(text: &str) -> u32 {
     let chars = text.chars().count() as u64;
-    ((chars + 3) / 4).min(u32::MAX as u64) as u32
+    chars.div_ceil(4).min(u32::MAX as u64) as u32
 }
 
 // ----------------------------------------------------------------
