@@ -1,0 +1,50 @@
+{
+  "schema_version": 2,
+  "id": "rustmotion-examples.shorts-templates",
+  "name": "Shorts Template Pack (example)",
+  "version": "1.0.0",
+  "description": "Template package example: scene, camera, and production-preset templates for vertical shorts, no executable code.",
+  "kind": "template_pack",
+  "entry": {
+    "type": "none"
+  },
+  "compat": {
+    "api_version": 2,
+    "scene_format": "^4.0"
+  },
+  "capabilities": [],
+  "contributions": {
+    "templates": [
+      {
+        "id": "rustmotion-examples.shorts-templates.hook-scene",
+        "title": "Hook Scene 9:16",
+        "kind": "scene",
+        "path": "templates/hook-scene.ron"
+      },
+      {
+        "id": "rustmotion-examples.shorts-templates.push-in",
+        "title": "Slow Push-In",
+        "kind": "camera",
+        "path": "templates/push-in.ron"
+      },
+      {
+        "id": "rustmotion-examples.shorts-templates.reels-preset",
+        "title": "Reels Delivery",
+        "kind": "production_preset",
+        "path": "templates/reels-preset.json"
+      }
+    ]
+  },
+  "license": {
+    "spdx": "MIT",
+    "attribution": "RustMotion examples"
+  },
+  "categories": [
+    "templates"
+  ],
+  "keywords": [
+    "shorts",
+    "template",
+    "example"
+  ]
+}

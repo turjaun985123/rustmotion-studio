@@ -1,0 +1,55 @@
+{
+  "schema_version": 2,
+  "id": "rustmotion-examples.scene-lint-tool",
+  "name": "Scene Lint Agent Tool (example)",
+  "version": "0.1.0",
+  "description": "Agent-tool extension example: schema-validated tool agents can call, with approval required before it mutates anything.",
+  "kind": "wasm",
+  "entry": {
+    "type": "wasm",
+    "module": "scene_lint.wasm"
+  },
+  "compat": {
+    "api_version": 2,
+    "mcp": "^1.0"
+  },
+  "capabilities": [
+    {
+      "kind": "agent_tool"
+    },
+    {
+      "kind": "session_read"
+    }
+  ],
+  "contributions": {
+    "agent_tools": [
+      {
+        "id": "rustmotion-examples.scene-lint-tool.check",
+        "description": "Check the open scene for overlapping cues and missing assets; read-only report.",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "scene": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "requires_approval": false
+      }
+    ]
+  },
+  "license": {
+    "spdx": "MIT",
+    "attribution": "RustMotion examples"
+  },
+  "categories": [
+    "agent"
+  ],
+  "keywords": [
+    "agent",
+    "mcp",
+    "lint",
+    "example"
+  ]
+}
