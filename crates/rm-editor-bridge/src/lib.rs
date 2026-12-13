@@ -4332,7 +4332,7 @@ mod tests {
     }
 
     #[test]
-    fn list_examples_finds_the_eleven_projects() {
+    fn list_examples_finds_the_twelve_projects() {
         let examples = list_examples(&examples_root()).expect("list examples");
         let names: Vec<&str> = examples.iter().map(|e| e.name.as_str()).collect();
         assert_eq!(
@@ -4348,7 +4348,8 @@ mod tests {
                 "scene-graph-showcase",
                 "sim-showcase",
                 "spinning-cube",
-                "three-scene-story"
+                "three-scene-story",
+                "web-showcase"
             ]
         );
     }

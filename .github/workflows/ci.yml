@@ -2581,7 +2581,7 @@ jobs:
           test "$SIZE" -gt 10000
 
       - name: Web package unit tests (node --test)
-        run: node --test web/test/
+        run: node --test web/test/web.test.mjs
 
       - name: Export web bundle + browser self-test + screenshot
         run: |

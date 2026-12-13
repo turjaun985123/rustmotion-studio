@@ -30,10 +30,6 @@ fn err(code: &str, message: impl Into<String>) -> Value {
     json!({"ok": false, "error": {"code": code, "message": message.into()}})
 }
 
-fn color_array(c: Color) -> [f32; 4] {
-    [c.r, c.g, c.b, c.a]
-}
-
 /// Linear -> sRGB for presentation (draw list colors are sRGB).
 fn linear_to_srgb(c: f32) -> f32 {
     let c = c.clamp(0.0, 1.0);
@@ -193,6 +189,7 @@ struct DrawList {
 }
 
 impl DrawList {
+    #[allow(clippy::too_many_arguments)]
     fn push_primitive(
         &mut self,
         kind: PrimitiveKind,
@@ -827,6 +824,7 @@ fn convert_three_scene(scene: &Value) -> Result<(String, Value), String> {
     let mut directional: Option<Value> = None;
     let mut ambient_intensity = 0.25f64;
 
+    #[allow(clippy::too_many_arguments)]
     fn walk(
         node: &Value,
         objects: &mut Vec<Value>,
