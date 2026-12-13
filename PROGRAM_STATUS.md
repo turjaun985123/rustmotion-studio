@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 528 / 10,000 items closed.**
+**Total: 570 / 10,000 items closed.**
 
 ## Wave log
 
@@ -35,6 +35,8 @@ tested in CI — this ledger never inflates.
 | 2 | Phase 2 project format v4 + multi-scene: scene/sequence container, stable UIDs, groups, hashed assets, migration, cross-scene transitions, editor scene UI | CI green both jobs + 3-scene MP4 + migration golden proof + MCP conformance | **GREEN** — CI run 49007101654 on `88116d3`, both jobs; 107 Rust tests + 38 vitest; three-scene-story MP4 11.00s h264+aac+mov_text, distributed multi-scene MP4 11.00s, fox-dialogue v3→v4 migration frame hamming 0 vs golden. Five fix rounds preceded it (Copy/uid, sha2 hex, slide slice, clippy, conformance discard) |
 
 | 19 | Plan 2 web runtime, WASM & embedding: deterministic rm-web evaluation core (ABI v2 raw JSON bridge, zero-import wasm), JS host WebGPU/WebGL2/Canvas2D tiers, player + embed/postMessage/React/Vue/Svelte examples, asset fetch/cache/hash, CLI export-web bundle + web tools, session/MCP web commands (registry 197), editor Web panel, Three.js converter, docs/WEB.md | CI green all three jobs + headless Chrome browser proof inspected + determinism + golden unchanged | **GREEN** — CI run 49126899893 on `f10d77d`, all three jobs; 422 Rust test results across jobs + 333 vitest + 12 node web tests; browser proof tier **webgl2** (SwiftShader; WebGPU not claimed), self-test ok (load/seek/parameter-hash-change/captions-off), Bangla subtitle "আমি স্কুলে যাচ্ছি, বন্ধু!" shaped correctly with bundled Noto Sans Bengali, screenshot inspected (orange cube, blue sphere, yellow pillar, ground, title, caption), frame-stats stddev ~57/57/50; bundle 4,960,832 bytes (wasm 4,670,652). Thirteen fix rounds preceded it (clippy, journal count, wasm-bindgen imports via wgpu removed, frame hash, CDP proof driver, overlay-canvas black cover) |
+
+| 20 | Plan 2 production rendering, audio, subtitles & finishing: 19 delivery profiles/social presets, frame/shot/scene ranges + per-output camera, PNG/EXR sequences, H.264/HEVC/AV1/VP9/ProRes with CRF/bitrate/keyframe/color/HDR-metadata/alpha/two-pass, dialogue/music/effects buses + ducking/EQ/comp/ceiling, BS.1770-style loudness + audio QA + stems, burn-in + soft tracks (ISO639-2 language/default/forced), ASS karaoke, caption QA, proof manifests, contact sheets, review packages, batch queue + resume, output verification, finish CLI, session/MCP finish_* (registry 204), RMScript builtins, editor Finishing panel | CI green all three jobs + batch/alpha/stems/soft-sub ffprobe proof + contact sheet/screenshot inspected + golden unchanged | **GREEN** — CI run 49138604054 on `c4803cd`, all three jobs; 436 Rust test results across jobs + 338 vitest + 12 node web tests; fox-dialogue batch youtube-1080p/reels-9x16/square-1x1 (range 0-59) h264+aac+mov_text(ben,default), loudness readback -14.0 LUFS / -6.37 dBTP, batch re-run skipped-verified; alpha ProRes yuva444p12le MOV + VP9 WebM alpha_mode=1; HDR HEVC bt2020/smpte2084/yuv420p10le (metadata over SDR frames); full-range preview 12.00s with ben+eng soft tracks; stems dialogue/music/effects, ducked 11.18s, mix QA -20.71 LUFS vs FFmpeg -20.72; EXR sequence probe codec exr; review package tar 9 entries incl. manifest/credits/contact-sheet; contact sheet + editor screenshot inspected (Bangla conjuncts স্কুলে/বিশ্বাস correct, karaoke highlight moves, Finishing tab default; flaws: alpha content mostly opaque scene geometry, fox small in frame, finishing panel below fold). Nine fix rounds preceded it |
 
 ## Wave 1 — items closed (41)
 
@@ -1562,19 +1564,88 @@ has no WebGPU adapter (SwiftShader WebGL2); Vega 7 real-GPU +
 real-display Tauri verdicts remain the user's. Golden
 statistics unchanged.
 
-## Next wave
+## Wave 20 — items closed (42)
 
-**Wave 20 — Production Rendering, Audio, Subtitles &
-Finishing** (Plan 2 workstream 15, RM-1701..1750,
-`analysis/plan-2/roadmap/15-production-rendering-av.md`):
-render profiles, frame/shot/export ranges, image sequences,
-codec/bitrate/pixel-format controls, color/HDR/alpha output,
-audio mix/QA, subtitle burn-in + soft mux + caption QA, proof
-manifests, thumbnails/contact sheets/proxies, review packages,
-batch/social presets, output verification, distributed/resumable
-encoding, chapters/cue metadata.
-Justification: content now enters (13), plays in the browser
-(14); the roadmap's next dependency is delivery-grade output
-(15) before pipeline/distributed/collab scale-out (16).
-Gate: CI green all jobs + export artifacts inspected
-(ffprobe/frame-stats) + determinism + golden unchanged.
+Workstream 15 (production rendering/AV), evidence:
+`crates/rm-encoding/src/finishing.rs`,
+`crates/rm-audio/src/finishing.rs`, `crates/rm-cli/src/wave20.rs`,
+`crates/rm-session/src/wave20.rs`, editor Finishing panel,
+`docs/FINISHING.md`, CI Wave 20 finishing proof step +
+`wave20-finishing-proof` artifact.
+
+- RM-1701 preview/draft/review/final/archival profiles
+- RM-1702 frame/shot/scene export ranges
+- RM-1703 per-output camera + shot selection
+- RM-1704 PNG + EXR (uncompressed half-float subset) sequences + sidecars
+- RM-1705 FFmpeg MP4 encode, ffprobe-verified
+- RM-1706 H.264/HEVC/AV1/VP9/ProRes codec profiles
+- RM-1707 bitrate/CRF/keyframe/pixel-format controls
+- RM-1708 color space/transfer/bit-depth validation
+- RM-1710 alpha ProRes 4444 MOV + VP9 WebM (alpha_mode)
+- RM-1711 dialogue/music/effects mix, ducking, loudnorm targets
+- RM-1712 audio validation (clipping/silence/DC/layout/rate)
+- RM-1713 subtitle burn-in, exact bundled font stack, glyph gate
+- RM-1714 soft mux language/default/forced (ISO 639-2)
+- RM-1715 proof manifest (hashes/settings/versions)
+- RM-1716 contact sheets + review/mobile proxy presets
+- RM-1717 review package (video/captions/credits/notes/manifest)
+- RM-1718 batch presets x languages queue
+- RM-1719 social presets 9:16/1:1/16:9/4K
+- RM-1720 caption QA (CPS/overlap/line/safe-area/glyphs)
+- RM-1721 audio QA (loudness/true-peak/silence/DC)
+- RM-1722 output verification (probe + full decode + loudness readback)
+- RM-1724 resumable batch/frames (hash-verified skip/reuse)
+- RM-1725 web/broadcast/archive/mobile encoding profiles
+- RM-1726 chapters + cue (subtitle track) metadata
+- RM-1727 title/author/copyright/description metadata
+- RM-1728 credits from asset authorship/license metadata
+- RM-1729 render report in manifest/package
+- RM-1732 progress/stage events (preflight/measure/encode/probe)
+- RM-1733 per-stage performance metrics
+- RM-1734 measurable quality presets
+- RM-1735 range/codec/audio/subtitle-timing tests
+- RM-1737 loudness/channel regression tests
+- RM-1738 subtitle shaping/layout regression (conjunct gate)
+- RM-1739 manifest/package/batch-resume verification tests
+- RM-1740 finishing documentation + codec differences
+- RM-1741 production templates (demo/dialogue/social)
+- RM-1742 complete short acceptance export (full-range, audio+captions)
+- RM-1743 low-resource preset
+- RM-1746 YouTube/Reels/TikTok/Shorts/podcast presets
+- RM-1747 manifest-verified publishing package
+- RM-1748 plain-language unsupported-combination reasons
+- RM-1749 delivery approval metadata + session audit trail
+- RM-1750 production-output invariants + proof requirements
+
+Partial, NOT counted: RM-1745 preflight checks camera/font/audio/caption/output but rig/material issue lists are empty; RM-1709 HDR is BT.2020+PQ/HLG metadata +
+10-bit encode over SDR-rendered frames (no HDR scene luminance
+or device proof); RM-1723 distributed finishing composes via
+frame-sequence `finish encode` + existing queue/assemble, no
+worker-queue submission from batch; RM-1730 atomic encode +
+batch partial marking, disk-full/encoder-crash not simulated;
+RM-1731 cooperative cancel at frame boundaries, encode phase
+not interruptible; RM-1736 frame hashes/manifests, no committed
+golden A/V fixture set; RM-1744 session job API local, remote
+HTTP finishing not explicitly proven. Limits: two-pass
+H.264/VP9 bitrate-based only; mono/stereo only; linear
+resampling; true-peak/loudness estimators cross-checked vs
+FFmpeg; EXR subset; alpha content depends on transparent
+background (scene geometry opaque); llvmpipe software
+rendering in CI; Vega 7 + real-display verdicts remain the
+user's. Golden statistics unchanged.
+
+## Next: Phase A write-all (strategy change 2026-12-13)
+
+Serial one-workstream waves are abolished by user order:
+write ALL remaining code first (branch `mega-write-all`, main
+stays green), then fix domain-by-domain, merging green domains
+to main. Remaining map: Plan 2 workstreams 16-20
+(RM-1751..2000: pipeline/distributed/collab,
+performance/scalability, verification/security, plugin
+ecosystem, product/docs/community), Waves 1-20 partials above
+and in earlier sections, Plan 1 leftovers, and Plan 3 matrix
+(RM-2001..10000 = 8 domains x 20 workstreams x 50 dimensions
+D01-D50, implemented as dimension packs per domain with real
+evidence, never fake-counted; only 2,319 unique RM ids exist
+in `analysis/`). Gate per domain merge: CI green all jobs +
+artifacts inspected + golden unchanged + honest ledger update.
