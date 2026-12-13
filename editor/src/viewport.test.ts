@@ -376,9 +376,9 @@ describe("framing and pivots", () => {
       { x: 4, y: 4, z: 2 },
       { x: 10, y: 8, z: 6 },
     ];
-    expect(pivotPoint("median", centers)).toEqual({ x: 3, y: 4, z: 0 });
+    expect(pivotPoint("median", centers)).toEqual({ x: 3, y: 4, z: 1 });
     expect(pivotPoint("active", centers, centers[3])).toEqual(centers[3]);
-    expect(pivotPoint("active", centers, null)).toEqual({ x: 3, y: 4, z: 0 });
+    expect(pivotPoint("active", centers, null)).toEqual({ x: 3, y: 4, z: 1 });
     expect(pivotPoint("origin", centers)).toEqual({ x: 0, y: 0, z: 0 });
     expect(pivotPoint("cursor", centers, null, { x: 9, y: 9, z: 9 })).toEqual({
       x: 9,

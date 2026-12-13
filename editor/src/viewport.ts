@@ -63,7 +63,13 @@ export function distanceVec3(a: Vec3, b: Vec3): number {
 export function normalizeVec3(a: Vec3): Vec3 {
   const len = lengthVec3(a);
   if (len <= 1e-12 || !Number.isFinite(len)) return { ...VEC3_ZERO };
-  return scaleVec3(a, 1 / len);
+  const scaled = scaleVec3(a, 1 / len);
+  // Canonicalize -0 so basis vectors compare cleanly.
+  return {
+    x: scaled.x === 0 ? 0 : scaled.x,
+    y: scaled.y === 0 ? 0 : scaled.y,
+    z: scaled.z === 0 ? 0 : scaled.z,
+  };
 }
 export function lerpVec3(a: Vec3, b: Vec3, t: number): Vec3 {
   return {

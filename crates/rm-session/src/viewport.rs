@@ -2829,6 +2829,10 @@ impl SessionManager {
         self.require("read")?;
         // Touch the session so presence works before project_open.
         let _ = self.session_mut(session_id);
+        let (playhead_frame, selection) = {
+            let session = self.session_mut(session_id);
+            (session.playhead_frame, session.selection.clone())
+        };
         let limit = arg_u64_opt(args, "limit").unwrap_or(20).clamp(1, 200) as usize;
         let all_sessions = arg_bool(args, "all_sessions", false);
         let events: Vec<&crate::Event> = self
@@ -2879,10 +2883,6 @@ impl SessionManager {
                 })
             })
             .collect();
-        let (playhead_frame, selection) = {
-            let session = self.session_mut(session_id);
-            (session.playhead_frame, session.selection.clone())
-        };
         Ok(json!({
             "session_id": session_id,
             "actor": last_actor,
