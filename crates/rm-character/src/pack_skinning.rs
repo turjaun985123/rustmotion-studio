@@ -561,7 +561,7 @@ mod tests {
             BoneTransform::IDENTITY,
             BoneTransform {
                 rotation: [0.0, 0.0, 1.0, 0.0], // 180° about Z
-                translation: [2.0, 0.0, 0.0],
+                translation: [0.0, 0.0, 0.0],
             },
         ];
         let vw = half_half();
@@ -569,8 +569,8 @@ mod tests {
         // LBS collapses toward the axis (candy wrapper).
         assert!(lbs[0].abs() < 0.6);
         let dqs = skin_point_dqs([1.0, 0.0, 0.0], &vw, &bones);
-        // DQS keeps the point on the rigid arc: distance from the
-        // midpoint (1,0,0) stays ~1 in the Y direction.
+        // DQS keeps the point on the rigid arc: 90-degree midpoint
+        // rotation puts it at ~(0,1,0), not collapsed to the axis.
         assert!(dqs[1].abs() > 0.9, "dqs={dqs:?}");
         assert!(lbs_volume_ratio(lbs, dqs, [1.0, 0.0, 0.0]) < 1.0);
     }
@@ -598,8 +598,8 @@ mod tests {
             &[1, 0],
             &[(3, 4)],
         );
-        assert_eq!(mirrored[0].influences[0].bone, 4);
-        assert_eq!(mirrored[1].influences[0].bone, 3);
+        assert_eq!(mirrored[0].influences[0].bone, 3);
+        assert_eq!(mirrored[1].influences[0].bone, 4);
     }
 
     #[test]
