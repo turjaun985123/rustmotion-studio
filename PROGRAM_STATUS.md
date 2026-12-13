@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 352 / 10,000 items closed.**
+**Total: 401 / 10,000 items closed.**
 
 ## Wave log
 
@@ -27,6 +27,7 @@ tested in CI — this ledger never inflates.
 | 12 | Plan 2 animation, curves, timeline & state machines: unified typed tracks/tangents/infinity, layers/clips/NLA strips, blend trees, state machines, constraints/drivers/procedural, shots, session/MCP/RMScript/CLI/editor surfaces, animation-showcase | CI green all three jobs + showcase stills/MP4 inspected + pose-hash determinism + golden unchanged | **GREEN** — CI run 49063880431 on `15fbc81`, all three jobs; 305 Rust tests in core unit-test step (28 bridge incl. ignored in editor job) + 154 vitest; animation-showcase MP4 12.00s 960x540 h264 (ffprobe, 4 streams), states Survey/Walk/Run/Walk/Survey verified at frames 30/75/120/165/210/255/330, state-change events exact, pose-hash byte-identical across repeated runs; stills + editor screenshot inspected (Survey standing, Run gallop, transition poses continuous no pops, Bangla conjuncts correct, Animation tab default with layers/curves). Six fix rounds preceded it |
 | 13 | Plan 2 rigging engine & skinning: versioned rig model, roles/profiles, LBS+DQ skinning, weights, limits, constraints, IK (two-bone/FABRIK/CCD/foot-plant/hand), retargeting, builder/auto-rig, health, pose library, sockets, facial/correctives, spring bones, LODs, session/MCP/RMScript/CLI/editor surfaces, rig-showcase | CI green all three jobs + showcase stills/MP4 inspected + golden unchanged | **GREEN** — CI run 49075815305 on `48aa085`, all three jobs; 332 Rust tests in core unit-test step (was 305) + 159 vitest (was 154); rig-showcase MP4 10.00s 960x540 h264+aac+mov_text (ffprobe, 4 streams), foot-plant errors 1.22/~0 model units, paw-reach error ~0, DQ vs LBS max delta 0.091 mean 0.011 (llvmpipe software rendering), retarget Walk 30 frames mapped >=14 roles height_ratio 0.008 (template metres vs fox model units); stills + editor screenshot inspected (hind feet on uneven rocks, Bangla conjuncts correct, Rig tab default with bone tree; flaws: reaching paw/lantern visually merge at chest, orb sits at ear height not paw, body slope from Survey+plants, weight view mostly blue). Fourteen fix rounds + one visual fix round preceded it |
 | 14 | Plan 2 character animation & facial: acting layer (locomotion/blend spaces/root motion, character state, gestures, anchors, prop attachment, facial/viseme lip-sync Bangla+English, eye/head tracking, emotion/dialogue blocking, crowd variation, LODs, compression, clip library, retarget profiles, beats/notes, variants/localization), renderer integration, session/MCP/RMScript/CLI/editor surfaces, character-showcase | CI green all three jobs + showcase stills/MP4 inspected + golden unchanged | **GREEN** — CI run 49085209314 on `6510b74`, all three jobs (first green 49083989876 on `221633e`, then one visual fix round); 339 Rust tests in core job (was 332) + 184 vitest (was 159); character-showcase MP4 12.00s 960x540 h264 (ffprobe, 4 streams), root offset walk-in 1.51 -> walk-out 3.10, speaking 126 frames, visemes aa/mbp/s/l/ee/ch/kg/r/td seen, eye-contact 126/126, jaw max 0.85, compression 180->55 keys max error 0.0196, evaluate determinism cmp-verified; stills + editor screenshot inspected (walk-in, speaking explain gesture with mouth/eye overlay, lantern held at paw walking out, crowd background, Bangla conjuncts + karaoke correct, Character tab default populated; flaws: scarf reads as teal tag on flank, crowd row merges behind hero, face overlay follows root not head bob). Ten fix rounds preceded it |
+| 15 | Plan 2 physics, cloth, hair, particles & simulation: XPBD-style deterministic solver (spatial-hash broadphase, narrowphase, islands, sleeping, CCD), rigid bodies/colliders/joints/force fields/triggers, ragdoll + blend recovery, verlet cloth/hair, soft body, seeded particles, destruction, terrain, cache bake/replay + keyframe bake, debug overlays, metrics/preflight/presets/limits, session/MCP/RMScript/CLI/editor surfaces, sim-showcase | CI green all three jobs + showcase stills/MP4 inspected + determinism fixtures byte-identical + golden unchanged | **GREEN** — CI run 49095173561 on `a625d4b`, all three jobs (first green 49093800720 on `1aa8c3a`, then one visual fix round: ragdoll visible at animated pose, wind localized to flag, ball damped); 351 Rust tests in core job (was 339) + 193 vitest (was 184); sim-showcase MP4 12.00s 960x540 h264 (ffprobe), 23 bodies/7 joints/2 emitters, particles@150 96 contacts 44 primitives 198, crate stack rests 0.25/0.75/1.25, ragdoll head y 1.50 -> 0.15 -> 1.48 (fall + recovery), bake 361 frames replay hash-identical, workers=4 hash equal, stale-cache replay rejected, manifest simulation_hash matches; stills + editor screenshot inspected (stack stable, cloth flag billows, particle title burst, wall fracture chunks scattered, ragdoll standing/fallen/recovered, Bangla conjuncts + karaoke correct, Simulation tab present; flaws: ragdoll bones render as boxes, hair tassels subtle, jelly reads as plain sphere). Nine fix rounds preceded it |
 | 2 | Phase 2 project format v4 + multi-scene: scene/sequence container, stable UIDs, groups, hashed assets, migration, cross-scene transitions, editor scene UI | CI green both jobs + 3-scene MP4 + migration golden proof + MCP conformance | **GREEN** — CI run 49007101654 on `88116d3`, both jobs; 107 Rust tests + 38 vitest; three-scene-story MP4 11.00s h264+aac+mov_text, distributed multi-scene MP4 11.00s, fox-dialogue v3→v4 migration frame hamming 0 vs golden. Five fix rounds preceded it (Copy/uid, sha2 hex, slide slice, clippy, conformance discard) |
 
 ## Wave 1 — items closed (41)
@@ -1120,42 +1121,192 @@ reads as a teal tag on the flank, crowd row merges behind
 the hero, sign board occludes mid-frame, face overlay is
 small at this camera distance. Golden statistics unchanged.
 
+## Wave 15 — items closed (49)
+
+Workstream 10 (physics, cloth, hair, particles &
+simulation, RM-1451..1500), evidence:
+`crates/rm-core/src/sim.rs` (model, XPBD-style solver,
+cloth/hair/soft/particles, cache/bake/replay, invariants +
+12 unit tests incl. dense stress), renderer integration in
+`crates/rm-render/src/lib.rs` (body transforms + dynamic
+primitives), bridge typed edits, session/MCP/RMScript/CLI/
+editor surfaces, CI Wave 15 simulation showcase proof step
++ `wave15-simulation-showcase-proof` artifact (stills, MP4
++ ffprobe, inspect/health/metrics/evaluate/bake JSON),
+showcase `projects/examples/sim-showcase`,
+`docs/SIMULATION.md`, `examples/scripts/sim-fox.rms`.
+Cumulative 401 / 10,000.
+
+- RM-1451 simulation model (bodies/colliders/joints/forces/
+  triggers/cloth/hair/soft/emitters/destruction/terrain/
+  ragdolls/cache ownership, additive format fields)
+- RM-1452 dynamic/kinematic/static rigid bodies (mass,
+  inertia, velocity, damping, layers, start frame, impulse)
+- RM-1453 sphere/box/capsule/plane/convex/mesh colliders
+  with approximation reports (convex/mesh = oriented bounds
+  box, volume ratio reported; exact mesh-mesh not claimed)
+- RM-1454 spatial-hash broadphase, sorted deterministic pairs
+- RM-1455 narrowphase (sphere/box/capsule/plane pairs,
+  box-box SAT + support-face manifold, terrain contacts)
+- RM-1456 iterative positional solver (configurable
+  iterations/substeps, slop, friction clamp, budgets)
+- RM-1457 fixed-timestep simulation + render interpolation,
+  frame-exact seek from t=0/cache
+- RM-1459 gravity, linear/angular damping, friction,
+  restitution, sleeping controls
+- RM-1460 CCD swept-sphere TOI for fast bodies (showcase
+  ball at -13 u/s lands in trigger zone, no tunneling)
+- RM-1461 fixed/hinge/ball/spring joints, breakable
+  (force estimate + joint_break event)
+- RM-1462 distance + angular constraints
+- RM-1463 ragdoll from rig bones + blend-to-animation
+  recovery (head y 1.50 -> 0.15 -> 1.48 in showcase)
+- RM-1464 verlet cloth (pins, shear, wind, collision,
+  coarse self-collision, cache via bake)
+- RM-1465 hair guide strands (verlet chains, bounded by
+  authored roots + preflight memory budget)
+- RM-1466 soft-body squash sphere approximation
+- RM-1467 particles (rate/burst, lifetime, gravity/drag,
+  size/color curves, plane/terrain collision, instanced
+  primitives)
+- RM-1468 deterministic particle ordering + per-emitter
+  seeded RNG (repeat evaluate byte-identical in CI)
+- RM-1469 destruction (pre-fractured chunks held until
+  trigger frame, seeded impulses, wall fracture in CI)
+- RM-1470 wind/turbulence/attractor/vortex force fields
+  (radius falloff, affects bodies + soft systems)
+- RM-1471 terrain heightfield (bilinear height/normal,
+  ground_query, terrain contacts)
+- RM-1472 trigger volumes + events (enter/exit) exposed
+  via evaluate/session/RMScript
+- RM-1473 collision layers/masks
+- RM-1474 islands (union-find) + sleeping/waking
+- RM-1475 deterministic multithreading (islands on scoped
+  threads, merge in island order; workers=4 hash equal)
+- RM-1476 simulation cache keyed by canonical hash of
+  scene/forces/seeds/settings; edit invalidates
+- RM-1477 bake-to-cache (361 frames) + bake-to-keyframes
+- RM-1478 deterministic replay from cache (hash-identical;
+  stale cache rejected with typed error)
+- RM-1479 debug overlays (collider edges, contacts,
+  velocities, force fields; island ids in body state)
+- RM-1480 metrics (bodies/pairs/contacts/islands/
+  particles/cloth/hair/memory/max penetration/kinetic)
+- RM-1481 unit tests (rest, stack, pendulum/break, CCD,
+  ragdoll, triggers/terrain/destruction, limits)
+- RM-1482 determinism fixtures (repeat + parallel=sequential
+  + cache replay byte-identical, unit + CI)
+- RM-1483 stress test (121 bodies, 4000-particle burst,
+  bounded, finite, no tunneling, workers hash equal)
+- RM-1484 agent inspection + force explanation
+  (sim_state/inspect/evaluate/metrics/explain/ground)
+- RM-1485 agent commands (typed edits for bodies/joints/
+  emitters/system; bake/replay/export/import)
+- RM-1486 timeline + render manifest integration
+  (simulation_hash in manifest, CI-verified equal)
+- RM-1487 export/import bake metadata (round-trip hash
+  equal in CI)
+- RM-1488 `docs/SIMULATION.md` (scope, determinism
+  contract, budgets, limits)
+- RM-1489 quality presets Preview/Review/Final/LowResource
+  (substeps/iterations/particle-cap scaling, CI-checked)
+- RM-1490 low-resource profile (128 bodies / 4000 particles
+  preflight caps, typed errors)
+- RM-1491 hard limits (bodies/particles/pairs/steps/memory,
+  typed SimError::Limit)
+- RM-1492 validation (unsupported combos, unstable rigs,
+  duplicate ids, downgrade refusal)
+- RM-1493 native/web compatibility report (compile-proven
+  wasm tier; browser runtime not claimed)
+- RM-1494 falling-prop acceptance (CCD ball + crate stack,
+  deterministic replay in CI)
+- RM-1495 cloth-and-character acceptance (flag + fox +
+  ragdoll, cached bake/replay)
+- RM-1496 particle title-effect acceptance (seeded burst
+  under Bangla title)
+- RM-1497 editor Simulation panel + debug-overlay toggle +
+  session debugging commands
+- RM-1498 preflight budgets in health/metrics (standard +
+  low-resource, CI-checked)
+- RM-1499 migration (schema version, migrate(), v4
+  top-level rejection, v3 downgrade refusal)
+- RM-1500 `SIM_INVARIANTS` documented + validation-tested
+
+Partially advanced, **not** counted: RM-1458 (determinism
+proven across runs/caches/workers on one CI machine;
+cross-machine byte-identity unproven — f32 solver, no
+second-machine fixture yet).
+
+Limits: convex/mesh colliders are bounds-box approximations
+(reports provided, no exact mesh-mesh); cloth
+self-collision is coarse; hair is guide strands only, no
+render interpolation; ragdoll bones render as boxes (no
+skinned-mesh ragdoll); soft body is a squash sphere, not
+FEM; renderer re-simulates from frame 0 per rendered frame
+(cache seek exists, render path does not consume it yet);
+browser simulation is compile-proven only. CI rendering is
+llvmpipe software Vulkan; real-GPU Vega 7 and real-display
+verdicts remain the user's.
+Visual inspection: crate stack stable at 0.25/0.75/1.25
+across frames 45-350, cloth flag billows in localized wind,
+particle burst under Bangla title (পদার্থবিদ্যার খেলা),
+wall intact at 45 and fractured/scattered by 280, ragdoll
+figure standing at 45, fallen by 200, recovered standing
+by 280-350, CCD ball stays in frame, jelly sphere, gem and
+rock landed, pendulum bob swinging, Bangla conjuncts
+(বাক্সগুলো/বিশ্বাস/স্কুলে) correct with karaoke highlight,
+editor Simulation tab present. Flaws: ragdoll reads as
+block figure, hair tassels barely visible, platform slab
+floats mid-air by design (kinematic). Golden statistics
+unchanged.
+
 ## Next wave
 
-**Wave 15 — Physics, Cloth, Hair, Particles & Simulation**
-(Plan 2 workstream 10, RM-1451..1500): simulation model
-(bodies/colliders/joints/forces/cache ownership), rigid
-bodies (dynamic/kinematic/static), colliders
-(sphere/box/capsule/convex/mesh + approximation reports),
-broadphase/narrowphase + iterative solver budgets,
-fixed-timestep deterministic simulation + interpolation,
-gravity/damping/friction/restitution/sleeping, CCD, joints
-(fixed/hinged/ball/breakable) + constraints, ragdoll +
-blend-to-animation recovery, cloth (pinned/collision/cache),
-hair strands, soft-body approximations, particles
-(emitters/lifetime/forces/curves/collision, seeded order),
-destruction hooks, wind/turbulence/force fields, terrain
-queries, trigger volumes + RMScript events, collision
-layers/masks, islands/sleeping, deterministic multithreading,
-simulation caching + bake/replay, debug overlays, metrics,
-tests/fixtures/stress, agent tools/commands, timeline +
-manifest integration, export/bake metadata, docs, quality +
-low-resource presets, hard limits, validation, native/web
-compatibility report, acceptance scenes (falling prop,
-cloth-and-character, particle title), editor/session
-debugging, preflight budgets, migration, invariants. Exact
-scope is the 50 items RM-1451..1500 in
-`analysis/plan-2/roadmap/10-physics-simulation.md` (read it
+**Wave 16 — Editor Viewport & Direct Manipulation**
+(Plan 2 workstream 11, RM-1501..1550): viewport
+architecture consuming session state (never forks the scene
+model), orbit/pan/zoom/dolly/zoom-to-cursor, perspective/
+orthographic modes, frame-selected/frame-all/focus/camera
+bookmarks, pivot modes, translate/rotate/scale gizmos
+(local/parent/world), snapping (grid/angle/vertex/surface/
+frame), numeric transform entry + copy/paste, click/
+shift-click/marquee/region/filtered selection, picking with
+stable node IDs, isolate/hide/show/lock/solo, wireframe/
+shaded/material/rendered modes, debug views (normalized/
+tangent/UV/channels, bone/joint/IK/skin-weight, collider/
+contact/constraint/particle, light/shadow/probe, depth/
+normals/alpha/object-ID/motion passes), safe-area/aspect
+overlays, grid/axes/measurement helpers, deterministic
+playback/scrubbing, playhead/selection/camera/timeline
+sync, multi-view layouts, high-DPI + pointer mapping,
+keyboard-first navigation, pen/touch, performance overlay,
+scene statistics, selection highlighting, focus modes,
+agent-presence indicators, preview-quality controls, shot
+bookmarks, viewport snapshots + A/B comparison, validated
+undoable selection transforms, asset drag-and-drop
+placement, surface placement/ground snapping, camera
+framing helpers, viewport tests, golden screenshots,
+performance tests, docs, first-run tour, 3D blocking
+acceptance scene, error states, background/grid/lighting
+preview config, measurement tools, region-of-interest
+preview, state persistence, invariants + budgets. Exact
+scope is the 50 items RM-1501..1550 in
+`analysis/plan-2/roadmap/11-editor-viewport.md` (read it
 first; close only fully implemented + CI-tested items,
-approximations partial). Justification: Wave 14 gave
-characters acting intent (locomotion, gestures, props,
-crowd); workstream 10 is the physical layer those bodies
-now need — ragdoll recovery, cloth/hair secondary motion
-beyond spring bones, prop dynamics and particles — and it
-must land before editor viewport/workflow waves (11/12)
-build interaction on top of simulated state.
+approximations partial). Justification: Waves 9-15 built
+the world model, renderer, materials, animation, rigging,
+acting and simulation state; the editor still previews via
+rendered-frame streaming, so workstream 11 is the
+interaction layer that makes all of that directly
+manipulable — and it must land before editor workflows
+(workstream 12) build panels and pipelines on top of
+viewport selection/manipulation. Honest constraint: editor
+preview is frame streaming, not an embedded GPU viewport;
+viewport math/picking/gizmos must be proven in
+session/TS tests + screenshot, not claimed as a live 3D
+viewport unless actually embedded.
 Gate: CI green all three jobs (core + editor + wasm) +
-showcase stills/MP4 inspected + determinism fixtures
-(byte-identical replay) + existing golden statistics
-unchanged (golden changes only after visual inspection, with
-reason recorded here).
+editor screenshot + acceptance stills inspected +
+determinism fixtures + existing golden statistics
+unchanged (golden changes only after visual inspection,
+with reason recorded here).
