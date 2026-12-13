@@ -210,6 +210,12 @@ describe("Wave 4 demo edits", () => {
       {
         uid: "",
         id: "extra",
+        label: "",
+        group: "",
+        muted: false,
+        solo: false,
+        color_temperature_kelvin: null,
+        cast_shadow: false,
         position: { x: 0, y: 2, z: 0 },
         color: { r: 1, g: 1, b: 1, a: 1 },
         intensity: 2,

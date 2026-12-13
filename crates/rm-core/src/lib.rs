@@ -19,7 +19,7 @@ pub use materials::{
     MaterialInstance, MaterialOverrides, MaterialPreset, MaterialResult, MaterialTextures,
     MotionBlurSettings, NamedMaterial, PostEffectKind, PostStackEntry, SamplerSettings,
     ShaderDiagnostic, ShaderVariantCache, ShaderVariantKey, ShadowSettings, SsaoSettings,
-    SsrFallback, SsrSettings, TextureAsset, TextureColorSpace, TextureSlotKind, UvTransform, Vec2,
+    SsrFallback, SsrSettings, TextureAsset, TextureColorSpace, TextureSlotKind, UvTransform,
     WrapMode, MATERIAL_SCHEMA_VERSION,
 };
 pub use world::{

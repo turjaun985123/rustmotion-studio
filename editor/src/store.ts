@@ -497,5 +497,13 @@ export function summarizeEdit(edit: Edit): string {
       return `Delete prefab ${edit.id}`;
     case "setActiveLayers":
       return `Set active layers (${edit.layers.length})`;
+    case "setObjectMaterialFull":
+      return `Set ${edit.id} material (schema v2)`;
+    case "setObjectMaterialInstance":
+      return edit.material_instance
+        ? `Set ${edit.id} material instance ${edit.material_instance}`
+        : `Clear ${edit.id} material instance`;
+    case "setMaterialLibrary":
+      return `Set material library (${edit.textures.length} textures, ${edit.materials.length} materials, ${edit.material_instances.length} instances)`;
   }
 }

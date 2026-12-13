@@ -130,10 +130,20 @@ describe("summarizeEdit", () => {
       type: "setLights",
       lights: {
         directional: null,
-        ambient: { color: { r: 1, g: 1, b: 1, a: 1 }, intensity: 0.25 },
+        ambient: {
+          label: "",
+          group: "",
+          muted: false,
+          solo: false,
+          color_temperature_kelvin: null,
+          color: { r: 1, g: 1, b: 1, a: 1 },
+          intensity: 0.25,
+        },
         point: [],
         spot: [],
         hemisphere: null,
+        area: [],
+        units: "Legacy",
       },
     } satisfies Edit);
     expect(lights).toContain("Set lights");
