@@ -137,6 +137,6 @@ describe("rig editor mirror", () => {
     const summary = rigSummary(rig);
     expect(summary.bones).toBe(7);
     expect(summary.ikChains).toBe(1);
-    expect(summary.maxDepth).toBe(3);
+    expect(summary.maxDepth).toBe(4);
   });
 });

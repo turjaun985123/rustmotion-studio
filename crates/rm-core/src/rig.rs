@@ -461,7 +461,7 @@ pub fn quat_to_euler_deg_order(q: [f32; 4], order: RotationOrder) -> [f32; 3] {
         // World direction of intrinsic axis i is the rotation
         // applied before it in intrinsic order.
         let mut prefix = [0.0, 0.0, 0.0, 1.0];
-        for (i, &axis) in axes.iter().enumerate() {
+        for &axis in axes.iter() {
             let mut unit = [0.0f32; 3];
             unit[axis] = 1.0;
             dirs[axis] = quat_rotate(prefix, unit);
@@ -3941,11 +3941,14 @@ pub fn validate_clip_against_rig(
 
 /// Debug overlay data (RM-1384): bone segments, axes, limit
 /// info, sockets, IK targets — renderer/editor draw this.
+/// (bone id, x axis, y axis, z axis) in model space.
+pub type BoneAxes = (String, [f32; 3], [f32; 3], [f32; 3]);
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RigDebugOverlay {
     pub segments: Vec<([f32; 3], [f32; 3], String)>,
     pub joints: Vec<([f32; 3], String)>,
-    pub axes: Vec<(String, [f32; 3], [f32; 3], [f32; 3])>,
+    pub axes: Vec<BoneAxes>,
     pub limits: Vec<(String, [f32; 3], [f32; 3])>,
     pub sockets: Vec<(String, [f32; 3])>,
     pub ik_targets: Vec<(String, [f32; 3], f32)>,
@@ -4431,6 +4434,53 @@ pub fn deformation_cost(bones: usize, vertices: usize, influences_per_vertex: f3
     let joint_matrices = bones as u64 * 64;
     let skinning = (vertices as f32 * influences_per_vertex.max(1.0) * 28.0) as u64;
     joint_matrices + skinning
+}
+
+// ---------------------------------------------------------------------
+// Project integration.
+// ---------------------------------------------------------------------
+
+impl crate::Project {
+    /// Structural rig problems (errors only) for the
+    /// single-scene form; multi-scene projects validate per
+    /// materialized scene.
+    pub fn validate_rigs(&self) -> Vec<String> {
+        let mut problems = Vec::new();
+        let mut rig_ids: HashSet<&str> = HashSet::new();
+        for rig in &self.rigs {
+            if !rig_ids.insert(rig.id.as_str()) {
+                problems.push(format!("duplicate rig id '{}'", rig.id));
+            }
+            if let Some(character) = &rig.character {
+                if !self.characters.iter().any(|c| &c.id == character) {
+                    problems.push(format!(
+                        "rig '{}' bound to unknown character '{character}'",
+                        rig.id
+                    ));
+                }
+            }
+            for diagnostic in validate_rig(rig) {
+                if diagnostic.is_error() {
+                    problems.push(format!(
+                        "rig '{}': [{}] {}",
+                        rig.id, diagnostic.code, diagnostic.message
+                    ));
+                }
+            }
+        }
+        problems
+    }
+
+    /// Rig bound to a character id, if any.
+    pub fn rig_for_character(&self, character: &str) -> Option<&Rig> {
+        self.rigs
+            .iter()
+            .find(|rig| rig.character.as_deref() == Some(character))
+    }
+
+    pub fn rig(&self, id: &str) -> Option<&Rig> {
+        self.rigs.iter().find(|rig| rig.id == id)
+    }
 }
 
 #[cfg(test)]
@@ -5046,52 +5096,5 @@ mod tests {
             start.elapsed()
         );
         assert!(sum.is_finite());
-    }
-}
-
-// ---------------------------------------------------------------------
-// Project integration.
-// ---------------------------------------------------------------------
-
-impl crate::Project {
-    /// Structural rig problems (errors only) for the
-    /// single-scene form; multi-scene projects validate per
-    /// materialized scene.
-    pub fn validate_rigs(&self) -> Vec<String> {
-        let mut problems = Vec::new();
-        let mut rig_ids: HashSet<&str> = HashSet::new();
-        for rig in &self.rigs {
-            if !rig_ids.insert(rig.id.as_str()) {
-                problems.push(format!("duplicate rig id '{}'", rig.id));
-            }
-            if let Some(character) = &rig.character {
-                if !self.characters.iter().any(|c| &c.id == character) {
-                    problems.push(format!(
-                        "rig '{}' bound to unknown character '{character}'",
-                        rig.id
-                    ));
-                }
-            }
-            for diagnostic in validate_rig(rig) {
-                if diagnostic.is_error() {
-                    problems.push(format!(
-                        "rig '{}': [{}] {}",
-                        rig.id, diagnostic.code, diagnostic.message
-                    ));
-                }
-            }
-        }
-        problems
-    }
-
-    /// Rig bound to a character id, if any.
-    pub fn rig_for_character(&self, character: &str) -> Option<&Rig> {
-        self.rigs
-            .iter()
-            .find(|rig| rig.character.as_deref() == Some(character))
-    }
-
-    pub fn rig(&self, id: &str) -> Option<&Rig> {
-        self.rigs.iter().find(|rig| rig.id == id)
     }
 }
