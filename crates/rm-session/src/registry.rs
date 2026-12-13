@@ -623,6 +623,8 @@ mod tests {
             confirms,
             vec![
                 ("project_close", "confirm_discard"),
+                ("asset_replace", "confirm_replace"),
+                ("asset_unpack", "confirm_unpack"),
                 ("export_mp4", "confirm_overwrite"),
                 ("subtitles_export", "confirm_overwrite"),
                 ("audio_mix", "confirm_overwrite"),
@@ -672,7 +674,7 @@ mod tests {
             .expect("registry");
         assert_eq!(all["count"], COMMAND_REGISTRY.len());
         assert_eq!(all["total"], COMMAND_REGISTRY.len());
-        assert_eq!(all["journaled"], 80);
+        assert_eq!(all["journaled"], 82);
         let first = &all["commands"][0];
         assert_eq!(first["name"], "project_open");
         assert_eq!(first["capability"], "read");
