@@ -2970,6 +2970,26 @@ pub struct FrameComparison {
     pub identical: bool,
 }
 
+/// Thresholded A/B comparison: per-channel differences at or
+/// below `threshold` count as identical (RM-1292).
+pub fn compare_frames_threshold(
+    a: &[u8],
+    b: &[u8],
+    width: u32,
+    height: u32,
+    threshold: u8,
+) -> MaterialResult<FrameComparison> {
+    if threshold == 0 {
+        return compare_frames(a, b, width, height);
+    }
+    let adjusted: Vec<u8> = a
+        .iter()
+        .zip(b.iter())
+        .map(|(x, y)| if x.abs_diff(*y) <= threshold { *x } else { *y })
+        .collect();
+    compare_frames(a, &adjusted, width, height)
+}
+
 /// Compare two same-size RGBA8 frames (RM-1292).
 pub fn compare_frames(
     a: &[u8],
@@ -4100,6 +4120,18 @@ mod tests {
         assert_eq!(diff.changed_pixels, 1);
         assert_eq!(diff.max_abs_diff, 255);
         assert!(compare_frames(&a, &b, 8, 8).is_err());
+        let mut near = a.clone();
+        near[0] = 4;
+        assert!(
+            compare_frames_threshold(&a, &near, 4, 4, 8)
+                .unwrap()
+                .identical
+        );
+        assert!(
+            !compare_frames_threshold(&a, &near, 4, 4, 2)
+                .unwrap()
+                .identical
+        );
         assert_eq!(grain_value(3, 4, 42, 7), grain_value(3, 4, 42, 7));
         assert_ne!(grain_value(3, 4, 42, 7), grain_value(3, 4, 42, 8));
     }

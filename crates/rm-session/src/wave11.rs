@@ -10,7 +10,7 @@
 //! from the same deterministic core model the renderer uses.
 
 use rm_core::materials::{
-    alpha_sort_rule, compare_frames, kelvin_to_rgb, light_mixer_entries, parse_cube_lut,
+    alpha_sort_rule, compare_frames_threshold, kelvin_to_rgb, light_mixer_entries, parse_cube_lut,
     resolve_material, resolve_post_stack, set_light_group, validate_look_and_lights,
     validate_material, validate_wgsl, DebugView, EnvironmentPreset, EnvironmentSettings,
     LightingPreset, MaterialInstance, MaterialOverrides, MaterialPreset, NamedMaterial,
@@ -30,7 +30,7 @@ fn to_json<T: serde::Serialize>(value: T) -> SessionResult<Value> {
 }
 
 fn material_error(error: rm_core::materials::MaterialError) -> StructuredError {
-    StructuredError::new(error.code, error.message.clone())
+    StructuredError::new(&error.code, error.message.clone())
 }
 
 fn parse<T: serde::de::DeserializeOwned>(value: &Value, what: &str) -> SessionResult<T> {
@@ -348,7 +348,7 @@ impl SessionManager {
         let muted = args.get("muted").and_then(Value::as_bool);
         let cast_shadow = args.get("cast_shadow").and_then(Value::as_bool);
         if let Some(group) = arg_str_opt(args, "group") {
-            set_light_group(&mut lights, group, solo, muted, cast_shadow);
+            set_light_group(&mut lights, group, muted, solo, cast_shadow);
         } else {
             let id = arg_str(args, "light")?;
             let mut found = false;
@@ -382,21 +382,14 @@ impl SessionManager {
                     Some(&mut light.cast_shadow),
                 );
             }
-            if let Some(light) = &mut lights.ambient {
-                let lid = if light.id.is_empty() {
-                    "ambient".to_string()
-                } else {
-                    light.id.clone()
-                };
-                apply(&lid, &mut light.solo, &mut light.muted, None);
-            }
+            apply(
+                "ambient",
+                &mut lights.ambient.solo,
+                &mut lights.ambient.muted,
+                None,
+            );
             if let Some(light) = &mut lights.hemisphere {
-                let lid = if light.id.is_empty() {
-                    "hemisphere".to_string()
-                } else {
-                    light.id.clone()
-                };
-                apply(&lid, &mut light.solo, &mut light.muted, None);
+                apply("hemisphere", &mut light.solo, &mut light.muted, None);
             }
             for (index, light) in lights.point.iter_mut().enumerate() {
                 let lid = if light.id.is_empty() {
@@ -689,7 +682,8 @@ impl SessionManager {
             )));
         }
         let threshold = args.get("threshold").and_then(Value::as_u64).unwrap_or(0) as u8;
-        let comparison = compare_frames(&a, &b, aw, ah, threshold);
+        let comparison =
+            compare_frames_threshold(&a, &b, aw, ah, threshold).map_err(material_error)?;
         to_json(comparison)
     }
 

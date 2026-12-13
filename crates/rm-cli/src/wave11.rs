@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use clap::Subcommand;
 use rm_core::materials::{
-    compare_frames, kelvin_to_rgb, light_mixer_entries, parse_cube_lut, resolve_material,
+    compare_frames_threshold, kelvin_to_rgb, light_mixer_entries, parse_cube_lut, resolve_material,
     resolve_post_stack, validate_look_and_lights, validate_wgsl, DebugView, EnvironmentPreset,
     LightingPreset, MaterialGraph, MaterialPreset,
 };
@@ -321,7 +321,8 @@ pub fn cmd_material(command: MaterialCommand) -> Result<(), CliError> {
                     "frame sizes differ: {aw}x{ah} vs {bw}x{bh}"
                 )));
             }
-            let comparison = compare_frames(&a_pixels, &b_pixels, aw, ah, threshold);
+            let comparison = compare_frames_threshold(&a_pixels, &b_pixels, aw, ah, threshold)
+                .map_err(material_error)?;
             log_event(serde_json::json!({
                 "event": "material.compare",
                 "a": a.display().to_string(),

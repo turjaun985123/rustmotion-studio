@@ -4118,7 +4118,9 @@ mod tests {
             render_profile: RenderProfile::Film,
             ..LookSettings::default()
         };
-        session.apply(&Edit::SetLook { look }).expect("look edit");
+        session
+            .apply(&Edit::SetLook { look: look.clone() })
+            .expect("look edit");
         assert_eq!(session.project().look, look);
 
         // Undo walks both edits back; redo replays the material.
