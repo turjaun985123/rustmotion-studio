@@ -140,7 +140,10 @@ const player = createPlayer(document.getElementById('app'), {{
 }});
 window.__player = player;
 if (params.get('selftest') === '1') {{
-  (async () => {{
+  // Top-level await: module completion (and thus window load)
+  // waits for the self-test, so headless dump-dom/screenshot
+  // capture the finished state deterministically.
+  {{
     const results = {{ ok: false, steps: [] }};
     try {{
       const runtime = await player.ready;
@@ -171,7 +174,13 @@ if (params.get('selftest') === '1') {{
     el.hidden = false;
     el.textContent = 'SELFTEST ' + JSON.stringify(results);
     document.title = results.ok ? 'SELFTEST OK' : 'SELFTEST FAIL';
-  }})();
+    // Restore presentation state for screenshots: captions on,
+    // default fov, seeked frame drawn.
+    player.setParameter('captions.enabled', true);
+    player.setParameter('camera.fov_degrees', 45);
+    player.seek(Number(params.get('frame') || '30'));
+    await player.snapshot();
+  }}
 }}
 </script>
 </body>
