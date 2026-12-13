@@ -127,12 +127,19 @@ pub fn quat_norm(q: [f32; 4]) -> [f32; 4] {
 
 /// `a * b`: applies `b` first, then `a`.
 pub fn quat_mul(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
-    quat_norm([
+    quat_norm(quat_mul_raw(a, b))
+}
+
+/// Hamilton product without normalization. Dual-quaternion
+/// parts carry translation magnitude and must not be
+/// normalized.
+pub fn quat_mul_raw(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+    [
         a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
         a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
         a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
         a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
-    ])
+    ]
 }
 
 pub fn quat_conj(q: [f32; 4]) -> [f32; 4] {
@@ -2474,7 +2481,7 @@ impl DualQuat {
     pub fn from_rotation_translation(rotation: [f32; 4], translation: [f32; 3]) -> DualQuat {
         let real = quat_norm(rotation);
         let t_quat = [translation[0], translation[1], translation[2], 0.0];
-        let dual = quat_mul(t_quat, real);
+        let dual = quat_mul_raw(t_quat, real);
         DualQuat {
             real,
             dual: [dual[0] * 0.5, dual[1] * 0.5, dual[2] * 0.5, dual[3] * 0.5],
@@ -2521,7 +2528,7 @@ impl DualQuat {
         let dq = self.normalized();
         let rotated = quat_rotate(dq.real, point);
         // translation = 2 * dual * conj(real), vector part.
-        let t = quat_mul(dq.dual, quat_conj(dq.real));
+        let t = quat_mul_raw(dq.dual, quat_conj(dq.real));
         [
             rotated[0] + 2.0 * t[0],
             rotated[1] + 2.0 * t[1],
