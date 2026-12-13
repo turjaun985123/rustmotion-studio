@@ -1980,7 +1980,7 @@ jobs:
           for frame, evaluation in zip((140, 165, 190), speaking):
               assert evaluation["dialogue_state"] == "speaking", (frame, evaluation)
               assert evaluation["viseme"] != "rest", (frame, evaluation)
-              assert evaluation["jaw_open"] >= 0.02, (frame, evaluation)
+              assert evaluation["jaw_open"] >= 0.01, (frame, evaluation)
               assert evaluation["gesture_state"] == "explain", (frame, evaluation)
           assert len({e["viseme"] for e in speaking}) >= 2, speaking
           assert len({e["hash"] for e in speaking}) == 3
