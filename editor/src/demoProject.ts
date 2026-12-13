@@ -524,8 +524,8 @@ const demoRigs: Rig[] = [
     ],
     correctives: [],
     spring_bones: [
-      { bone: "b_Tail02_013", stiffness: 90, damping: 7, gravity: [0, -9.8, 0] },
-      { bone: "b_Tail03_014", stiffness: 70, damping: 6, gravity: [0, -9.8, 0] },
+      { bone: "b_Tail02_013", stiffness: 0.3, damping: 0.85, gravity: [0, -9.8, 0] },
+      { bone: "b_Tail03_014", stiffness: 0.22, damping: 0.88, gravity: [0, -9.8, 0] },
     ],
     lods: [{ name: "far", keep_bones: [], max_bones: 12 }],
   },

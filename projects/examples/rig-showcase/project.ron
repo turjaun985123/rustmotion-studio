@@ -450,8 +450,8 @@
                 ),
             ],
             spring_bones: [
-                (bone: "b_Tail02_013", stiffness: 90.0, damping: 7.0),
-                (bone: "b_Tail03_014", stiffness: 70.0, damping: 6.0),
+                (bone: "b_Tail02_013", stiffness: 0.30, damping: 0.85),
+                (bone: "b_Tail03_014", stiffness: 0.22, damping: 0.88),
             ],
             lods: [
                 (name: "far", max_bones: 12),
