@@ -367,7 +367,7 @@ pub fn validate_machine(machine: &PackStateMachine) -> Vec<MachineIssue> {
         if !state_ids.contains(&t.to.as_str()) {
             issues.push(MachineIssue::UnknownToState { transition: i });
         }
-        if !(t.crossfade_s >= 0.0) || !t.crossfade_s.is_finite() {
+        if t.crossfade_s < 0.0 || !t.crossfade_s.is_finite() {
             issues.push(MachineIssue::BadCrossfade { transition: i });
         }
         for cond in &t.conditions {

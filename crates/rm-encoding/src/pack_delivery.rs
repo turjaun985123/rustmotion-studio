@@ -108,7 +108,11 @@ pub struct Rendition {
 
 impl Rendition {
     pub fn validate(&self) -> Result<(), DeliveryError> {
-        if self.width == 0 || self.height == 0 || self.width % 2 != 0 || self.height % 2 != 0 {
+        if self.width == 0
+            || self.height == 0
+            || !self.width.is_multiple_of(2)
+            || !self.height.is_multiple_of(2)
+        {
             return Err(DeliveryError::InvalidDimensions {
                 width: self.width,
                 height: self.height,
@@ -589,7 +593,7 @@ mod tests {
             rendition_ladder(1080, 1920, 30, VideoCodec::H264, QualityTier::Final).unwrap();
         assert!(vertical
             .iter()
-            .all(|r| r.height <= 1920 && r.width % 2 == 0));
+            .all(|r| r.height <= 1920 && r.width.is_multiple_of(2)));
     }
 
     #[test]

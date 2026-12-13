@@ -125,7 +125,8 @@ pub fn mutate(rng: &mut SeededRng, input: &[u8], other: &[u8]) -> Vec<u8> {
             out.truncate(keep);
         }
         2 => {
-            let extra = rng.bytes(1 + rng.below(32));
+            let n = 1 + rng.below(32);
+            let extra = rng.bytes(n);
             out.extend_from_slice(&extra);
         }
         3 => {

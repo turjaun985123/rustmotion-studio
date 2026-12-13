@@ -143,9 +143,7 @@ pub fn segment_bangla(text: &str) -> Vec<String> {
             || c == '\u{0982}'
             || c == '\u{0983}'
             || c == '\u{09bc}';
-        if current.is_empty() {
-            current.push(c);
-        } else if is_combining || join_next {
+        if current.is_empty() || is_combining || join_next {
             current.push(c);
         } else {
             clusters.push(std::mem::take(&mut current));

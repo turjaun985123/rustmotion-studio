@@ -223,6 +223,7 @@ pub fn flatten_nested(
     placements: &[(String, PackTimeline, NestedPlacement)],
     max_depth: usize,
 ) -> Vec<PackStrip> {
+    #[allow(clippy::too_many_arguments)]
     fn walk(
         timeline: &PackTimeline,
         placements: &[(String, PackTimeline, NestedPlacement)],

@@ -193,6 +193,7 @@ pub struct QueueTask {
 }
 
 impl QueueTask {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         id: &str,
         job_id: &str,

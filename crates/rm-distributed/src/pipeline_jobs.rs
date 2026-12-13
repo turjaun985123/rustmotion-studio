@@ -324,11 +324,9 @@ impl ProductionJob {
     }
     /// 0..=1000 permille; None when total unknown.
     pub fn progress_permille(&self) -> Option<u32> {
-        if self.total_units == 0 {
-            None
-        } else {
-            Some(((self.completed_units.min(self.total_units) * 1000) / self.total_units) as u32)
-        }
+        (self.completed_units.min(self.total_units) * 1000)
+            .checked_div(self.total_units)
+            .map(|v| v as u32)
     }
     pub fn transition(&mut self, to: JobState, now: u64) -> JobResult<()> {
         if !self.state.can_transition_to(to) {

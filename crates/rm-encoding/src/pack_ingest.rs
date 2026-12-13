@@ -267,10 +267,8 @@ pub fn validate_asset(asset: &AssetRef, probe: &ProbeFacts, max_bytes: u64) -> V
             }
             _ => warnings.push("dimensions unknown".to_string()),
         },
-        AssetKind::Audio => {
-            if probe.duration_ms == Some(0) {
-                errors.push("audio has zero duration".to_string());
-            }
+        AssetKind::Audio if probe.duration_ms == Some(0) => {
+            errors.push("audio has zero duration".to_string());
         }
         _ => {}
     }
@@ -443,7 +441,7 @@ pub fn derivatives_within_budget(
             kept.push(d);
         }
     }
-    kept.sort_by(|a, b| b.max_dimension.cmp(&a.max_dimension));
+    kept.sort_by_key(|a| std::cmp::Reverse(a.max_dimension));
     kept
 }
 
