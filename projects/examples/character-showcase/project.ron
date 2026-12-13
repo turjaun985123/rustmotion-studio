@@ -30,8 +30,8 @@
     duration_frames: 360,
     background: (r: 0.10, g: 0.16, b: 0.24, a: 1.0),
     camera: (
-        position: (x: 0.0, y: 0.78, z: 3.45),
-        look_at: (x: 0.0, y: 0.42, z: 0.0),
+        position: (x: 1.55, y: 0.85, z: 3.05),
+        look_at: (x: -0.15, y: 0.42, z: 0.0),
         fov_degrees: 42.0,
         near: 0.1,
         far: 100.0,

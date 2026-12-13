@@ -1416,9 +1416,11 @@ impl Project {
                 let pitch = (-delta.y).atan2(horizontal).to_degrees();
                 let wrapped = ((yaw + 540.0) % 360.0) - 180.0;
                 (
-                    wrapped.clamp(-55.0, 55.0),
+                    wrapped.clamp(-70.0, 70.0),
                     pitch.clamp(-35.0, 35.0),
-                    wrapped.abs() < 18.0 && pitch.abs() < 14.0,
+                    // Eye contact = target inside combined
+                    // head+eye aim range.
+                    wrapped.abs() <= 70.0 && pitch.abs() <= 25.0,
                 )
             }
             None => (0.0, 0.0, false),
@@ -1428,9 +1430,9 @@ impl Project {
             profile.eye.saccade_seed,
             profile.eye.saccade_amplitude_deg,
         );
-        gaze_yaw = (gaze_yaw + saccade[0]).clamp(-60.0, 60.0);
+        gaze_yaw = (gaze_yaw + saccade[0]).clamp(-75.0, 75.0);
         gaze_pitch = (gaze_pitch + saccade[1]).clamp(-40.0, 40.0);
-        facial.insert("eye_yaw".into(), gaze_yaw / 60.0);
+        facial.insert("eye_yaw".into(), gaze_yaw / 75.0);
         facial.insert("eye_pitch".into(), gaze_pitch / 40.0);
         let head_euler = [
             gaze_pitch * profile.eye.head_weight,
