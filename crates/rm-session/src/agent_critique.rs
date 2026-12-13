@@ -564,7 +564,7 @@ mod tests {
         let mut dark = good_metrics();
         dark.mean_luminance = 0.01;
         let bad1 = critique_preview(&dark, &thresholds, true);
-        match iteration_decision(&[bad1.clone()], &[1], 5) {
+        match iteration_decision(std::slice::from_ref(&bad1), &[1], 5) {
             IterationDecision::Iterate { focus_code } => {
                 assert_eq!(focus_code, "agent.too_dark")
             }

@@ -365,7 +365,7 @@ mod tests {
             artifact_sha256: prov.artifact_sha256.clone(),
             signature: "c2ln".into(),
         };
-        assert!(validate_provenance(&prov, &[claim.clone()]).is_empty());
+        assert!(validate_provenance(&prov, std::slice::from_ref(&claim)).is_empty());
         let mut wrong = claim;
         wrong.artifact_sha256 = sha256_hex(b"other");
         assert!(validate_provenance(&prov, &[wrong])

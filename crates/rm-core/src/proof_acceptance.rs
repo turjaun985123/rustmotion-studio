@@ -459,7 +459,11 @@ mod tests {
             expires_unix: 9_999,
         };
         assert_eq!(
-            judge_release_gate(&[input.clone()], &[good.clone()], 1_000),
+            judge_release_gate(
+                std::slice::from_ref(&input),
+                std::slice::from_ref(&good),
+                1_000
+            ),
             ReleaseVerdict::Ready
         );
         let mut expired = good;

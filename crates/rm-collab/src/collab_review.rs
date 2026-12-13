@@ -787,7 +787,7 @@ mod tests {
         let mut shot = Approval::new(ApprovalTarget::Shot, "s1", "r", 1).unwrap();
         shot.approve("alice", "r", 1).unwrap();
         let open = comment("still open");
-        let blockers = delivery_gate(&[shot.clone()], &[open]).unwrap_err();
+        let blockers = delivery_gate(std::slice::from_ref(&shot), &[open]).unwrap_err();
         assert_eq!(blockers.len(), 1);
         let mut resolved = comment("done");
         resolved.resolve("bob", false, 2).unwrap();

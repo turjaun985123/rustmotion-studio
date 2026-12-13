@@ -798,7 +798,7 @@ mod tests {
     use super::*;
 
     fn hash(c: char) -> String {
-        std::iter::repeat(c).take(64).collect()
+        std::iter::repeat_n(c, 64).collect()
     }
     fn asset(id: &str, name: &str, h: char, size: u64) -> AssetRef {
         AssetRef::new(id, name, AssetKind::Texture, &hash(h), size).unwrap()
@@ -909,7 +909,7 @@ mod tests {
             sha256: None,
             size_bytes: 10,
         };
-        assert!(best_relink(&missing, &[weak.clone()], 50).is_none());
+        assert!(best_relink(&missing, std::slice::from_ref(&weak), 50).is_none());
         let candidates = [weak, similar];
         let (best, score) = best_relink(&missing, &candidates, 50).unwrap();
         assert_eq!(best.path, "/y/fox.png");

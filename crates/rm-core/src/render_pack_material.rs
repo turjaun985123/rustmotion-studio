@@ -383,10 +383,12 @@ mod tests {
 
     #[test]
     fn sanitize_reports_changes() {
-        let mut p = PbrParams::default();
-        p.metallic = 2.0;
-        p.roughness = f32::NAN;
-        p.ior = 0.5;
+        let mut p = PbrParams {
+            metallic: 2.0,
+            roughness: f32::NAN,
+            ior: 0.5,
+            ..Default::default()
+        };
         let (clean, changed) = p.sanitized();
         assert_eq!(clean.metallic, 1.0);
         assert_eq!(clean.roughness, 0.0);
@@ -399,9 +401,11 @@ mod tests {
     fn f0_dielectric_and_metal() {
         let p = PbrParams::default();
         assert!((p.f0()[0] - 0.04).abs() < 1e-6);
-        let mut gold = PbrParams::default();
-        gold.metallic = 1.0;
-        gold.base_color = [1.0, 0.71, 0.29, 1.0];
+        let mut gold = PbrParams {
+            metallic: 1.0,
+            base_color: [1.0, 0.71, 0.29, 1.0],
+            ..Default::default()
+        };
         assert_eq!(gold.f0(), [1.0, 0.71, 0.29]);
     }
 
@@ -422,9 +426,11 @@ mod tests {
 
     #[test]
     fn brdf_metal_has_no_diffuse_tint_loss() {
-        let mut p = PbrParams::default();
-        p.metallic = 1.0;
-        p.roughness = 0.9;
+        let mut p = PbrParams {
+            metallic: 1.0,
+            roughness: 0.9,
+            ..Default::default()
+        };
         let out = eval_brdf(&p, [0.0, 0.0, 1.0], [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
         assert!(out[0] > 0.0);
     }
@@ -465,8 +471,10 @@ mod tests {
 
     #[test]
     fn variant_key_is_order_independent() {
-        let mut p = PbrParams::default();
-        p.clearcoat = 0.5;
+        let mut p = PbrParams {
+            clearcoat: 0.5,
+            ..Default::default()
+        };
         let features = variant_features(&p, true, false);
         assert_eq!(variant_key(&features), "base_texture+clearcoat");
         assert_eq!(variant_count(&[2, 3, 4]), 24);

@@ -865,11 +865,11 @@ mod tests {
     }
     #[test]
     fn golden_compare_and_ahash() {
-        let img = vec![200u8, 100, 50, 255].repeat(64);
+        let img = [200u8, 100, 50, 255].repeat(64);
         let a = frame_stats(&img, 8, 8).unwrap();
         let b = a.clone();
         assert!(golden_compare(&a, &b, 1.0, 1.0).pass);
-        let dark = frame_stats(&vec![0u8, 0, 0, 255].repeat(64), 8, 8).unwrap();
+        let dark = frame_stats(&[0u8, 0, 0, 255].repeat(64), 8, 8).unwrap();
         assert!(!golden_compare(&dark, &a, 1.0, 1.0).pass);
         assert_eq!(
             hamming(ahash(&img, 8, 8).unwrap(), ahash(&img, 8, 8).unwrap()),

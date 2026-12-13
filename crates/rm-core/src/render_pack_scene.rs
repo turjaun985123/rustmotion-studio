@@ -465,8 +465,10 @@ mod tests {
 
     #[test]
     fn pivot_keeps_pivot_point_fixed_under_scale() {
-        let mut trs = Trs::default();
-        trs.scale = [3.0, 3.0, 3.0];
+        let mut trs = Trs {
+            scale: [3.0, 3.0, 3.0],
+            ..Default::default()
+        };
         let m = trs.to_matrix([1.0, 0.0, 0.0]);
         assert_eq!(transform_point(&m, [1.0, 0.0, 0.0]), [1.0, 0.0, 0.0]);
         assert_eq!(transform_point(&m, [2.0, 0.0, 0.0]), [4.0, 0.0, 0.0]);
@@ -483,8 +485,10 @@ mod tests {
 
     #[test]
     fn mirrored_scale_flips_determinant() {
-        let mut trs = Trs::default();
-        trs.scale = [-1.0, 1.0, 1.0];
+        let mut trs = Trs {
+            scale: [-1.0, 1.0, 1.0],
+            ..Default::default()
+        };
         assert!(mat_det3(&trs.to_matrix([0.0; 3])) < 0.0);
     }
 
