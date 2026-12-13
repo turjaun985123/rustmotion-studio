@@ -1248,6 +1248,7 @@ dependencies = [
 name = "rm-script"
 version = "0.1.0"
 dependencies = [
+ "rm-core",
  "serde",
  "serde_json",
  "sha2",

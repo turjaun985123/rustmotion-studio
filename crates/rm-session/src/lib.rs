@@ -30,6 +30,7 @@ mod collab;
 mod error_codes;
 mod journal;
 mod scripting;
+mod wave11;
 mod world;
 
 use std::collections::HashMap;
@@ -724,6 +725,20 @@ impl SessionManager {
             "renderer_capabilities" => self.cmd_renderer_capabilities(args),
             "render_graph" => self.cmd_render_graph(session_id, args),
             "renderer_contract" => self.cmd_renderer_contract(args),
+            // Wave 11: materials, lighting & post (src/wave11.rs).
+            "material_presets" => self.cmd_material_presets(args),
+            "material_inspect" => self.cmd_material_inspect(session_id, args),
+            "material_set" => self.cmd_material_set(session_id, args),
+            "material_library_set" => self.cmd_material_library_set(session_id, args),
+            "visual_validate" => self.cmd_visual_validate(session_id, args),
+            "light_mixer" => self.cmd_light_mixer(session_id, args),
+            "light_mixer_set" => self.cmd_light_mixer_set(session_id, args),
+            "lighting_preset_apply" => self.cmd_lighting_preset_apply(session_id, args),
+            "post_stack_set" => self.cmd_post_stack_set(session_id, args),
+            "material_thumbnail" => self.cmd_material_thumbnail(session_id, args),
+            "pass_outputs" => self.cmd_pass_outputs(session_id, args),
+            "frame_compare" => self.cmd_frame_compare(args),
+            "shader_inspect" => self.cmd_shader_inspect(args),
             other => Err(StructuredError::new(
                 "unknown_tool",
                 format!("unknown command '{other}'"),

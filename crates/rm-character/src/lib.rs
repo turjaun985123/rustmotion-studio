@@ -115,6 +115,22 @@ pub struct Material {
     pub metallic: f32,
     pub roughness: f32,
     pub emissive: [f32; 3],
+    /// Wave 11 texture slots (indices into `Model::textures`):
+    /// tangent-space normal, occlusion (R), emissive (sRGB),
+    /// metallic-roughness (G=roughness, B=metallic).
+    pub normal_texture: Option<usize>,
+    pub occlusion_texture: Option<usize>,
+    pub emissive_texture: Option<usize>,
+    pub metallic_roughness_texture: Option<usize>,
+    pub normal_scale: f32,
+    pub occlusion_strength: f32,
+    /// KHR_materials_clearcoat / _sheen / _transmission /
+    /// _ior / _specular factors when present (Wave 11).
+    pub clearcoat: f32,
+    pub clearcoat_roughness: f32,
+    pub sheen: f32,
+    pub transmission: f32,
+    pub ior: f32,
 }
 
 #[derive(Debug, Clone, PartialEq)]

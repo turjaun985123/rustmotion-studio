@@ -31,11 +31,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 
 use rm_character::{AlphaMode, Model};
+use rm_core::materials::{
+    prefilter_environment, procedural_environment, spherical_harmonics, CubeLut,
+    EnvironmentSettings, SamplerSettings, TextureSlotKind, UvTransform,
+};
 pub(crate) use rm_core::render_graph::resolve_limits;
 use rm_core::render_graph::{generate_mip_chain, score_adapter, select_adapter, select_lod};
 use rm_core::{
-    Camera, CameraProjection, MaterialAlphaMode, NodeComponent, NodeKind, PrimitiveKind, Project,
-    SceneNode, Vec3,
+    Camera, CameraProjection, Color, DebugView, Material, MaterialAlphaMode, NodeComponent,
+    NodeKind, PrimitiveKind, Project, SceneNode, TextureColorSpace, Vec3,
 };
 use serde::Serialize;
 
@@ -198,12 +202,43 @@ impl RenderedFrame {
 
 /// Character models loaded for a project, keyed by character id.
 /// Loaded once per render job; pose evaluation per frame is pure.
+/// One decoded project texture (Wave 11, RM-1254).
+#[derive(Debug, Clone)]
+pub struct DecodedTexture {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+/// One decoded equirect environment map in linear float
+/// (Wave 11, RM-1274).
+#[derive(Debug, Clone)]
+pub struct DecodedEnvironment {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<[f32; 3]>,
+}
+
 #[derive(Debug, Default)]
 pub struct LoadedAssets {
     models: HashMap<String, Model>,
     /// Wave 9 character-node models, keyed by asset path
     /// (texture cache keys use `node:<asset>`).
     node_models: HashMap<String, Model>,
+    /// Wave 11 project texture registry, decoded by texture id.
+    textures: HashMap<String, DecodedTexture>,
+    /// Wave 11 equirect environment maps by project path.
+    environments: HashMap<String, DecodedEnvironment>,
+    /// Wave 11 parsed .cube LUTs by project path.
+    luts: HashMap<String, CubeLut>,
+}
+
+pub(crate) fn srgb_to_linear(c: f32) -> f32 {
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
 }
 
 impl LoadedAssets {
@@ -306,10 +341,100 @@ impl LoadedAssets {
                 }
             }
         }
+        // Wave 11: project textures, environment maps and LUTs
+        // decode up front; a missing/corrupt file is a load
+        // error here, not a silent white texture at frame 500.
+        let mut textures = HashMap::new();
+        for texture in &project.textures {
+            let path = rm_core::resolve_asset_path(project_dir, &texture.path)
+                .map_err(|e| RenderError::Asset(e.to_string()))?;
+            let decoded = image::open(&path).map_err(|e| {
+                RenderError::Asset(format!("texture '{}' {}: {e}", texture.id, path.display()))
+            })?;
+            let rgba = decoded.to_rgba8();
+            let (width, height) = (rgba.width(), rgba.height());
+            if width > 8192 || height > 8192 {
+                return Err(RenderError::Asset(format!(
+                    "texture '{}' is {width}x{height}, limit is 8192x8192",
+                    texture.id
+                )));
+            }
+            textures.insert(
+                texture.id.clone(),
+                DecodedTexture {
+                    width,
+                    height,
+                    rgba: rgba.into_raw(),
+                },
+            );
+        }
+        let mut environments = HashMap::new();
+        let mut luts = HashMap::new();
+        let mut looks: Vec<&rm_core::LookSettings> = vec![&project.look];
+        for scene in &project.scenes {
+            looks.push(&scene.look);
+        }
+        for look in looks {
+            if let Some(env) = &look.environment {
+                if let Some(map_path) = &env.map_path {
+                    if !environments.contains_key(map_path) {
+                        let path = rm_core::resolve_asset_path(project_dir, map_path)
+                            .map_err(|e| RenderError::Asset(e.to_string()))?;
+                        let decoded = image::open(&path).map_err(|e| {
+                            RenderError::Asset(format!("environment map {}: {e}", path.display()))
+                        })?;
+                        let rgba = decoded.to_rgba8();
+                        let (width, height) = (rgba.width(), rgba.height());
+                        let pixels = rgba
+                            .pixels()
+                            .map(|px| {
+                                [
+                                    srgb_to_linear(px[0] as f32 / 255.0),
+                                    srgb_to_linear(px[1] as f32 / 255.0),
+                                    srgb_to_linear(px[2] as f32 / 255.0),
+                                ]
+                            })
+                            .collect();
+                        environments.insert(
+                            map_path.clone(),
+                            DecodedEnvironment {
+                                width,
+                                height,
+                                pixels,
+                            },
+                        );
+                    }
+                }
+            }
+            if let Some(lut) = &look.lut {
+                if !luts.contains_key(&lut.path) {
+                    let path = rm_core::resolve_asset_path(project_dir, &lut.path)
+                        .map_err(|e| RenderError::Asset(e.to_string()))?;
+                    let text = std::fs::read_to_string(&path)
+                        .map_err(|e| RenderError::Asset(format!("LUT {}: {e}", path.display())))?;
+                    let parsed = rm_core::materials::parse_cube_lut(&text)
+                        .map_err(|e| RenderError::Asset(e.to_string()))?;
+                    luts.insert(lut.path.clone(), parsed);
+                }
+            }
+        }
         Ok(LoadedAssets {
             models,
             node_models,
+            textures,
+            environments,
+            luts,
         })
+    }
+
+    pub fn texture(&self, id: &str) -> Option<&DecodedTexture> {
+        self.textures.get(id)
+    }
+    pub fn environment(&self, path: &str) -> Option<&DecodedEnvironment> {
+        self.environments.get(path)
+    }
+    pub fn lut(&self, path: &str) -> Option<&CubeLut> {
+        self.luts.get(path)
     }
 
     pub fn model(&self, character_id: &str) -> Option<&Model> {
@@ -327,6 +452,137 @@ impl LoadedAssets {
     pub fn is_empty(&self) -> bool {
         self.models.is_empty()
     }
+}
+
+/// Where a material texture slot's pixels come from.
+#[derive(Debug, Clone)]
+pub(crate) enum SlotTexture {
+    /// Project texture registry id.
+    Project(String),
+    /// Character model texture: (character id or node:<asset>, index).
+    Character(String, usize),
+}
+
+/// One bound material texture slot (Wave 11).
+#[derive(Debug, Clone)]
+pub(crate) struct SlotBinding {
+    pub(crate) texture: SlotTexture,
+    pub(crate) uv: UvTransform,
+    pub(crate) sampler: SamplerSettings,
+    pub(crate) srgb: bool,
+}
+
+pub(crate) fn empty_slots() -> [Option<SlotBinding>; 5] {
+    [None, None, None, None, None]
+}
+
+/// Slot bindings for a project material from the texture
+/// registry metadata (UV transform, sampler, color space).
+pub(crate) fn project_slots(project: &Project, material: &Material) -> [Option<SlotBinding>; 5] {
+    let mut slots = empty_slots();
+    for (index, slot) in TextureSlotKind::all().into_iter().enumerate() {
+        if let Some(id) = material.textures.get(slot) {
+            let asset = project.textures.iter().find(|t| t.id == id);
+            slots[index] = Some(SlotBinding {
+                texture: SlotTexture::Project(id.to_string()),
+                uv: asset.map(|a| a.uv).unwrap_or_default(),
+                sampler: asset.map(|a| a.sampler).unwrap_or_default(),
+                srgb: asset
+                    .map(|a| a.color_space == TextureColorSpace::Srgb)
+                    .unwrap_or_else(|| slot.requires_srgb()),
+            });
+        }
+    }
+    slots
+}
+
+/// Resolve an authored material: instance reference, then
+/// constant material-graph evaluation (Wave 11).
+pub(crate) fn resolved_material(
+    project: &Project,
+    inline: &Material,
+    instance_id: Option<&str>,
+    owner: &str,
+) -> Result<Material, RenderError> {
+    let material = rm_core::materials::resolve_material(
+        inline,
+        instance_id,
+        &project.materials,
+        &project.material_instances,
+        owner,
+    )
+    .map_err(|e| RenderError::Asset(e.to_string()))?;
+    if let Some(graph) = &material.graph {
+        if let Ok(evaluated) = graph.evaluate_cpu(&material) {
+            return Ok(evaluated);
+        }
+    }
+    Ok(material)
+}
+
+/// Convert a glTF character material to the shared schema +
+/// slot bindings (Wave 11): base/emissive sRGB, data slots
+/// linear, clearcoat/sheen/transmission factors carried.
+pub(crate) fn character_material(
+    owner: &str,
+    material: Option<&rm_character::Material>,
+) -> (Material, [Option<SlotBinding>; 5]) {
+    let mut slots = empty_slots();
+    let Some(material) = material else {
+        return (Material::default(), slots);
+    };
+    let bind =
+        |slots: &mut [Option<SlotBinding>; 5], index: usize, texture: Option<usize>, srgb: bool| {
+            if let Some(texture) = texture {
+                slots[index] = Some(SlotBinding {
+                    texture: SlotTexture::Character(owner.to_string(), texture),
+                    uv: UvTransform::default(),
+                    sampler: SamplerSettings::default(),
+                    srgb,
+                });
+            }
+        };
+    bind(&mut slots, 0, material.base_color_texture, true);
+    bind(&mut slots, 1, material.metallic_roughness_texture, false);
+    bind(&mut slots, 2, material.normal_texture, false);
+    bind(&mut slots, 3, material.occlusion_texture, false);
+    bind(&mut slots, 4, material.emissive_texture, true);
+    let converted = Material {
+        schema_version: rm_core::MATERIAL_SCHEMA_VERSION,
+        base_color: Color::new(
+            material.base_color[0],
+            material.base_color[1],
+            material.base_color[2],
+            material.base_color[3],
+        ),
+        metallic: material.metallic,
+        roughness: material.roughness,
+        emissive: Color::new(
+            material.emissive[0],
+            material.emissive[1],
+            material.emissive[2],
+            1.0,
+        ),
+        alpha_mode: match material.alpha_mode {
+            AlphaMode::Opaque => MaterialAlphaMode::Opaque,
+            AlphaMode::Mask { .. } => MaterialAlphaMode::Mask,
+            AlphaMode::Blend => MaterialAlphaMode::Blend,
+        },
+        alpha_cutoff: match material.alpha_mode {
+            AlphaMode::Mask { cutoff } => cutoff,
+            _ => 0.5,
+        },
+        double_sided: material.double_sided,
+        clearcoat: material.clearcoat,
+        clearcoat_roughness: material.clearcoat_roughness,
+        sheen: material.sheen,
+        transmission: material.transmission,
+        ior: material.ior,
+        normal_scale: material.normal_scale,
+        ao_strength: material.occlusion_strength,
+        ..Material::default()
+    };
+    (converted, slots)
 }
 
 /// One draw call prepared on the CPU for a frame.
@@ -357,6 +613,11 @@ pub(crate) struct DrawItem {
     /// Instanced draws (advanced path): per-instance model
     /// matrix + color. Empty = single regular draw.
     pub(crate) instances: Vec<ResolvedInstance>,
+    /// Wave 11 resolved material (full schema) + texture slots.
+    pub(crate) material: Material,
+    pub(crate) slots: [Option<SlotBinding>; 5],
+    /// Stable per-frame object id for debug/pass outputs.
+    pub(crate) object_id: u32,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -433,8 +694,17 @@ pub struct Renderer {
     pipeline_premul_double_sided: wgpu::RenderPipeline,
     pub(crate) bind_group_layout: wgpu::BindGroupLayout,
     pub(crate) white_texture_view: wgpu::TextureView,
+    /// 1x1 flat tangent-space normal (128,128,255), linear.
+    pub(crate) flat_normal_view: wgpu::TextureView,
     pub(crate) sampler: wgpu::Sampler,
     texture_cache: RefCell<HashMap<(String, usize, u64), wgpu::TextureView>>,
+    /// Wave 11 GPU caches: project textures by (id, srgb, hash),
+    /// samplers by settings key, environments by settings key
+    /// (view + SH coefficients), LUTs by path.
+    project_texture_cache: RefCell<HashMap<(String, bool, u64), wgpu::TextureView>>,
+    sampler_cache: RefCell<HashMap<String, wgpu::Sampler>>,
+    environment_cache: RefCell<HashMap<String, (wgpu::TextureView, [[f32; 3]; 9], u32)>>,
+    lut_cache: RefCell<HashMap<String, wgpu::TextureView>>,
     /// Wave 3 persistent GPU resources: render targets keyed by
     /// (width, height, format tag, samples) and a buffer pool,
     /// reused across frames instead of recreated per frame.
@@ -799,6 +1069,41 @@ impl Renderer {
             },
         );
         let white_texture_view = white_texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let flat_normal_texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("rustmotion flat normal texture"),
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &flat_normal_texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            &[128, 128, 255, 255],
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(4),
+                rows_per_image: Some(1),
+            },
+            wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+        );
+        let flat_normal_view =
+            flat_normal_texture.create_view(&wgpu::TextureViewDescriptor::default());
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("rustmotion sampler"),
             address_mode_u: wgpu::AddressMode::Repeat,
@@ -821,8 +1126,13 @@ impl Renderer {
             pipeline_premul_double_sided,
             bind_group_layout,
             white_texture_view,
+            flat_normal_view,
             sampler,
             texture_cache: RefCell::new(HashMap::new()),
+            project_texture_cache: RefCell::new(HashMap::new()),
+            sampler_cache: RefCell::new(HashMap::new()),
+            environment_cache: RefCell::new(HashMap::new()),
+            lut_cache: RefCell::new(HashMap::new()),
             target_cache: RefCell::new(HashMap::new()),
             buffer_pool: RefCell::new(Vec::new()),
             advanced_pipelines: RefCell::new(None),
@@ -952,6 +1262,318 @@ impl Renderer {
         view
     }
 
+    /// GPU view for a material slot binding (Wave 11): project
+    /// textures upload once with mip chains in their declared
+    /// color space; character textures reuse the character
+    /// cache (base/emissive sRGB, data slots linear — the same
+    /// image may upload twice in two formats, keyed by srgb).
+    pub(crate) fn slot_texture_view(
+        &self,
+        assets: &LoadedAssets,
+        binding: &SlotBinding,
+    ) -> wgpu::TextureView {
+        match &binding.texture {
+            SlotTexture::Character(owner, index) => {
+                self.character_texture_view(assets, owner, *index, binding.srgb)
+            }
+            SlotTexture::Project(id) => {
+                let Some(texture) = assets.texture(id) else {
+                    return self.white_texture_view.clone();
+                };
+                let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+                for byte in texture.rgba.iter().step_by(997) {
+                    hash ^= *byte as u64;
+                    hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+                }
+                let cache_key = (id.clone(), binding.srgb, hash ^ texture.rgba.len() as u64);
+                if let Some(view) = self.project_texture_cache.borrow().get(&cache_key) {
+                    return view.clone();
+                }
+                let view = self.upload_rgba8(
+                    texture.width,
+                    texture.height,
+                    &texture.rgba,
+                    binding.srgb,
+                    "rustmotion project texture",
+                );
+                self.project_texture_cache
+                    .borrow_mut()
+                    .insert(cache_key, view.clone());
+                view
+            }
+        }
+    }
+
+    fn character_texture_view(
+        &self,
+        assets: &LoadedAssets,
+        owner: &str,
+        index: usize,
+        srgb: bool,
+    ) -> wgpu::TextureView {
+        if srgb {
+            return self.texture_view(assets, &(owner.to_string(), index));
+        }
+        let model = match owner.strip_prefix("node:") {
+            Some(asset) => assets.node_model(asset),
+            None => assets.model(owner),
+        };
+        let Some(texture) = model.and_then(|m| m.textures.get(index)) else {
+            return self.white_texture_view.clone();
+        };
+        let cache_key = (
+            format!("char:{owner}"),
+            false,
+            (index as u64) ^ (texture.rgba.len() as u64),
+        );
+        if let Some(view) = self.project_texture_cache.borrow().get(&cache_key) {
+            return view.clone();
+        }
+        let view = self.upload_rgba8(
+            texture.width,
+            texture.height,
+            &texture.rgba,
+            false,
+            "rustmotion character data texture",
+        );
+        self.project_texture_cache
+            .borrow_mut()
+            .insert(cache_key, view.clone());
+        view
+    }
+
+    fn upload_rgba8(
+        &self,
+        width: u32,
+        height: u32,
+        rgba: &[u8],
+        srgb: bool,
+        label: &str,
+    ) -> wgpu::TextureView {
+        let gpu_texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(label),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: rm_core::render_graph::mip_level_count(width, height),
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: if srgb {
+                wgpu::TextureFormat::Rgba8UnormSrgb
+            } else {
+                wgpu::TextureFormat::Rgba8Unorm
+            },
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        for (level, (level_w, level_h, bytes)) in generate_mip_chain(width, height, rgba)
+            .into_iter()
+            .enumerate()
+        {
+            self.queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &gpu_texture,
+                    mip_level: level as u32,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                &bytes,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(level_w * 4),
+                    rows_per_image: Some(level_h),
+                },
+                wgpu::Extent3d {
+                    width: level_w,
+                    height: level_h,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
+        gpu_texture.create_view(&wgpu::TextureViewDescriptor::default())
+    }
+
+    /// Sampler for authored settings (Wave 11, RM-1255), cached.
+    pub(crate) fn sampler_for(&self, settings: &SamplerSettings) -> wgpu::Sampler {
+        let key = format!(
+            "{:?}/{:?}/{:?}/{:?}/{:?}/{}",
+            settings.wrap_u,
+            settings.wrap_v,
+            settings.mag_filter,
+            settings.min_filter,
+            settings.mip_filter,
+            settings.anisotropy
+        );
+        if let Some(sampler) = self.sampler_cache.borrow().get(&key) {
+            return sampler.clone();
+        }
+        let wrap = |mode: rm_core::WrapMode| match mode {
+            rm_core::WrapMode::Repeat => wgpu::AddressMode::Repeat,
+            rm_core::WrapMode::ClampToEdge => wgpu::AddressMode::ClampToEdge,
+            rm_core::WrapMode::MirrorRepeat => wgpu::AddressMode::MirrorRepeat,
+        };
+        let filter = |mode: rm_core::FilterMode| match mode {
+            rm_core::FilterMode::Nearest => wgpu::FilterMode::Nearest,
+            rm_core::FilterMode::Linear => wgpu::FilterMode::Linear,
+        };
+        let sampler = self.device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("rustmotion material sampler"),
+            address_mode_u: wrap(settings.wrap_u),
+            address_mode_v: wrap(settings.wrap_v),
+            address_mode_w: wgpu::AddressMode::ClampToEdge,
+            mag_filter: filter(settings.mag_filter),
+            min_filter: filter(settings.min_filter),
+            mipmap_filter: match settings.mip_filter {
+                rm_core::FilterMode::Nearest => wgpu::MipmapFilterMode::Nearest,
+                rm_core::FilterMode::Linear => wgpu::MipmapFilterMode::Linear,
+            },
+            anisotropy_clamp: settings.anisotropy.clamp(1, 16) as u16,
+            ..Default::default()
+        });
+        self.sampler_cache.borrow_mut().insert(key, sampler.clone());
+        sampler
+    }
+
+    /// Environment IBL resources (Wave 11, RM-1274): prefiltered
+    /// equirect texture (CPU box prefilter mips), SH irradiance
+    /// coefficients, mip level count. Procedural preset or map
+    /// file; cached by settings key. A baked light probe can
+    /// substitute SH when no environment is set (handled by the
+    /// caller passing probe coefficients).
+    pub(crate) fn environment_resources(
+        &self,
+        assets: &LoadedAssets,
+        settings: &EnvironmentSettings,
+    ) -> (wgpu::TextureView, [[f32; 3]; 9], u32) {
+        let key = format!(
+            "{}|{}",
+            settings.preset.as_str(),
+            settings.map_path.as_deref().unwrap_or("")
+        );
+        if let Some(cached) = self.environment_cache.borrow().get(&key) {
+            return cached.clone();
+        }
+        let (width, height, pixels) = match &settings.map_path {
+            Some(path) => match assets.environment(path) {
+                Some(env) => (env.width, env.height, env.pixels.clone()),
+                None => (128, 64, procedural_environment(settings.preset, 128, 64)),
+            },
+            None => (128, 64, procedural_environment(settings.preset, 128, 64)),
+        };
+        let levels = 6u32;
+        let mips = prefilter_environment(&pixels, width, height, levels);
+        let sh = spherical_harmonics(&pixels, width, height);
+        let gpu_texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("rustmotion environment"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: levels,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba16Float,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        for (level, mip) in mips.iter().enumerate() {
+            let mut bytes = Vec::with_capacity((mip.width * mip.height * 8) as usize);
+            for pixel in &mip.pixels {
+                for channel in [pixel[0], pixel[1], pixel[2], 1.0] {
+                    bytes.extend_from_slice(&f32_to_f16(channel).to_le_bytes());
+                }
+            }
+            self.queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &gpu_texture,
+                    mip_level: level as u32,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                &bytes,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(mip.width * 8),
+                    rows_per_image: Some(mip.height),
+                },
+                wgpu::Extent3d {
+                    width: mip.width,
+                    height: mip.height,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
+        let view = gpu_texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let result = (view, sh, levels);
+        self.environment_cache
+            .borrow_mut()
+            .insert(key, result.clone());
+        result
+    }
+
+    /// 3D LUT texture (Wave 11, RM-1283), cached by path.
+    pub(crate) fn lut_texture_view(
+        &self,
+        assets: &LoadedAssets,
+        path: &str,
+    ) -> Option<wgpu::TextureView> {
+        if let Some(view) = self.lut_cache.borrow().get(path) {
+            return Some(view.clone());
+        }
+        let lut = assets.lut(path)?;
+        let size = lut.size;
+        let gpu_texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("rustmotion lut"),
+            size: wgpu::Extent3d {
+                width: size,
+                height: size,
+                depth_or_array_layers: size,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D3,
+            format: wgpu::TextureFormat::Rgba16Float,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let mut bytes = Vec::with_capacity(lut.data.len() * 8);
+        for pixel in &lut.data {
+            for channel in [pixel[0], pixel[1], pixel[2], 1.0] {
+                bytes.extend_from_slice(&f32_to_f16(channel).to_le_bytes());
+            }
+        }
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &gpu_texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            &bytes,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(size * 8),
+                rows_per_image: Some(size),
+            },
+            wgpu::Extent3d {
+                width: size,
+                height: size,
+                depth_or_array_layers: size,
+            },
+        );
+        let view = gpu_texture.create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(wgpu::TextureViewDimension::D3),
+            ..Default::default()
+        });
+        self.lut_cache
+            .borrow_mut()
+            .insert(path.to_string(), view.clone());
+        Some(view)
+    }
+
     /// CPU preparation for one frame: primitives with tracks
     /// applied, characters posed by their action timeline and
     /// CPU-skinned. Pure in `frame` — order cannot matter.
@@ -981,8 +1603,14 @@ impl Renderer {
             }
             let transform = project.evaluated_transform(object, frame);
             let mesh = primitive(object.kind);
-            let base = object.material.base_color;
-            let m = &object.material;
+            let resolved = resolved_material(
+                project,
+                &object.material,
+                object.material_instance.as_deref(),
+                &format!("object '{}'", object.id),
+            )?;
+            let base = resolved.base_color;
+            let m = &resolved;
             items.push(DrawItem {
                 vertices: mesh.vertices,
                 indices: mesh.indices,
@@ -1016,6 +1644,9 @@ impl Renderer {
                 radius: transform.scale.length() * 0.87,
                 premultiplied: m.premultiplied,
                 instances: Vec::new(),
+                slots: project_slots(project, &resolved),
+                material: resolved,
+                object_id: 0,
             });
         }
         for character in &project.characters {
@@ -1107,6 +1738,9 @@ impl Renderer {
                     radius: world.scale.length() * 1.5,
                     premultiplied: false,
                     instances: Vec::new(),
+                    material: character_material(&character.id, material).0,
+                    slots: character_material(&character.id, material).1,
+                    object_id: 0,
                 });
             }
         }
@@ -1125,7 +1759,7 @@ impl Renderer {
                 // its geometry at the node transform.
                 let renderable = entry.components.iter().find_map(|c| match c {
                     NodeComponent::Renderable { geometry, material } => {
-                        Some((*geometry, *material))
+                        Some((*geometry, material.clone()))
                     }
                     _ => None,
                 });
@@ -1190,6 +1824,9 @@ impl Renderer {
                                 radius: entry.world_sphere.radius,
                                 premultiplied: material.premultiplied,
                                 instances: Vec::new(),
+                                slots: project_slots(project, material),
+                                material: material.clone(),
+                                object_id: 0,
                             });
                         }
                     } else if !resolved.is_empty() {
@@ -1217,6 +1854,9 @@ impl Renderer {
                             radius: entry.world_sphere.radius,
                             premultiplied: material.premultiplied,
                             instances: resolved,
+                            slots: project_slots(project, material),
+                            material: material.clone(),
+                            object_id: 0,
                         });
                     }
                     continue;
@@ -1244,16 +1884,22 @@ impl Renderer {
                                 .insert(entry.name.clone(), index);
                             lod[index].geometry
                         };
-                        Some((chosen, *material, Vec3::ONE))
+                        Some((chosen, material.clone(), Vec3::ONE))
                     }
                     NodeKind::Terrain { size, material } => Some((
                         PrimitiveKind::Plane,
-                        *material,
+                        material.clone(),
                         Vec3::new(size.x, 1.0, size.z),
                     )),
                     _ => renderable.map(|(g, m)| (g, m, Vec3::ONE)),
                 };
                 if let Some((geometry, material, extra_scale)) = primitive_draw {
+                    let material = resolved_material(
+                        project,
+                        &material,
+                        None,
+                        &format!("node '{}'", entry.name),
+                    )?;
                     let mesh = primitive(geometry);
                     let base = material.base_color;
                     let model = if extra_scale == Vec3::ONE {
@@ -1294,6 +1940,9 @@ impl Renderer {
                         radius: entry.world_sphere.radius,
                         premultiplied: material.premultiplied,
                         instances: Vec::new(),
+                        slots: project_slots(project, &material),
+                        material,
+                        object_id: 0,
                     });
                     continue;
                 }
@@ -1389,10 +2038,16 @@ impl Renderer {
                             radius: entry.world_sphere.radius,
                             premultiplied: false,
                             instances: Vec::new(),
+                            material: character_material(&format!("node:{asset}"), material).0,
+                            slots: character_material(&format!("node:{asset}"), material).1,
+                            object_id: 0,
                         });
                     }
                 }
             }
+        }
+        for (index, item) in items.iter_mut().enumerate() {
+            item.object_id = index as u32 + 1;
         }
         Ok(items)
     }
@@ -1508,7 +2163,21 @@ impl Renderer {
         RendererContract::from_look(&project.look, &lights, width, height).validate()?;
         // Wave 9: light nodes merge into the effective lights;
         // without them this is exactly the legacy lights.
-        if project.look.advanced(&lights) {
+        let material_advanced = project
+            .objects
+            .iter()
+            .any(|o| o.material.advanced_features() || o.material_instance.is_some())
+            || project
+                .materials
+                .iter()
+                .any(|m| m.material.advanced_features())
+            || project.nodes.iter().any(|n| match &n.kind {
+                NodeKind::Mesh { material, .. }
+                | NodeKind::InstancedMesh { material, .. }
+                | NodeKind::Terrain { material, .. } => material.advanced_features(),
+                _ => false,
+            });
+        if project.look.advanced(&lights) || material_advanced {
             return advanced::render_advanced(self, project, assets, &lights, frame, width, height);
         }
         let device = &self.device;
@@ -1758,12 +2427,65 @@ impl Renderer {
             culled: Default::default(),
             instances_drawn: items.iter().map(|i| i.instance_count()).sum(),
             notes: vec!["legacy single-pass graph".into()],
+            shader_variants: 1,
+            overdraw_estimate: 0.0,
+            shadow_draw_calls: 0,
+            triangles_drawn: items
+                .iter()
+                .map(|i| (i.indices.len() / 3) as u64 * i.instance_count() as u64)
+                .sum(),
         };
         Ok(RenderedFrame {
             width,
             height,
             rgba,
         })
+    }
+}
+
+/// IEEE half-float encode (environment/LUT uploads).
+pub(crate) fn f32_to_f16(value: f32) -> u16 {
+    let bits = value.to_bits();
+    let sign = ((bits >> 16) & 0x8000) as u16;
+    let exponent = ((bits >> 23) & 0xff) as i32 - 112;
+    let mantissa = bits & 0x7f_ffff;
+    if exponent >= 31 {
+        return sign | 0x7c00;
+    }
+    if exponent <= 0 {
+        if exponent < -10 {
+            return sign;
+        }
+        let m = mantissa | 0x80_0000;
+        let shift = (14 - exponent) as u32;
+        let mut half = (m >> shift) as u16;
+        if (m >> (shift - 1)) & 1 == 1 && ((m & ((1 << (shift - 1)) - 1)) != 0 || half & 1 == 1) {
+            half += 1;
+        }
+        return sign | half;
+    }
+    let mut half = sign | ((exponent as u16) << 10) | ((mantissa >> 13) as u16);
+    if mantissa & 0x1000 != 0 && (mantissa & 0x0fff != 0 || half & 1 == 1) {
+        half += 1;
+    }
+    half
+}
+
+/// IEEE half-float decode (HDR metering readback).
+pub(crate) fn f16_to_f32(half: u16) -> f32 {
+    let sign = if half & 0x8000 != 0 { -1.0 } else { 1.0 };
+    let exponent = ((half >> 10) & 0x1f) as i32;
+    let mantissa = (half & 0x3ff) as f32;
+    if exponent == 0 {
+        sign * (mantissa / 1024.0) * 2f32.powi(-14)
+    } else if exponent == 31 {
+        if mantissa == 0.0 {
+            sign * f32::INFINITY
+        } else {
+            f32::NAN
+        }
+    } else {
+        sign * (1.0 + mantissa / 1024.0) * 2f32.powi(exponent - 15)
     }
 }
 
@@ -1834,4 +2556,70 @@ mod tests {
         let project = Project::from_ron(text).expect("load");
         assert_eq!(planned_node_draws(&project, 0), ["tower", "bulb"]);
     }
+}
+
+/// Material thumbnail through the real engine (RM-1292): a
+/// sphere on a ground plane under the studio environment, an
+/// area softbox and a shadow-casting directional, rendered by
+/// the same advanced path as production frames — never a fake
+/// swatch. Deterministic for a given material and size.
+pub fn render_material_thumbnail(
+    renderer: &Renderer,
+    material: &Material,
+    size: u32,
+) -> Result<RenderedFrame, RenderError> {
+    let size = size.clamp(16, 1024);
+    let mut project = Project::from_ron(
+        "(format_version: 4, name: \"material-thumbnail\", width: 256, height: 256, fps: 30, duration_frames: 1)",
+    )
+    .map_err(|e| RenderError::Asset(e.to_string()))?;
+    project.camera = Camera {
+        position: Vec3::new(0.0, 0.6, 4.2),
+        look_at: Vec3::new(0.0, 0.0, 0.0),
+        ..Camera::default()
+    };
+    project.background = Color::new(0.02, 0.02, 0.03, 1.0);
+    project.look.pbr_enabled = true;
+    project.look.tone_mapping = rm_core::ToneMapping::Aces;
+    project.look.environment = Some(EnvironmentSettings {
+        preset: rm_core::materials::EnvironmentPreset::Studio,
+        show_background: true,
+        ..EnvironmentSettings::default()
+    });
+    project.lights = rm_core::materials::LightingPreset::ProductSoftbox.lights();
+    project.objects.push(rm_core::SceneObject {
+        uid: String::new(),
+        id: "thumbnail-sphere".into(),
+        parent: None,
+        visible: true,
+        locked: false,
+        kind: PrimitiveKind::Sphere,
+        transform: rm_core::Transform {
+            position: Vec3::new(0.0, 0.1, 0.0),
+            rotation_euler_deg: Vec3::ZERO,
+            scale: Vec3::new(1.6, 1.6, 1.6),
+        },
+        material: material.clone(),
+        material_instance: None,
+    });
+    project.objects.push(rm_core::SceneObject {
+        uid: String::new(),
+        id: "thumbnail-ground".into(),
+        parent: None,
+        visible: true,
+        locked: false,
+        kind: PrimitiveKind::Plane,
+        transform: rm_core::Transform {
+            position: Vec3::new(0.0, -0.72, 0.0),
+            rotation_euler_deg: Vec3::ZERO,
+            scale: Vec3::new(8.0, 1.0, 8.0),
+        },
+        material: Material {
+            base_color: Color::new(0.10, 0.10, 0.11, 1.0),
+            roughness: 0.9,
+            ..Material::default()
+        },
+        material_instance: None,
+    });
+    renderer.render_frame(&project, 0, size, size)
 }

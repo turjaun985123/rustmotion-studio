@@ -75,6 +75,12 @@ jobs:
           grep -q '"name":"renderer_capabilities"' /tmp/mcp-smoke.jsonl
           grep -q '"name":"render_graph"' /tmp/mcp-smoke.jsonl
           grep -q '"name":"renderer_contract"' /tmp/mcp-smoke.jsonl
+          grep -q '"name":"material_presets"' /tmp/mcp-smoke.jsonl
+          grep -q '"name":"material_set"' /tmp/mcp-smoke.jsonl
+          grep -q '"name":"visual_validate"' /tmp/mcp-smoke.jsonl
+          grep -q '"name":"light_mixer"' /tmp/mcp-smoke.jsonl
+          grep -q '"name":"pass_outputs"' /tmp/mcp-smoke.jsonl
+          grep -q '"name":"frame_compare"' /tmp/mcp-smoke.jsonl
           echo "MCP smoke OK"
 
       - name: Validate example project
@@ -1399,6 +1405,180 @@ jobs:
             output/wave10/parity
             output/wave10/bench.json
             output/wave10/device-loss.json
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Wave 11 material studio proof (materials, IBL, post, passes)
+        run: |
+          set -euo pipefail
+          mkdir -p output/wave11/passes output/wave11/stills
+          BIN=./target/release/rustmotion
+          PROJ=projects/examples/material-studio
+          $BIN validate $PROJ
+          $BIN material validate $PROJ > output/wave11/material-validate.json
+          $BIN material presets > output/wave11/presets.json
+          $BIN material inspect --preset glass > output/wave11/inspect-glass.json
+          $BIN material inspect --project $PROJ --object preset-metal \
+            > output/wave11/inspect-metal-instance.json
+          $BIN material kelvin 3200 > output/wave11/kelvin-3200.json
+          if $BIN material kelvin 500 > output/wave11/kelvin-bad.json 2>&1; then
+            echo "kelvin 500 must be rejected"; exit 1
+          fi
+          grep -q 'color_temperature_out_of_range' output/wave11/kelvin-bad.json
+          $BIN material lut-validate $PROJ/assets/warm.cube \
+            > output/wave11/lut-validate.json
+          printf 'LUT_3D_SIZE 2\n1 0 0\n' > output/wave11/bad.cube
+          if $BIN material lut-validate output/wave11/bad.cube \
+              > output/wave11/lut-bad.json 2>&1; then
+            echo "truncated LUT must be rejected"; exit 1
+          fi
+          cat > output/wave11/graph.json <<'JSONEOF'
+          {"nodes":[
+            {"id":"base","kind":{"ConstantColor":{"color":{"r":0.8,"g":0.3,"b":0.1,"a":1.0}}}},
+            {"id":"rough","kind":{"ConstantScalar":{"value":0.25}}},
+            {"id":"out","kind":"Output","inputs":["base","rough","rough"]}
+          ]}
+          JSONEOF
+          $BIN material graph-compile output/wave11/graph.json \
+            > output/wave11/graph-compile.json
+          printf '@fragment fn fs_main() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }\n' \
+            > output/wave11/good.wgsl
+          $BIN material shader-validate output/wave11/good.wgsl \
+            > output/wave11/shader-validate.json
+          printf '@fragment fn fs_main( { return vec4<f32>(1.0); }\n' \
+            > output/wave11/bad.wgsl
+          if $BIN material shader-validate output/wave11/bad.wgsl \
+              > output/wave11/shader-bad.json 2>&1; then
+            echo "broken WGSL must be rejected"; exit 1
+          fi
+          for preset in metal glass car-paint fabric; do
+            $BIN material thumbnail --preset $preset --size 256 \
+              --output output/wave11/thumbnail-$preset.png \
+              --force-fallback-adapter > output/wave11/thumbnail-$preset.json
+            $BIN frame-stats output/wave11/thumbnail-$preset.png \
+              > output/wave11/thumbnail-$preset.stats.json
+          done
+          for frame in 0 45 89; do
+            $BIN preview $PROJ --frame $frame \
+              --output output/wave11/stills/frame-$frame.png \
+              --force-fallback-adapter
+            $BIN frame-stats output/wave11/stills/frame-$frame.png \
+              > output/wave11/stills/frame-$frame.stats.json
+          done
+          $BIN material passes $PROJ --frame 45 --width 480 --height 270 \
+            --output-dir output/wave11/passes \
+            --force-fallback-adapter > output/wave11/passes.json
+          for pass in beauty depth normals alpha shadow_mask object_id velocity; do
+            test -s output/wave11/passes/pass-$pass.png
+            $BIN frame-stats output/wave11/passes/pass-$pass.png \
+              > output/wave11/passes/pass-$pass.stats.json
+          done
+          $BIN material compare output/wave11/stills/frame-45.png \
+            output/wave11/stills/frame-45.png > output/wave11/compare-same.json
+          $BIN material compare output/wave11/stills/frame-0.png \
+            output/wave11/stills/frame-89.png > output/wave11/compare-diff.json
+          $BIN material metrics $PROJ --frame 45 \
+            --force-fallback-adapter > output/wave11/metrics.json
+          $BIN export $PROJ --output output/wave11/material-studio.mp4 \
+            --quality standard --force-fallback-adapter
+          ffprobe -v error -show_streams -show_format -of json \
+            output/wave11/material-studio.mp4 | tee output/wave11/probe.json
+          i=1
+          for t in 0.2 1.5 2.8; do
+            ffmpeg -v error -ss $t -i output/wave11/material-studio.mp4 \
+              -frames:v 1 output/wave11/stills/mp4-still-$i.png
+            i=$((i + 1))
+          done
+          python3 - <<'PYEOF3'
+          import json, os
+          load = lambda p: json.load(open(p))
+          presets = load("output/wave11/presets.json")
+          assert presets["schema_version"] == 2
+          assert len(presets["presets"]) == 9, presets["presets"]
+          assert len(presets["lighting_presets"]) == 5
+          assert len(presets["environment_presets"]) == 5
+          assert presets["pass_outputs"] == ["beauty", "depth", "normals",
+              "alpha", "shadow_mask", "object_id", "velocity"]
+          glass = load("output/wave11/inspect-glass.json")["material"]
+          assert glass["transmission"] == 1.0 and glass["ior"] == 1.5, glass
+          metal = load("output/wave11/inspect-metal-instance.json")
+          assert metal["material_instance"] == "hero-metal", metal
+          assert abs(metal["material"]["roughness"] - 0.14) < 1e-6, metal
+          assert metal["material"]["metallic"] == 1.0, metal
+          validate = load("output/wave11/material-validate.json")
+          assert validate["valid"] is True, validate
+          assert validate["counts"]["textures"] == 5, validate
+          assert validate["counts"]["area_lights"] == 1, validate
+          assert validate["post_stack_resolved"][0] == "ssao", validate
+          kelvin = load("output/wave11/kelvin-3200.json")["linear_rgb"]
+          assert kelvin[0] > kelvin[2], kelvin
+          lut = load("output/wave11/lut-validate.json")
+          assert lut["valid"] is True and lut["size"] == 8, lut
+          graph = load("output/wave11/graph-compile.json")
+          assert graph["wgsl_diagnostics"] == [], graph
+          assert len(graph["compiled"]["hash"]) >= 8, graph
+          assert graph["compiled"]["cpu_evaluable"] is True, graph
+          for preset in ["metal", "glass", "car-paint", "fabric"]:
+              stats = load(f"output/wave11/thumbnail-{preset}.stats.json")
+              assert (stats["width"], stats["height"]) == (256, 256), stats
+              assert max(stats["stddev_rgb"]) > 3, (preset, stats)
+          for frame in [0, 45, 89]:
+              stats = load(f"output/wave11/stills/frame-{frame}.stats.json")
+              assert (stats["width"], stats["height"]) == (960, 540), stats
+              assert max(stats["stddev_rgb"]) > 5, (frame, stats)
+              assert 5 < sum(stats["mean_rgb"]) / 3 < 245, (frame, stats)
+          passes = load("output/wave11/passes.json")
+          assert len(passes["outputs"]) == 7, passes
+          assert len({o["hash"] for o in passes["outputs"]}) >= 5, passes
+          same = load("output/wave11/compare-same.json")["comparison"]
+          assert same["identical"] is True and same["changed_pixels"] == 0, same
+          diff = load("output/wave11/compare-diff.json")["comparison"]
+          assert diff["identical"] is False and diff["changed_pixels"] > 0, diff
+          metrics = load("output/wave11/metrics.json")
+          diag = metrics["diagnostics"]
+          assert diag["shader_variants"] >= 1, diag
+          assert diag["triangles_drawn"] > 0, diag
+          assert diag["shadow_draw_calls"] >= 1, diag
+          probe = load("output/wave11/probe.json")
+          video = next(s for s in probe["streams"] if s["codec_type"] == "video")
+          assert video["codec_name"] == "h264", video
+          assert (video["width"], video["height"]) == (960, 540), video
+          duration = float(probe["format"]["duration"])
+          assert 2.7 <= duration <= 3.3, duration
+          for i in [1, 2, 3]:
+              assert os.path.getsize(f"output/wave11/stills/mp4-still-{i}.png") > 1000
+          print("Wave 11 material studio proof OK")
+          print(f"  metrics: variants={diag['shader_variants']} "
+                f"overdraw={diag['overdraw_estimate']:.3f} "
+                f"shadow_draws={diag['shadow_draw_calls']} "
+                f"triangles={diag['triangles_drawn']}")
+          PYEOF3
+
+      - name: Upload Wave 11 material studio proof
+        uses: actions/upload-artifact@v4
+        with:
+          name: wave11-material-studio-proof
+          path: |
+            output/wave11/material-studio.mp4
+            output/wave11/probe.json
+            output/wave11/stills
+            output/wave11/passes
+            output/wave11/presets.json
+            output/wave11/material-validate.json
+            output/wave11/inspect-glass.json
+            output/wave11/inspect-metal-instance.json
+            output/wave11/kelvin-3200.json
+            output/wave11/lut-validate.json
+            output/wave11/graph-compile.json
+            output/wave11/shader-validate.json
+            output/wave11/thumbnail-metal.png
+            output/wave11/thumbnail-glass.png
+            output/wave11/thumbnail-car-paint.png
+            output/wave11/thumbnail-fabric.png
+            output/wave11/compare-same.json
+            output/wave11/compare-diff.json
+            output/wave11/metrics.json
+            output/wave11/passes.json
           retention-days: 14
           if-no-files-found: error
 

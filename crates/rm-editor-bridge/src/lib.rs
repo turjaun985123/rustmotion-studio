@@ -39,10 +39,11 @@ pub use rm_core::RenderProfile;
 use rm_core::{
     canonical_asset_path, sha256_hex, ActionClip, AnimatedProperty, AnimationTrack, AssetRef,
     AudioClip, Camera, Character, Color, CrossTransitionKind, DialogueLine, Layer, LayerKind,
-    Lights, LookSettings, Marker, Material, MaterialAlphaMode, NodeComponent, PrefabDef,
-    PrefabOverride, PrimitiveKind, Project, ProjectError, Region, Scene, SceneNode, SceneObject,
-    SequenceTransition, SlideDirection, SubtitleCue, SubtitleStyle, TextAlign, Transform, Vec2,
-    Vec3, Vec3Keyframe, CURRENT_FORMAT_VERSION, PROJECT_FILE_NAME,
+    Lights, LookSettings, Marker, Material, MaterialAlphaMode, MaterialInstance, NamedMaterial,
+    NodeComponent, PrefabDef, PrefabOverride, PrimitiveKind, Project, ProjectError, Region, Scene,
+    SceneNode, SceneObject, SequenceTransition, SlideDirection, SubtitleCue, SubtitleStyle,
+    TextAlign, TextureAsset, Transform, Vec2, Vec3, Vec3Keyframe, CURRENT_FORMAT_VERSION,
+    PROJECT_FILE_NAME,
 };
 use rm_render::{AdapterInfo, LoadedAssets, Renderer};
 use serde::{Deserialize, Serialize};
@@ -315,6 +316,31 @@ pub enum Edit {
         double_sided: bool,
         cast_shadow: bool,
         receive_shadow: bool,
+    },
+    /// Wave 11 full material schema v2 for one object plus its
+    /// optional material-instance reference (RM-1251/1252).
+    /// Whole-struct like SetLook; validation (ranges, texture
+    /// color spaces, unsupported combinations) runs in
+    /// Project::validate with typed material error codes.
+    SetObjectMaterialFull {
+        id: String,
+        material: Material,
+        material_instance: Option<String>,
+    },
+    /// Wave 11: set/clear one object's material-instance
+    /// reference without touching its inline material.
+    SetObjectMaterialInstance {
+        id: String,
+        material_instance: Option<String>,
+    },
+    /// Wave 11 project-global material library: texture asset
+    /// registry, named materials, and material instances
+    /// (RM-1252/1253). Whole-struct replacement; references
+    /// from objects/nodes are validated on commit.
+    SetMaterialLibrary {
+        textures: Vec<TextureAsset>,
+        materials: Vec<NamedMaterial>,
+        material_instances: Vec<MaterialInstance>,
     },
     /// Wave 3 look (PBR, tone mapping, grading, bloom, vignette,
     /// fog, render profile) as one whole-struct edit, like
@@ -686,6 +712,24 @@ impl rm_script::ScriptHost for BridgeScriptHost {
                 "markers": project.markers.len(),
             })),
             "project_validate" => serde_json::to_value(&self.validation).map_err(|e| e.to_string()),
+            "visual_validate" => {
+                let mut errors = Vec::new();
+                if let Err(e) = project.validate() {
+                    errors.push(serde_json::json!({
+                        "code": "project_invalid", "message": e.to_string()
+                    }));
+                }
+                if let Err(e) =
+                    rm_core::materials::validate_look_and_lights(&project.look, &project.lights)
+                {
+                    errors.push(serde_json::json!({"code": e.code, "message": e.message}));
+                }
+                Ok(serde_json::json!({
+                    "valid": errors.is_empty(),
+                    "errors": errors,
+                    "schema_version": rm_core::MATERIAL_SCHEMA_VERSION,
+                }))
+            }
             "scene_nodes" | "node_query" | "scene_stats" => {
                 self.query_with_args(name, &serde_json::json!({}))
             }
@@ -1557,6 +1601,7 @@ fn scaffold_project(name: &str) -> Project {
                     base_color: Color::new(0.10, 0.14, 0.12, 1.0),
                     ..Material::default()
                 },
+                material_instance: None,
             },
             SceneObject {
                 uid: String::new(),
@@ -1574,6 +1619,7 @@ fn scaffold_project(name: &str) -> Project {
                     base_color: Color::new(0.85, 0.30, 0.05, 1.0),
                     ..Material::default()
                 },
+                material_instance: None,
             },
         ],
         tracks: vec![AnimationTrack {
@@ -1613,6 +1659,9 @@ fn scaffold_project(name: &str) -> Project {
         look: Default::default(),
         markers: Vec::new(),
         regions: Vec::new(),
+        textures: Vec::new(),
+        materials: Vec::new(),
+        material_instances: Vec::new(),
     }
 }
 
@@ -2180,6 +2229,39 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
             object.material.cast_shadow = *cast_shadow;
             object.material.receive_shadow = *receive_shadow;
         }
+        Edit::SetObjectMaterialFull {
+            id,
+            material,
+            material_instance,
+        } => {
+            let object = project
+                .objects
+                .iter_mut()
+                .find(|o| &o.id == id)
+                .ok_or_else(|| EditorError::Edit(format!("unknown object '{id}'")))?;
+            object.material = material.clone();
+            object.material_instance = material_instance.clone();
+        }
+        Edit::SetObjectMaterialInstance {
+            id,
+            material_instance,
+        } => {
+            let object = project
+                .objects
+                .iter_mut()
+                .find(|o| &o.id == id)
+                .ok_or_else(|| EditorError::Edit(format!("unknown object '{id}'")))?;
+            object.material_instance = material_instance.clone();
+        }
+        Edit::SetMaterialLibrary {
+            textures,
+            materials,
+            material_instances,
+        } => {
+            project.textures = textures.clone();
+            project.materials = materials.clone();
+            project.material_instances = material_instances.clone();
+        }
         Edit::SetLook { look } => {
             if project.is_multi_scene() {
                 return Err(EditorError::Edit(
@@ -2187,7 +2269,7 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
                         .into(),
                 ));
             }
-            project.look = *look;
+            project.look = look.clone();
         }
         Edit::SetCharacterTransform {
             id,
@@ -2568,6 +2650,7 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
                     base_color: *color,
                     ..Material::default()
                 },
+                material_instance: None,
             });
         }
         Edit::AddAction {
@@ -3018,7 +3101,9 @@ fn rewrite_edit_index(
         }
         Edit::SetObjectTransform { id: target, .. }
         | Edit::SetObjectColor { id: target, .. }
-        | Edit::SetObjectMaterial { id: target, .. } => {
+        | Edit::SetObjectMaterial { id: target, .. }
+        | Edit::SetObjectMaterialFull { id: target, .. }
+        | Edit::SetObjectMaterialInstance { id: target, .. } => {
             if kind != "object" {
                 return Err(EditorError::Edit(format!(
                     "uid addresses a {kind}, not an object"

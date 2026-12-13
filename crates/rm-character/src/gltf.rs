@@ -475,20 +475,34 @@ fn parse_document(
             }
             None => None,
         };
-        for extra in ["normalTexture", "occlusionTexture", "emissiveTexture"] {
-            if get(material, extra).is_some() {
-                return Err(unsupported(format!(
-                    "material {i} {extra} (only base color textures are shaded)"
-                )));
-            }
-        }
-        if let Some(pbr) = pbr {
-            if get(pbr, "metallicRoughnessTexture").is_some() {
-                return Err(unsupported(format!(
-                    "material {i} metallicRoughnessTexture (only base color textures are shaded)"
-                )));
-            }
-        }
+        // Wave 11: normal/occlusion/emissive/metallic-roughness
+        // texture slots are shaded (RM-1258/RM-1259).
+        let slot_texture =
+            |holder: Option<&Value>, key: &str| -> Result<Option<usize>, CharacterError> {
+                match holder.and_then(|h| get(h, key)) {
+                    Some(texture) => {
+                        let tex_index = as_usize(get(texture, "index"))
+                            .ok_or_else(|| invalid(format!("material {i} {key} has no index")))?;
+                        let image_index = texture_sources
+                            .get(tex_index)
+                            .copied()
+                            .flatten()
+                            .ok_or_else(|| {
+                                invalid(format!(
+                                    "material {i} texture {tex_index} has no image source"
+                                ))
+                            })?;
+                        Ok(Some(image_index))
+                    }
+                    None => Ok(None),
+                }
+            };
+        let normal_texture = slot_texture(Some(material), "normalTexture")?;
+        let occlusion_texture = slot_texture(Some(material), "occlusionTexture")?;
+        let emissive_texture = slot_texture(Some(material), "emissiveTexture")?;
+        let metallic_roughness_texture = slot_texture(pbr, "metallicRoughnessTexture")?;
+        let extensions = get(material, "extensions");
+        let ext = |name: &str| extensions.and_then(|e| get(e, name));
         let alpha_mode = match as_str(get(material, "alphaMode")).unwrap_or("OPAQUE") {
             "OPAQUE" => AlphaMode::Opaque,
             "MASK" => AlphaMode::Mask {
@@ -516,6 +530,37 @@ fn parse_document(
                 .unwrap_or(1.0)
                 .clamp(0.0, 1.0),
             emissive: f32_array::<3>(get(material, "emissiveFactor")).unwrap_or([0.0, 0.0, 0.0]),
+            normal_texture,
+            occlusion_texture,
+            emissive_texture,
+            metallic_roughness_texture,
+            normal_scale: get(material, "normalTexture")
+                .and_then(|t| as_f32(get(t, "scale")))
+                .unwrap_or(1.0),
+            occlusion_strength: get(material, "occlusionTexture")
+                .and_then(|t| as_f32(get(t, "strength")))
+                .unwrap_or(1.0),
+            clearcoat: ext("KHR_materials_clearcoat")
+                .and_then(|e| as_f32(get(e, "clearcoatFactor")))
+                .unwrap_or(0.0)
+                .clamp(0.0, 1.0),
+            clearcoat_roughness: ext("KHR_materials_clearcoat")
+                .and_then(|e| as_f32(get(e, "clearcoatRoughnessFactor")))
+                .unwrap_or(0.0)
+                .clamp(0.0, 1.0),
+            sheen: ext("KHR_materials_sheen")
+                .and_then(|e| f32_array::<3>(get(e, "sheenColorFactor")))
+                .map(|c| c[0].max(c[1]).max(c[2]))
+                .unwrap_or(0.0)
+                .clamp(0.0, 1.0),
+            transmission: ext("KHR_materials_transmission")
+                .and_then(|e| as_f32(get(e, "transmissionFactor")))
+                .unwrap_or(0.0)
+                .clamp(0.0, 1.0),
+            ior: ext("KHR_materials_ior")
+                .and_then(|e| as_f32(get(e, "ior")))
+                .unwrap_or(1.5)
+                .clamp(1.0, 2.5),
         });
     }
 

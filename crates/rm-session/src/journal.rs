@@ -100,6 +100,12 @@ pub const JOURNAL_COMMANDS: &[&str] = &[
     "prefab_instantiate",
     "scene_ref_create",
     "active_layers_set",
+    // Materials/lighting/post mutations (Wave 11, wave11.rs).
+    "material_set",
+    "material_library_set",
+    "light_mixer_set",
+    "lighting_preset_apply",
+    "post_stack_set",
 ];
 
 /// Whether a successful `command` is recorded in the journal.

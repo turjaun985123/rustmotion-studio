@@ -92,6 +92,10 @@ pub fn builtin_names() -> &'static [&'static str] {
         "scene_nodes",
         "node_query",
         "scene_stats",
+        "visual_validate",
+        // Wave 11 materials/lighting/post (pure helpers)
+        "material_presets",
+        "kelvin_rgb",
         // Scene construction (collect typed edits)
         "set_project",
         "add_scene",
@@ -133,6 +137,13 @@ pub fn builtin_names() -> &'static [&'static str] {
         "instantiate_prefab",
         "add_scene_ref",
         "add_prefab",
+        // Wave 11 materials/lighting/post (collect edits)
+        "set_material_preset",
+        "set_material_instance",
+        "set_material_library",
+        "apply_lighting_preset",
+        "set_environment",
+        "set_post",
         // Timeline helpers
         "at",
         "over",
@@ -431,7 +442,7 @@ fn push_edit(ctx: &mut dyn CallContext, edit: Json, span: Span) -> ScriptResult<
 pub fn builtin_capability(name: &str) -> Option<&'static str> {
     match name {
         "state" | "scene_summary" | "timeline_summary" | "validate" | "scene_nodes"
-        | "node_query" | "scene_stats" => Some("query"),
+        | "node_query" | "scene_stats" | "visual_validate" => Some("query"),
         "import" => Some("read"),
         "set_project"
         | "add_scene"
@@ -471,7 +482,13 @@ pub fn builtin_capability(name: &str) -> Option<&'static str> {
         | "group_nodes"
         | "instantiate_prefab"
         | "add_scene_ref"
-        | "add_prefab" => Some("write"),
+        | "add_prefab"
+        | "set_material_preset"
+        | "set_material_instance"
+        | "set_material_library"
+        | "apply_lighting_preset"
+        | "set_environment"
+        | "set_post" => Some("write"),
         _ => None,
     }
 }
@@ -1224,6 +1241,44 @@ pub fn call_builtin(
             arity(name, &args, "1", args.len() == 1, span)?;
             Ok(Value::String(args[0].type_name().to_string()))
         }
+        // -- Wave 11 pure helpers --
+        "material_presets" => {
+            arity(name, &args, "0", args.is_empty(), span)?;
+            let presets: Vec<Json> = rm_core::materials::MaterialPreset::all()
+                .iter()
+                .map(|preset| {
+                    json!({
+                        "name": preset.as_str(),
+                        "material": serde_json::to_value(preset.material())
+                            .unwrap_or(Json::Null),
+                    })
+                })
+                .collect();
+            Ok(Value::from_json(&json!(presets)))
+        }
+        "kelvin_rgb" => {
+            arity(name, &args, "1", args.len() == 1, span)?;
+            let kelvin = num(&args[0], "kelvin", span)? as f32;
+            match rm_core::materials::kelvin_to_rgb(kelvin) {
+                Ok(rgb) => Ok(Value::List(vec![
+                    Value::Number(rgb[0] as f64),
+                    Value::Number(rgb[1] as f64),
+                    Value::Number(rgb[2] as f64),
+                ])),
+                Err(e) => Err(ScriptError::new(
+                    ErrorKind::Type,
+                    format!("[{}] {}", e.code, e.message),
+                    Some(span),
+                )),
+            }
+        }
+        "visual_validate" => {
+            arity(name, &args, "0", args.is_empty(), span)?;
+            match ctx.host_query("visual_validate") {
+                Ok(value) => Ok(Value::from_json(&value)),
+                Err(message) => Err(ScriptError::new(ErrorKind::Host, message, Some(span))),
+            }
+        }
         // -- host queries --
         "scene_nodes" | "node_query" | "scene_stats" => {
             arity(name, &args, "0 or 1", args.len() <= 1, span)?;
@@ -1890,6 +1945,133 @@ fn scene_builtin(
                 },
             })
         }
+        "set_material_preset" => {
+            let preset_name = req_str(&map, "preset", name, span)?;
+            let preset = rm_core::materials::MaterialPreset::parse(&preset_name).map_err(|e| {
+                ScriptError::new(
+                    ErrorKind::Type,
+                    format!("[{}] {}", e.code, e.message),
+                    Some(span),
+                )
+            })?;
+            maybe_scene(
+                &map,
+                json!({
+                    "type": "setObjectMaterialFull",
+                    "id": req_str(&map, "id", name, span)?,
+                    "material": serde_json::to_value(preset.material())
+                        .unwrap_or(Json::Null),
+                    "material_instance": Json::Null,
+                }),
+                span,
+            )?
+        }
+        "set_material_instance" => maybe_scene(
+            &map,
+            json!({
+                "type": "setObjectMaterialInstance",
+                "id": req_str(&map, "id", name, span)?,
+                "material_instance": field(&map, "instance")
+                    .map(|v| string(v, "field 'instance'", span))
+                    .transpose()?,
+            }),
+            span,
+        )?,
+        "set_material_library" => json!({
+            "type": "setMaterialLibrary",
+            "textures": field(&map, "textures").map(|v| v.to_json()).unwrap_or_else(|| json!([])),
+            "materials": field(&map, "materials").map(|v| v.to_json()).unwrap_or_else(|| json!([])),
+            "material_instances": field(&map, "instances").map(|v| v.to_json()).unwrap_or_else(|| json!([])),
+        }),
+        "apply_lighting_preset" => {
+            let preset_name = req_str(&map, "preset", name, span)?;
+            let preset = rm_core::materials::LightingPreset::parse(&preset_name).map_err(|e| {
+                ScriptError::new(
+                    ErrorKind::Type,
+                    format!("[{}] {}", e.code, e.message),
+                    Some(span),
+                )
+            })?;
+            maybe_scene(
+                &map,
+                json!({
+                    "type": "setLights",
+                    "lights": serde_json::to_value(preset.lights()).unwrap_or(Json::Null),
+                }),
+                span,
+            )?
+        }
+        "set_environment" => {
+            let mut look = look_json(&map, span)?;
+            look["pbr_enabled"] = json!(true);
+            look["environment"] = json!({
+                "preset": capitalized(&opt_str(&map, "preset", "studio", span)?.to_lowercase()),
+                "intensity": opt_num(&map, "intensity", 1.0, span)?,
+                "rotation_degrees": opt_num(&map, "rotation_degrees", 0.0, span)?,
+                "show_background": opt_bool(&map, "show_background", false, span)?,
+                "irradiance_strength": opt_num(&map, "irradiance_strength", 1.0, span)?,
+            });
+            maybe_scene(&map, json!({"type": "setLook", "look": look}), span)?
+        }
+        "set_post" => {
+            let mut look = look_json(&map, span)?;
+            look["temperature"] = json!(opt_num(&map, "temperature", 0.0, span)?);
+            look["tint"] = json!(opt_num(&map, "tint", 0.0, span)?);
+            look["white_point"] = json!(opt_num(&map, "white_point", 0.0, span)?);
+            look["highlight_rolloff"] = json!(opt_num(&map, "highlight_rolloff", 0.0, span)?);
+            look["debug_view"] = json!(match opt_str(&map, "debug_view", "none", span)?
+                .to_lowercase()
+                .as_str()
+            {
+                "none" => "None",
+                "beauty" => "Beauty",
+                "normals" => "Normals",
+                "uv" => "Uv",
+                "base_color" => "BaseColor",
+                "metallic" => "Metallic",
+                "roughness" => "Roughness",
+                "lights" => "Lights",
+                "shadow_mask" => "ShadowMask",
+                "depth" => "Depth",
+                "alpha" => "Alpha",
+                "object_id" => "ObjectId",
+                "velocity" => "Velocity",
+                "environment" => "Environment",
+                other => {
+                    return Err(ScriptError::new(
+                        ErrorKind::Type,
+                        format!("unknown debug_view '{other}'"),
+                        Some(span),
+                    ));
+                }
+            });
+            if let Some(Value::List(effects)) = field(&map, "post_stack") {
+                let mut stack = Vec::new();
+                for effect in effects {
+                    let effect = string(effect, "post_stack entry", span)?;
+                    let effect = match effect.to_lowercase().as_str() {
+                        "ssao" => "Ssao",
+                        "ssr" => "Ssr",
+                        "motion_blur" => "MotionBlur",
+                        "depth_of_field" => "DepthOfField",
+                        "bloom" => "Bloom",
+                        "grading" => "Grading",
+                        "lut" => "Lut",
+                        "lens" => "Lens",
+                        other => {
+                            return Err(ScriptError::new(
+                                ErrorKind::Type,
+                                format!("unknown post effect '{other}'"),
+                                Some(span),
+                            ))
+                        }
+                    };
+                    stack.push(json!({"effect": effect}));
+                }
+                look["post_stack"] = Json::Array(stack);
+            }
+            maybe_scene(&map, json!({"type": "setLook", "look": look}), span)?
+        }
         "apply_edit" => {
             // Escape hatch: the record is the Edit JSON verbatim.
             // It still goes through host validation on apply.
@@ -1935,7 +2117,37 @@ fn lights_json(map: &BTreeMap<String, Value>, span: Span) -> ScriptResult<Json> 
             "color": opt_color(map, "directional_color", [1.0, 1.0, 1.0, 1.0], span)?,
             "intensity": opt_num(map, "directional_intensity", 1.0, span)?,
             "cast_shadow": opt_bool(map, "cast_shadow", false, span)?,
+            "color_temperature_kelvin": field(map, "temperature_kelvin")
+                .map(|v| num(v, "field 'temperature_kelvin'", span))
+                .transpose()?,
         });
+    }
+    if let Some(units) = field(map, "units") {
+        lights["units"] = json!(capitalized(
+            &string(units, "field 'units'", span)?.to_lowercase()
+        ));
+    }
+    if let Some(Value::List(areas)) = field(map, "area") {
+        let mut out = Vec::new();
+        for area in areas {
+            let area = record(area, "area light", span)?;
+            out.push(json!({
+                "id": opt_str(area, "id", "", span)?,
+                "label": opt_str(area, "label", "", span)?,
+                "group": opt_str(area, "group", "", span)?,
+                "position": opt_vec3(area, "position", [0.0, 2.0, 2.0], span)?,
+                "direction": opt_vec3(area, "direction", [0.0, -0.5, -1.0], span)?,
+                "width": opt_num(area, "width", 2.0, span)?,
+                "height": opt_num(area, "height", 1.0, span)?,
+                "color": opt_color(area, "color", [1.0, 1.0, 1.0, 1.0], span)?,
+                "intensity": opt_num(area, "intensity", 3.0, span)?,
+                "range": opt_num(area, "range", 0.0, span)?,
+                "color_temperature_kelvin": field(area, "temperature_kelvin")
+                    .map(|v| num(v, "field 'temperature_kelvin'", span))
+                    .transpose()?,
+            }));
+        }
+        lights["area"] = Json::Array(out);
     }
     if let Some(Value::List(points)) = field(map, "point") {
         let mut out = Vec::new();

@@ -4,6 +4,7 @@ import { componentKindName, identityTransform, nodeKindName } from "./nodes";
 import {
   normalizeLights,
   normalizeLook,
+  normalizeMaterial,
   type Edit,
   type Lights,
   type LookSettings,
@@ -383,7 +384,13 @@ function resolveByUid(
         if (index >= 0) return { scene, edit: { ...inner, index } as Edit };
       }
     }
-    if (e.type === "setObjectTransform" || e.type === "setObjectColor" || e.type === "setObjectMaterial") {
+    if (
+      e.type === "setObjectTransform" ||
+      e.type === "setObjectColor" ||
+      e.type === "setObjectMaterial" ||
+      e.type === "setObjectMaterialFull" ||
+      e.type === "setObjectMaterialInstance"
+    ) {
       const object = view.objects.find((o) => o.uid === uid);
       if (object) return { scene, edit: { ...inner, id: object.id } as Edit };
     }
@@ -453,6 +460,73 @@ function validateLook(look: LookSettings): void {
     ) {
       throw new Error("fog settings invalid (need 0 <= near < far, density >= 0)");
     }
+  }
+  // Wave 11 post ranges (mirror rm-core validate_look_and_lights).
+  const range = (value: number, lo: number, hi: number, what: string) => {
+    if (!Number.isFinite(value) || value < lo || value > hi) {
+      throw new Error(`${what} must be in [${lo}, ${hi}]`);
+    }
+  };
+  range(look.temperature, -1, 1, "temperature");
+  range(look.tint, -1, 1, "tint");
+  range(look.highlight_rolloff, 0, 2, "highlight_rolloff");
+  if (!Number.isFinite(look.white_point) || look.white_point < 0) bad();
+  if (look.environment) {
+    range(look.environment.intensity ?? 1, 0, 16, "environment intensity");
+    range(look.environment.irradiance_strength ?? 1, 0, 4, "irradiance_strength");
+  }
+  if (look.dof.enabled) {
+    if (!(look.dof.focus_distance > 0)) throw new Error("dof focus_distance must be > 0");
+    range(look.dof.aperture, 0.7, 22, "dof aperture");
+    range(look.dof.max_blur, 0, 1, "dof max_blur");
+  }
+  if (look.motion_blur_settings.enabled) {
+    range(look.motion_blur_settings.shutter_angle, 1, 360, "shutter_angle");
+    range(look.motion_blur_settings.samples, 2, 16, "motion blur samples");
+  }
+  if (look.ssao.enabled && ![4, 8, 16, 32].includes(look.ssao.samples)) {
+    throw new Error("ssao samples must be 4, 8, 16 or 32");
+  }
+  range(look.lens.grain_amount, 0, 1, "grain_amount");
+  range(look.lens.chromatic_aberration, 0, 1, "chromatic_aberration");
+  range(look.lens.distortion, -1, 1, "distortion");
+  range(look.shadow.contact_strength, 0, 1, "contact_strength");
+  range(look.shadow.pcf_radius, 0, 3, "pcf_radius");
+  const seen = new Set<string>();
+  for (const entry of look.post_stack) {
+    if (seen.has(entry.effect)) {
+      throw new Error(`[post_stack_duplicate] post stack lists ${entry.effect} twice`);
+    }
+    seen.add(entry.effect);
+  }
+}
+
+function validateMaterialV2(material: ReturnType<typeof normalizeMaterial>): void {
+  const range = (value: number, lo: number, hi: number, what: string) => {
+    if (!Number.isFinite(value) || value < lo || value > hi) {
+      throw new Error(`[material_value_out_of_range] ${what} must be in [${lo}, ${hi}]`);
+    }
+  };
+  range(material.metallic, 0, 1, "metallic");
+  range(material.roughness, 0, 1, "roughness");
+  range(material.clearcoat, 0, 1, "clearcoat");
+  range(material.clearcoat_roughness, 0, 1, "clearcoat_roughness");
+  range(material.sheen, 0, 1, "sheen");
+  range(material.anisotropy, 0, 1, "anisotropy");
+  range(material.transmission, 0, 1, "transmission");
+  range(material.ior, 1, 2.5, "ior");
+  range(material.subsurface, 0, 1, "subsurface");
+  range(material.iridescence, 0, 1, "iridescence");
+  range(material.normal_scale, 0, 4, "normal_scale");
+  range(material.ao_strength, 0, 1, "ao_strength");
+  if (material.transmission > 0 && material.alpha_mode === "Mask") {
+    throw new Error("[material_unsupported_combination] transmission with Mask alpha is unsupported");
+  }
+  if (material.transmission > 0 && material.metallic > 0) {
+    throw new Error("[material_unsupported_combination] transmission with metallic > 0 is unsupported");
+  }
+  if (material.premultiplied && material.alpha_mode === "Mask") {
+    throw new Error("[material_unsupported_combination] premultiplied with Mask alpha is unsupported");
   }
 }
 
@@ -1500,6 +1574,44 @@ export function applyEditDemo(project: Project, editInput: Edit): Project {
         cast_shadow: edit.cast_shadow,
         receive_shadow: edit.receive_shadow,
       });
+      break;
+    }
+    case "setObjectMaterialFull": {
+      const object = next.objects.find((o) => o.id === edit.id);
+      if (!object) throw new Error(`unknown object '${edit.id}'`);
+      validateMaterialV2(normalizeMaterial(edit.material));
+      object.material = edit.material;
+      object.material_instance = edit.material_instance;
+      break;
+    }
+    case "setObjectMaterialInstance": {
+      const object = next.objects.find((o) => o.id === edit.id);
+      if (!object) throw new Error(`unknown object '${edit.id}'`);
+      if (
+        edit.material_instance !== null &&
+        !(next.material_instances ?? []).some((i) => i.id === edit.material_instance)
+      ) {
+        throw new Error(
+          `[material_instance_unknown] unknown material instance '${edit.material_instance}'`,
+        );
+      }
+      object.material_instance = edit.material_instance;
+      break;
+    }
+    case "setMaterialLibrary": {
+      const textureIds = new Set<string>();
+      for (const texture of edit.textures) {
+        if (textureIds.has(texture.id)) {
+          throw new Error(`[texture_duplicate_id] duplicate texture id '${texture.id}'`);
+        }
+        textureIds.add(texture.id);
+      }
+      for (const named of edit.materials) {
+        validateMaterialV2(normalizeMaterial(named.material));
+      }
+      next.textures = edit.textures;
+      next.materials = edit.materials;
+      next.material_instances = edit.material_instances;
       break;
     }
     case "setLook": {

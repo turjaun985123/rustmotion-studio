@@ -466,6 +466,18 @@ pub struct GraphDiagnostics {
     pub culled: BTreeMap<String, u32>,
     pub instances_drawn: u32,
     pub notes: Vec<String>,
+    /// Wave 11 performance metrics (RM-1297): distinct shader
+    /// pipeline variants used, estimated overdraw (drawn
+    /// triangles per output pixel, labeled an estimate), and
+    /// shadow-pass draw calls.
+    #[serde(default)]
+    pub shader_variants: u32,
+    #[serde(default)]
+    pub overdraw_estimate: f64,
+    #[serde(default)]
+    pub shadow_draw_calls: u32,
+    #[serde(default)]
+    pub triangles_drawn: u64,
 }
 
 impl RenderGraph {
@@ -708,7 +720,7 @@ pub fn graph_for_project(
     height: u32,
 ) -> Result<RenderGraph, ContractError> {
     let lights = project.effective_lights(frame);
-    let look = project.look;
+    let look = &project.look;
     let mut graph = RenderGraph::new();
     let max_draws = 100_000;
     if !look.advanced(&lights) {

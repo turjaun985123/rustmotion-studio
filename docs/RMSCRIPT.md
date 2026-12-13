@@ -113,7 +113,7 @@ Multiline strings use `"""..."""` (interpolation still works).
 | record | `{id: "fox", scene: 1}` | sorted keys, `keys values has get`, `for` over keys |
 | function | `fn(x) { ... }`, `fn name(...) { ... }` | closures, recursion (depth-limited) |
 
-Pure builtins: `abs floor ceil round sqrt pow min max clamp
+Pure builtins: `material_presets() kelvin_rgb(k)` (Wave 11) plus `abs floor ceil round sqrt pow min max clamp
 lerp smoothstep ease(name, t) sin cos tan atan2 ln exp pi()
 tau() random noise1 str num len upper lower trim split join
 contains replace starts_with ends_with format_number to_json
@@ -139,8 +139,13 @@ single-scene projects and project-global edits.
 | `add_subtitle_cue` / `set_subtitle_style` | `text, language, start_frame, end_frame` / `font_size_px, bold` |
 | `add_text_layer` / `add_rect_layer` / `add_image_layer` / `add_audio` | `id, text/asset/file, start_frame, duration_frames, font_size_px, bold` |
 | `set_camera` | `position, look_at, fov, scene` |
-| `set_lights` | `directional, direction, directional_color/intensity, cast_shadow, ambient_color/intensity, point: [{...}], spot: [{...}]` |
+| `set_lights` | `directional, direction, directional_color/intensity, cast_shadow, temperature_kelvin, units` (`legacy physical`), `ambient_color/intensity, point: [{...}], spot: [{...}], area: [{id, position, direction, width, height, color, intensity, range, temperature_kelvin}]` |
 | `set_look` | `pbr, tone_mapping, exposure, saturation, contrast, profile, scene` |
+| `set_material_preset` / `set_material_instance` | `id, preset, scene` / `id, instance, scene` (Wave 11) |
+| `set_material_library` | `textures, materials, instances` — project-global (Wave 11) |
+| `apply_lighting_preset` | `preset` (`three-point-studio golden-hour overcast night-neon product-softbox`), `scene` (Wave 11) |
+| `set_environment` | `preset` (`studio daylight night product stylized`), `intensity, rotation_degrees, show_background, irradiance_strength, scene` — whole-look edit, same semantics as `set_look` (Wave 11) |
+| `set_post` | look fields plus `temperature, tint, white_point, highlight_rolloff, debug_view, post_stack: [names]` — whole-look edit (Wave 11) |
 | `keyframes` | `target, property` (`position rotation scale`), `keys: [[time, vec3, easing?], ...], loop_mode, scene` |
 | `add_marker` / `add_region` | `name, frame/start_frame, end_frame, color` |
 | `apply_edit` | the record is a raw typed Edit JSON (escape hatch; still host-validated) |
@@ -157,7 +162,7 @@ records mirroring the session summaries. Wave 9 adds
 capability-`query` scene-graph reads:
 `scene_nodes({scene, frame})`,
 `node_query({tag, kind, name, layer, scene})`, and
-`scene_stats({scene, frame})`. Node write builtins require the
+`scene_stats({scene, frame})`, and `visual_validate()` (Wave 11 material/look/light validation). Node write builtins require the
 `write` capability and collect the same typed edits as the
 editor/session. Queries see the project as it was when the run
 started; edits collected earlier in the same run are not visible

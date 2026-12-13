@@ -43,41 +43,316 @@ export type MaterialAlphaMode = "Opaque" | "Mask" | "Blend";
  * may be absent (rm-core skips serializing defaults); use
  * normalizeMaterial() before reading/editing.
  */
+export type TextureColorSpace = "Srgb" | "Linear" | "Data";
+export type AlphaSemantics = "Straight" | "Premultiplied" | "Opaque" | "Mask";
+export type WrapMode = "Repeat" | "ClampToEdge" | "MirrorRepeat";
+export type FilterMode = "Nearest" | "Linear";
+export interface SamplerSettings {
+  wrap_u?: WrapMode;
+  wrap_v?: WrapMode;
+  mag_filter?: FilterMode;
+  min_filter?: FilterMode;
+  mip_filter?: FilterMode;
+  anisotropy?: number;
+  comparison?: boolean;
+}
+export interface UvTransform {
+  offset?: Vec2;
+  tiling?: Vec2;
+  rotation_degrees?: number;
+  channel?: number;
+}
+export interface TextureAsset {
+  id: string;
+  path: string;
+  color_space?: TextureColorSpace;
+  alpha?: AlphaSemantics;
+  sampler?: SamplerSettings;
+  uv?: UvTransform;
+}
+export interface MaterialTextures {
+  base_color?: string | null;
+  metallic_roughness?: string | null;
+  normal?: string | null;
+  occlusion?: string | null;
+  emissive?: string | null;
+}
+export interface MaterialGraph {
+  nodes: Array<{ id: string; kind: unknown; inputs?: string[] }>;
+}
+/**
+ * Wave 11 material schema v2. Every field but `base_color` may
+ * be absent (rm-core skips serializing defaults); use
+ * normalizeMaterial() before reading/editing.
+ */
 export interface Material {
+  schema_version?: number;
   base_color: Color;
   metallic?: number;
   roughness?: number;
   emissive?: Color;
+  emissive_intensity?: number;
   alpha_mode?: MaterialAlphaMode;
   alpha_cutoff?: number;
   double_sided?: boolean;
   cast_shadow?: boolean;
   receive_shadow?: boolean;
   premultiplied?: boolean;
+  clearcoat?: number;
+  clearcoat_roughness?: number;
+  sheen?: number;
+  sheen_color?: Color;
+  anisotropy?: number;
+  anisotropy_rotation?: number;
+  transmission?: number;
+  ior?: number;
+  thickness?: number;
+  attenuation_color?: Color;
+  subsurface?: number;
+  subsurface_color?: Color;
+  iridescence?: number;
+  normal_scale?: number;
+  ao_strength?: number;
+  textures?: MaterialTextures;
+  graph?: MaterialGraph | null;
 }
-export type FullMaterial = Required<Material>;
+export interface NamedMaterial {
+  id: string;
+  material: Material;
+}
+export interface MaterialOverrides {
+  base_color?: Color | null;
+  metallic?: number | null;
+  roughness?: number | null;
+  emissive?: Color | null;
+  clearcoat?: number | null;
+  sheen?: number | null;
+  transmission?: number | null;
+  alpha_mode?: MaterialAlphaMode | null;
+  double_sided?: boolean | null;
+}
+export interface MaterialInstance {
+  id: string;
+  base: string;
+  overrides?: MaterialOverrides;
+}
+/** Mirror of rm-core MaterialPreset::material() (editor preset
+ * picker; Rust remains authoritative on apply). */
+export const MATERIAL_PRESET_VALUES: Record<string, Partial<Material>> = {
+  metal: { base_color: { r: 0.83, g: 0.55, b: 0.12, a: 1 }, metallic: 1, roughness: 0.22 },
+  "brushed-metal": {
+    base_color: { r: 0.72, g: 0.74, b: 0.78, a: 1 },
+    metallic: 1,
+    roughness: 0.38,
+    anisotropy: 0.8,
+  },
+  glass: {
+    base_color: { r: 0.9, g: 0.97, b: 1, a: 0.18 },
+    metallic: 0,
+    roughness: 0.05,
+    transmission: 1,
+    ior: 1.5,
+    thickness: 0.4,
+    attenuation_color: { r: 0.75, g: 0.95, b: 0.9, a: 1 },
+    alpha_mode: "Blend",
+    double_sided: true,
+    cast_shadow: false,
+  },
+  skin: {
+    base_color: { r: 0.55, g: 0.32, b: 0.22, a: 1 },
+    roughness: 0.55,
+    subsurface: 0.6,
+    subsurface_color: { r: 0.8, g: 0.25, b: 0.15, a: 1 },
+    sheen: 0.15,
+  },
+  fabric: {
+    base_color: { r: 0.25, g: 0.3, b: 0.55, a: 1 },
+    roughness: 0.92,
+    sheen: 0.9,
+    sheen_color: { r: 0.6, g: 0.7, b: 1, a: 1 },
+  },
+  plastic: {
+    base_color: { r: 0.65, g: 0.05, b: 0.04, a: 1 },
+    roughness: 0.32,
+    clearcoat: 0.25,
+    clearcoat_roughness: 0.2,
+  },
+  emissive: {
+    base_color: { r: 0.2, g: 0.08, b: 0.02, a: 1 },
+    roughness: 0.4,
+    emissive: { r: 1.6, g: 0.55, b: 0.1, a: 1 },
+    emissive_intensity: 1,
+  },
+  "car-paint": {
+    base_color: { r: 0.45, g: 0.02, b: 0.03, a: 1 },
+    metallic: 0.35,
+    roughness: 0.32,
+    clearcoat: 1,
+    clearcoat_roughness: 0.06,
+    iridescence: 0.25,
+  },
+  ceramic: {
+    base_color: { r: 0.92, g: 0.9, b: 0.86, a: 1 },
+    roughness: 0.18,
+    clearcoat: 0.6,
+    clearcoat_roughness: 0.12,
+  },
+};
+export const MATERIAL_PRESETS = [
+  "metal",
+  "brushed-metal",
+  "glass",
+  "skin",
+  "fabric",
+  "plastic",
+  "emissive",
+  "car-paint",
+  "ceramic",
+] as const;
+export type FullMaterial = Required<Omit<Material, "graph">> & {
+  graph: MaterialGraph | null;
+};
+const WHITE: Color = { r: 1, g: 1, b: 1, a: 1 };
 export function normalizeMaterial(material: Material): FullMaterial {
   return {
+    schema_version: material.schema_version ?? 1,
     base_color: material.base_color,
     metallic: material.metallic ?? 0,
     roughness: material.roughness ?? 0.85,
     emissive: material.emissive ?? { r: 0, g: 0, b: 0, a: 1 },
+    emissive_intensity: material.emissive_intensity ?? 1,
     alpha_mode: material.alpha_mode ?? "Opaque",
     alpha_cutoff: material.alpha_cutoff ?? 0.5,
     double_sided: material.double_sided ?? false,
     cast_shadow: material.cast_shadow ?? true,
     receive_shadow: material.receive_shadow ?? true,
     premultiplied: material.premultiplied ?? false,
+    clearcoat: material.clearcoat ?? 0,
+    clearcoat_roughness: material.clearcoat_roughness ?? 0,
+    sheen: material.sheen ?? 0,
+    sheen_color: material.sheen_color ?? { ...WHITE },
+    anisotropy: material.anisotropy ?? 0,
+    anisotropy_rotation: material.anisotropy_rotation ?? 0,
+    transmission: material.transmission ?? 0,
+    ior: material.ior ?? 1.5,
+    thickness: material.thickness ?? 0,
+    attenuation_color: material.attenuation_color ?? { ...WHITE },
+    subsurface: material.subsurface ?? 0,
+    subsurface_color: material.subsurface_color ?? { ...WHITE },
+    iridescence: material.iridescence ?? 0,
+    normal_scale: material.normal_scale ?? 1,
+    ao_strength: material.ao_strength ?? 1,
+    textures: material.textures ?? {},
+    graph: material.graph ?? null,
   };
 }
 export type ToneMapping = "None" | "Aces" | "Reinhard";
 export type RenderProfile = "Preview" | "Standard" | "Film";
 export type FogMode = "Linear" | "Exponential";
+export type BloomQuality = "Low" | "Medium" | "High" | "Ultra";
 export interface BloomSettings {
   enabled: boolean;
   threshold: number;
   intensity: number;
   radius: number;
+  quality?: BloomQuality;
+}
+export type EnvironmentPreset = "Studio" | "Daylight" | "Night" | "Product" | "Stylized";
+export interface EnvironmentSettings {
+  preset: EnvironmentPreset;
+  map_path?: string | null;
+  intensity?: number;
+  rotation_degrees?: number;
+  show_background?: boolean;
+  irradiance_strength?: number;
+}
+export interface AutoExposureSettings {
+  enabled?: boolean;
+  target_luminance?: number;
+  min_exposure?: number;
+  max_exposure?: number;
+  locked?: boolean;
+  locked_exposure?: number;
+}
+export interface LutSettings {
+  path: string;
+  intensity?: number;
+}
+export interface DofSettings {
+  enabled?: boolean;
+  focus_distance?: number;
+  focus_distance_end?: number | null;
+  aperture?: number;
+  max_blur?: number;
+  bokeh_blades?: number;
+}
+export interface MotionBlurSettings {
+  enabled?: boolean;
+  shutter_angle?: number;
+  samples?: number;
+}
+export interface SsaoSettings {
+  enabled?: boolean;
+  radius?: number;
+  intensity?: number;
+  samples?: number;
+  bias?: number;
+}
+export type SsrFallback = "Environment" | "None";
+export interface SsrSettings {
+  enabled?: boolean;
+  intensity?: number;
+  max_distance?: number;
+  steps?: number;
+  fallback?: SsrFallback;
+}
+export interface LensSettings {
+  grain_amount?: number;
+  grain_seed?: number;
+  chromatic_aberration?: number;
+  distortion?: number;
+}
+export interface ShadowSettings {
+  map_size?: number;
+  pcf_radius?: number;
+  softness?: number;
+  normal_bias?: number;
+  contact_strength?: number;
+}
+export type PostEffectKind =
+  | "Ssao"
+  | "Ssr"
+  | "MotionBlur"
+  | "DepthOfField"
+  | "Bloom"
+  | "Grading"
+  | "Lut"
+  | "Lens";
+export interface PostStackEntry {
+  effect: PostEffectKind;
+  enabled?: boolean;
+  bypass?: boolean;
+}
+export type DebugView =
+  | "None"
+  | "Beauty"
+  | "Normals"
+  | "Uv"
+  | "BaseColor"
+  | "Metallic"
+  | "Roughness"
+  | "Lights"
+  | "ShadowMask"
+  | "Depth"
+  | "Alpha"
+  | "ObjectId"
+  | "Velocity"
+  | "Environment";
+export interface LightProbe {
+  id: string;
+  position?: Vec3;
+  coefficients?: Array<[number, number, number]>;
+  intensity?: number;
 }
 export interface Fog {
   mode: FogMode;
@@ -116,9 +391,47 @@ export interface LookSettings {
   culling_distance: number;
   depth_of_field: number;
   motion_blur: number;
+  // Wave 11 materials/lighting/post (serde defaults in rm-core).
+  environment: EnvironmentSettings | null;
+  temperature: number;
+  tint: number;
+  white_point: number;
+  highlight_rolloff: number;
+  auto_exposure: Required<AutoExposureSettings>;
+  lut: LutSettings | null;
+  dof: Required<Omit<DofSettings, "focus_distance_end">> & {
+    focus_distance_end: number | null;
+  };
+  motion_blur_settings: Required<MotionBlurSettings>;
+  ssao: Required<SsaoSettings>;
+  ssr: Required<SsrSettings>;
+  lens: Required<LensSettings>;
+  shadow: Required<ShadowSettings>;
+  post_stack: PostStackEntry[];
+  debug_view: DebugView;
+  light_probes: LightProbe[];
 }
-export type LookSettingsInput = Partial<Omit<LookSettings, "bloom">> & {
+export type LookSettingsInput = Partial<
+  Omit<
+    LookSettings,
+    | "bloom"
+    | "auto_exposure"
+    | "dof"
+    | "motion_blur_settings"
+    | "ssao"
+    | "ssr"
+    | "lens"
+    | "shadow"
+  >
+> & {
   bloom?: Partial<BloomSettings>;
+  auto_exposure?: AutoExposureSettings;
+  dof?: DofSettings;
+  motion_blur_settings?: MotionBlurSettings;
+  ssao?: SsaoSettings;
+  ssr?: SsrSettings;
+  lens?: LensSettings;
+  shadow?: ShadowSettings;
 };
 export function defaultLook(): LookSettings {
   return {
@@ -130,7 +443,7 @@ export function defaultLook(): LookSettings {
     lift: { x: 0, y: 0, z: 0 },
     gamma: { x: 1, y: 1, z: 1 },
     gain: { x: 1, y: 1, z: 1 },
-    bloom: { enabled: false, threshold: 0.8, intensity: 0.6, radius: 3 },
+    bloom: { enabled: false, threshold: 0.8, intensity: 0.6, radius: 3, quality: "Medium" },
     vignette: 0,
     fog: null,
     render_profile: "Standard",
@@ -139,6 +452,36 @@ export function defaultLook(): LookSettings {
     culling_distance: 0,
     depth_of_field: 0,
     motion_blur: 0,
+    environment: null,
+    temperature: 0,
+    tint: 0,
+    white_point: 0,
+    highlight_rolloff: 0,
+    auto_exposure: {
+      enabled: false,
+      target_luminance: 0.18,
+      min_exposure: 0.1,
+      max_exposure: 8,
+      locked: false,
+      locked_exposure: 1,
+    },
+    lut: null,
+    dof: {
+      enabled: false,
+      focus_distance: 6,
+      focus_distance_end: null,
+      aperture: 2.8,
+      max_blur: 1,
+      bokeh_blades: 0,
+    },
+    motion_blur_settings: { enabled: false, shutter_angle: 180, samples: 8 },
+    ssao: { enabled: false, radius: 0.6, intensity: 1, samples: 16, bias: 0.025 },
+    ssr: { enabled: false, intensity: 1, max_distance: 8, steps: 24, fallback: "Environment" },
+    lens: { grain_amount: 0, grain_seed: 0, chromatic_aberration: 0, distortion: 0 },
+    shadow: { map_size: 0, pcf_radius: 1, softness: 0, normal_bias: 0, contact_strength: 0 },
+    post_stack: [],
+    debug_view: "None",
+    light_probes: [],
   };
 }
 export function normalizeLook(look?: LookSettingsInput | null): LookSettings {
@@ -152,6 +495,17 @@ export function normalizeLook(look?: LookSettingsInput | null): LookSettings {
     gain: { ...d.gain, ...look.gain },
     bloom: { ...d.bloom, ...look.bloom },
     fog: look.fog ? { ...defaultFog(), ...look.fog } : null,
+    environment: look.environment ?? null,
+    auto_exposure: { ...d.auto_exposure, ...look.auto_exposure },
+    lut: look.lut ?? null,
+    dof: { ...d.dof, ...look.dof },
+    motion_blur_settings: { ...d.motion_blur_settings, ...look.motion_blur_settings },
+    ssao: { ...d.ssao, ...look.ssao },
+    ssr: { ...d.ssr, ...look.ssr },
+    lens: { ...d.lens, ...look.lens },
+    shadow: { ...d.shadow, ...look.shadow },
+    post_stack: look.post_stack ?? [],
+    light_probes: look.light_probes ?? [],
   };
 }
 export interface SceneObject {
@@ -164,6 +518,7 @@ export interface SceneObject {
   kind: "Cube" | "Plane" | "Sphere";
   transform: Transform;
   material: Material;
+  material_instance?: string | null;
 }
 export interface Character {
   uid?: string;
@@ -299,7 +654,16 @@ export interface CameraTrack {
 // with serde defaults may be absent; normalizeLights() fills the
 // rm-core defaults (Color default is 0.8 grey, ambient 0.25).
 
-export interface DirectionalLight {
+export interface LightMixerFields {
+  label?: string;
+  group?: string;
+  muted?: boolean;
+  solo?: boolean;
+  color_temperature_kelvin?: number | null;
+}
+export interface DirectionalLight extends LightMixerFields {
+  uid?: string;
+  id?: string;
   direction: Vec3;
   color?: Color;
   intensity?: number;
@@ -307,19 +671,20 @@ export interface DirectionalLight {
   shadow_bias?: number;
   shadow_extent?: number;
 }
-export interface AmbientLight {
+export interface AmbientLight extends LightMixerFields {
   color?: Color;
   intensity?: number;
 }
-export interface PointLight {
+export interface PointLight extends LightMixerFields {
   uid?: string;
   id?: string;
   position: Vec3;
   color?: Color;
   intensity?: number;
   range?: number;
+  cast_shadow?: boolean;
 }
-export interface SpotLight {
+export interface SpotLight extends LightMixerFields {
   uid?: string;
   id?: string;
   position: Vec3;
@@ -329,8 +694,22 @@ export interface SpotLight {
   range?: number;
   inner_cone_degrees?: number;
   outer_cone_degrees?: number;
+  cast_shadow?: boolean;
 }
-export interface HemisphereLight {
+export interface AreaLight extends LightMixerFields {
+  uid?: string;
+  id?: string;
+  position?: Vec3;
+  direction?: Vec3;
+  width?: number;
+  height?: number;
+  color?: Color;
+  intensity?: number;
+  range?: number;
+  cast_shadow?: boolean;
+}
+export type LightUnits = "Legacy" | "Physical";
+export interface HemisphereLight extends Omit<LightMixerFields, "color_temperature_kelvin"> {
   sky_color?: Color;
   ground_color?: Color;
   intensity?: number;
@@ -342,6 +721,8 @@ export interface LightsInput {
   point?: PointLight[];
   spot?: SpotLight[];
   hemisphere?: HemisphereLight | null;
+  area?: AreaLight[];
+  units?: LightUnits;
 }
 /** Fully-populated lights: the shape setLights edits carry. */
 export interface Lights {
@@ -350,6 +731,8 @@ export interface Lights {
   point: Required<PointLight>[];
   spot: Required<SpotLight>[];
   hemisphere: Required<HemisphereLight> | null;
+  area: Required<AreaLight>[];
+  units: LightUnits;
 }
 export function defaultLightColor(): Color {
   return { r: 0.8, g: 0.8, b: 0.8, a: 1 };
@@ -357,10 +740,29 @@ export function defaultLightColor(): Color {
 export function defaultLights(): Lights {
   return {
     directional: null,
-    ambient: { color: defaultLightColor(), intensity: 0.25 },
+    ambient: {
+      label: "",
+      group: "",
+      muted: false,
+      solo: false,
+      color_temperature_kelvin: null,
+      color: defaultLightColor(),
+      intensity: 0.25,
+    },
     point: [],
     spot: [],
     hemisphere: null,
+    area: [],
+    units: "Legacy",
+  };
+}
+function mixerDefaults(light: LightMixerFields) {
+  return {
+    label: light.label ?? "",
+    group: light.group ?? "",
+    muted: light.muted ?? false,
+    solo: light.solo ?? false,
+    color_temperature_kelvin: light.color_temperature_kelvin ?? null,
   };
 }
 export function normalizeLights(input?: LightsInput | null): Lights {
@@ -369,6 +771,9 @@ export function normalizeLights(input?: LightsInput | null): Lights {
   return {
     directional: input.directional
       ? {
+          ...mixerDefaults(input.directional),
+          uid: input.directional.uid ?? "",
+          id: input.directional.id ?? "",
           direction: input.directional.direction,
           color: input.directional.color ?? defaultLightColor(),
           intensity: input.directional.intensity ?? 1,
@@ -378,18 +783,22 @@ export function normalizeLights(input?: LightsInput | null): Lights {
         }
       : null,
     ambient: {
+      ...mixerDefaults(input.ambient ?? {}),
       color: input.ambient?.color ?? d.ambient.color,
       intensity: input.ambient?.intensity ?? d.ambient.intensity,
     },
     point: (input.point ?? []).map((p) => ({
+      ...mixerDefaults(p),
       uid: p.uid ?? "",
       id: p.id ?? "",
       position: p.position,
       color: p.color ?? defaultLightColor(),
       intensity: p.intensity ?? 1,
       range: p.range ?? 0,
+      cast_shadow: p.cast_shadow ?? false,
     })),
     spot: (input.spot ?? []).map((s) => ({
+      ...mixerDefaults(s),
       uid: s.uid ?? "",
       id: s.id ?? "",
       position: s.position,
@@ -399,14 +808,33 @@ export function normalizeLights(input?: LightsInput | null): Lights {
       range: s.range ?? 0,
       inner_cone_degrees: s.inner_cone_degrees ?? 20,
       outer_cone_degrees: s.outer_cone_degrees ?? 35,
+      cast_shadow: s.cast_shadow ?? false,
     })),
     hemisphere: input.hemisphere
       ? {
+          label: input.hemisphere.label ?? "",
+          group: input.hemisphere.group ?? "",
+          muted: input.hemisphere.muted ?? false,
+          solo: input.hemisphere.solo ?? false,
           sky_color: input.hemisphere.sky_color ?? defaultLightColor(),
           ground_color: input.hemisphere.ground_color ?? defaultLightColor(),
           intensity: input.hemisphere.intensity ?? 0.25,
         }
       : null,
+    area: (input.area ?? []).map((a) => ({
+      ...mixerDefaults(a),
+      uid: a.uid ?? "",
+      id: a.id ?? "",
+      position: a.position ?? { x: 0, y: 0, z: 0 },
+      direction: a.direction ?? { x: 0, y: -1, z: 0 },
+      width: a.width ?? 1,
+      height: a.height ?? 1,
+      color: a.color ?? { r: 1, g: 1, b: 1, a: 1 },
+      intensity: a.intensity ?? 1,
+      range: a.range ?? 0,
+      cast_shadow: a.cast_shadow ?? false,
+    })),
+    units: input.units ?? "Legacy",
   };
 }
 
@@ -616,6 +1044,10 @@ export interface Project {
   active_layers?: string[];
   /** Wave 3 look (single-scene form; multi-scene: per scene). */
   look?: LookSettingsInput;
+  /** Wave 11 project-global material library. */
+  textures?: TextureAsset[];
+  materials?: NamedMaterial[];
+  material_instances?: MaterialInstance[];
 }
 
 export interface ValidationReport {
@@ -734,6 +1166,19 @@ export type Edit =
       double_sided: boolean;
       cast_shadow: boolean;
       receive_shadow: boolean;
+    }
+  | {
+      type: "setObjectMaterialFull";
+      id: string;
+      material: Material;
+      material_instance: string | null;
+    }
+  | { type: "setObjectMaterialInstance"; id: string; material_instance: string | null }
+  | {
+      type: "setMaterialLibrary";
+      textures: TextureAsset[];
+      materials: NamedMaterial[];
+      material_instances: MaterialInstance[];
     }
   | { type: "setLook"; look: LookSettings }
   | { type: "setCharacterTransform"; id: string; transform: Transform; root_motion: boolean }

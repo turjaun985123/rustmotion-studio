@@ -9,6 +9,7 @@
 
 mod script_cmd;
 mod wave10;
+mod wave11;
 mod wave5;
 
 use std::path::{Path, PathBuf};
@@ -460,6 +461,13 @@ enum Command {
     Renderer {
         #[command(subcommand)]
         command: wave10::RendererCommand,
+    },
+    /// Materials, lighting & post (Wave 11): presets, inspect,
+    /// validate, thumbnails, pass outputs, A/B compare,
+    /// LUT/graph/shader validation, Kelvin, metrics.
+    Material {
+        #[command(subcommand)]
+        command: wave11::MaterialCommand,
     },
 }
 
@@ -2171,6 +2179,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
         ),
         Command::Script { command } => script_cmd::cmd_script(command),
         Command::Renderer { command } => wave10::cmd_renderer(command),
+        Command::Material { command } => wave11::cmd_material(command),
         Command::Mcp { args } => {
             let code = rm_mcp::run_stdio_from_args(&args);
             if code == 0 {

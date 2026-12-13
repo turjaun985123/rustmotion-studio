@@ -22,6 +22,15 @@ impl Vertex {
         }
     }
 
+    pub fn with_uv(position: [f32; 3], normal: [f32; 3], uv: [f32; 2]) -> Vertex {
+        Vertex {
+            position,
+            normal,
+            uv,
+            color: [1.0, 1.0, 1.0, 1.0],
+        }
+    }
+
     /// Interleaved little-endian bytes:
     /// position xyz, normal xyz, uv, color rgba (48 bytes).
     pub fn write_bytes(&self, out: &mut Vec<u8>) {
@@ -117,10 +126,13 @@ fn cube() -> Mesh {
     ];
     let mut vertices = Vec::with_capacity(24);
     let mut indices = Vec::with_capacity(36);
+    // Wave 11: real per-face UVs (RM-1254) so texture slots
+    // map 0..1 on every face; legacy white texture unaffected.
+    let face_uvs = [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]];
     for (normal, corners) in faces {
         let base = vertices.len() as u32;
-        for position in corners {
-            vertices.push(Vertex::new(position, normal));
+        for (position, uv) in corners.into_iter().zip(face_uvs) {
+            vertices.push(Vertex::with_uv(position, normal, uv));
         }
         indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
     }
@@ -131,10 +143,10 @@ fn cube() -> Mesh {
 fn plane() -> Mesh {
     let normal = [0.0, 1.0, 0.0];
     let vertices = vec![
-        Vertex::new([-0.5, 0.0, 0.5], normal),
-        Vertex::new([0.5, 0.0, 0.5], normal),
-        Vertex::new([0.5, 0.0, -0.5], normal),
-        Vertex::new([-0.5, 0.0, -0.5], normal),
+        Vertex::with_uv([-0.5, 0.0, 0.5], normal, [0.0, 1.0]),
+        Vertex::with_uv([0.5, 0.0, 0.5], normal, [1.0, 1.0]),
+        Vertex::with_uv([0.5, 0.0, -0.5], normal, [1.0, 0.0]),
+        Vertex::with_uv([-0.5, 0.0, -0.5], normal, [0.0, 0.0]),
     ];
     Mesh {
         vertices,
@@ -153,9 +165,13 @@ fn sphere(longitude_segments: u32, latitude_segments: u32) -> Mesh {
             let phi = 2.0 * std::f32::consts::TAU * lon as f32 / longitude_segments as f32;
             let (sin_phi, cos_phi) = phi.sin_cos();
             let normal = [sin_theta * cos_phi, cos_theta, sin_theta * sin_phi];
-            vertices.push(Vertex::new(
+            vertices.push(Vertex::with_uv(
                 [normal[0] * 0.5, normal[1] * 0.5, normal[2] * 0.5],
                 normal,
+                [
+                    lon as f32 / longitude_segments as f32,
+                    lat as f32 / latitude_segments as f32,
+                ],
             ));
         }
     }

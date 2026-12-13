@@ -1375,16 +1375,8 @@ fn check_color(color: Color, what: &str) -> WorldResult<()> {
 
 fn check_material(material: &Material, what: &str) -> WorldResult<()> {
     check_color(material.base_color, what)?;
-    if !(0.0..=1.0).contains(&material.metallic)
-        || !(0.0..=1.0).contains(&material.roughness)
-        || !(0.0..=1.0).contains(&material.alpha_cutoff)
-    {
-        return Err(werr(
-            "world_invalid_value",
-            format!("{what} material metallic/roughness/alpha_cutoff must be in [0, 1]"),
-        ));
-    }
-    Ok(())
+    crate::materials::validate_material(material, what)
+        .map_err(|e| werr("world_invalid_value", e.to_string()))
 }
 
 fn check_asset(path: &str, what: &str) -> WorldResult<()> {

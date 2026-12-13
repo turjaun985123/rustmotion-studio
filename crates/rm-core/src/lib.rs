@@ -7,9 +7,21 @@
 #![forbid(unsafe_code)]
 
 pub mod governance;
+pub mod materials;
 pub mod render_graph;
 pub mod world;
 
+pub use materials::{
+    AlphaSemantics, AreaLight, AutoExposureSettings, BloomQuality, CompiledGraph, CubeLut,
+    DebugView, DofSettings, EnvironmentPreset, EnvironmentSettings, FilterMode, FrameComparison,
+    Grading, GraphNode, GraphNodeKind, IrInstruction, LensSettings, LightMixerEntry, LightProbe,
+    LightUnitKind, LightUnits, LightingPreset, LutSettings, MaterialError, MaterialGraph,
+    MaterialInstance, MaterialOverrides, MaterialPreset, MaterialResult, MaterialTextures,
+    MotionBlurSettings, NamedMaterial, PostEffectKind, PostStackEntry, SamplerSettings,
+    ShaderDiagnostic, ShaderVariantCache, ShaderVariantKey, ShadowSettings, SsaoSettings,
+    SsrFallback, SsrSettings, TextureAsset, TextureColorSpace, TextureSlotKind, UvTransform, Vec2,
+    WrapMode, MATERIAL_SCHEMA_VERSION,
+};
 pub use world::{
     Aabb, BoundingSphere, ColliderKind, DebugVisualization, EvaluatedNode, InstanceData, LightKind,
     LodLevel, Mat4, NodeComponent, NodeKind, NodeQuery, NodeSource, PhysicsBodyKind, PickHit,
@@ -256,6 +268,19 @@ impl Default for Camera {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DirectionalLight {
+    #[serde(default, skip_serializing_if = "uid_is_empty")]
+    pub uid: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
+    /// Light-mixer label/group/solo/mute (Wave 11, RM-1279).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub group: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub muted: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub solo: bool,
     /// Direction *toward* the light from the scene.
     pub direction: Vec3,
     #[serde(default)]
@@ -277,6 +302,29 @@ pub struct DirectionalLight {
         skip_serializing_if = "is_default_shadow_extent"
     )]
     pub shadow_extent: f32,
+    /// Color temperature (Wave 11, RM-1273): when set, the
+    /// renderer multiplies `color` by the Kelvin RGB.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_temperature_kelvin: Option<f32>,
+}
+impl Default for DirectionalLight {
+    fn default() -> Self {
+        DirectionalLight {
+            uid: String::new(),
+            id: String::new(),
+            label: String::new(),
+            group: String::new(),
+            muted: false,
+            solo: false,
+            direction: Vec3::new(0.5, 1.0, 0.3),
+            color: Color::new(1.0, 1.0, 1.0, 1.0),
+            intensity: 1.0,
+            cast_shadow: false,
+            shadow_bias: default_shadow_bias(),
+            shadow_extent: default_shadow_extent(),
+            color_temperature_kelvin: None,
+        }
+    }
 }
 fn is_false(v: &bool) -> bool {
     !*v
@@ -303,6 +351,14 @@ pub struct PointLight {
     pub uid: String,
     #[serde(default)]
     pub id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub group: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub muted: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub solo: bool,
     pub position: Vec3,
     #[serde(default)]
     pub color: Color,
@@ -310,6 +366,30 @@ pub struct PointLight {
     pub intensity: f32,
     #[serde(default)]
     pub range: f32,
+    /// Shadow flag (Wave 11): point shadow maps are not
+    /// supported; setting this is a typed validation error.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub cast_shadow: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_temperature_kelvin: Option<f32>,
+}
+impl Default for PointLight {
+    fn default() -> Self {
+        PointLight {
+            uid: String::new(),
+            id: String::new(),
+            label: String::new(),
+            group: String::new(),
+            muted: false,
+            solo: false,
+            position: Vec3::ZERO,
+            color: Color::new(1.0, 1.0, 1.0, 1.0),
+            intensity: 1.0,
+            range: 0.0,
+            cast_shadow: false,
+            color_temperature_kelvin: None,
+        }
+    }
 }
 
 /// Wave 3 spot light: cone around `direction` (direction the
@@ -320,6 +400,14 @@ pub struct SpotLight {
     pub uid: String,
     #[serde(default)]
     pub id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub group: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub muted: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub solo: bool,
     pub position: Vec3,
     pub direction: Vec3,
     #[serde(default)]
@@ -332,6 +420,31 @@ pub struct SpotLight {
     pub inner_cone_degrees: f32,
     #[serde(default = "default_outer_cone")]
     pub outer_cone_degrees: f32,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub cast_shadow: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_temperature_kelvin: Option<f32>,
+}
+impl Default for SpotLight {
+    fn default() -> Self {
+        SpotLight {
+            uid: String::new(),
+            id: String::new(),
+            label: String::new(),
+            group: String::new(),
+            muted: false,
+            solo: false,
+            position: Vec3::ZERO,
+            direction: Vec3::new(0.0, -1.0, 0.0),
+            color: Color::new(1.0, 1.0, 1.0, 1.0),
+            intensity: 1.0,
+            range: 0.0,
+            inner_cone_degrees: default_inner_cone(),
+            outer_cone_degrees: default_outer_cone(),
+            cast_shadow: false,
+            color_temperature_kelvin: None,
+        }
+    }
 }
 fn default_inner_cone() -> f32 {
     20.0
@@ -344,6 +457,14 @@ fn default_outer_cone() -> f32 {
 /// color from below, blended by the surface normal.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HemisphereLight {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub group: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub muted: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub solo: bool,
     #[serde(default)]
     pub sky_color: Color,
     #[serde(default)]
@@ -351,13 +472,36 @@ pub struct HemisphereLight {
     #[serde(default = "default_ambient_intensity")]
     pub intensity: f32,
 }
+impl Default for HemisphereLight {
+    fn default() -> Self {
+        HemisphereLight {
+            label: String::new(),
+            group: String::new(),
+            muted: false,
+            solo: false,
+            sky_color: Color::default(),
+            ground_color: Color::default(),
+            intensity: default_ambient_intensity(),
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AmbientLight {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub group: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub muted: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub solo: bool,
     #[serde(default)]
     pub color: Color,
     #[serde(default = "default_ambient_intensity")]
     pub intensity: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_temperature_kelvin: Option<f32>,
 }
 
 fn default_ambient_intensity() -> f32 {
@@ -367,8 +511,13 @@ fn default_ambient_intensity() -> f32 {
 impl Default for AmbientLight {
     fn default() -> Self {
         Self {
+            label: String::new(),
+            group: String::new(),
+            muted: false,
+            solo: false,
             color: Color::default(),
             intensity: default_ambient_intensity(),
+            color_temperature_kelvin: None,
         }
     }
 }
@@ -385,6 +534,16 @@ pub struct Lights {
     pub spot: Vec<SpotLight>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hemisphere: Option<HemisphereLight>,
+    /// Rectangular area lights (Wave 11, RM-1272).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub area: Vec<AreaLight>,
+    /// Intensity units (Wave 11, RM-1271): legacy default keeps
+    /// existing projects byte-identical.
+    #[serde(default, skip_serializing_if = "is_legacy_units")]
+    pub units: LightUnits,
+}
+fn is_legacy_units(u: &LightUnits) -> bool {
+    *u == LightUnits::Legacy
 }
 
 /// Primitive geometry kinds in the data model. Cube, plane, and
@@ -431,11 +590,18 @@ pub enum MaterialAlphaMode {
     Blend,
 }
 
-/// Versioned material schema (RM-0201): legacy diffuse by
-/// default; metallic/roughness/emissive feed the PBR path when
-/// the project look enables it.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+/// Versioned material schema (RM-0201, Wave 11 RM-1251):
+/// schema v1 = Wave 3 metallic-roughness; v2 adds
+/// clearcoat/sheen/anisotropy/transmission/subsurface/
+/// iridescence, texture slots and the material graph. Every
+/// v2 field defaults to the v1 behavior, so older files parse
+/// and render unchanged. Shared by native, web, editor and
+/// RMScript (same serde shape everywhere).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Material {
+    /// Material schema version (1 = legacy, 2 = Wave 11).
+    #[serde(default = "one_u32_schema", skip_serializing_if = "is_one_u32_schema")]
+    pub schema_version: u32,
     #[serde(default)]
     pub base_color: Color,
     #[serde(default, skip_serializing_if = "is_zero_f32")]
@@ -447,6 +613,8 @@ pub struct Material {
     pub roughness: f32,
     #[serde(default = "black_color", skip_serializing_if = "is_black")]
     pub emissive: Color,
+    #[serde(default = "one", skip_serializing_if = "is_one_f32")]
+    pub emissive_intensity: f32,
     #[serde(default, skip_serializing_if = "is_opaque")]
     pub alpha_mode: MaterialAlphaMode,
     #[serde(
@@ -466,6 +634,78 @@ pub struct Material {
     /// docs/RENDERING.md transparency rules.
     #[serde(default, skip_serializing_if = "is_false")]
     pub premultiplied: bool,
+    /// Clearcoat layer (Wave 11, RM-1260): strength + roughness
+    /// of a second GGX lobe over the base.
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub clearcoat: f32,
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub clearcoat_roughness: f32,
+    /// Sheen (RM-1261): retroreflective fabric lobe.
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub sheen: f32,
+    #[serde(default = "white_color", skip_serializing_if = "is_white")]
+    pub sheen_color: Color,
+    /// Anisotropy (RM-1262): directional highlight stretch,
+    /// rotation in degrees in tangent space.
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub anisotropy: f32,
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub anisotropy_rotation: f32,
+    /// Transmission/refraction (RM-1263): glass. Requires PBR;
+    /// metallic must be 0 (typed validation).
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub transmission: f32,
+    #[serde(default = "default_ior", skip_serializing_if = "is_default_ior")]
+    pub ior: f32,
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub thickness: f32,
+    #[serde(default = "white_color", skip_serializing_if = "is_white")]
+    pub attenuation_color: Color,
+    /// Subsurface/translucency approximation (RM-1264):
+    /// wrap lighting + back-scatter tint.
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub subsurface: f32,
+    #[serde(default = "white_color", skip_serializing_if = "is_white")]
+    pub subsurface_color: Color,
+    /// Iridescence/thin-film (RM-1265): view-angle hue shift,
+    /// deterministic (no sampling noise).
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub iridescence: f32,
+    /// Normal-map strength (RM-1258).
+    #[serde(default = "one", skip_serializing_if = "is_one_f32")]
+    pub normal_scale: f32,
+    /// Occlusion-map strength (RM-1259).
+    #[serde(default = "one", skip_serializing_if = "is_one_f32")]
+    pub ao_strength: f32,
+    /// Texture slot references into the project texture
+    /// registry (RM-1254).
+    #[serde(default, skip_serializing_if = "MaterialTextures::is_empty")]
+    pub textures: MaterialTextures,
+    /// Node material graph (RM-1268); constant graphs evaluate
+    /// to parameters, texture graphs compile to IR/WGSL.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graph: Option<Box<MaterialGraph>>,
+}
+fn one_u32_schema() -> u32 {
+    1
+}
+fn is_one_u32_schema(v: &u32) -> bool {
+    *v == 1
+}
+fn is_one_f32(v: &f32) -> bool {
+    *v == 1.0
+}
+fn white_color() -> Color {
+    Color::new(1.0, 1.0, 1.0, 1.0)
+}
+fn is_white(c: &Color) -> bool {
+    c.r == 1.0 && c.g == 1.0 && c.b == 1.0
+}
+fn default_ior() -> f32 {
+    1.5
+}
+fn is_default_ior(v: &f32) -> bool {
+    *v == default_ior()
 }
 fn is_zero_f32(v: &f32) -> bool {
     *v == 0.0
@@ -497,17 +737,50 @@ fn is_true(v: &bool) -> bool {
 impl Default for Material {
     fn default() -> Self {
         Material {
+            schema_version: 1,
             base_color: Color::default(),
             metallic: 0.0,
             roughness: default_roughness(),
             emissive: black_color(),
+            emissive_intensity: 1.0,
             alpha_mode: MaterialAlphaMode::Opaque,
             alpha_cutoff: default_alpha_cutoff(),
             double_sided: false,
             cast_shadow: true,
             receive_shadow: true,
             premultiplied: false,
+            clearcoat: 0.0,
+            clearcoat_roughness: 0.0,
+            sheen: 0.0,
+            sheen_color: white_color(),
+            anisotropy: 0.0,
+            anisotropy_rotation: 0.0,
+            transmission: 0.0,
+            ior: default_ior(),
+            thickness: 0.0,
+            attenuation_color: white_color(),
+            subsurface: 0.0,
+            subsurface_color: white_color(),
+            iridescence: 0.0,
+            normal_scale: 1.0,
+            ao_strength: 1.0,
+            textures: MaterialTextures::default(),
+            graph: None,
         }
+    }
+}
+impl Material {
+    /// True when any Wave 11 shading feature is active (forces
+    /// the advanced/PBR path; legacy materials stay legacy).
+    pub fn advanced_features(&self) -> bool {
+        self.clearcoat > 0.0
+            || self.sheen > 0.0
+            || self.anisotropy > 0.0
+            || self.transmission > 0.0
+            || self.subsurface > 0.0
+            || self.iridescence > 0.0
+            || !self.textures.is_empty()
+            || self.graph.is_some()
     }
 }
 
@@ -643,6 +916,13 @@ pub struct BloomSettings {
     /// Blur radius in half-resolution texels (1..=8).
     #[serde(default = "default_bloom_radius")]
     pub radius: f32,
+    /// Quality tier (Wave 11, RM-1284): blur iterations and
+    /// downsample divisor. Medium = Wave 3 chain.
+    #[serde(default, skip_serializing_if = "is_medium_bloom")]
+    pub quality: BloomQuality,
+}
+fn is_medium_bloom(q: &BloomQuality) -> bool {
+    *q == BloomQuality::Medium
 }
 fn default_bloom_threshold() -> f32 {
     0.8
@@ -660,6 +940,7 @@ impl Default for BloomSettings {
             threshold: default_bloom_threshold(),
             intensity: default_bloom_intensity(),
             radius: default_bloom_radius(),
+            quality: BloomQuality::Medium,
         }
     }
 }
@@ -668,7 +949,7 @@ impl Default for BloomSettings {
 /// exposure, lift/gamma/gain + saturation/contrast grading,
 /// bloom, vignette, fog, render profile. Defaults reproduce
 /// the pre-Wave-3 legacy image exactly.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LookSettings {
     #[serde(default, skip_serializing_if = "is_false")]
     pub pbr_enabled: bool,
@@ -714,6 +995,62 @@ pub struct LookSettings {
     /// node; directional approximation, see docs).
     #[serde(default, skip_serializing_if = "is_zero_f32")]
     pub motion_blur: f32,
+    /// Wave 11 image-based lighting (RM-1274): procedural
+    /// preset or equirect map, rotation/intensity controls.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub environment: Option<EnvironmentSettings>,
+    /// Wave 11 grading temperature -1..=1 (RM-1282).
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub temperature: f32,
+    /// Wave 11 grading tint -1..=1 (RM-1282).
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub tint: f32,
+    /// Wave 11 tone-mapping white point (RM-1281);
+    /// 0 = operator default (legacy curves).
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub white_point: f32,
+    /// Wave 11 highlight rolloff 0..=2 (RM-1281).
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub highlight_rolloff: f32,
+    /// Wave 11 auto-exposure with lock (RM-1280).
+    #[serde(default)]
+    pub auto_exposure: AutoExposureSettings,
+    /// Wave 11 LUT import (RM-1283).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lut: Option<LutSettings>,
+    /// Wave 11 depth-based depth of field (RM-1285). When
+    /// enabled it supersedes the legacy `depth_of_field` mix.
+    #[serde(default)]
+    pub dof: DofSettings,
+    /// Wave 11 velocity motion blur (RM-1286). When enabled it
+    /// supersedes the legacy `motion_blur` smear.
+    #[serde(default)]
+    pub motion_blur_settings: MotionBlurSettings,
+    /// Wave 11 SSAO (RM-1287).
+    #[serde(default)]
+    pub ssao: SsaoSettings,
+    /// Wave 11 SSR (RM-1288).
+    #[serde(default)]
+    pub ssr: SsrSettings,
+    /// Wave 11 lens effects (RM-1289).
+    #[serde(default)]
+    pub lens: LensSettings,
+    /// Wave 11 shadow quality controls (RM-1276/RM-1278).
+    #[serde(default)]
+    pub shadow: ShadowSettings,
+    /// Wave 11 compositor stack (RM-1290); empty = canonical.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub post_stack: Vec<PostStackEntry>,
+    /// Wave 11 debug view (RM-1295).
+    #[serde(default, skip_serializing_if = "is_no_debug_view")]
+    pub debug_view: DebugView,
+    /// Wave 11 baked light probes (RM-1275); first probe's SH
+    /// is used when no environment is set.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub light_probes: Vec<LightProbe>,
+}
+fn is_no_debug_view(v: &DebugView) -> bool {
+    *v == DebugView::None
 }
 fn is_zero_u32(v: &u32) -> bool {
     *v == 0
@@ -747,6 +1084,22 @@ impl Default for LookSettings {
             culling_distance: 0.0,
             depth_of_field: 0.0,
             motion_blur: 0.0,
+            environment: None,
+            temperature: 0.0,
+            tint: 0.0,
+            white_point: 0.0,
+            highlight_rolloff: 0.0,
+            auto_exposure: AutoExposureSettings::default(),
+            lut: None,
+            dof: DofSettings::default(),
+            motion_blur_settings: MotionBlurSettings::default(),
+            ssao: SsaoSettings::default(),
+            ssr: SsrSettings::default(),
+            lens: LensSettings::default(),
+            shadow: ShadowSettings::default(),
+            post_stack: Vec::new(),
+            debug_view: DebugView::None,
+            light_probes: Vec::new(),
         }
     }
 }
@@ -774,6 +1127,23 @@ impl LookSettings {
             || self.culling_distance > 0.0
             || self.depth_of_field > 0.0
             || self.motion_blur > 0.0
+            || self.environment.is_some()
+            || self.temperature != 0.0
+            || self.tint != 0.0
+            || self.white_point != 0.0
+            || self.highlight_rolloff != 0.0
+            || self.auto_exposure.enabled
+            || self.lut.is_some()
+            || self.dof.enabled
+            || self.motion_blur_settings.enabled
+            || self.ssao.enabled
+            || self.ssr.enabled
+            || !self.lens.is_identity()
+            || self.shadow.contact_strength > 0.0
+            || self.debug_view != DebugView::None
+            || !self.light_probes.is_empty()
+            || !lights.area.is_empty()
+            || lights.units != LightUnits::Legacy
     }
 
     /// Effective MSAA samples before limit-aware fallback:
@@ -806,6 +1176,10 @@ pub struct SceneObject {
     pub transform: Transform,
     #[serde(default)]
     pub material: Material,
+    /// Material instance reference (Wave 11, RM-1253): when
+    /// set, the resolved instance material replaces `material`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material_instance: Option<String>,
 }
 
 /// Object property an animation track drives.
@@ -1793,6 +2167,16 @@ pub struct Project {
     /// Timeline regions (Wave 4), project-global like markers.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub regions: Vec<Region>,
+    /// Texture asset registry (Wave 11, RM-1254),
+    /// project-global; materials reference entries by id.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub textures: Vec<TextureAsset>,
+    /// Named material library (Wave 11, RM-1253).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub materials: Vec<NamedMaterial>,
+    /// Material instances (Wave 11, RM-1253).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub material_instances: Vec<MaterialInstance>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -2258,6 +2642,81 @@ impl Project {
             }
         }
 
+        // Wave 11: texture registry, material library/instances,
+        // look+lights combination validation (typed errors).
+        {
+            let mut texture_ids = HashSet::new();
+            for texture in &self.textures {
+                if !texture_ids.insert(texture.id.as_str()) {
+                    return bad(format!("duplicate texture id '{}'", texture.id));
+                }
+                texture
+                    .validate()
+                    .map_err(|e| ProjectError::Validation(e.to_string()))?;
+            }
+            let mut material_ids = HashSet::new();
+            for named in &self.materials {
+                if named.id.trim().is_empty() || !material_ids.insert(named.id.as_str()) {
+                    return bad(format!("duplicate or empty material id '{}'", named.id));
+                }
+                materials::validate_material(&named.material, &format!("material '{}'", named.id))
+                    .map_err(|e| ProjectError::Validation(e.to_string()))?;
+                materials::validate_material_textures(
+                    &named.material,
+                    &self.textures,
+                    &format!("material '{}'", named.id),
+                )
+                .map_err(|e| ProjectError::Validation(e.to_string()))?;
+            }
+            let mut instance_ids = HashSet::new();
+            for instance in &self.material_instances {
+                if instance.id.trim().is_empty() || !instance_ids.insert(instance.id.as_str()) {
+                    return bad(format!(
+                        "duplicate or empty material instance id '{}'",
+                        instance.id
+                    ));
+                }
+                let resolved = instance
+                    .resolve(&self.materials)
+                    .map_err(|e| ProjectError::Validation(e.to_string()))?;
+                materials::validate_material_textures(
+                    &resolved,
+                    &self.textures,
+                    &format!("material instance '{}'", instance.id),
+                )
+                .map_err(|e| ProjectError::Validation(e.to_string()))?;
+            }
+            for light in &self.lights.area {
+                if !light.position.is_finite()
+                    || !light.direction.is_finite()
+                    || (light.direction.x == 0.0
+                        && light.direction.y == 0.0
+                        && light.direction.z == 0.0)
+                    || !light.color.is_valid()
+                    || !light.intensity.is_finite()
+                    || light.intensity < 0.0
+                    || !light.range.is_finite()
+                    || light.range < 0.0
+                {
+                    return bad(format!(
+                        "area light '{}' invalid (position/direction/color/intensity/range)",
+                        light.id
+                    ));
+                }
+            }
+            let any_transmission = self.objects.iter().any(|o| o.material.transmission > 0.0)
+                || self.materials.iter().any(|m| m.material.transmission > 0.0);
+            let any_iridescence = self.objects.iter().any(|o| o.material.iridescence > 0.0)
+                || self.materials.iter().any(|m| m.material.iridescence > 0.0);
+            materials::validate_look_and_lights(
+                look,
+                &self.lights,
+                any_transmission,
+                any_iridescence,
+            )
+            .map_err(|e| ProjectError::Validation(e.to_string()))?;
+        }
+
         let mut ids = HashSet::new();
         for object in &self.objects {
             if object.id.trim().is_empty() {
@@ -2283,18 +2742,23 @@ impl Project {
                     object.id
                 ));
             }
-            let m = &object.material;
-            if !(0.0..=1.0).contains(&m.metallic)
-                || !(0.0..=1.0).contains(&m.roughness)
-                || !(0.0..=1.0).contains(&m.alpha_cutoff)
-                || ![m.emissive.r, m.emissive.g, m.emissive.b]
-                    .iter()
-                    .all(|c| c.is_finite() && *c >= 0.0)
-            {
-                return bad(format!(
-                    "object '{}' material metallic/roughness/alpha_cutoff must be in [0, 1] and emissive valid",
-                    object.id
-                ));
+            materials::validate_material(&object.material, &format!("object '{}'", object.id))
+                .map_err(|e| ProjectError::Validation(e.to_string()))?;
+            materials::validate_material_textures(
+                &object.material,
+                &self.textures,
+                &format!("object '{}'", object.id),
+            )
+            .map_err(|e| ProjectError::Validation(e.to_string()))?;
+            if let Some(instance_id) = &object.material_instance {
+                materials::resolve_material(
+                    &object.material,
+                    Some(instance_id),
+                    &self.materials,
+                    &self.material_instances,
+                    &format!("object '{}'", object.id),
+                )
+                .map_err(|e| ProjectError::Validation(e.to_string()))?;
             }
         }
 
@@ -3042,13 +3506,16 @@ impl Project {
             scenes: Vec::new(),
             sequence_transitions: Vec::new(),
             assets: self.assets.clone(),
-            look: scene.look,
+            look: scene.look.clone(),
             // Markers/regions are project-global (sequence
             // frames); the materialized view carries them so
             // preview/chapter code sees them. They are validated
             // only at the top level (see validate()).
             markers: self.markers.clone(),
             regions: self.regions.clone(),
+            textures: self.textures.clone(),
+            materials: self.materials.clone(),
+            material_instances: self.material_instances.clone(),
         }
     }
 
@@ -3516,6 +3983,27 @@ impl Project {
                 }
             }
         }
+        // Wave 11: texture registry, environment map and LUT
+        // files are referenced assets too.
+        for texture in &self.textures {
+            out.push(canonical_asset_path(&texture.path));
+        }
+        let mut look_assets = |look: &LookSettings, out: &mut Vec<String>| {
+            if let Some(path) = look
+                .environment
+                .as_ref()
+                .and_then(|env| env.map_path.as_ref())
+            {
+                out.push(canonical_asset_path(path));
+            }
+            if let Some(lut) = &look.lut {
+                out.push(canonical_asset_path(&lut.path));
+            }
+        };
+        look_assets(&self.look, &mut out);
+        for scene in &self.scenes {
+            look_assets(&scene.look, &mut out);
+        }
         if let Some(font) = self
             .subtitle_style
             .as_ref()
@@ -3591,7 +4079,7 @@ impl Project {
                 groups: std::mem::take(&mut project.groups),
                 nodes: std::mem::take(&mut project.nodes),
                 active_layers: std::mem::take(&mut project.active_layers),
-                look: project.look,
+                look: project.look.clone(),
             };
             project.scenes = vec![scene];
         }
@@ -3794,7 +4282,9 @@ impl Project {
     pub fn effective_lights(&self, frame: u64) -> Lights {
         let mut lights = self.lights.clone();
         if self.nodes.is_empty() {
-            return lights;
+            // Wave 11 light mixer solo/mute (RM-1279); identity
+            // when nothing is muted/soloed.
+            return materials::apply_light_mixer(&lights);
         }
         let evaluation = self.node_evaluation(frame);
         for entry in &evaluation.nodes {
@@ -3807,7 +4297,7 @@ impl Project {
                 inner_cone_degrees: inner_cone_deg,
                 outer_cone_degrees: outer_cone_deg,
                 cast_shadow,
-                ..
+                area_size,
             } = &entry.kind
             else {
                 continue;
@@ -3818,9 +4308,7 @@ impl Project {
             let position = entry.world_transform.position;
             let travel = rotate_euler_deg(*direction, entry.world_transform.rotation_euler_deg);
             match light {
-                LightKind::Point | LightKind::Area => {
-                    // Area lights approximate as points until the
-                    // renderer grows area support (RM-1169 partial).
+                LightKind::Point => {
                     lights.point.push(PointLight {
                         uid: entry.uid.clone(),
                         id: entry.name.clone(),
@@ -3828,6 +4316,23 @@ impl Project {
                         color: *color,
                         intensity: *intensity,
                         range: *range,
+                        ..Default::default()
+                    });
+                }
+                LightKind::Area => {
+                    // Wave 11: real rectangular area light
+                    // (RM-1272), extent from the node payload.
+                    lights.area.push(AreaLight {
+                        uid: entry.uid.clone(),
+                        id: entry.name.clone(),
+                        position,
+                        direction: travel,
+                        width: if area_size.x > 0.0 { area_size.x } else { 1.0 },
+                        height: if area_size.y > 0.0 { area_size.y } else { 1.0 },
+                        color: *color,
+                        intensity: *intensity,
+                        range: *range,
+                        ..Default::default()
                     });
                 }
                 LightKind::Spot => {
@@ -3841,6 +4346,7 @@ impl Project {
                         range: *range,
                         inner_cone_degrees: *inner_cone_deg,
                         outer_cone_degrees: *outer_cone_deg,
+                        ..Default::default()
                     });
                 }
                 LightKind::Ambient => {
@@ -3862,12 +4368,13 @@ impl Project {
                             cast_shadow: *cast_shadow,
                             shadow_bias: default_shadow_bias(),
                             shadow_extent: default_shadow_extent(),
+                            ..Default::default()
                         });
                     }
                 }
             }
         }
-        lights
+        materials::apply_light_mixer(&lights)
     }
 
     /// Camera at an exact frame: static camera with the camera

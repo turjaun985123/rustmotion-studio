@@ -1,0 +1,393 @@
+// RustMotion Studio Wave 11 example: material studio.
+//
+// Material schema v2 preset spheres (metal, brushed metal,
+// skin, fabric, plastic, ceramic, car paint), glass
+// transmission, clearcoat, sheen, anisotropy, iridescence,
+// texture slots (base/normal/metallic-roughness/AO/emissive
+// with UV tiling + sampler controls), a material instance,
+// area-light softbox + PCSS directional shadows, IBL from a
+// loaded equirect environment map, depth-of-field focus pull
+// over the shot, SSAO, bloom quality tier, grading + .cube
+// LUT, seeded grain, and a Bangla subtitle line.
+//
+// Assets are deterministic: regenerate with
+//   python3 generate_assets.py
+// Render/export with:
+//   rustmotion export projects/examples/material-studio \
+//     --output output/material-studio.mp4
+//   rustmotion material passes projects/examples/material-studio \
+//     --output-dir output/material-studio-passes
+(
+    format_version: 4,
+    name: "material-studio",
+    width: 960,
+    height: 540,
+    fps: 30,
+    duration_frames: 90,
+    background: (r: 0.015, g: 0.02, b: 0.035, a: 1.0),
+    camera: (
+        position: (x: 0.0, y: 1.7, z: 8.4),
+        look_at: (x: 0.0, y: 0.65, z: -0.6),
+        fov_degrees: 40.0,
+        near: 0.1,
+        far: 80.0,
+    ),
+    lights: (
+        directional: Some((
+            id: "key",
+            label: "Key light",
+            group: "studio",
+            direction: (x: -0.55, y: 1.0, z: 0.4),
+            color: (r: 1.0, g: 0.96, b: 0.9, a: 1.0),
+            intensity: 2.4,
+            cast_shadow: true,
+            shadow_bias: 0.0006,
+            shadow_extent: 8.0,
+            color_temperature_kelvin: Some(5200.0),
+        )),
+        ambient: (
+            color: (r: 0.5, g: 0.58, b: 0.75, a: 1.0),
+            intensity: 0.14,
+        ),
+        point: [
+            (
+                id: "warm-accent",
+                label: "Warm accent",
+                group: "accents",
+                position: (x: -4.2, y: 1.4, z: 2.2),
+                color: (r: 1.0, g: 0.6, b: 0.3, a: 1.0),
+                intensity: 10.0,
+                range: 14.0,
+                color_temperature_kelvin: Some(3000.0),
+            ),
+        ],
+        spot: [],
+        hemisphere: Some((
+            sky_color: (r: 0.32, g: 0.44, b: 0.7, a: 1.0),
+            ground_color: (r: 0.14, g: 0.11, b: 0.08, a: 1.0),
+            intensity: 0.3,
+        )),
+        area: [
+            (
+                id: "softbox",
+                label: "Softbox",
+                group: "studio",
+                position: (x: 3.6, y: 3.4, z: 3.2),
+                direction: (x: -0.55, y: -0.62, z: -0.55),
+                width: 4.0,
+                height: 2.4,
+                color: (r: 1.0, g: 0.98, b: 0.94, a: 1.0),
+                intensity: 16.0,
+                range: 0.0,
+                color_temperature_kelvin: Some(5600.0),
+            ),
+        ],
+        units: Legacy,
+    ),
+    look: (
+        pbr_enabled: true,
+        tone_mapping: Aces,
+        exposure: 1.12,
+        saturation: 1.08,
+        contrast: 1.04,
+        bloom: (enabled: true, threshold: 0.72, intensity: 0.55, radius: 3.0, quality: High),
+        vignette: 0.22,
+        render_profile: Standard,
+        shadow_cascades: 2,
+        environment: Some((
+            preset: Studio,
+            map_path: Some("assets/studio-env.png"),
+            intensity: 1.15,
+            rotation_degrees: 24.0,
+            show_background: true,
+            irradiance_strength: 1.0,
+        )),
+        temperature: 0.08,
+        tint: 0.02,
+        white_point: 0.0,
+        highlight_rolloff: 0.35,
+        lut: Some((path: "assets/warm.cube", intensity: 0.55)),
+        dof: (
+            enabled: true,
+            focus_distance: 6.4,
+            focus_distance_end: Some(9.2),
+            aperture: 2.0,
+            max_blur: 0.85,
+            bokeh_blades: 6,
+        ),
+        ssao: (enabled: true, radius: 0.55, intensity: 0.85, samples: 16, bias: 0.025),
+        lens: (grain_amount: 0.05, grain_seed: 11, chromatic_aberration: 0.12, distortion: 0.0),
+        shadow: (map_size: 2048, pcf_radius: 2, softness: 1.6, normal_bias: 0.03, contact_strength: 0.35),
+    ),
+    textures: [
+        (
+            id: "checker-base",
+            path: "assets/checker-base.png",
+            color_space: Srgb,
+            alpha: Opaque,
+            sampler: (wrap_u: Repeat, wrap_v: Repeat, anisotropy: 8),
+            uv: (offset: (x: 0.0, y: 0.0), tiling: (x: 6.0, y: 6.0), rotation_degrees: 0.0, channel: 0),
+        ),
+        (
+            id: "checker-normal",
+            path: "assets/checker-normal.png",
+            color_space: Linear,
+            alpha: Opaque,
+            sampler: (wrap_u: Repeat, wrap_v: Repeat, anisotropy: 8),
+            uv: (offset: (x: 0.0, y: 0.0), tiling: (x: 6.0, y: 6.0), rotation_degrees: 0.0, channel: 0),
+        ),
+        (
+            id: "checker-mr",
+            path: "assets/checker-mr.png",
+            color_space: Data,
+            alpha: Opaque,
+            sampler: (wrap_u: Repeat, wrap_v: Repeat),
+            uv: (offset: (x: 0.0, y: 0.0), tiling: (x: 6.0, y: 6.0), rotation_degrees: 0.0, channel: 0),
+        ),
+        (
+            id: "checker-ao",
+            path: "assets/checker-ao.png",
+            color_space: Linear,
+            alpha: Opaque,
+            sampler: (wrap_u: Repeat, wrap_v: Repeat),
+            uv: (offset: (x: 0.0, y: 0.0), tiling: (x: 6.0, y: 6.0), rotation_degrees: 0.0, channel: 0),
+        ),
+        (
+            id: "grid-emissive",
+            path: "assets/grid-emissive.png",
+            color_space: Srgb,
+            alpha: Opaque,
+            sampler: (wrap_u: Repeat, wrap_v: Repeat),
+            uv: (offset: (x: 0.0, y: 0.0), tiling: (x: 3.0, y: 3.0), rotation_degrees: 0.0, channel: 0),
+        ),
+    ],
+    materials: [
+        (
+            id: "studio-floor",
+            material: (
+                schema_version: 2,
+                base_color: (r: 1.0, g: 1.0, b: 1.0, a: 1.0),
+                metallic: 0.0,
+                roughness: 1.0,
+                normal_scale: 0.85,
+                ao_strength: 0.9,
+                textures: (
+                    base_color: Some("checker-base"),
+                    metallic_roughness: Some("checker-mr"),
+                    normal: Some("checker-normal"),
+                    occlusion: Some("checker-ao"),
+                ),
+            ),
+        ),
+    ],
+    material_instances: [
+        (
+            id: "hero-metal",
+            base: "preset:metal",
+            overrides: (roughness: Some(0.14)),
+        ),
+    ],
+    objects: [
+        (
+            id: "ground",
+            kind: Plane,
+            transform: (
+                position: (x: 0.0, y: 0.0, z: 0.0),
+                scale: (x: 26.0, y: 1.0, z: 26.0),
+            ),
+            material: (
+                schema_version: 2,
+                base_color: (r: 1.0, g: 1.0, b: 1.0, a: 1.0),
+                roughness: 1.0,
+                cast_shadow: false,
+                receive_shadow: true,
+                normal_scale: 0.85,
+                ao_strength: 0.9,
+                textures: (
+                    base_color: Some("checker-base"),
+                    metallic_roughness: Some("checker-mr"),
+                    normal: Some("checker-normal"),
+                    occlusion: Some("checker-ao"),
+                ),
+            ),
+        ),
+        // Preset sphere row (back): metal instance, brushed
+        // metal, skin, fabric, plastic, ceramic, car paint.
+        (
+            id: "preset-metal",
+            kind: Sphere,
+            transform: (position: (x: -3.6, y: 0.62, z: -1.5), scale: (x: 1.24, y: 1.24, z: 1.24)),
+            material: (base_color: (r: 0.83, g: 0.55, b: 0.12, a: 1.0), metallic: 1.0, roughness: 0.22),
+            material_instance: Some("hero-metal"),
+        ),
+        (
+            id: "preset-brushed",
+            kind: Sphere,
+            transform: (position: (x: -2.4, y: 0.62, z: -1.5), scale: (x: 1.24, y: 1.24, z: 1.24)),
+            material: (
+                schema_version: 2,
+                base_color: (r: 0.72, g: 0.74, b: 0.78, a: 1.0),
+                metallic: 1.0,
+                roughness: 0.38,
+                anisotropy: 0.8,
+                anisotropy_rotation: 35.0,
+            ),
+        ),
+        (
+            id: "preset-skin",
+            kind: Sphere,
+            transform: (position: (x: -1.2, y: 0.62, z: -1.5), scale: (x: 1.24, y: 1.24, z: 1.24)),
+            material: (
+                schema_version: 2,
+                base_color: (r: 0.55, g: 0.32, b: 0.22, a: 1.0),
+                roughness: 0.55,
+                sheen: 0.15,
+                subsurface: 0.6,
+                subsurface_color: (r: 0.8, g: 0.25, b: 0.15, a: 1.0),
+            ),
+        ),
+        (
+            id: "preset-fabric",
+            kind: Sphere,
+            transform: (position: (x: 0.0, y: 0.62, z: -1.5), scale: (x: 1.24, y: 1.24, z: 1.24)),
+            material: (
+                schema_version: 2,
+                base_color: (r: 0.25, g: 0.3, b: 0.55, a: 1.0),
+                roughness: 0.92,
+                sheen: 0.9,
+                sheen_color: (r: 0.6, g: 0.7, b: 1.0, a: 1.0),
+            ),
+        ),
+        (
+            id: "preset-plastic",
+            kind: Sphere,
+            transform: (position: (x: 1.2, y: 0.62, z: -1.5), scale: (x: 1.24, y: 1.24, z: 1.24)),
+            material: (
+                schema_version: 2,
+                base_color: (r: 0.65, g: 0.05, b: 0.04, a: 1.0),
+                roughness: 0.32,
+                clearcoat: 0.25,
+                clearcoat_roughness: 0.2,
+            ),
+        ),
+        (
+            id: "preset-ceramic",
+            kind: Sphere,
+            transform: (position: (x: 2.4, y: 0.62, z: -1.5), scale: (x: 1.24, y: 1.24, z: 1.24)),
+            material: (
+                schema_version: 2,
+                base_color: (r: 0.92, g: 0.9, b: 0.86, a: 1.0),
+                roughness: 0.18,
+                clearcoat: 0.6,
+                clearcoat_roughness: 0.12,
+            ),
+        ),
+        (
+            id: "preset-car-paint",
+            kind: Sphere,
+            transform: (position: (x: 3.6, y: 0.62, z: -1.5), scale: (x: 1.24, y: 1.24, z: 1.24)),
+            material: (
+                schema_version: 2,
+                base_color: (r: 0.45, g: 0.02, b: 0.03, a: 1.0),
+                metallic: 0.35,
+                roughness: 0.32,
+                clearcoat: 1.0,
+                clearcoat_roughness: 0.06,
+                iridescence: 0.25,
+            ),
+        ),
+        // Glass transmission hero (front-left) and emissive
+        // grid cube (front-right, emissive map + bloom).
+        (
+            id: "glass-sphere",
+            kind: Sphere,
+            transform: (position: (x: -1.55, y: 0.78, z: 0.75), scale: (x: 1.56, y: 1.56, z: 1.56)),
+            material: (
+                schema_version: 2,
+                base_color: (r: 0.9, g: 0.97, b: 1.0, a: 0.18),
+                roughness: 0.05,
+                alpha_mode: Blend,
+                double_sided: true,
+                cast_shadow: false,
+                transmission: 1.0,
+                ior: 1.5,
+                thickness: 0.4,
+                attenuation_color: (r: 0.75, g: 0.95, b: 0.9, a: 1.0),
+            ),
+        ),
+        (
+            id: "emissive-cube",
+            kind: Cube,
+            transform: (
+                position: (x: 1.65, y: 0.62, z: 0.75),
+                rotation_euler_deg: (x: 0.0, y: 28.0, z: 0.0),
+                scale: (x: 1.24, y: 1.24, z: 1.24),
+            ),
+            material: (
+                schema_version: 2,
+                base_color: (r: 0.08, g: 0.09, b: 0.12, a: 1.0),
+                roughness: 0.45,
+                emissive: (r: 1.0, g: 0.55, b: 0.16, a: 1.0),
+                emissive_intensity: 1.6,
+                textures: (emissive: Some("grid-emissive")),
+            ),
+        ),
+        // Back pillars for DOF depth separation.
+        (
+            id: "pillar-left",
+            kind: Cube,
+            transform: (
+                position: (x: -4.6, y: 1.5, z: -4.2),
+                rotation_euler_deg: (x: 0.0, y: 16.0, z: 0.0),
+                scale: (x: 1.0, y: 3.0, z: 1.0),
+            ),
+            material: (base_color: (r: 0.2, g: 0.23, b: 0.32, a: 1.0), roughness: 0.55),
+        ),
+        (
+            id: "pillar-right",
+            kind: Cube,
+            transform: (
+                position: (x: 4.6, y: 1.5, z: -4.6),
+                rotation_euler_deg: (x: 0.0, y: -12.0, z: 0.0),
+                scale: (x: 1.0, y: 3.0, z: 1.0),
+            ),
+            material: (base_color: (r: 0.26, g: 0.2, b: 0.3, a: 1.0), roughness: 0.55),
+        ),
+    ],
+    tracks: [
+        (
+            target: "emissive-cube",
+            property: RotationEulerDeg,
+            loop_mode: Once,
+            keys: [
+                (time: 0.0, value: (x: 0.0, y: 28.0, z: 0.0), easing: Linear),
+                (time: 3.0, value: (x: 0.0, y: 118.0, z: 0.0), easing: Linear),
+            ],
+        ),
+    ],
+    dialogue: [
+        (
+            character: None,
+            text: "ক্ষমা করো, কাচ আর ধাতু এখন সত্যিকারের ঝলকায়!",
+            audio: None,
+            gain_db: -8.0,
+            start_frame: 8,
+            duration_frames: 74,
+            language: "bn",
+            emotion: Some("proud"),
+        ),
+    ],
+    subtitle_style: Some((
+        font_size_px: 30.0,
+        color: (r: 255, g: 255, b: 255),
+        bold: true,
+        outline_color: (r: 0, g: 0, b: 0),
+        outline_width_px: 2.0,
+        background: (r: 0, g: 0, b: 0, a: 140),
+        padding_px: 10.0,
+        position: Bottom,
+        margin_px: 22.0,
+        align: Center,
+        highlight_color: (r: 255, g: 210, b: 64),
+    )),
+)

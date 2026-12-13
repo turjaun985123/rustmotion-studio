@@ -328,3 +328,150 @@ and labeled as such in the report note; memory is measured by
 CI wrapping the bench in `/usr/bin/time -v`. Frame pacing
 (`FramePacing`) caps catch-up and counts dropped frames for
 presentation paths.
+
+## Materials, lighting & post (Wave 11)
+
+Material schema v2 (`MATERIAL_SCHEMA_VERSION = 2`, additive:
+v1–v4 projects load unchanged through serde defaults) is
+shared by the native renderer, editor, session/MCP tools,
+RMScript, and CLI (`rustmotion material ...`). The showcase
+is `projects/examples/material-studio` (preset spheres,
+glass, textured floor, area softbox, IBL, DOF focus pull,
+Bangla subtitle; assets regenerate deterministically with
+`generate_assets.py`).
+
+### Materials
+
+- Fields beyond Wave 3: `clearcoat`/`clearcoat_roughness`,
+  `sheen`/`sheen_color`, `anisotropy`/`anisotropy_rotation`,
+  `transmission`/`ior`/`thickness`/`attenuation_color`,
+  `subsurface`/`subsurface_color`, `iridescence`,
+  `normal_scale`, `ao_strength`, `emissive_intensity`,
+  `premultiplied`, texture slots, and an optional material
+  graph. All ranges are validated with typed errors
+  (`material_value_out_of_range`,
+  `material_unsupported_combination`, ...); nothing is
+  silently clamped.
+- Presets: `metal`, `brushed-metal`, `glass`, `skin`,
+  `fabric`, `plastic`, `emissive`, `car-paint`, `ceramic`.
+  Named materials and instances live in the project library
+  (`materials`, `material_instances`); an instance references
+  a named material or `preset:<name>` plus parameter
+  overrides, resolved per object via `material_instance`.
+- Texture slots: base color, metallic-roughness
+  (G = roughness, B = metallic), normal (tangent space),
+  occlusion (R), emissive. Project texture assets carry
+  color space (`Srgb`/`Linear`/`Data`), alpha semantics
+  (`Straight`/`Premultiplied`/`Opaque`/`Mask`), sampler
+  controls (wrap U/V, mag/min/mip filters, anisotropy
+  1–16, comparison flag), and UV transform (offset, tiling,
+  rotation, channel). Base/emissive slots require sRGB;
+  data slots require linear/data; mismatches are typed
+  errors before rendering. Only UV channel 0 exists on
+  built-in geometry; channel > 0 is a typed
+  `missing_uv_channel` diagnostic. Normal mapping uses a
+  derivative tangent-frame fallback when no tangents exist.
+- Alpha modes: `Opaque` and `Mask` (cutout) write depth;
+  `Blend` and premultiplied are transparent, sorted
+  back-to-front per object, depth-write off. Double-sided
+  flips the shading normal for back faces.
+- Material graph: constant/texture/multiply/add/mix/Fresnel
+  nodes compile deterministically to inspectable IR plus
+  generated WGSL (`rustmotion material graph-compile`).
+  Constant graphs CPU-evaluate into material parameters.
+  Honest boundary: texture/Fresnel graph WGSL is generated
+  for inspection but is not injected into the scene shader
+  yet. Shader validation (`material shader-validate`) is
+  lexical/structural with line/column diagnostics; full
+  type checking remains wgpu/naga at pipeline creation.
+  Shader variants are keyed by graph hash + defines +
+  pipeline state in a bounded cache with hit/miss metrics.
+- Approximation labels: transmission refracts the
+  environment (no scene-color transmission pass);
+  anisotropy narrows the highlight (not full anisotropic
+  GGX); sheen/subsurface/iridescence are shader
+  approximations with validated ranges.
+
+### Lighting
+
+- Units: `Legacy` (default, unchanged image) or `Physical`
+  (directional/ambient lux, point/spot candela, area nits,
+  with documented scale factors). `color_temperature_kelvin`
+  (1000–12000 K) multiplies light color via a Tanner
+  Helland approximation.
+- Area lights are rectangles shaded by closest point on the
+  rectangle with facing falloff — an honest approximation,
+  not LTC, and without area shadow maps. Point/spot/area
+  shadow flags exist in the model; shadow maps for those
+  types are rejected with typed `light_shadow_unsupported`
+  (only directional cascades render shadows).
+- Light mixer: every light carries label/group/muted/solo;
+  solo wins over mute. Lighting presets:
+  `three-point-studio`, `golden-hour`, `overcast`,
+  `night-neon`, `product-softbox`.
+- IBL: `look.environment` selects a preset (`Studio`,
+  `Daylight`, `Night`, `Product`, `Stylized` — procedural,
+  deterministic, HDR-valued) or a loaded equirect PNG map
+  (`map_path`; Radiance `.hdr` is not implemented), with
+  intensity, rotation, background display, and irradiance
+  strength. Specular prefiltering is a deterministic CPU
+  box-filter mip chain (not GGX importance sampling);
+  diffuse irradiance is order-2 spherical harmonics.
+  Light probes store baked SH coefficients; the first probe
+  is used as SH-only fallback when no environment is set
+  (no spatial blending yet).
+- Shadows: cascade count, map size override, PCF radius,
+  PCSS-lite softness (blocker-depth radius scaling), normal
+  bias, and contact strength (PCSS + SSAO grounding; no
+  dedicated contact pass).
+
+### Post
+
+- Exposure plus deterministic same-frame auto-exposure
+  metering (mean log luminance, target/min/max, lock state;
+  no temporal state, so chunk renders stay identical).
+- Tone mapping: ACES/Reinhard with optional white point
+  (0 = legacy curve) and highlight-rolloff shoulder.
+  Grading: lift/gamma/gain, temperature, tint, saturation,
+  contrast. `.cube` LUT import is strictly validated
+  (size 2–64, exact row count, values in [0,1]) and applied
+  in compositor-stack order with intensity mix.
+- Bloom quality tiers (`Low`/`Medium`/`High`/`Ultra`;
+  Medium reproduces the Wave 3 chain). Depth of field is
+  depth-based CoC with focus distance, optional focus-pull
+  end over the shot, aperture, and max blur; bokeh blade
+  count is modeled/validated but the kernel is Gaussian,
+  not polygonal. Motion blur gathers along per-object
+  velocity from the previous frame's evaluated transforms
+  (deterministic, chunk-safe). SSAO and SSR are
+  screen-space approximations with sample/step budgets;
+  SSR falls back to the environment average or black.
+  Lens stage: vignette, seeded deterministic grain,
+  chromatic aberration, distortion. Note: vignette lives in
+  the lens stage — bypassing `Lens` in the post stack also
+  removes vignette.
+- Compositor stack: depth stages (SSAO/SSR/motion/DOF/
+  bloom) keep canonical order; color stages (grading/LUT/
+  lens) follow authored order; entries can be disabled or
+  bypassed; duplicates are typed errors. Empty stack =
+  canonical order.
+- Debug views: normals, UV, base color, metallic,
+  roughness, lights, shadow mask, depth, alpha, object ID,
+  velocity, environment. Pass outputs (beauty, depth,
+  normals, alpha, shadow mask, object ID, velocity) render
+  via `rustmotion material passes`. A/B comparison
+  (`material compare`) reports mean/max diff, changed
+  pixels, and PSNR. Material thumbnails
+  (`material thumbnail`) render through the real engine.
+  Diagnostics report shader variants, overdraw estimate
+  (drawn triangles per pixel, labeled an estimate), shadow
+  draw calls, and triangles drawn.
+- Visual invariants: legacy projects render unchanged
+  (defaults are identity); every new effect is opt-in via
+  look/material fields; unsupported combinations
+  (transmission + Mask, transmission + metallic,
+  premultiplied + Mask, transmission/iridescence without
+  PBR, non-directional shadow maps, out-of-range values)
+  are rejected with typed errors, never clamped or ignored.
+  CI numbers are llvmpipe software rendering; real-GPU
+  (Vega 7) and real-display verdicts remain the user's.

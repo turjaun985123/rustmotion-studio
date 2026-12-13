@@ -84,6 +84,8 @@ import {
   defaultFog,
   normalizeLook,
   normalizeMaterial,
+  MATERIAL_PRESETS,
+  MATERIAL_PRESET_VALUES,
   type Color,
   type Edit,
   type FullMaterial,
@@ -97,6 +99,9 @@ import {
   type Selection,
   type SessionState,
   type ToneMapping,
+  type BloomQuality,
+  type DebugView,
+  type EnvironmentPreset,
   type Transform,
   type ValidationReport,
 } from "./types";
@@ -800,6 +805,8 @@ export default function App() {
         // Wave 9: prefab definitions are project-global; node
         // edits fall through to the inScene wrapper.
         "addPrefab", "deletePrefab",
+        // Wave 11: material library is project-global.
+        "setMaterialLibrary",
       ];
       if (passthrough.includes(e.type)) return apply(edit);
       let uid: string | undefined;
@@ -815,7 +822,13 @@ export default function App() {
           uid = list[e.index]?.uid;
         }
       }
-      if (e.type === "setObjectTransform" || e.type === "setObjectColor" || e.type === "setObjectMaterial") {
+      if (
+        e.type === "setObjectTransform" ||
+        e.type === "setObjectColor" ||
+        e.type === "setObjectMaterial" ||
+        e.type === "setObjectMaterialFull" ||
+        e.type === "setObjectMaterialInstance"
+      ) {
         uid = viewProject.objects.find((o) => o.id === e.id)?.uid;
       }
       if (e.type === "setCharacterTransform") {
@@ -3012,18 +3025,12 @@ function Inspector(props: {
       const c = object.material.base_color;
       const material = normalizeMaterial(object.material);
       const setMaterial = (patch: Partial<FullMaterial>) => {
-        const m = { ...material, ...patch };
+        const m = { ...material, ...patch, schema_version: 2 };
         void apply({
-          type: "setObjectMaterial",
+          type: "setObjectMaterialFull",
           id: object.id,
-          metallic: m.metallic,
-          roughness: m.roughness,
-          emissive: m.emissive,
-          alpha_mode: m.alpha_mode,
-          alpha_cutoff: m.alpha_cutoff,
-          double_sided: m.double_sided,
-          cast_shadow: m.cast_shadow,
-          receive_shadow: m.receive_shadow,
+          material: m,
+          material_instance: object.material_instance ?? null,
         });
       };
       const swatch = `rgb(${Math.round(Math.sqrt(c.r) * 255)},${Math.round(Math.sqrt(c.g) * 255)},${Math.round(Math.sqrt(c.b) * 255)})`;
@@ -3074,6 +3081,89 @@ function Inspector(props: {
           <ToggleField label="double-sided" value={material.double_sided} onCommit={(v) => setMaterial({ double_sided: v })} />
           <ToggleField label="cast shadow" value={material.cast_shadow} onCommit={(v) => setMaterial({ cast_shadow: v })} />
           <ToggleField label="receive shadow" value={material.receive_shadow} onCommit={(v) => setMaterial({ receive_shadow: v })} />
+          <h4>Material preset / instance</h4>
+          <label className="field">
+            <span>preset</span>
+            <select
+              value=""
+              onChange={(e) => {
+                const preset = MATERIAL_PRESET_VALUES[e.target.value];
+                if (preset) {
+                  void apply({
+                    type: "setObjectMaterialFull",
+                    id: object.id,
+                    material: {
+                      ...normalizeMaterial({ base_color: material.base_color }),
+                      ...preset,
+                      schema_version: 2,
+                    },
+                    material_instance: null,
+                  });
+                }
+              }}
+            >
+              <option value="">apply preset…</option>
+              {MATERIAL_PRESETS.map((name) => (
+                <option key={name} value={name}>{name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>instance</span>
+            <select
+              value={object.material_instance ?? ""}
+              onChange={(e) =>
+                void apply({
+                  type: "setObjectMaterialInstance",
+                  id: object.id,
+                  material_instance: e.target.value === "" ? null : e.target.value,
+                })
+              }
+            >
+              <option value="">(inline material)</option>
+              {(project.material_instances ?? []).map((instance) => (
+                <option key={instance.id} value={instance.id}>{instance.id}</option>
+              ))}
+            </select>
+          </label>
+          <h4>Advanced shading (schema v2)</h4>
+          <SliderField label="clearcoat" value={material.clearcoat} min={0} max={1} step={0.01} onCommit={(v) => setMaterial({ clearcoat: v })} />
+          <SliderField label="clearcoat roughness" value={material.clearcoat_roughness} min={0} max={1} step={0.01} onCommit={(v) => setMaterial({ clearcoat_roughness: v })} />
+          <SliderField label="sheen" value={material.sheen} min={0} max={1} step={0.01} onCommit={(v) => setMaterial({ sheen: v })} />
+          <ColorField label="sheen color" value={material.sheen_color} onCommit={(sheen_color) => setMaterial({ sheen_color })} />
+          <SliderField label="anisotropy" value={material.anisotropy} min={0} max={1} step={0.01} onCommit={(v) => setMaterial({ anisotropy: v })} />
+          <SliderField label="anisotropy rotation" value={material.anisotropy_rotation} min={0} max={360} step={1} onCommit={(v) => setMaterial({ anisotropy_rotation: v })} />
+          <SliderField label="transmission" value={material.transmission} min={0} max={1} step={0.01} onCommit={(v) => setMaterial({ transmission: v })} />
+          <SliderField label="ior" value={material.ior} min={1} max={2.5} step={0.01} onCommit={(v) => setMaterial({ ior: v })} />
+          <SliderField label="thickness" value={material.thickness} min={0} max={4} step={0.05} onCommit={(v) => setMaterial({ thickness: v })} />
+          <SliderField label="subsurface" value={material.subsurface} min={0} max={1} step={0.01} onCommit={(v) => setMaterial({ subsurface: v })} />
+          <ColorField label="subsurface color" value={material.subsurface_color} onCommit={(subsurface_color) => setMaterial({ subsurface_color })} />
+          <SliderField label="iridescence" value={material.iridescence} min={0} max={1} step={0.01} onCommit={(v) => setMaterial({ iridescence: v })} />
+          <SliderField label="normal scale" value={material.normal_scale} min={0} max={4} step={0.05} onCommit={(v) => setMaterial({ normal_scale: v })} />
+          <SliderField label="ao strength" value={material.ao_strength} min={0} max={1} step={0.01} onCommit={(v) => setMaterial({ ao_strength: v })} />
+          <SliderField label="emissive intensity" value={material.emissive_intensity} min={0} max={8} step={0.1} onCommit={(v) => setMaterial({ emissive_intensity: v })} />
+          <ToggleField label="premultiplied alpha" value={material.premultiplied} onCommit={(v) => setMaterial({ premultiplied: v })} />
+          {(["base_color", "metallic_roughness", "normal", "occlusion", "emissive"] as const).map((slot) => (
+            <label className="field" key={slot}>
+              <span>{slot} texture</span>
+              <select
+                value={material.textures[slot] ?? ""}
+                onChange={(e) =>
+                  setMaterial({
+                    textures: {
+                      ...material.textures,
+                      [slot]: e.target.value === "" ? null : e.target.value,
+                    },
+                  })
+                }
+              >
+                <option value="">(none)</option>
+                {(project.textures ?? []).map((texture) => (
+                  <option key={texture.id} value={texture.id}>{texture.id}</option>
+                ))}
+              </select>
+            </label>
+          ))}
         </>
       );
     }
@@ -3271,6 +3361,110 @@ function Inspector(props: {
             <NumField label="fog density" value={fog.density} step={0.01} onCommit={(v) => setLook({ fog: { ...fog, density: v } })} />
           </>
         )}
+        <h4>Environment (IBL)</h4>
+        <label className="field">
+          <span>environment preset</span>
+          <select
+            value={look.environment?.preset ?? ""}
+            onChange={(e) =>
+              setLook({
+                environment:
+                  e.target.value === ""
+                    ? null
+                    : {
+                        preset: e.target.value as EnvironmentPreset,
+                        intensity: look.environment?.intensity ?? 1,
+                        rotation_degrees: look.environment?.rotation_degrees ?? 0,
+                        show_background: look.environment?.show_background ?? false,
+                        irradiance_strength: look.environment?.irradiance_strength ?? 1,
+                      },
+                pbr_enabled: true,
+              })
+            }
+          >
+            <option value="">(none)</option>
+            <option>Studio</option>
+            <option>Daylight</option>
+            <option>Night</option>
+            <option>Product</option>
+            <option>Stylized</option>
+          </select>
+        </label>
+        {look.environment && (
+          <>
+            <SliderField label="env intensity" value={look.environment.intensity ?? 1} min={0} max={4} step={0.05} onCommit={(v) => setLook({ environment: { ...look.environment!, intensity: v } })} />
+            <SliderField label="env rotation" value={look.environment.rotation_degrees ?? 0} min={0} max={360} step={1} onCommit={(v) => setLook({ environment: { ...look.environment!, rotation_degrees: v } })} />
+            <ToggleField label="show background" value={look.environment.show_background ?? false} onCommit={(v) => setLook({ environment: { ...look.environment!, show_background: v } })} />
+          </>
+        )}
+        <h4>Grading / tone mapping</h4>
+        <SliderField label="temperature" value={look.temperature} min={-1} max={1} step={0.01} onCommit={(v) => setLook({ temperature: v })} />
+        <SliderField label="tint" value={look.tint} min={-1} max={1} step={0.01} onCommit={(v) => setLook({ tint: v })} />
+        <SliderField label="white point" value={look.white_point} min={0} max={16} step={0.1} onCommit={(v) => setLook({ white_point: v })} />
+        <SliderField label="highlight rolloff" value={look.highlight_rolloff} min={0} max={2} step={0.01} onCommit={(v) => setLook({ highlight_rolloff: v })} />
+        <ToggleField label="auto-exposure" value={look.auto_exposure.enabled} onCommit={(v) => setLook({ auto_exposure: { ...look.auto_exposure, enabled: v } })} />
+        {look.auto_exposure.enabled && (
+          <>
+            <ToggleField label="lock exposure" value={look.auto_exposure.locked} onCommit={(v) => setLook({ auto_exposure: { ...look.auto_exposure, locked: v } })} />
+            <SliderField label="locked exposure" value={look.auto_exposure.locked_exposure} min={0.1} max={8} step={0.05} onCommit={(v) => setLook({ auto_exposure: { ...look.auto_exposure, locked_exposure: v } })} />
+            <SliderField label="target luminance" value={look.auto_exposure.target_luminance} min={0.01} max={1} step={0.01} onCommit={(v) => setLook({ auto_exposure: { ...look.auto_exposure, target_luminance: v } })} />
+          </>
+        )}
+        <label className="field">
+          <span>bloom quality</span>
+          <select
+            value={look.bloom.quality ?? "Medium"}
+            onChange={(e) => setLook({ bloom: { ...look.bloom, quality: e.target.value as BloomQuality } })}
+          >
+            <option>Low</option>
+            <option>Medium</option>
+            <option>High</option>
+            <option>Ultra</option>
+          </select>
+        </label>
+        <h4>Depth of field</h4>
+        <ToggleField label="depth of field" value={look.dof.enabled} onCommit={(v) => setLook({ dof: { ...look.dof, enabled: v } })} />
+        {look.dof.enabled && (
+          <>
+            <SliderField label="focus distance" value={look.dof.focus_distance} min={0.1} max={40} step={0.1} onCommit={(v) => setLook({ dof: { ...look.dof, focus_distance: v } })} />
+            <SliderField label="aperture f/" value={look.dof.aperture} min={0.7} max={22} step={0.1} onCommit={(v) => setLook({ dof: { ...look.dof, aperture: v } })} />
+            <SliderField label="max blur" value={look.dof.max_blur} min={0} max={1} step={0.01} onCommit={(v) => setLook({ dof: { ...look.dof, max_blur: v } })} />
+          </>
+        )}
+        <h4>Motion blur / SSAO / SSR</h4>
+        <ToggleField label="velocity motion blur" value={look.motion_blur_settings.enabled} onCommit={(v) => setLook({ motion_blur_settings: { ...look.motion_blur_settings, enabled: v } })} />
+        {look.motion_blur_settings.enabled && (
+          <SliderField label="shutter angle" value={look.motion_blur_settings.shutter_angle} min={1} max={360} step={1} onCommit={(v) => setLook({ motion_blur_settings: { ...look.motion_blur_settings, shutter_angle: v } })} />
+        )}
+        <ToggleField label="SSAO" value={look.ssao.enabled} onCommit={(v) => setLook({ ssao: { ...look.ssao, enabled: v } })} />
+        {look.ssao.enabled && (
+          <>
+            <SliderField label="ssao radius" value={look.ssao.radius} min={0.05} max={4} step={0.05} onCommit={(v) => setLook({ ssao: { ...look.ssao, radius: v } })} />
+            <SliderField label="ssao intensity" value={look.ssao.intensity} min={0} max={4} step={0.05} onCommit={(v) => setLook({ ssao: { ...look.ssao, intensity: v } })} />
+          </>
+        )}
+        <ToggleField label="SSR" value={look.ssr.enabled} onCommit={(v) => setLook({ ssr: { ...look.ssr, enabled: v } })} />
+        {look.ssr.enabled && (
+          <SliderField label="ssr intensity" value={look.ssr.intensity} min={0} max={4} step={0.05} onCommit={(v) => setLook({ ssr: { ...look.ssr, intensity: v } })} />
+        )}
+        <h4>Lens / shadow quality</h4>
+        <SliderField label="grain" value={look.lens.grain_amount} min={0} max={1} step={0.01} onCommit={(v) => setLook({ lens: { ...look.lens, grain_amount: v } })} />
+        <SliderField label="chromatic aberration" value={look.lens.chromatic_aberration} min={0} max={1} step={0.01} onCommit={(v) => setLook({ lens: { ...look.lens, chromatic_aberration: v } })} />
+        <SliderField label="lens distortion" value={look.lens.distortion} min={-1} max={1} step={0.01} onCommit={(v) => setLook({ lens: { ...look.lens, distortion: v } })} />
+        <SliderField label="contact shadows" value={look.shadow.contact_strength} min={0} max={1} step={0.01} onCommit={(v) => setLook({ shadow: { ...look.shadow, contact_strength: v } })} />
+        <SliderField label="shadow softness (PCSS)" value={look.shadow.softness} min={0} max={4} step={0.05} onCommit={(v) => setLook({ shadow: { ...look.shadow, softness: v } })} />
+        <SliderField label="shadow normal bias" value={look.shadow.normal_bias} min={0} max={0.5} step={0.005} onCommit={(v) => setLook({ shadow: { ...look.shadow, normal_bias: v } })} />
+        <label className="field">
+          <span>debug view</span>
+          <select
+            value={look.debug_view}
+            onChange={(e) => setLook({ debug_view: e.target.value as DebugView })}
+          >
+            {["None", "Beauty", "Normals", "Uv", "BaseColor", "Metallic", "Roughness", "Lights", "ShadowMask", "Depth", "Alpha", "ObjectId", "Velocity", "Environment"].map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        </label>
         <p className="muted">
           Applies to {props.isV4 ? `scene ${props.sceneIndex + 1} (${props.sceneName})` : "this project"}.
           Preview profile skips post-processing.

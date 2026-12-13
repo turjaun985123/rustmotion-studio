@@ -191,6 +191,7 @@ fn material_of(
             .get("premultipliedAlpha")
             .and_then(Value::as_bool)
             .unwrap_or(false),
+        ..Material::default()
     })
 }
 
@@ -355,6 +356,7 @@ impl Converter {
                         .unwrap_or(false),
                     shadow_bias: 0.0005,
                     shadow_extent: 8.0,
+                    ..Default::default()
                 });
                 Ok(())
             }
@@ -367,6 +369,7 @@ impl Converter {
                     color: color(node.get("color"), &format!("{path}.color"))?,
                     intensity: num(node.get("intensity")).unwrap_or(1.0),
                     range: num(node.get("distance")).unwrap_or(0.0),
+                    ..Default::default()
                 });
                 Ok(())
             }
@@ -388,6 +391,7 @@ impl Converter {
                     outer_cone_degrees: num(node.get("angle"))
                         .map(|a| a.to_degrees().clamp(0.0, 90.0))
                         .unwrap_or(35.0),
+                    ..Default::default()
                 });
                 Ok(())
             }
@@ -404,6 +408,7 @@ impl Converter {
                         &format!("{path}.groundColor"),
                     )?,
                     intensity: num(node.get("intensity")).unwrap_or(0.5),
+                    ..Default::default()
                 });
                 Ok(())
             }
@@ -803,6 +808,7 @@ fn bench_project(name: &str, nodes: usize, instanced: bool, advanced: bool) -> P
         cast_shadow: advanced,
         shadow_bias: 0.0005,
         shadow_extent: 10.0,
+        ..Default::default()
     });
     project.lights.ambient.intensity = 0.35;
     if advanced {
@@ -1028,6 +1034,7 @@ pub fn fox_parity_project(asset_path: &str) -> Project {
         cast_shadow: true,
         shadow_bias: 0.0005,
         shadow_extent: 6.0,
+        ..Default::default()
     });
     project.lights.ambient.intensity = 0.4;
     project.look.pbr_enabled = true;

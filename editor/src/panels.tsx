@@ -60,6 +60,7 @@ import {
   type Edit,
   type Lights,
   type LightsInput,
+  type LightUnits,
   type LoopMode,
   type Marker,
   type Project,
@@ -842,6 +843,16 @@ export function LightsInspector(props: {
   const hemi = lights.hemisphere;
   return (
     <>
+      <label className="field">
+        <span>light units</span>
+        <select
+          value={lights.units}
+          onChange={(e) => commit({ units: e.target.value as LightUnits })}
+        >
+          <option value="Legacy">legacy</option>
+          <option value="Physical">physical (lux/candela/nits)</option>
+        </select>
+      </label>
       <h4>Directional</h4>
       <ToggleField
         label="directional"
@@ -850,6 +861,13 @@ export function LightsInspector(props: {
           commit({
             directional: on
               ? {
+                  uid: "",
+                  id: "directional",
+                  label: "",
+                  group: "",
+                  muted: false,
+                  solo: false,
+                  color_temperature_kelvin: null,
                   direction: { x: -0.4, y: 1, z: 0.35 },
                   color: defaultLightColor(),
                   intensity: 1,
@@ -897,6 +915,21 @@ export function LightsInspector(props: {
             step={0.5}
             onCommit={(shadow_extent) => commit({ directional: { ...dir, shadow_extent } })}
           />
+          <ToggleField label="muted" value={dir.muted} onCommit={(muted) => commit({ directional: { ...dir, muted } })} />
+          <ToggleField label="solo" value={dir.solo} onCommit={(solo) => commit({ directional: { ...dir, solo } })} />
+          <NumField
+            label="kelvin (0=off)"
+            value={dir.color_temperature_kelvin ?? 0}
+            step={100}
+            onCommit={(v) =>
+              commit({
+                directional: {
+                  ...dir,
+                  color_temperature_kelvin: v > 0 ? v : null,
+                },
+              })
+            }
+          />
         </>
       )}
       <h4>Ambient</h4>
@@ -919,6 +952,10 @@ export function LightsInspector(props: {
           commit({
             hemisphere: on
               ? {
+                  label: "",
+                  group: "",
+                  muted: false,
+                  solo: false,
                   sky_color: { r: 0.45, g: 0.6, b: 0.9, a: 1 },
                   ground_color: { r: 0.2, g: 0.28, b: 0.16, a: 1 },
                   intensity: 0.35,
@@ -959,10 +996,16 @@ export function LightsInspector(props: {
                 {
                   uid: "",
                   id: `point-${lights.point.length + 1}`,
+                  label: "",
+                  group: "",
+                  muted: false,
+                  solo: false,
+                  color_temperature_kelvin: null,
                   position: { x: 0, y: 1.5, z: 0 },
                   color: defaultLightColor(),
                   intensity: 1,
                   range: 0,
+                  cast_shadow: false,
                 },
               ],
             })
@@ -992,6 +1035,9 @@ export function LightsInspector(props: {
             <ColorField label="color" value={point.color} onCommit={(color) => set({ color })} />
             <NumField label="intensity" value={point.intensity} step={0.1} onCommit={(intensity) => set({ intensity })} />
             <NumField label="range (0=∞)" value={point.range} step={0.5} onCommit={(range) => set({ range })} />
+            <ToggleField label="muted" value={point.muted} onCommit={(muted) => set({ muted })} />
+            <ToggleField label="solo" value={point.solo} onCommit={(solo) => set({ solo })} />
+            <NumField label="kelvin (0=off)" value={point.color_temperature_kelvin ?? 0} step={100} onCommit={(v) => set({ color_temperature_kelvin: v > 0 ? v : null })} />
           </div>
         );
       })}
@@ -1007,6 +1053,12 @@ export function LightsInspector(props: {
                 {
                   uid: "",
                   id: `spot-${lights.spot.length + 1}`,
+                  label: "",
+                  group: "",
+                  muted: false,
+                  solo: false,
+                  color_temperature_kelvin: null,
+                  cast_shadow: false,
                   position: { x: 0, y: 3, z: 2 },
                   direction: { x: 0, y: -1, z: -0.4 },
                   color: defaultLightColor(),
@@ -1046,6 +1098,72 @@ export function LightsInspector(props: {
             <NumField label="range (0=∞)" value={spot.range} step={0.5} onCommit={(range) => set({ range })} />
             <NumField label="inner cone°" value={spot.inner_cone_degrees} onCommit={(inner_cone_degrees) => set({ inner_cone_degrees })} />
             <NumField label="outer cone°" value={spot.outer_cone_degrees} onCommit={(outer_cone_degrees) => set({ outer_cone_degrees })} />
+            <ToggleField label="muted" value={spot.muted} onCommit={(muted) => set({ muted })} />
+            <ToggleField label="solo" value={spot.solo} onCommit={(solo) => set({ solo })} />
+            <NumField label="kelvin (0=off)" value={spot.color_temperature_kelvin ?? 0} step={100} onCommit={(v) => set({ color_temperature_kelvin: v > 0 ? v : null })} />
+          </div>
+        );
+      })}
+      <h4>
+        Area lights{" "}
+        <button
+          className="mini"
+          aria-label="Add area light"
+          onClick={() =>
+            commit({
+              area: [
+                ...lights.area,
+                {
+                  uid: "",
+                  id: `area-${lights.area.length + 1}`,
+                  label: "",
+                  group: "",
+                  muted: false,
+                  solo: false,
+                  color_temperature_kelvin: null,
+                  position: { x: 2, y: 2.5, z: 2 },
+                  direction: { x: -0.5, y: -0.6, z: -0.6 },
+                  width: 3,
+                  height: 2,
+                  color: { r: 1, g: 1, b: 1, a: 1 },
+                  intensity: 3,
+                  range: 0,
+                  cast_shadow: false,
+                },
+              ],
+            })
+          }
+        >
+          + add
+        </button>
+      </h4>
+      {lights.area.map((area, index) => {
+        const set = (patch: Partial<typeof area>) =>
+          commit({
+            area: lights.area.map((a, i) => (i === index ? { ...a, ...patch } : a)),
+          });
+        return (
+          <div key={`${area.uid}-${index}`} className="light-block">
+            <div className="light-head">
+              <strong>{area.id || `area-${index + 1}`}</strong>
+              <button
+                className="mini"
+                aria-label={`Remove area light ${index + 1}`}
+                onClick={() => commit({ area: lights.area.filter((_, i) => i !== index) })}
+              >
+                remove
+              </button>
+            </div>
+            <Vec3Fields label="position" value={area.position} onCommit={(position) => set({ position })} />
+            <Vec3Fields label="direction" value={area.direction} step={0.05} onCommit={(direction) => set({ direction })} />
+            <ColorField label="color" value={area.color} onCommit={(color) => set({ color })} />
+            <NumField label="intensity" value={area.intensity} step={0.1} onCommit={(intensity) => set({ intensity })} />
+            <NumField label="width" value={area.width} step={0.25} onCommit={(width) => set({ width })} />
+            <NumField label="height" value={area.height} step={0.25} onCommit={(height) => set({ height })} />
+            <NumField label="range (0=∞)" value={area.range} step={0.5} onCommit={(range) => set({ range })} />
+            <ToggleField label="muted" value={area.muted} onCommit={(muted) => set({ muted })} />
+            <ToggleField label="solo" value={area.solo} onCommit={(solo) => set({ solo })} />
+            <NumField label="kelvin (0=off)" value={area.color_temperature_kelvin ?? 0} step={100} onCommit={(v) => set({ color_temperature_kelvin: v > 0 ? v : null })} />
           </div>
         );
       })}
