@@ -17,6 +17,7 @@
 //! caller-supplied strings), frame-exact friendly.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -2468,7 +2469,7 @@ pub fn parse_svg(text: &str) -> AssetResult<Value> {
         return Err(parse_err("not an SVG document"));
     }
     let mut shapes: Vec<SvgShape> = Vec::new();
-    let mut warnings = Vec::new();
+    let mut warnings: Vec<String> = Vec::new();
     for tag_start in text.match_indices('<').map(|(i, _)| i) {
         let Some(tag_end) = text[tag_start..].find('>') else {
             continue;
@@ -4923,7 +4924,7 @@ pub fn execute_import(
                 fs::write(&tmp, &bytes).map_err(|e| AssetError::Io(e.to_string()))?;
                 fs::rename(&tmp, &target).map_err(|e| AssetError::Io(e.to_string()))?;
                 let kind = kind_for_format(&entry.format);
-                let mut meta = AssetMetadata::new(&destination, kind, &entry.format, &bytes);
+                let mut meta = AssetMetadata::new(&destination, &entry.format, &bytes);
                 meta.author = options.author.clone();
                 meta.license = options.license.clone();
                 meta.attribution = options.attribution.clone();
@@ -4939,9 +4940,11 @@ pub fn execute_import(
                     meta.orientation = options.orientation.clone();
                 }
                 meta.provenance.push(ProvenanceRecord {
-                    action: "import".into(),
-                    detail: format!("from {}", entry.source),
-                    sha256: entry.sha256.clone(),
+                    action: "imported".into(),
+                    source: entry.source.clone(),
+                    tool: "rustmotion asset import".into(),
+                    detail: format!("sha256 {}", entry.sha256),
+                    at: String::new(),
                 });
                 actions.push(json!({
                     "name": entry.name, "action": "imported",
@@ -5080,17 +5083,36 @@ pub fn project_asset_references(project: &Project) -> BTreeMap<String, Vec<Strin
             );
         }
         for object in &scene.objects {
-            if let Some(tex) = &object.material.base_color_texture {
+            if let Some(tex) = &object.material.textures.base_color {
                 add(&mut refs, tex, format!("object:{}", object.id));
             }
-            if let Some(tex) = &object.material.normal_texture {
+            if let Some(tex) = &object.material.textures.normal {
                 add(&mut refs, tex, format!("object:{}", object.id));
             }
         }
         for node in &scene.nodes {
-            if let Some(tex) = &node.material.base_color_texture {
-                add(&mut refs, tex, format!("node:{}", node.id));
+            for component in &node.components {
+                if let crate::world::NodeComponent::Renderable { material, .. } = component {
+                    if let Some(tex) = &material.textures.base_color {
+                        add(&mut refs, tex, format!("node:{}", node.name));
+                    }
+                }
             }
+        }
+    }
+    for character in &project.characters {
+        add(
+            &mut refs,
+            &character.asset,
+            format!("character:{}", character.id),
+        );
+    }
+    for object in &project.objects {
+        if let Some(tex) = &object.material.textures.base_color {
+            add(&mut refs, tex, format!("object:{}", object.id));
+        }
+        if let Some(tex) = &object.material.textures.normal {
+            add(&mut refs, tex, format!("object:{}", object.id));
         }
     }
     for clip in &project.audio_clips {
@@ -5672,13 +5694,15 @@ pub fn interchange_to_project(
     );
     let mut project = Project::from_ron(&ron)
         .map_err(|e| AssetError::Validation(format!("generated project invalid: {e}")))?;
-    let mut meta = AssetMetadata::new("assets/scene.glb", AssetKind::Model, "glb", &glb);
+    let mut meta = AssetMetadata::new("assets/scene.glb", "glb", &glb);
     meta.license = license.to_string();
     meta.source = source_name.to_string();
     meta.provenance.push(ProvenanceRecord {
-        action: "import-scene".into(),
-        detail: format!("converted from {source_name}"),
-        sha256: sha256_hex(&glb),
+        action: "transformed".into(),
+        source: source_name.to_string(),
+        tool: "rustmotion asset import-scene".into(),
+        detail: format!("converted to glb sha256 {}", sha256_hex(&glb)),
+        at: String::new(),
     });
     meta.extra.insert(
         "hierarchy".into(),
@@ -5737,8 +5761,8 @@ pub fn project_to_interchange(project: &Project) -> InterchangeScene {
                     MaterialAlphaMode::Blend => "blend".into(),
                 },
                 double_sided: false,
-                base_color_texture: material.base_color_texture.clone(),
-                normal_texture: material.normal_texture.clone(),
+                base_color_texture: material.textures.base_color.clone(),
+                normal_texture: material.textures.normal.clone(),
             });
             scene.materials.len() - 1
         });
@@ -5754,7 +5778,7 @@ pub fn project_to_interchange(project: &Project) -> InterchangeScene {
                 transform.position.y,
                 transform.position.z,
             ],
-            rotation: euler_deg_to_quat(euler.x, euler.y, euler.z),
+            rotation: euler_deg_to_quat([euler.x, euler.y, euler.z]),
             scale: [transform.scale.x, transform.scale.y, transform.scale.z],
             mesh: Some(mesh_idx),
             ..Default::default()
@@ -6255,9 +6279,9 @@ def Xform "World"
     fn conventions_normalization() {
         let mut scene = sample_scene();
         let before_y = scene.nodes[1].translation[1];
-        normalize_conventions(&mut scene, "cm", "Z", false);
+        normalize_conventions(&mut scene, "cm", "y_up", "right").unwrap();
         assert!((scene.nodes[1].translation[1] - before_y * 0.01).abs() < 1e-6);
-        assert_eq!(unit_scale_to_metres("mm"), 0.001);
+        assert_eq!(unit_scale_to_metres("mm"), Some(0.001));
     }
 
     #[test]
@@ -6390,7 +6414,7 @@ def Xform "World"
 
     #[test]
     fn metadata_migration_and_invariants() {
-        let mut meta = AssetMetadata::new("assets/x.glb", AssetKind::Model, "glb", b"data");
+        let mut meta = AssetMetadata::new("assets/x.glb", "glb", b"data");
         meta.metadata_version = 1;
         let migrated = migrate_metadata(meta);
         assert_eq!(migrated.metadata_version, ASSET_METADATA_VERSION);

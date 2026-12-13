@@ -500,13 +500,15 @@ pub fn cmd_asset(command: AssetCommand) -> Result<(), CliError> {
             if let Some(entry) = model.assets.iter_mut().find(|a| a.path == asset) {
                 entry.sha256 = Some(hash.clone());
                 if let Some(meta) = &mut entry.metadata {
-                    meta.sha256 = hash.clone();
+                    meta.sha256 = Some(hash.clone());
                     meta.bytes = bytes.len() as u64;
                     meta.revision += 1;
                     meta.provenance.push(rm_core::assets::ProvenanceRecord {
-                        action: "replace".into(),
-                        detail: format!("replaced from {}", with.display()),
-                        sha256: hash.clone(),
+                        action: "transformed".into(),
+                        source: format!("replaced from {}", with.display()),
+                        tool: "rustmotion asset replace".into(),
+                        detail: format!("sha256 {hash}"),
+                        at: String::new(),
                     });
                 }
             }

@@ -183,13 +183,15 @@ impl SessionManager {
         if let Some(entry) = next.assets.iter_mut().find(|a| a.path == asset_path) {
             entry.sha256 = Some(hash.clone());
             if let Some(meta) = &mut entry.metadata {
-                meta.sha256 = hash.clone();
+                meta.sha256 = Some(hash.clone());
                 meta.bytes = bytes.len() as u64;
                 meta.revision += 1;
                 meta.provenance.push(rm_core::assets::ProvenanceRecord {
-                    action: "replace".into(),
-                    detail: format!("replaced from {}", source.display()),
-                    sha256: hash.clone(),
+                    action: "transformed".into(),
+                    source: format!("replaced from {}", source.display()),
+                    tool: "rustmotion asset replace".into(),
+                    detail: format!("sha256 {hash}"),
+                    at: String::new(),
                 });
             }
         }
