@@ -30,6 +30,9 @@ dual-quaternion skinning, Bangla dialogue.
 - Skin weights are per-vertex influence lists `(joint, weight)`;
   evaluation normalizes them, so authored weights need not sum
   to exactly 1 — but validation reports when they don't.
+- Authored rigs may omit rest transforms; evaluation then
+  falls back to the bound asset's own rest TRS, so pose blends
+  and joint limits are relative to the real skeleton.
 - Bone IDs are stable strings. For glTF-derived rigs the ID is
   the joint node name, which is how the renderer binds rig
   bones to model joints. Renaming a bone ID breaks that binding;

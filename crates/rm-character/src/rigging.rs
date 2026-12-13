@@ -307,8 +307,26 @@ impl Model {
     {
         let mut pose = base_pose_at(frame);
         let node_of = |name: &str| self.node_index(name);
+        // Effective rest: an authored rig may omit rest
+        // transforms (identity defaults); fall back to the
+        // asset's own rest TRS so pose blends and joint limits
+        // are relative to the real skeleton, not identity.
+        let model_rest = self.rest_pose();
         let rest_of = |name: &str| {
             rig_def.bone(name).map(|b| {
+                let unauthored =
+                    b.rest_translation == [0.0; 3] && b.rest_rotation == [0.0, 0.0, 0.0, 1.0];
+                if unauthored {
+                    if let Some(node) = self.node_index(name) {
+                        let rest = &model_rest[node];
+                        return (
+                            rest.translation,
+                            rest.rotation,
+                            rest.scale,
+                            b.rotation_order,
+                        );
+                    }
+                }
                 (
                     b.rest_translation,
                     b.rest_rotation,
@@ -526,14 +544,14 @@ impl Model {
             }
         }
 
-        // 5. Joint limits.
+        // 5. Joint limits (relative to effective rest).
         for bone in &rig_def.bones {
             if let (Some(limit), Some(node)) = (&bone.limits, node_of(&bone.id)) {
-                let (clamped, _) = limit.clamp_rotation(
-                    bone.rest_rotation,
-                    pose[node].rotation,
-                    bone.rotation_order,
-                );
+                let rest_q = rest_of(&bone.id)
+                    .map(|(_, q, _, _)| q)
+                    .unwrap_or(bone.rest_rotation);
+                let (clamped, _) =
+                    limit.clamp_rotation(rest_q, pose[node].rotation, bone.rotation_order);
                 pose[node].rotation = clamped;
             }
         }

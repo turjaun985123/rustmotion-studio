@@ -484,8 +484,8 @@ pub struct JointLimit {
     pub min_deg: [f32; 3],
     #[serde(default = "default_limit_max")]
     pub max_deg: [f32; 3],
-    /// 0 = free, 1 = locked to rest. Applied as a slerp pull
-    /// toward rest after clamping.
+    /// 0 = soft (overshoot passes), 1 = hard stop at the
+    /// limit. Inside the range rotation is untouched.
     #[serde(default)]
     pub stiffness: f32,
     #[serde(default = "default_true")]
@@ -509,7 +509,7 @@ impl Default for JointLimit {
         JointLimit {
             min_deg: default_limit_min(),
             max_deg: default_limit_max(),
-            stiffness: 0.0,
+            stiffness: 1.0,
             enabled: true,
         }
     }
@@ -544,18 +544,29 @@ impl JointLimit {
         let euler = quat_to_euler_deg_order(delta, order);
         let mut clamped = euler;
         let mut changed = false;
+        // Stiffness softens the clamp: inside the range the
+        // rotation is untouched; overshoot beyond a limit is
+        // scaled by (1 - stiffness), so stiffness 1 is a hard
+        // stop and 0 passes through.
+        let stiffness = self.stiffness.clamp(0.0, 1.0);
         for axis in 0..3 {
-            let value = euler[axis].clamp(self.min_deg[axis], self.max_deg[axis]);
-            if (value - euler[axis]).abs() > 1e-4 {
+            let value = euler[axis];
+            let limited = if value < self.min_deg[axis] {
+                self.min_deg[axis] + (value - self.min_deg[axis]) * (1.0 - stiffness)
+            } else if value > self.max_deg[axis] {
+                self.max_deg[axis] + (value - self.max_deg[axis]) * (1.0 - stiffness)
+            } else {
+                value
+            };
+            if (limited - value).abs() > 1e-4 {
                 changed = true;
             }
-            clamped[axis] = value;
+            clamped[axis] = limited;
         }
-        let mut out = quat_mul(euler_deg_to_quat_order(clamped, order), rest);
-        if self.stiffness > 0.0 {
-            out = quat_slerp(out, rest, self.stiffness.clamp(0.0, 1.0));
-            changed = true;
+        if !changed {
+            return (rotation, false);
         }
+        let out = quat_mul(euler_deg_to_quat_order(clamped, order), rest);
         (out, changed)
     }
 }
@@ -3408,7 +3419,7 @@ pub fn humanoid_template(height: f32) -> Rig {
                 bone.limits = Some(JointLimit {
                     min_deg: [-45.0, -70.0, -35.0],
                     max_deg: [45.0, 70.0, 35.0],
-                    stiffness: 0.0,
+                    stiffness: 0.85,
                     enabled: true,
                 });
             }
@@ -4586,6 +4597,15 @@ mod tests {
         assert!(changed);
         let euler = quat_to_euler_deg_order(clamped, RotationOrder::Xyz);
         close(euler[0], 90.0, 0.5);
+        // Inside the range: untouched, stiffness or not.
+        let inside = euler_deg_to_quat_order([45.0, 0.0, 0.0], RotationOrder::Xyz);
+        let (kept, changed) = limit.clamp_rotation(rest, inside, RotationOrder::Xyz);
+        assert!(!changed);
+        close(
+            quat_to_euler_deg_order(kept, RotationOrder::Xyz)[0],
+            45.0,
+            0.5,
+        );
         let negative = euler_deg_to_quat_order([-30.0, 0.0, 0.0], RotationOrder::Xyz);
         let (clamped, _) = limit.clamp_rotation(rest, negative, RotationOrder::Xyz);
         close(
