@@ -1147,6 +1147,7 @@ export function parameterValueAtFrame(
   if (keys.length === 0) return parameter.default_value;
   // Core: before the first float key, its value already applies.
   if (frame <= keys[0].frame) return keys[0].value;
+  if (frame >= keys[keys.length - 1].frame) return keys[keys.length - 1].value;
   let index = keys.findIndex((k) => k.frame > frame) - 1;
   if (index < 0) index = 0;
   const a = keys[index];

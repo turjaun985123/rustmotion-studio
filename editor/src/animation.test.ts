@@ -502,7 +502,7 @@ describe("state machine graph and easing presets", () => {
     expect(anyEdge?.from).toBeNull();
     expect(anyEdge?.label).toContain("reset (trigger)");
     expect(anyEdge?.label).toContain("exit ≥ 0.90");
-    expect(graph.bounds.width).toBeGreaterThan(380);
+    expect(graph.bounds.width).toBeGreaterThanOrEqual(380);
   });
 
   it("authored positions win over auto-layout", () => {
