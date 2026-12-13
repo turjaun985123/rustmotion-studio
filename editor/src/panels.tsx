@@ -31,6 +31,18 @@ import {
 } from "./assets";
 import { filterCommands } from "./commands";
 import {
+  boneTreeRows,
+  detectRole,
+  facialValueAt,
+  filterBones,
+  ikTargetAt,
+  ikWeightAt,
+  normalizeRig,
+  poseBlendWeightAt,
+  rigSummary,
+  weightColorCss,
+} from "./rig";
+import {
   commentJumpFrame,
   diffChangeSymbol,
   formatPluginOutput,
@@ -2361,6 +2373,206 @@ export function AnimationPanel(props: {
             </div>
           ))}
         </>
+      )}
+    </div>
+  );
+}
+
+// ---- Wave 13: rig panel --------------------------------------
+// Bone tree with search + roles + joint limits, IK chains with
+// live target/weight at the playhead, pose library blends,
+// sockets/constraints/facial channels, skinning mode and the
+// weight-view toggle (local inspector state; the authored
+// weight_view_bone in the project drives renders).
+export function RigPanel(props: {
+  project: Project;
+  playheadLocal: number;
+  t: Translate;
+}) {
+  const { t } = props;
+  const rigs = (props.project.rigs ?? []).map((rig) => normalizeRig(rig));
+  const [rigIndex, setRigIndex] = useState(0);
+  const [query, setQuery] = useState("");
+  const [selectedBone, setSelectedBone] = useState<string | null>(null);
+  const [weightView, setWeightView] = useState(false);
+  const rig = rigs[Math.min(rigIndex, Math.max(0, rigs.length - 1))];
+  const rows = useMemo(
+    () => (rig ? filterBones(boneTreeRows(rig), query) : []),
+    [rig, query],
+  );
+  if (!rig) {
+    return (
+      <div className="collab-panel anim-panel">
+        <p className="muted">{t("noRigs")}</p>
+      </div>
+    );
+  }
+  const summary = rigSummary(rig);
+  const frame = props.playheadLocal;
+  const selected = rig.bones.find((bone) => bone.id === selectedBone);
+  return (
+    <div className="collab-panel anim-panel rig-panel">
+      <div className="anim-row">
+        <select
+          aria-label={t("rig")}
+          value={Math.min(rigIndex, rigs.length - 1)}
+          onChange={(event) => setRigIndex(Number(event.target.value))}
+        >
+          {rigs.map((entry, index) => (
+            <option key={entry.id} value={index}>
+              {entry.name || entry.id}
+            </option>
+          ))}
+        </select>
+        <span className="muted">
+          {rig.profile} · {rig.character ?? "—"} · {summary.bones} bones · depth{" "}
+          {summary.maxDepth} · {summary.mappedRoles} roles · {rig.skinning_mode}
+        </span>
+        <label className="rig-weight-toggle">
+          <input
+            type="checkbox"
+            checked={weightView}
+            onChange={(event) => setWeightView(event.target.checked)}
+          />
+          {t("weightView")}
+          {rig.weight_view_bone ? ` (${rig.weight_view_bone})` : ""}
+        </label>
+        <span className="rig-weight-ramp" aria-hidden="true">
+          {[0, 0.25, 0.5, 0.75, 1].map((w) => (
+            <i key={w} style={{ background: weightColorCss(w) }} />
+          ))}
+        </span>
+      </div>
+
+      <h4 className="collab-group-head">{t("boneTree")}</h4>
+      <input
+        className="rig-search"
+        placeholder={t("searchBones")}
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
+      <div className="rig-bone-tree">
+        {rows.map((row) => {
+          const role = row.bone.role || detectRole(row.bone.name);
+          return (
+            <div
+              key={row.bone.id}
+              className={
+                selectedBone === row.bone.id
+                  ? "anim-row rig-bone-row rig-bone-selected"
+                  : "anim-row rig-bone-row"
+              }
+              style={{ paddingLeft: 6 + row.depth * 14 }}
+              onClick={() => setSelectedBone(row.bone.id)}
+            >
+              <span className="anim-track-name">{row.bone.name}</span>
+              {role && <span className="comment-assignee">{role}</span>}
+              {row.bone.limits?.enabled && (
+                <span className="muted">
+                  {t("jointLimits")} x[{row.bone.limits.min_deg[0]}..{row.bone.limits.max_deg[0]}]
+                  {" "}stiff {row.bone.limits.stiffness}
+                </span>
+              )}
+              <span className="muted">{row.bone.rotation_order}</span>
+            </div>
+          );
+        })}
+      </div>
+      {selected && (
+        <p className="muted anim-summary">
+          {selected.id} · parent {selected.parent ?? "—"} · length{" "}
+          {selected.length.toFixed(2)} · bind [
+          {selected.bind_translation.map((v) => v.toFixed(1)).join(", ")}]
+        </p>
+      )}
+
+      {(rig.ik_chains ?? []).length > 0 && (
+        <>
+          <h4 className="collab-group-head">{t("ikChains")} · frame {frame}</h4>
+          {(rig.ik_chains ?? []).map((chain) => {
+            const target = ikTargetAt(chain, frame);
+            return (
+              <div key={chain.id} className="anim-row">
+                <span className="anim-track-name">{chain.id}</span>
+                <span className="comment-assignee">{chain.kind}</span>
+                <span className="muted">
+                  {chain.bones.join(" → ")} · target [
+                  {target.map((v) => v.toFixed(0)).join(", ")}] · w{" "}
+                  {ikWeightAt(chain, frame).toFixed(2)}
+                  {chain.pole ? ` · pole [${chain.pole.join(", ")}]` : ""}
+                  {chain.ground_height != null
+                    ? ` · ground ${chain.ground_height}`
+                    : ""}
+                  {chain.grip_pose ? ` · grip ${chain.grip_pose}` : ""}
+                </span>
+              </div>
+            );
+          })}
+        </>
+      )}
+
+      {(rig.poses ?? []).length > 0 && (
+        <>
+          <h4 className="collab-group-head">{t("poseLibrary")}</h4>
+          {(rig.poses ?? []).map((pose) => (
+            <div key={pose.id} className="anim-row">
+              <span className="anim-track-name">{pose.name || pose.id}</span>
+              <span className="muted">{pose.bones.length} bones</span>
+            </div>
+          ))}
+          {(rig.pose_blends ?? []).map((blend) => (
+            <div key={blend.id} className="anim-row">
+              <span className="comment-assignee">{blend.mode}</span>
+              <span className="muted">
+                {blend.pose} @{blend.start_frame}f +{blend.duration_frames}f · w{" "}
+                {poseBlendWeightAt(blend, frame).toFixed(2)}
+              </span>
+            </div>
+          ))}
+        </>
+      )}
+
+      {(rig.sockets ?? []).length > 0 && (
+        <>
+          <h4 className="collab-group-head">{t("sockets")}</h4>
+          {(rig.sockets ?? []).map((socket) => (
+            <div key={socket.id} className="anim-row">
+              <span className="anim-track-name">{socket.id}</span>
+              <span className="muted">
+                {socket.kind} on {socket.bone}
+                {socket.target ? ` → ${socket.target}` : ""}
+              </span>
+            </div>
+          ))}
+        </>
+      )}
+
+      {(rig.facial_channels ?? []).length > 0 && (
+        <>
+          <h4 className="collab-group-head">{t("facialChannels")}</h4>
+          {(rig.facial_channels ?? []).map((channel) => (
+            <div key={channel.name} className="anim-row">
+              <span className="anim-track-name">{channel.name}</span>
+              <span className="muted">
+                {channel.kind} · {facialValueAt(channel, frame).toFixed(2)}
+                {channel.morph_target ? ` · morph ${channel.morph_target}` : ""}
+                {channel.bone ? ` · bone ${channel.bone}` : ""}
+              </span>
+            </div>
+          ))}
+        </>
+      )}
+
+      {((rig.constraints ?? []).length > 0 ||
+        (rig.spring_bones ?? []).length > 0) && (
+        <p className="muted anim-summary">
+          {(rig.constraints ?? []).map(
+            (constraint) =>
+              `${constraint.kind} ${constraint.bone} w${constraint.weight} #${constraint.order}`,
+          ).join(" · ")}
+          {(rig.spring_bones ?? []).length > 0 &&
+            ` · spring: ${(rig.spring_bones ?? []).map((spring) => spring.bone).join(", ")}`}
+        </p>
       )}
     </div>
   );

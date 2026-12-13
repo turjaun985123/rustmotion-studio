@@ -269,3 +269,14 @@ rejected with exit 2. Nothing is silently clamped or ignored.
 The effective limits (including `frame_concurrency: 1`) are
 printed in every render/export log line as `resources` and
 recorded in `render-manifest.json`.
+
+## Rig commands (Wave 13)
+
+`rustmotion rig inspect|validate|evaluate|pose|retarget|template|build|export|import|weights|compare-skin`
+— rig inspection (optionally `--from-asset`), validation with
+health reports, frame evaluation (bone positions, IK errors,
+pose hash), pose-library listing/blending, clip retargeting to
+a template rig, template export, builder-graph construction,
+normalized rig JSON export/import, skin-weight reports, and
+LBS-vs-dual-quaternion comparison. JSON per line; validation
+failures exit 2, I/O failures 4. See [RIGGING.md](RIGGING.md).

@@ -39,6 +39,7 @@ Example: `projects/examples/spinning-cube/project.ron`.
 
 Example: `projects/examples/character-walk/project.ron`.
 Details: [CHARACTER_ANIMATION.md](CHARACTER_ANIMATION.md),
+[RIGGING.md](RIGGING.md) (Wave 13 `rigs` field, additive),
 [CAMERA_SYSTEM.md](CAMERA_SYSTEM.md).
 
 ### v3 — audio, subtitles, compositing (adds)

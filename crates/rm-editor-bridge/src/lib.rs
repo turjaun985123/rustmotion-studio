@@ -656,6 +656,18 @@ pub enum Edit {
     TimelineOp {
         op: rm_core::animation::TimelineOp,
     },
+    /// Wave 13: replace all rigs in the scene.
+    SetRigs {
+        rigs: Vec<rm_core::rig::Rig>,
+    },
+    /// Wave 13: upsert one rig by id.
+    UpsertRig {
+        rig: rm_core::rig::Rig,
+    },
+    /// Wave 13: delete a rig by id.
+    DeleteRig {
+        id: String,
+    },
     /// Apply an inner edit inside one scene of a multi-scene
     /// project. Inner index/id addressing is scene-local.
     InScene {
@@ -773,7 +785,9 @@ impl rm_script::ScriptHost for BridgeScriptHost {
                 }))
             }
             "scene_nodes" | "node_query" | "scene_stats" | "animation_state"
-            | "animation_evaluate" => self.query_with_args(name, &serde_json::json!({})),
+            | "animation_evaluate" | "rig_state" | "rig_health" => {
+                self.query_with_args(name, &serde_json::json!({}))
+            }
             other => Err(format!("unknown script query '{other}'")),
         }
     }
@@ -860,6 +874,30 @@ impl rm_script::ScriptHost for BridgeScriptHost {
                 "parameters": view.animation.parameters.iter().map(|p| serde_json::json!({
                     "name": p.name, "value": p.value_at(frame),
                 })).collect::<Vec<_>>(),
+            })),
+            "rig_state" => Ok(serde_json::json!({
+                "rigs": view.rigs.iter().map(|rig| serde_json::json!({
+                    "id": rig.id,
+                    "character": rig.character,
+                    "profile": rig.profile,
+                    "bones": rig.bones.len(),
+                    "ik_chains": rig.ik_chains.len(),
+                    "poses": rig.poses.len(),
+                    "sockets": rig.sockets.len(),
+                    "skinning_mode": format!("{:?}", rig.skinning_mode),
+                })).collect::<Vec<_>>(),
+                "diagnostics": view.validate_rigs(),
+                "invariants": rm_core::rig::RIG_INVARIANTS,
+            })),
+            "rig_health" => Ok(serde_json::json!({
+                "reports": view.rigs.iter().map(|rig| {
+                    serde_json::to_value(rm_core::rig::rig_health(
+                        rig,
+                        None,
+                        if rig.profile.is_empty() { "humanoid" } else { &rig.profile },
+                    ))
+                    .unwrap_or(serde_json::Value::Null)
+                }).collect::<Vec<_>>(),
             })),
             other => Err(format!("unknown script query '{other}'")),
         }
@@ -1718,6 +1756,7 @@ fn scaffold_project(name: &str) -> Project {
         materials: Vec::new(),
         material_instances: Vec::new(),
         animation: Default::default(),
+        rigs: Vec::new(),
     }
 }
 
@@ -2947,6 +2986,20 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
         Edit::TimelineOp { op } => {
             rm_core::animation::apply_timeline_op(project, *op).map_err(EditorError::Edit)?;
         }
+        Edit::SetRigs { rigs } => {
+            project.rigs = rigs.clone();
+        }
+        Edit::UpsertRig { rig } => match project.rigs.iter_mut().find(|r| r.id == rig.id) {
+            Some(existing) => *existing = rig.clone(),
+            None => project.rigs.push(rig.clone()),
+        },
+        Edit::DeleteRig { id } => {
+            let before = project.rigs.len();
+            project.rigs.retain(|r| &r.id != id);
+            if project.rigs.len() == before {
+                return Err(EditorError::Edit(format!("unknown rig '{id}'")));
+            }
+        }
         Edit::InScene { scene, edit } => {
             ensure_multi_scene(project)?;
             check_index(project.scenes.len(), *scene, "scene")?;
@@ -3072,6 +3125,7 @@ fn write_back_scene(project: &mut Project, index: usize, scene_project: Project)
     scene.active_layers = scene_project.active_layers;
     scene.look = scene_project.look;
     scene.animation = scene_project.animation;
+    scene.rigs = scene_project.rigs;
     if scene_project.subtitle_style.is_some() {
         project.subtitle_style = scene_project.subtitle_style;
     }
@@ -4036,7 +4090,7 @@ mod tests {
     }
 
     #[test]
-    fn list_examples_finds_the_eight_projects() {
+    fn list_examples_finds_the_nine_projects() {
         let examples = list_examples(&examples_root()).expect("list examples");
         let names: Vec<&str> = examples.iter().map(|e| e.name.as_str()).collect();
         assert_eq!(
@@ -4047,6 +4101,7 @@ mod tests {
                 "fox-dialogue",
                 "material-studio",
                 "render-quality-showcase",
+                "rig-showcase",
                 "scene-graph-showcase",
                 "spinning-cube",
                 "three-scene-story"

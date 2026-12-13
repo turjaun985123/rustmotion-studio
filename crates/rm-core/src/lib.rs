@@ -10,6 +10,7 @@ pub mod animation;
 pub mod governance;
 pub mod materials;
 pub mod render_graph;
+pub mod rig;
 pub mod world;
 
 pub use materials::{
@@ -2038,6 +2039,10 @@ pub struct Scene {
     /// older files, which serialize exactly as before).
     #[serde(default, skip_serializing_if = "AnimationSystem::is_empty")]
     pub animation: AnimationSystem,
+    /// Wave 13 rigs for this scene (additive; empty in older
+    /// files, which serialize exactly as before).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rigs: Vec<rig::Rig>,
 }
 
 impl Scene {
@@ -2065,6 +2070,7 @@ impl Scene {
             active_layers: Vec::new(),
             look: LookSettings::default(),
             animation: AnimationSystem::default(),
+            rigs: Vec::new(),
         }
     }
 }
@@ -2188,6 +2194,10 @@ pub struct Project {
     /// form (multi-scene projects carry it per scene).
     #[serde(default, skip_serializing_if = "AnimationSystem::is_empty")]
     pub animation: AnimationSystem,
+    /// Wave 13 rigs for the single-scene form (multi-scene
+    /// projects carry rigs per scene).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rigs: Vec<rig::Rig>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -2383,6 +2393,7 @@ impl Project {
             || !self.groups.is_empty()
             || !self.nodes.is_empty()
             || !self.active_layers.is_empty()
+            || !self.rigs.is_empty()
         {
             return bad(
                 "format_version 4 multi-scene projects must put content inside scenes,                  not at top level"
@@ -2894,6 +2905,12 @@ impl Project {
         // Wave 12 unified animation invariants (RM-1350).
         let animation_problems = self.validate_animation();
         if let Some(problem) = animation_problems.first() {
+            return bad(problem.clone());
+        }
+        // Wave 13 rig invariants (RM-1400) + render preflight
+        // health (RM-1392): structural rig errors block load.
+        let rig_problems = self.validate_rigs();
+        if let Some(problem) = rig_problems.first() {
             return bad(problem.clone());
         }
         Ok(())
@@ -3533,6 +3550,7 @@ impl Project {
             materials: self.materials.clone(),
             material_instances: self.material_instances.clone(),
             animation: scene.animation.clone(),
+            rigs: scene.rigs.clone(),
         }
     }
 
@@ -4098,6 +4116,7 @@ impl Project {
                 active_layers: std::mem::take(&mut project.active_layers),
                 look: project.look.clone(),
                 animation: std::mem::take(&mut project.animation),
+                rigs: std::mem::take(&mut project.rigs),
             };
             project.scenes = vec![scene];
         }

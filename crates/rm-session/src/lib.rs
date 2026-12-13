@@ -32,6 +32,7 @@ mod journal;
 mod scripting;
 mod wave11;
 mod wave12;
+mod wave13;
 mod world;
 
 use std::collections::HashMap;
@@ -756,6 +757,23 @@ impl SessionManager {
             "animation_import" => self.cmd_animation_import(session_id, args),
             "animation_diff" => self.cmd_animation_diff(session_id, args),
             "animation_pose_hash" => self.cmd_animation_pose_hash(session_id, args),
+            // Wave 13: rigging engine & skinning (src/wave13.rs).
+            "rig_state" => self.cmd_rig_state(session_id, args),
+            "rig_inspect" => self.cmd_rig_inspect(session_id, args),
+            "rig_validate" => self.cmd_rig_validate(session_id, args),
+            "rig_set" => self.cmd_rig_set(session_id, args),
+            "rig_delete" => self.cmd_rig_delete(session_id, args),
+            "rig_template" => self.cmd_rig_template(session_id, args),
+            "rig_pose_set" => self.cmd_rig_pose_set(session_id, args),
+            "rig_ik_set" => self.cmd_rig_ik_set(session_id, args),
+            "rig_evaluate" => self.cmd_rig_evaluate(session_id, args),
+            "rig_retarget" => self.cmd_rig_retarget(session_id, args),
+            "rig_build" => self.cmd_rig_build(session_id, args),
+            "rig_auto" => self.cmd_rig_auto(session_id, args),
+            "rig_export" => self.cmd_rig_export(session_id, args),
+            "rig_import" => self.cmd_rig_import(session_id, args),
+            "rig_diff" => self.cmd_rig_diff(session_id, args),
+            "rig_weights" => self.cmd_rig_weights(session_id, args),
             other => Err(StructuredError::new(
                 "unknown_tool",
                 format!("unknown command '{other}'"),

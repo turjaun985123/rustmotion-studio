@@ -77,6 +77,9 @@ jobs:
           grep -q '"name":"renderer_contract"' /tmp/mcp-smoke.jsonl
           grep -q '"name":"material_presets"' /tmp/mcp-smoke.jsonl
           grep -q '"name":"material_set"' /tmp/mcp-smoke.jsonl
+          grep -q '"name":"rig_state"' /tmp/mcp-smoke.jsonl
+          grep -q '"name":"rig_evaluate"' /tmp/mcp-smoke.jsonl
+          grep -q '"name":"rig_retarget"' /tmp/mcp-smoke.jsonl
           grep -q '"name":"visual_validate"' /tmp/mcp-smoke.jsonl
           grep -q '"name":"light_mixer"' /tmp/mcp-smoke.jsonl
           grep -q '"name":"pass_outputs"' /tmp/mcp-smoke.jsonl
@@ -1712,6 +1715,179 @@ jobs:
             output/wave12/evaluate-210.json
             output/wave12/evaluate-255.json
             output/wave12/evaluate-330.json
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Wave 13 rig showcase proof (IK planting, paw reach, DQ skinning)
+        run: |
+          set -euo pipefail
+          mkdir -p output/wave13/stills
+          BIN=./target/release/rustmotion
+          PROJ=projects/examples/rig-showcase
+          $BIN validate $PROJ
+          $BIN rig validate $PROJ > output/wave13/rig-validate.json
+          $BIN rig inspect $PROJ > output/wave13/rig-inspect.json
+          $BIN rig inspect $PROJ --from-asset --character fox \
+            > output/wave13/rig-inspect-asset.json
+          for frame in 30 90 150 210 270; do
+            $BIN rig evaluate $PROJ --frame $frame \
+              > output/wave13/evaluate-$frame.json
+            $BIN preview $PROJ --frame $frame \
+              --output output/wave13/stills/frame-$frame.png \
+              --force-fallback-adapter
+            $BIN frame-stats output/wave13/stills/frame-$frame.png \
+              > output/wave13/stills/frame-$frame.stats.json
+          done
+          $BIN rig evaluate $PROJ --frame 150 > output/wave13/evaluate-150-repeat.json
+          cmp output/wave13/evaluate-150.json output/wave13/evaluate-150-repeat.json
+          $BIN rig pose $PROJ --blend-a alert --blend-b grip --t 0.5 \
+            > output/wave13/rig-pose.json
+          $BIN rig retarget $PROJ --clip Walk --frames 30 \
+            --target-template quadruped --size 1.2 \
+            > output/wave13/rig-retarget.json
+          $BIN rig weights $PROJ --bone b_Head_05 \
+            > output/wave13/rig-weights.json
+          $BIN rig compare-skin $PROJ/assets/Fox.glb --clip Survey --time 1.0 \
+            > output/wave13/compare-skin.json
+          $BIN rig template --template humanoid --size 1.8 > output/wave13/template-humanoid.json
+          $BIN script check examples/scripts/rig-fox.rms | tee output/wave13/script-check.log
+          grep -q '"ok":true' output/wave13/script-check.log
+          $BIN script run examples/scripts/rig-fox.rms --project $PROJ --dry-run \
+            | tee output/wave13/script-run.log
+          grep -q 'head role: head' output/wave13/script-run.log
+          grep -q '"edits_collected":1' output/wave13/script-run.log
+          $BIN rig export $PROJ --output output/wave13/fox-rig.json
+          cp -r $PROJ output/wave13/import-copy
+          $BIN rig import output/wave13/import-copy \
+            --input output/wave13/fox-rig.json
+          $BIN rig validate output/wave13/import-copy \
+            > output/wave13/rig-validate-imported.json
+          # LBS + weight-view comparison stills from project copies.
+          cp -r $PROJ output/wave13/lbs-copy
+          sed -i 's/skinning_mode: DualQuaternion/skinning_mode: LinearBlend/' \
+            output/wave13/lbs-copy/project.ron
+          $BIN preview output/wave13/lbs-copy --frame 150 \
+            --output output/wave13/stills/frame-150-lbs.png \
+            --force-fallback-adapter
+          cp -r $PROJ output/wave13/weight-copy
+          sed -i 's/skinning_mode: DualQuaternion,/skinning_mode: DualQuaternion,\n            weight_view_bone: Some("b_LeftHand_011"),/' \
+            output/wave13/weight-copy/project.ron
+          $BIN preview output/wave13/weight-copy --frame 150 \
+            --output output/wave13/stills/frame-150-weights.png \
+            --force-fallback-adapter
+          $BIN export $PROJ --output output/wave13/rig-showcase.mp4 \
+            --quality standard --force-fallback-adapter
+          ffprobe -v error -show_streams -show_format -of json \
+            output/wave13/rig-showcase.mp4 | tee output/wave13/probe.json
+          i=1
+          for t in 1.0 3.0 5.0 8.0; do
+            ffmpeg -v error -ss $t -i output/wave13/rig-showcase.mp4 \
+              -frames:v 1 output/wave13/stills/mp4-still-$i.png
+            i=$((i + 1))
+          done
+          python3 - <<'PYEOF5'
+          import json, math, os
+          load = lambda p: json.load(open(p))
+          validate = load("output/wave13/rig-validate.json")
+          assert validate["valid"] is True, validate
+          assert len(validate["reports"]) == 2, validate
+          for report in validate["reports"]:
+              assert report["healthy"] is True, report
+              assert report["bones"] == 23, report
+              assert report["profile"]["missing_required"] == [], report
+          inspect = load("output/wave13/rig-inspect.json")
+          assert len(inspect["bones"]) == 23, inspect.keys()
+          assert len(inspect["ik_chains"]) == 4, inspect
+          assert len(inspect["sockets"]) == 2, inspect
+          assert inspect["poses"] == ["alert", "grip"], inspect
+          roles = {b["id"]: b["role"] for b in inspect["bones"]}
+          assert roles["b_LeftLeg01_015"] == "left_upper_leg", roles
+          assert roles["b_Head_05"] == "head", roles
+          asset = load("output/wave13/rig-inspect-asset.json")
+          assert len(asset["bones"]) >= 23, asset.keys()
+          assert asset["health"]["weight_report"]["unweighted"] == 0, asset["health"]
+          # Foot planting: planted hind feet hold their targets
+          # across the Survey sway; paw reaches the orb at 150.
+          def bone_pos(frame, bone):
+              evaluated = load(f"output/wave13/evaluate-{frame}.json")
+              return next(b["position"] for b in evaluated["bone_positions"]
+                          if b["bone"] == bone)
+          for frame in [30, 90, 150, 210, 270]:
+              left = bone_pos(frame, "b_LeftFoot01_017")
+              right = bone_pos(frame, "b_RightFoot01_021")
+              assert abs(left[1] - 40.0) < 2.0, (frame, left)
+              assert abs(right[1] - 26.0) < 2.0, (frame, right)
+              evaluated = load(f"output/wave13/evaluate-{frame}.json")
+              errors = {e["chain"]: e["error"] for e in evaluated["ik_errors"]}
+              assert errors["plant-left-hind"] < 2.0, (frame, errors)
+              assert errors["plant-right-hind"] < 2.0, (frame, errors)
+          paw = bone_pos(150, "b_LeftHand_011")
+          dist = math.dist(paw, [138.0, 58.0, 74.0])
+          assert dist < 3.0, (paw, dist)
+          hashes = {load(f"output/wave13/evaluate-{f}.json")["pose_hash"]
+                    for f in [30, 90, 150, 210, 270]}
+          assert len(hashes) == 5, hashes
+          pose = load("output/wave13/rig-pose.json")
+          assert [p["id"] for p in pose["poses"]] == ["alert", "grip"], pose
+          assert all(p["thumbnail_bytes"] > 100 for p in pose["poses"]), pose
+          assert pose["blended"] is not None, pose
+          retarget = load("output/wave13/rig-retarget.json")
+          assert retarget["frames"] == 30, retarget
+          assert len(retarget["report"]["mapped"]) >= 14, retarget["report"]
+          assert retarget["report"]["height_ratio"] > 0, retarget["report"]
+          weights = load("output/wave13/rig-weights.json")
+          assert weights["report"]["unweighted"] == 0, weights
+          assert weights["report"]["vertices"] == 1728, weights
+          assert weights["weight_set_nonzero"] > 0, weights
+          compare = load("output/wave13/compare-skin.json")
+          assert compare["vertices"] == 1728, compare
+          assert compare["max_delta"] >= compare["mean_delta"] >= 0, compare
+          template = load("output/wave13/template-humanoid.json")
+          assert template["format"] == "rustmotion-rig", template.keys()
+          imported = load("output/wave13/rig-validate-imported.json")
+          assert imported["valid"] is True, imported
+          for frame in [30, 90, 150, 210, 270]:
+              stats = load(f"output/wave13/stills/frame-{frame}.stats.json")
+              assert (stats["width"], stats["height"]) == (960, 540), stats
+              assert max(stats["stddev_rgb"]) > 5, (frame, stats)
+              assert 5 < sum(stats["mean_rgb"]) / 3 < 245, (frame, stats)
+          for name in ["frame-150-lbs.png", "frame-150-weights.png"]:
+              assert os.path.getsize(f"output/wave13/stills/{name}") > 1000, name
+          probe = load("output/wave13/probe.json")
+          video = next(s for s in probe["streams"] if s["codec_type"] == "video")
+          assert video["codec_name"] == "h264", video
+          assert (video["width"], video["height"]) == (960, 540), video
+          duration = float(probe["format"]["duration"])
+          assert 9.7 <= duration <= 10.3, duration
+          for i in [1, 2, 3, 4]:
+              assert os.path.getsize(f"output/wave13/stills/mp4-still-{i}.png") > 1000
+          print("Wave 13 rig showcase proof OK")
+          print(f"  paw distance to orb at 150: {dist:.2f} model units")
+          print(f"  DQ vs LBS max delta: {compare['max_delta']:.3f}, "
+                f"mean {compare['mean_delta']:.3f} (llvmpipe software render)")
+          PYEOF5
+
+      - name: Upload Wave 13 rig showcase proof
+        uses: actions/upload-artifact@v4
+        with:
+          name: wave13-rig-showcase-proof
+          path: |
+            output/wave13/rig-showcase.mp4
+            output/wave13/probe.json
+            output/wave13/stills
+            output/wave13/rig-inspect.json
+            output/wave13/rig-inspect-asset.json
+            output/wave13/rig-validate.json
+            output/wave13/rig-pose.json
+            output/wave13/rig-retarget.json
+            output/wave13/rig-weights.json
+            output/wave13/compare-skin.json
+            output/wave13/fox-rig.json
+            output/wave13/evaluate-30.json
+            output/wave13/evaluate-90.json
+            output/wave13/evaluate-150.json
+            output/wave13/evaluate-210.json
+            output/wave13/evaluate-270.json
           retention-days: 14
           if-no-files-found: error
 

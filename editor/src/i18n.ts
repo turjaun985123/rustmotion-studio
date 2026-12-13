@@ -129,6 +129,17 @@ export const STRINGS = {
     clips: "Clips",
     strips: "Strips",
     curveAssets: "Curve assets",
+    // Wave 13: rig panel.
+    rig: "Rig",
+    boneTree: "Bone tree",
+    ikChains: "IK chains",
+    poseLibrary: "Pose library",
+    sockets: "Sockets",
+    weightView: "Weight view",
+    noRigs: "No rigs in this scene yet.",
+    searchBones: "Search bones…",
+    facialChannels: "Facial channels",
+    jointLimits: "Joint limits",
   },
   bn: {
     open: "খুলুন",
@@ -254,6 +265,17 @@ export const STRINGS = {
     clips: "ক্লিপ",
     strips: "স্ট্রিপ",
     curveAssets: "কার্ভ অ্যাসেট",
+    // Wave 13: rig panel.
+    rig: "রিগ",
+    boneTree: "হাড়ের ট্রি",
+    ikChains: "IK চেইন",
+    poseLibrary: "পোজ লাইব্রেরি",
+    sockets: "সকেট",
+    weightView: "ওজন ভিউ",
+    noRigs: "এই দৃশ্যে এখনো কোনো রিগ নেই।",
+    searchBones: "হাড় খুঁজুন…",
+    facialChannels: "মুখের চ্যানেল",
+    jointLimits: "জয়েন্ট সীমা",
   },
 } as const;
 

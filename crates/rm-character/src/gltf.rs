@@ -683,6 +683,17 @@ fn parse_document(
                 )));
             }
             // Morph targets (RM-1237): POSITION/NORMAL deltas.
+            // Wave 13: extras.targetNames names them for
+            // facial/corrective channels.
+            let target_names: Vec<String> = get(mesh, "extras")
+                .and_then(|extras| get(extras, "targetNames"))
+                .map(|names| {
+                    as_array(Some(names))
+                        .iter()
+                        .map(|n| n.as_str().unwrap_or_default().to_string())
+                        .collect()
+                })
+                .unwrap_or_default();
             let mut morph_targets = Vec::new();
             for (t, target) in as_array(get(primitive, "targets")).iter().enumerate() {
                 let position_deltas = match as_usize(get(target, "POSITION")) {
@@ -710,6 +721,7 @@ fn parse_document(
                     None => vec![[0.0; 3]; count],
                 };
                 morph_targets.push(crate::MorphTarget {
+                    name: target_names.get(t).cloned().unwrap_or_default(),
                     position_deltas,
                     normal_deltas,
                 });

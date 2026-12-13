@@ -169,6 +169,7 @@ fn collect(project: &Project) -> Vec<Entity> {
         transitions: &'a [rm_core::Transition],
         groups: &'a [rm_core::Group],
         nodes: &'a [rm_core::SceneNode],
+        rigs: &'a [rm_core::rig::Rig],
     }
     let views: Vec<SceneView<'_>> = if project.is_multi_scene() {
         project
@@ -187,6 +188,7 @@ fn collect(project: &Project) -> Vec<Entity> {
                 transitions: &scene.transitions,
                 groups: &scene.groups,
                 nodes: &scene.nodes,
+                rigs: &scene.rigs,
             })
             .collect()
     } else {
@@ -203,6 +205,7 @@ fn collect(project: &Project) -> Vec<Entity> {
             transitions: &project.transitions,
             groups: &project.groups,
             nodes: &project.nodes,
+            rigs: &project.rigs,
         }]
     };
 
@@ -221,6 +224,7 @@ fn collect(project: &Project) -> Vec<Entity> {
                 "transitions",
                 "groups",
                 "nodes",
+                "rigs",
             ] {
                 obj.remove(nested);
             }
@@ -362,6 +366,21 @@ fn collect(project: &Project) -> Vec<Entity> {
                 node.name.clone(),
                 scene.clone(),
                 to_value(node),
+            );
+        }
+        // Wave 13 rigs diff as their own entity kind (RM-1393).
+        for rig in view.rigs {
+            push(
+                "rig",
+                rig.id.clone(),
+                "",
+                if rig.name.is_empty() {
+                    rig.id.clone()
+                } else {
+                    rig.name.clone()
+                },
+                scene.clone(),
+                to_value(rig),
             );
         }
     }

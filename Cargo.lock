@@ -1264,6 +1264,7 @@ dependencies = [
  "image",
  "rm-animation",
  "rm-audio",
+ "rm-character",
  "rm-collab",
  "rm-compositor",
  "rm-core",

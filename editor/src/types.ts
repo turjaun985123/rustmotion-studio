@@ -6,6 +6,10 @@
 // `uid` on every entity, and grouping/visibility fields. All v4
 // fields are optional here so a v3 project (no scenes, top-level
 // entity arrays only) still type-checks and renders unchanged.
+import type { Rig } from "./rig";
+
+export type { Rig } from "./rig";
+
 // In a v4 project the scene arrays are authoritative; the
 // top-level entity arrays mirror scene 0 for legacy readers, and
 // `duration_frames` mirrors the computed sequence total
@@ -1245,6 +1249,8 @@ export interface Scene {
   look?: LookSettingsInput;
   /** Wave 12 unified animation system for this scene. */
   animation?: AnimationSystem;
+  /** Wave 13 rigs for this scene. */
+  rigs?: Rig[];
 }
 export interface Project {
   format_version: number;
@@ -1288,6 +1294,8 @@ export interface Project {
   material_instances?: MaterialInstance[];
   /** Wave 12 unified animation (single-scene form; multi-scene: per scene). */
   animation?: AnimationSystem;
+  /** Wave 13 rigs (single-scene form; multi-scene: per scene). */
+  rigs?: Rig[];
 }
 
 export interface ValidationReport {

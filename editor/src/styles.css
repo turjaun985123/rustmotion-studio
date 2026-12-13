@@ -622,3 +622,17 @@ textarea:focus-visible, [tabindex]:focus-visible {
   padding-left: 5px; padding-right: 5px;
 }
 .anim-event-frame { flex: none; width: 42px; font-variant-numeric: tabular-nums; }
+
+/* Wave 13: rig panel. */
+.rig-panel .rig-search {
+  width: 220px; margin: 2px 0 4px; padding: 3px 7px;
+  background: #0a111d; color: #dbe7f5;
+  border: 1px solid #1c2a40; border-radius: 5px; font-size: 12px;
+}
+.rig-bone-tree { max-height: 148px; overflow-y: auto; }
+.rig-bone-row { cursor: pointer; border-radius: 4px; }
+.rig-bone-row:hover { background: rgba(120, 170, 255, 0.08); }
+.rig-bone-selected { background: rgba(255, 210, 64, 0.12); }
+.rig-weight-toggle { display: inline-flex; align-items: center; gap: 4px; }
+.rig-weight-ramp { display: inline-flex; gap: 1px; }
+.rig-weight-ramp i { width: 14px; height: 8px; display: inline-block; }

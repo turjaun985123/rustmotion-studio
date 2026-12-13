@@ -97,6 +97,12 @@ pub fn builtin_names() -> &'static [&'static str] {
         "animation_state",
         "animation_evaluate",
         "easing_presets",
+        // Wave 13 rigging queries + pure helpers
+        "rig_state",
+        "rig_health",
+        "rig_template",
+        "detect_role",
+        "weight_color",
         // Wave 11 materials/lighting/post (pure helpers)
         "material_presets",
         "kelvin_rgb",
@@ -157,6 +163,10 @@ pub fn builtin_names() -> &'static [&'static str] {
         "anim_event",
         "set_animation",
         "timeline_op",
+        // Wave 13 rigging construction (collect edits)
+        "set_rig",
+        "add_rig_template",
+        "delete_rig",
         // Timeline helpers
         "at",
         "over",
@@ -456,7 +466,7 @@ pub fn builtin_capability(name: &str) -> Option<&'static str> {
     match name {
         "state" | "scene_summary" | "timeline_summary" | "validate" | "scene_nodes"
         | "node_query" | "scene_stats" | "visual_validate" | "animation_state"
-        | "animation_evaluate" => Some("query"),
+        | "animation_evaluate" | "rig_state" | "rig_health" => Some("query"),
         "import" => Some("read"),
         "set_project"
         | "add_scene"
@@ -510,7 +520,10 @@ pub fn builtin_capability(name: &str) -> Option<&'static str> {
         | "set_anim_parameter"
         | "anim_event"
         | "set_animation"
-        | "timeline_op" => Some("write"),
+        | "timeline_op"
+        | "set_rig"
+        | "add_rig_template"
+        | "delete_rig" => Some("write"),
         _ => None,
     }
 }
@@ -1310,7 +1323,43 @@ pub fn call_builtin(
                 .collect();
             Ok(Value::from_json(&json!(presets)))
         }
-        "animation_state" | "animation_evaluate" => {
+        "rig_template" => {
+            arity(name, &args, "1 or 2", (1..=2).contains(&args.len()), span)?;
+            let template = string(&args[0], "template", span)?;
+            let size = match args.get(1) {
+                Some(value) => num(value, "size", span)? as f32,
+                None => 1.7,
+            };
+            let rig = match template.as_str() {
+                "humanoid" | "biped" => rm_core::rig::humanoid_template(size),
+                "quadruped" => rm_core::rig::quadruped_template(size),
+                "prop" => rm_core::rig::prop_template(),
+                other => {
+                    return Err(ScriptError::new(
+                        ErrorKind::Type,
+                        format!("unknown rig template '{other}'"),
+                        Some(span),
+                    ))
+                }
+            };
+            Ok(Value::from_json(&rm_core::rig::export_rig_json(&rig)))
+        }
+        "detect_role" => {
+            arity(name, &args, "1", args.len() == 1, span)?;
+            let bone = string(&args[0], "bone name", span)?;
+            match rm_core::rig::detect_role(&bone) {
+                Some((role, confidence)) => Ok(Value::from_json(
+                    &json!({"role": role, "confidence": confidence}),
+                )),
+                None => Ok(Value::Null),
+            }
+        }
+        "weight_color" => {
+            arity(name, &args, "1", args.len() == 1, span)?;
+            let weight = num(&args[0], "weight", span)? as f32;
+            Ok(Value::from_json(&json!(rm_core::rig::weight_color(weight))))
+        }
+        "animation_state" | "animation_evaluate" | "rig_state" | "rig_health" => {
             arity(name, &args, "0 or 1", args.len() <= 1, span)?;
             let query_args = match args.first() {
                 Some(Value::Number(frame)) => json!({"frame": *frame as u64}),
@@ -2185,6 +2234,53 @@ fn scene_builtin(
             json!({
                 "type": "timelineOp",
                 "op": field(&map, "op").map(|v| v.to_json()).unwrap_or_else(|| json!({})),
+            }),
+            span,
+        )?,
+        "set_rig" => maybe_scene(
+            &map,
+            json!({
+                "type": "upsertRig",
+                "rig": field(&map, "rig").map(|v| v.to_json()).unwrap_or_else(|| json!({})),
+            }),
+            span,
+        )?,
+        "add_rig_template" => {
+            let template = opt_str(&map, "template", "humanoid", span)?;
+            let size = opt_num(&map, "size", 1.7, span)? as f32;
+            let mut rig = match template {
+                "humanoid" | "biped" => rm_core::rig::humanoid_template(size),
+                "quadruped" => rm_core::rig::quadruped_template(size),
+                "prop" => rm_core::rig::prop_template(),
+                other => {
+                    return Err(ScriptError::new(
+                        ErrorKind::Type,
+                        format!("unknown rig template '{other}'"),
+                        Some(span),
+                    ))
+                }
+            };
+            if let Some(id) = field(&map, "id") {
+                rig.id = string(id, "field 'id'", span)?.to_string();
+                rig.name = rig.id.clone();
+            }
+            if let Some(character) = field(&map, "character") {
+                rig.character = Some(string(character, "field 'character'", span)?.to_string());
+            }
+            maybe_scene(
+                &map,
+                json!({
+                    "type": "upsertRig",
+                    "rig": serde_json::to_value(&rig).unwrap_or_else(|_| json!({})),
+                }),
+                span,
+            )?
+        }
+        "delete_rig" => maybe_scene(
+            &map,
+            json!({
+                "type": "deleteRig",
+                "id": req_str(&map, "id", name, span)?,
             }),
             span,
         )?,

@@ -15,6 +15,7 @@
 
 mod gltf;
 pub mod math;
+pub mod rigging;
 
 use std::path::Path;
 
@@ -160,6 +161,9 @@ pub struct Primitive {
 /// before skinning (RM-1237).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct MorphTarget {
+    /// glTF extras.targetNames entry (Wave 13 facial/
+    /// corrective channels address morphs by name).
+    pub name: String,
     pub position_deltas: Vec<[f32; 3]>,
     pub normal_deltas: Vec<[f32; 3]>,
 }
@@ -705,6 +709,13 @@ impl Model {
     /// mesh node's transform). Unskinned primitives use their node
     /// transform. Normals are transformed and renormalized.
     pub fn skin(&self, pose: &Pose) -> Vec<DrawPrimitive> {
+        self.skin_with(pose, &rigging::SkinOptions::default())
+    }
+
+    /// CPU-skin with Wave 13 options: LBS or dual-quaternion
+    /// deformation, weight visualization coloring, and named
+    /// morph-weight overrides (facial/corrective channels).
+    pub fn skin_with(&self, pose: &Pose, options: &rigging::SkinOptions) -> Vec<DrawPrimitive> {
         let globals = self.global_transforms(pose);
         let mut out = Vec::new();
         for (node_index, node) in self.nodes.iter().enumerate() {
@@ -731,11 +742,41 @@ impl Model {
                     .collect(),
                 None => Vec::new(),
             };
-            let morph_weights: &[f32] = match &node.morph_weights {
+            let base_morph_weights: &[f32] = match &node.morph_weights {
                 Some(weights) => weights,
                 None => &mesh.weights,
             };
+            // Wave 13: named morph overrides (facial/corrective)
+            // replace the authored weight for matching targets.
+            let joint_names: Vec<String> = match skin {
+                Some(skin) => skin
+                    .joints
+                    .iter()
+                    .map(|&joint| {
+                        self.nodes
+                            .get(joint)
+                            .map(|n| n.name.clone())
+                            .unwrap_or_default()
+                    })
+                    .collect(),
+                None => Vec::new(),
+            };
             for primitive in &mesh.primitives {
+                let morph_weights: Vec<f32> = primitive
+                    .morph_targets
+                    .iter()
+                    .enumerate()
+                    .map(|(index, target)| {
+                        options
+                            .morph_overrides
+                            .iter()
+                            .find(|(name, _)| name == &target.name && !target.name.is_empty())
+                            .map(|(_, weight)| *weight)
+                            .unwrap_or_else(|| {
+                                base_morph_weights.get(index).copied().unwrap_or(0.0)
+                            })
+                    })
+                    .collect();
                 let vertices = primitive
                     .positions
                     .iter()
@@ -762,44 +803,99 @@ impl Model {
                                 }
                             }
                         }
-                        let position = &morphed;
-                        let matrix = match (&primitive.joints, &primitive.weights) {
-                            (Some(joints), Some(weights)) if !joint_matrices.is_empty() => {
-                                let w = weights[i];
-                                let total = w[0] + w[1] + w[2] + w[3];
-                                if total > 0.0 {
-                                    let pairs: Vec<(Mat4, f32)> = (0..4)
-                                        .filter(|&k| w[k] > 0.0)
-                                        .map(|k| {
+                        let influences: Vec<(usize, f32)> =
+                            match (&primitive.joints, &primitive.weights) {
+                                (Some(joints), Some(weights)) if !joint_matrices.is_empty() => (0
+                                    ..4)
+                                    .filter(|&k| weights[i][k] > 0.0)
+                                    .map(|k| (joints[i][k] as usize, weights[i][k]))
+                                    .collect(),
+                                _ => Vec::new(),
+                            };
+                        let total: f32 = influences.iter().map(|(_, w)| *w).sum();
+                        let (position, normal) = if total > 0.0 {
+                            let matrices: Vec<[f32; 16]> =
+                                joint_matrices.iter().map(|m| m.0).collect();
+                            match options.mode {
+                                rm_core::rig::SkinningMode::LinearBlend => {
+                                    let pairs: Vec<(Mat4, f32)> = influences
+                                        .iter()
+                                        .map(|(joint, weight)| {
                                             (
                                                 joint_matrices
-                                                    .get(joints[i][k] as usize)
+                                                    .get(*joint)
                                                     .copied()
                                                     .unwrap_or_else(Mat4::identity),
-                                                w[k] / total,
+                                                weight / total,
                                             )
                                         })
                                         .collect();
-                                    Mat4::blend(&pairs)
-                                } else {
-                                    globals[node_index]
+                                    let matrix = Mat4::blend(&pairs);
+                                    (
+                                        matrix.transform_point(morphed),
+                                        normalize3(matrix.transform_vector(morphed_normal)),
+                                    )
+                                }
+                                rm_core::rig::SkinningMode::DualQuaternion => {
+                                    let position =
+                                        rm_core::rig::dq_transform(morphed, &matrices, &influences);
+                                    // Normal via blended DQ rotation.
+                                    let mut real = [0.0f32; 4];
+                                    for (joint, weight) in &influences {
+                                        let dq = rm_core::rig::DualQuat::from_matrix(
+                                            matrices
+                                                .get(*joint)
+                                                .copied()
+                                                .unwrap_or_else(rm_core::rig::mat_identity),
+                                        );
+                                        let w = weight / total;
+                                        for axis in 0..4 {
+                                            real[axis] += dq.real[axis] * w;
+                                        }
+                                    }
+                                    let normal = normalize3(rm_core::rig::quat_rotate(
+                                        rm_core::rig::quat_norm(real),
+                                        morphed_normal,
+                                    ));
+                                    (position, normal)
                                 }
                             }
-                            _ => globals[node_index],
+                        } else {
+                            (
+                                globals[node_index].transform_point(morphed),
+                                normalize3(globals[node_index].transform_vector(morphed_normal)),
+                            )
+                        };
+                        // Wave 13 weight visualization (RM-1371):
+                        // heat color of the viewed bone's weight.
+                        let color = match &options.weight_view_bone {
+                            Some(view_bone) => {
+                                let weight = influences
+                                    .iter()
+                                    .filter(|(joint, _)| {
+                                        joint_names.get(*joint).map(String::as_str)
+                                            == Some(view_bone.as_str())
+                                    })
+                                    .map(|(_, w)| *w)
+                                    .sum::<f32>()
+                                    / total.max(1e-9);
+                                rm_core::rig::weight_color(weight)
+                            }
+                            None => primitive
+                                .colors
+                                .as_ref()
+                                .map(|colors| colors[i])
+                                .unwrap_or([1.0, 1.0, 1.0, 1.0]),
                         };
                         DrawVertex {
-                            position: matrix.transform_point(*position),
-                            normal: normalize3(matrix.transform_vector(morphed_normal)),
+                            position,
+                            normal,
                             uv: primitive
                                 .uvs
                                 .as_ref()
                                 .map(|uvs| uvs[i])
                                 .unwrap_or([0.0, 0.0]),
-                            color: primitive
-                                .colors
-                                .as_ref()
-                                .map(|colors| colors[i])
-                                .unwrap_or([1.0, 1.0, 1.0, 1.0]),
+                            color,
                         }
                     })
                     .collect();
@@ -1013,6 +1109,7 @@ mod tests {
                     indices: vec![],
                     material: None,
                     morph_targets: vec![MorphTarget {
+                        name: "bulge".into(),
                         position_deltas: vec![[0.0, 0.5, 0.0]],
                         normal_deltas: vec![[0.0, 0.0, 0.0]],
                     }],

@@ -264,3 +264,11 @@ session isolation, unknown session `404`, DELETE then `404`,
 oversized body `413`, wrong content type `415`, and
 fail-closed startup (no token, short token, non-loopback
 bind).
+
+Wave 13 adds rig tools mirroring the session commands:
+`rig_state`, `rig_inspect`, `rig_validate`, `rig_set`,
+`rig_delete`, `rig_template`, `rig_pose_set`, `rig_ik_set`,
+`rig_evaluate`, `rig_retarget`, `rig_build`, `rig_auto`,
+`rig_export`, `rig_import`, `rig_diff`, `rig_weights`.
+Mutations are typed, journaled bridge edits. See
+[RIGGING.md](RIGGING.md).

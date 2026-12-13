@@ -114,6 +114,15 @@ pub const JOURNAL_COMMANDS: &[&str] = &[
     "light_mixer_set",
     "lighting_preset_apply",
     "post_stack_set",
+    // Rigging mutations (Wave 13, wave13.rs).
+    "rig_set",
+    "rig_delete",
+    "rig_template",
+    "rig_pose_set",
+    "rig_ik_set",
+    "rig_build",
+    "rig_auto",
+    "rig_import",
 ];
 
 /// Whether a successful `command` is recorded in the journal.

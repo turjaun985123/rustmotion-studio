@@ -11,6 +11,7 @@ mod script_cmd;
 mod wave10;
 mod wave11;
 mod wave12;
+mod wave13;
 mod wave5;
 
 use std::path::{Path, PathBuf};
@@ -476,6 +477,13 @@ enum Command {
     Anim {
         #[command(subcommand)]
         command: wave12::AnimCommand,
+    },
+    /// Rigging engine & skinning (Wave 13): inspect/validate/
+    /// evaluate/pose/retarget/template/build/export/import/
+    /// weights/compare-skin.
+    Rig {
+        #[command(subcommand)]
+        command: wave13::RigCommand,
     },
 }
 
@@ -2189,6 +2197,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
         Command::Renderer { command } => wave10::cmd_renderer(command),
         Command::Material { command } => wave11::cmd_material(command),
         Command::Anim { command } => wave12::cmd_anim(command),
+        Command::Rig { command } => wave13::cmd_rig(command),
         Command::Mcp { args } => {
             let code = rm_mcp::run_stdio_from_args(&args);
             if code == 0 {

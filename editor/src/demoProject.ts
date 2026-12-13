@@ -1,3 +1,4 @@
+import type { Rig } from "./rig";
 import {
   defaultLook,
   type AnimationSystem,
@@ -301,6 +302,232 @@ const demoPrefabs: PrefabDef[] = [
         components: [],
       },
     ],
+  },
+];
+
+
+// Wave 13 demo rig: the fox quadruped skeleton (real joint names
+// from Fox.glb) with foot-plant + paw-reach IK, a pose blend, a
+// lantern socket and facial channels, so the Rig panel shows
+// populated data in the CI screenshot. Bind transforms are
+// schematic in demo mode; the Tauri app loads the real rig.
+function demoBone(
+  id: string,
+  parent: string | null,
+  role: string,
+  limited = false,
+): Rig["bones"][number] {
+  return {
+    id,
+    name: id,
+    parent,
+    rest_translation: [0, 0.25, 0],
+    rest_rotation: [0, 0, 0, 1],
+    rest_scale: [1, 1, 1],
+    bind_translation: [0, 0, 0],
+    bind_rotation: [0, 0, 0, 1],
+    length: 0.25,
+    role,
+    limits: limited
+      ? { min_deg: [-120, -35, -35], max_deg: [30, 35, 35], stiffness: 0.6, enabled: true }
+      : null,
+    rotation_order: "Xyz",
+    tags: [],
+  };
+}
+
+const demoRigs: Rig[] = [
+  {
+    schema_version: 1,
+    id: "fox-rig",
+    name: "Fox rig",
+    character: "fox",
+    profile: "quadruped",
+    skinning_mode: "DualQuaternion",
+    weight_view_bone: null,
+    bones: [
+      demoBone("_rootJoint", null, "root"),
+      demoBone("b_Hip_01", "_rootJoint", "hips"),
+      demoBone("b_Spine01_02", "b_Hip_01", "spine"),
+      demoBone("b_Spine02_03", "b_Spine01_02", "chest"),
+      demoBone("b_Neck_04", "b_Spine02_03", "neck"),
+      demoBone("b_Head_05", "b_Neck_04", "head"),
+      demoBone("b_RightUpperArm_06", "b_Spine02_03", "right_upper_arm", true),
+      demoBone("b_RightForeArm_07", "b_RightUpperArm_06", "right_forearm", true),
+      demoBone("b_RightHand_08", "b_RightForeArm_07", "right_hand"),
+      demoBone("b_LeftUpperArm_09", "b_Spine02_03", "left_upper_arm", true),
+      demoBone("b_LeftForeArm_010", "b_LeftUpperArm_09", "left_forearm", true),
+      demoBone("b_LeftHand_011", "b_LeftForeArm_010", "left_hand"),
+      demoBone("b_Tail01_012", "b_Hip_01", "tail"),
+      demoBone("b_Tail02_013", "b_Tail01_012", "tail"),
+      demoBone("b_Tail03_014", "b_Tail02_013", "tail"),
+      demoBone("b_LeftLeg01_015", "b_Hip_01", "left_upper_leg", true),
+      demoBone("b_LeftLeg02_016", "b_LeftLeg01_015", "left_lower_leg", true),
+      demoBone("b_LeftFoot01_017", "b_LeftLeg02_016", "left_foot"),
+      demoBone("b_LeftFoot02_018", "b_LeftFoot01_017", "left_toe"),
+      demoBone("b_RightLeg01_019", "b_Hip_01", "right_upper_leg", true),
+      demoBone("b_RightLeg02_020", "b_RightLeg01_019", "right_lower_leg", true),
+      demoBone("b_RightFoot01_021", "b_RightLeg02_020", "right_foot"),
+      demoBone("b_RightFoot02_022", "b_RightFoot01_021", "right_toe"),
+    ],
+    skins: [
+      {
+        mesh: "Fox",
+        joints: ["b_Hip_01", "b_Spine01_02", "b_Head_05", "b_LeftHand_011"],
+        max_influences: 4,
+      },
+    ],
+    sockets: [
+      {
+        id: "lantern_socket",
+        bone: "b_LeftHand_011",
+        translation: [0, 6, 0],
+        rotation_euler_deg: [0, 0, 0],
+        scale: [1, 1, 1],
+        kind: "prop",
+        target: "lantern",
+      },
+      {
+        id: "hat_socket",
+        bone: "b_Head_05",
+        translation: [0, 8, 0],
+        rotation_euler_deg: [0, 0, 0],
+        scale: [1, 1, 1],
+        kind: "accessory",
+        target: null,
+      },
+    ],
+    constraints: [
+      {
+        id: "head-aim",
+        kind: "Aim",
+        bone: "b_Head_05",
+        target_position: [140, 70, 60],
+        aim_axis: [1, 0, 0],
+        weight: 0.35,
+        order: 10,
+      },
+    ],
+    ik_chains: [
+      {
+        id: "plant-left-hind",
+        kind: "FootPlant",
+        bones: ["b_LeftLeg01_015", "b_LeftLeg02_016", "b_LeftFoot01_017"],
+        target: [73, 40, -5],
+        pole: [40, 60, -5],
+        weight: 1,
+        stretch_limit: 1.05,
+        iterations: 16,
+        ground_height: 40,
+        ground_normal: [0, 1, 0],
+        foot_offset: 0,
+      },
+      {
+        id: "plant-right-hind",
+        kind: "FootPlant",
+        bones: ["b_RightLeg01_019", "b_RightLeg02_020", "b_RightFoot01_021"],
+        target: [59, 26, 13],
+        pole: [30, 50, 13],
+        weight: 1,
+        stretch_limit: 1.05,
+        iterations: 16,
+        ground_height: 26,
+        ground_normal: [0.12, 0.99, 0],
+        foot_offset: 0,
+      },
+      {
+        id: "paw-reach",
+        kind: "HandTarget",
+        bones: ["b_LeftUpperArm_09", "b_LeftForeArm_010", "b_LeftHand_011"],
+        target: [127, 27, 56],
+        target_keys: [
+          { frame: 0, position: [127, 27, 56] },
+          { frame: 90, position: [138, 58, 74] },
+          { frame: 210, position: [138, 58, 74] },
+          { frame: 300, position: [127, 27, 56] },
+        ],
+        pole: [95, 10, 20],
+        weight: 0,
+        weight_keys: [
+          { frame: 30, value: 0 },
+          { frame: 90, value: 1 },
+          { frame: 240, value: 1 },
+          { frame: 300, value: 0 },
+        ],
+        stretch_limit: 1.08,
+        iterations: 16,
+        ground_normal: [0, 1, 0],
+        foot_offset: 0,
+        grip_pose: "grip",
+      },
+      {
+        id: "tail-fabrik",
+        kind: "Fabrik",
+        bones: ["b_Tail01_012", "b_Tail02_013", "b_Tail03_014"],
+        target: [8, 92, 2],
+        pole: null,
+        weight: 0.65,
+        stretch_limit: 1.05,
+        iterations: 24,
+        ground_normal: [0, 1, 0],
+        foot_offset: 0,
+      },
+    ],
+    poses: [
+      {
+        id: "alert",
+        name: "Alert ears",
+        bones: [
+          { bone: "b_Head_05", rotation_euler_deg: [0, -14, 6] },
+          { bone: "b_Tail01_012", rotation_euler_deg: [0, 0, 18] },
+        ],
+        facial: [{ name: "ear_perk", value: 1 }],
+      },
+      { id: "grip", name: "Paw grip", bones: [] },
+    ],
+    pose_blends: [
+      {
+        id: "alert-blend",
+        pose: "alert",
+        start_frame: 45,
+        duration_frames: 180,
+        weight: 0.85,
+        mode: "Replace",
+      },
+    ],
+    facial_channels: [
+      {
+        name: "jaw_open",
+        kind: "jaw",
+        min: 0,
+        max: 1,
+        default_value: 0,
+        keys: [
+          { frame: 114, value: 0.2 },
+          { frame: 150, value: 0.75 },
+          { frame: 210, value: 0.1 },
+        ],
+        bone: "b_Head_05",
+        bone_axis: [0, 0, 1],
+        bone_range_deg: 12,
+      },
+      {
+        name: "ear_perk",
+        kind: "expression",
+        min: 0,
+        max: 1,
+        default_value: 0.4,
+        keys: [],
+        bone_axis: [1, 0, 0],
+        bone_range_deg: 0,
+      },
+    ],
+    correctives: [],
+    spring_bones: [
+      { bone: "b_Tail02_013", stiffness: 90, damping: 7, gravity: [0, -9.8, 0] },
+      { bone: "b_Tail03_014", stiffness: 70, damping: 6, gravity: [0, -9.8, 0] },
+    ],
+    lods: [{ name: "far", keep_bones: [], max_bones: 12 }],
   },
 ];
 
@@ -790,6 +1017,7 @@ const foxScene: Scene = {
   active_layers: ["render:main"],
   look: defaultLook(),
   animation: demoAnimation,
+  rigs: demoRigs,
 };
 
 function mirror<T>(value: T): T {
@@ -839,6 +1067,7 @@ export const demoProject: Project = {
   active_layers: mirror(foxScene.active_layers ?? []),
   look: mirror(foxScene.look),
   animation: mirror(foxScene.animation),
+  rigs: mirror(foxScene.rigs ?? []),
   scenes: [foxScene],
   sequence_transitions: [],
   markers: [

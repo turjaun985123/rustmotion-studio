@@ -1,0 +1,34 @@
+/// rig-fox.rms — Wave 13 rigging from RMScript: detect bone
+/// roles, add a quadruped template rig bound to the fox, and
+/// report rig state/health. Run against the rig showcase (or
+/// any project with a "fox" character):
+///   rustmotion script run examples/scripts/rig-fox.rms \
+///     --project projects/examples/rig-showcase
+/// Without --save the project on disk is unchanged. Queries see
+/// the project as opened; collected edits apply after the run.
+
+let head = detect_role("b_Head_05");
+log("head role: ${head.role} (${head.confidence})");
+
+let leg = detect_role("mixamorig:LeftForeArm");
+log("forearm role: ${leg.role}");
+
+let heat = weight_color(0.75);
+log("weight 0.75 heat color: ${heat}");
+
+let template = rig_template("quadruped", 1.2);
+log("quadruped template bones: ${template.bone_count}");
+
+let state = rig_state();
+log("rigs in opened project: ${state.rigs}");
+
+let health = rig_health();
+log("health reports: ${health.reports}");
+
+add_rig_template({
+    template: "quadruped",
+    size: 1.2,
+    id: "scripted-fox-rig",
+    character: "fox",
+});
+log("queued add_rig_template edit for scripted-fox-rig");

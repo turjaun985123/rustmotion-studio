@@ -1621,6 +1621,58 @@ impl Renderer {
         expand_instances: bool,
     ) -> Result<Vec<DrawItem>, RenderError> {
         let mut items = Vec::new();
+        // Wave 13 attachment sockets (RM-1373): scene objects
+        // named as socket targets follow the socket world
+        // position (rotation/scale stay authored).
+        let mut socket_targets: std::collections::HashMap<String, Vec3> =
+            std::collections::HashMap::new();
+        for character in &project.characters {
+            let Some(rig_def) = project.rig_for_character(&character.id) else {
+                continue;
+            };
+            if rig_def.sockets.iter().all(|socket| socket.target.is_none()) {
+                continue;
+            }
+            let Some(model) = assets.model(&character.id) else {
+                continue;
+            };
+            let plan = project.pose_plan(&character.id, frame);
+            let use_plan = plan.state.is_some() || !plan.additive_joints.is_empty();
+            let base_pose_at = |at_frame: u64| {
+                if use_plan {
+                    let at_plan = project.pose_plan(&character.id, at_frame);
+                    model.evaluate_pose_plan(&at_plan, character.root_motion)
+                } else {
+                    let actions: Vec<_> = project
+                        .actions
+                        .iter()
+                        .filter(|a| a.character == character.id)
+                        .cloned()
+                        .collect();
+                    model.evaluate_actions(&actions, at_frame, project.fps, character.root_motion)
+                }
+            };
+            let (_, evaluation) = model.apply_rig(rig_def, frame, project.fps, &base_pose_at);
+            let local =
+                project.apply_animation_transform(&character.id, character.transform, frame);
+            let world = project.world_transform(local, character.parent.as_deref());
+            let placement =
+                Mat4::from_transform(world.position, world.rotation_euler_deg, world.scale);
+            for socket in &rig_def.sockets {
+                if let Some(target) = &socket.target {
+                    if let Some((_, position)) = evaluation
+                        .socket_positions
+                        .iter()
+                        .find(|(id, _)| id == &socket.id)
+                    {
+                        let transformed = rm_core::rig::mat_transform_point(placement.0, *position);
+                        let world_position =
+                            Vec3::new(transformed[0], transformed[1], transformed[2]);
+                        socket_targets.insert(target.clone(), world_position);
+                    }
+                }
+            }
+        }
         for object in &project.objects {
             if !project.entity_visible(object.visible, object.parent.as_deref()) {
                 continue;
@@ -1628,7 +1680,10 @@ impl Renderer {
             if project.animation_visible(&object.id, frame) == Some(false) {
                 continue;
             }
-            let transform = project.evaluated_transform(object, frame);
+            let mut transform = project.evaluated_transform(object, frame);
+            if let Some(socket_position) = socket_targets.get(&object.id) {
+                transform.position = *socket_position;
+            }
             let mesh = primitive(object.kind);
             let resolved = project.apply_animation_material(
                 &object.id,
@@ -1692,17 +1747,32 @@ impl Renderer {
             })?;
             let plan = project.pose_plan(&character.id, frame);
             let use_plan = plan.state.is_some() || !plan.additive_joints.is_empty();
-            let pose = if use_plan {
-                model.evaluate_pose_plan(&plan, character.root_motion)
-            } else {
-                let actions: Vec<_> = project
-                    .actions
-                    .iter()
-                    .filter(|a| a.character == character.id)
-                    .cloned()
-                    .collect();
-                model.evaluate_actions(&actions, frame, project.fps, character.root_motion)
+            // Wave 13: base pose as a function of frame so rig
+            // spring bones can re-simulate history exactly.
+            let base_pose_at = |at_frame: u64| {
+                if use_plan {
+                    let at_plan = project.pose_plan(&character.id, at_frame);
+                    model.evaluate_pose_plan(&at_plan, character.root_motion)
+                } else {
+                    let actions: Vec<_> = project
+                        .actions
+                        .iter()
+                        .filter(|a| a.character == character.id)
+                        .cloned()
+                        .collect();
+                    model.evaluate_actions(&actions, at_frame, project.fps, character.root_motion)
+                }
             };
+            let (pose, skin_options) = match project.rig_for_character(&character.id) {
+                Some(rig_def) => {
+                    let (pose, evaluation) =
+                        model.apply_rig(rig_def, frame, project.fps, &base_pose_at);
+                    let options = Model::skin_options(rig_def, &evaluation);
+                    (pose, options)
+                }
+                None => (base_pose_at(frame), Default::default()),
+            };
+            let weight_view = skin_options.weight_view_bone.is_some();
             let local =
                 project.apply_animation_transform(&character.id, character.transform, frame);
             let mut world = project.world_transform(local, character.parent.as_deref());
@@ -1721,7 +1791,7 @@ impl Renderer {
             }
             let placement =
                 Mat4::from_transform(world.position, world.rotation_euler_deg, world.scale);
-            for primitive in model.skin(&pose) {
+            for primitive in model.skin_with(&pose, &skin_options) {
                 let material = primitive
                     .material
                     .and_then(|index| model.materials.get(index));
@@ -1761,6 +1831,13 @@ impl Renderer {
                         false,
                     ),
                 };
+                // Wave 13 weight visualization: white base so
+                // vertex heat colors read directly.
+                let (base_color, texture_key) = if weight_view {
+                    ([1.0, 1.0, 1.0, 1.0], None)
+                } else {
+                    (base_color, texture_key)
+                };
                 items.push(DrawItem {
                     vertices: primitive
                         .vertices
@@ -1790,8 +1867,22 @@ impl Renderer {
                     radius: world.scale.length() * 1.5,
                     premultiplied: false,
                     instances: Vec::new(),
-                    material: character_material(&character.id, material).0,
-                    slots: character_material(&character.id, material).1,
+                    material: {
+                        let mut resolved = character_material(&character.id, material).0;
+                        if weight_view {
+                            resolved.base_color = Color::new(1.0, 1.0, 1.0, 1.0);
+                            resolved.metallic = 0.0;
+                            resolved.roughness = 0.9;
+                        }
+                        resolved
+                    },
+                    slots: {
+                        let mut slots = character_material(&character.id, material).1;
+                        if weight_view {
+                            slots[0] = None;
+                        }
+                        slots
+                    },
                     object_id: 0,
                 });
             }
