@@ -4501,12 +4501,38 @@ mod tests {
             crate_body("c3", Vec3::new(-0.02, 1.3, 0.01)),
         ]);
         let eval = sys.evaluate(180, 30).unwrap();
+        let trace: Vec<String> = [15u64, 30, 60, 120]
+            .iter()
+            .map(|frame| {
+                let at = sys.evaluate(*frame, 30).unwrap();
+                let pos: Vec<String> = ["c1", "c2", "c3"]
+                    .iter()
+                    .map(|id| {
+                        let st = at.body_state(id).unwrap();
+                        format!(
+                            "{id}=({:.3},{:.3},{:.3})v{:.2}",
+                            st.position.x,
+                            st.position.y,
+                            st.position.z,
+                            vlen(st.velocity)
+                        )
+                    })
+                    .collect();
+                format!(
+                    "f{frame} contacts={} pen={:.4} {}",
+                    at.metrics.contacts,
+                    at.metrics.max_penetration,
+                    pos.join(" ")
+                )
+            })
+            .collect();
         for (id, expected_y) in [("c1", 0.25), ("c2", 0.75), ("c3", 1.25)] {
             let state = eval.body_state(id).unwrap();
             assert!(
                 (state.position.y - expected_y).abs() < 0.06,
-                "{id} y={} expected {expected_y}",
-                state.position.y
+                "{id} y={} expected {expected_y}; trace: {}",
+                state.position.y,
+                trace.join(" | ")
             );
             assert!(
                 state.position.x.abs() < 0.25,
