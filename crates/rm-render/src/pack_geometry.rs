@@ -75,11 +75,13 @@ impl MeshPlan {
     pub fn degenerate_triangles(&self) -> usize {
         let mut count = 0;
         for tri in self.indices.chunks_exact(3) {
-            let (a, b, c) = (
-                self.positions[tri[0] as usize],
-                self.positions[tri[1] as usize],
-                self.positions[tri[2] as usize],
-            );
+            let (Some(&a), Some(&b), Some(&c)) = (
+                self.positions.get(tri[0] as usize),
+                self.positions.get(tri[1] as usize),
+                self.positions.get(tri[2] as usize),
+            ) else {
+                continue;
+            };
             if length(cross(sub(b, a), sub(c, a))) <= f32::EPSILON {
                 count += 1;
             }
@@ -115,13 +117,13 @@ impl MeshPlan {
     pub fn surface_area(&self) -> f32 {
         self.indices
             .chunks_exact(3)
-            .map(|tri| {
+            .filter_map(|tri| {
                 let (a, b, c) = (
-                    self.positions[tri[0] as usize],
-                    self.positions[tri[1] as usize],
-                    self.positions[tri[2] as usize],
+                    *self.positions.get(tri[0] as usize)?,
+                    *self.positions.get(tri[1] as usize)?,
+                    *self.positions.get(tri[2] as usize)?,
                 );
-                length(cross(sub(b, a), sub(c, a))) * 0.5
+                Some(length(cross(sub(b, a), sub(c, a))) * 0.5)
             })
             .sum()
     }
