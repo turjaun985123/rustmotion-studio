@@ -68,6 +68,7 @@ jobs:
           grep -q '"name":"project_open"' /tmp/mcp-smoke.jsonl
           grep -q '"name":"export_mp4"' /tmp/mcp-smoke.jsonl
           grep -q '"name":"comments_list"' /tmp/mcp-smoke.jsonl
+          grep -q '"name":"finish_export"' /tmp/mcp-smoke.jsonl
           grep -q '"name":"plugin_run"' /tmp/mcp-smoke.jsonl
           grep -q '"name":"node_create"' /tmp/mcp-smoke.jsonl
           grep -q '"name":"scene_nodes"' /tmp/mcp-smoke.jsonl
@@ -2440,6 +2441,110 @@ jobs:
             output/wave18/CREDITS.md
             output/wave18/stills/*.png
             output/wave18/stills/*.json
+          retention-days: 14
+          if-no-files-found: error
+
+      # Wave 20: production finishing proof. fox-dialogue batch
+      # exported to 3 presets (2s range) + alpha ProRes + stems +
+      # soft subtitles, all ffprobe-verified; contact sheet
+      # artifact is visually inspected (Bangla conjuncts).
+      - name: Wave 20 finishing proof (presets, alpha, stems, soft subs, package)
+        run: |
+          set -euo pipefail
+          mkdir -p output/wave20
+          BIN=./target/release/rustmotion
+          $BIN finish profiles > output/wave20/profiles.json
+          $BIN finish templates > output/wave20/templates.json
+          $BIN finish explain --codec h264 --alpha | tee output/wave20/explain.json
+          grep -q '"supported":false' output/wave20/explain.json
+          $BIN finish caption-qa projects/examples/fox-dialogue | tee output/wave20/caption-qa.json
+          $BIN finish preflight projects/examples/fox-dialogue --preset reels-9x16 | tee output/wave20/preflight.json
+          $BIN finish audio projects/examples/fox-dialogue --output-dir output/wave20/audio | tee output/wave20/audio.json
+          $BIN finish subtitles projects/examples/fox-dialogue --format ass --output output/wave20/captions.ass
+          grep -q 'স্কুলে' output/wave20/captions.ass
+          grep -q '\\k' output/wave20/captions.ass
+          $BIN finish subtitles projects/examples/fox-dialogue --format srt --per-language --output output/wave20/subs
+          ls output/wave20/subs/subtitles-bn.srt output/wave20/subs/subtitles-en.srt
+          $BIN finish batch projects/examples/fox-dialogue --presets youtube-1080p,reels-9x16,square-1x1 --languages bn --range 0-59 --output-dir output/wave20/batch --force-fallback-adapter | tee output/wave20/batch1.log
+          $BIN finish batch projects/examples/fox-dialogue --presets youtube-1080p,reels-9x16,square-1x1 --languages bn --range 0-59 --output-dir output/wave20/batch --force-fallback-adapter | tee output/wave20/batch2.log
+          grep -q 'finish.batch.skip' output/wave20/batch2.log
+          $BIN finish export projects/examples/fox-dialogue --preset alpha-overlay --range 0-59 --width 640 --height 360 --output output/wave20/alpha.mov --frames-dir output/wave20/alpha-frames --force-fallback-adapter | tee output/wave20/alpha.json
+          $BIN finish contact-sheet --frames-dir output/wave20/alpha-frames --output output/wave20/contact-sheet.png | tee output/wave20/contact-sheet.json
+          cp output/wave20/contact-sheet.png output/wave20/batch/contact-sheet.png
+          $BIN finish sequence projects/examples/fox-dialogue --format exr --range 24-29 --output-dir output/wave20/exr --force-fallback-adapter | tee output/wave20/sequence.json
+          $BIN finish encode --frames-dir output/wave20/alpha-frames --start-frame 0 --frame-count 30 --fps 30 --audio output/wave20/audio/mix-finished.wav --output output/wave20/hdr.mp4 --codec hevc --color hdr10 --loudness youtube --title "HDR proof" | tee output/wave20/hdr.json
+          $BIN finish encode --frames-dir output/wave20/alpha-frames --start-frame 0 --frame-count 30 --fps 30 --output output/wave20/alpha.webm --codec vp9 --alpha | tee output/wave20/alpha-webm.json
+          $BIN finish verify output/wave20/batch/fox-dialogue-youtube-1080p-bn.mp4 --width 1920 --height 1080 --fps 30 --duration 2 --codec h264 --audio --subtitle-tracks 2 --loudness-lufs -14 | tee output/wave20/verify.json
+          $BIN finish package projects/examples/fox-dialogue --video output/wave20/batch/fox-dialogue-youtube-1080p-bn.mp4 --output output/wave20/review-package.tar --notes "Wave 20 CI review package" --approver ci | tee output/wave20/package.json
+          tar -tf output/wave20/review-package.tar | tee output/wave20/package-listing.txt
+          grep -q 'manifest.json' output/wave20/package-listing.txt
+          grep -q 'captions.ass' output/wave20/package-listing.txt
+          grep -q 'credits.md' output/wave20/package-listing.txt
+          grep -q 'contact-sheet.png' output/wave20/package-listing.txt
+          for f in output/wave20/batch/*.mp4 output/wave20/alpha.mov output/wave20/alpha.webm output/wave20/hdr.mp4; do echo "== $f"; ffprobe -v error -show_streams -show_format -show_chapters -of json "$f" > "$f.probe.json"; cat "$f.probe.json"; done
+          ffprobe -v error -show_streams -of json output/wave20/exr/frame_000024.exr | tee output/wave20/exr-probe.json
+          python3 - <<'PY'
+          import json, pathlib
+          def probe(path):
+              return json.loads(pathlib.Path(path).read_text())
+          def stream(data, kind):
+              return [s for s in data["streams"] if s["codec_type"] == kind]
+          yt = probe("output/wave20/batch/fox-dialogue-youtube-1080p-bn.mp4.probe.json")
+          v = stream(yt, "video")[0]
+          assert (v["codec_name"], v["width"], v["height"]) == ("h264", 1920, 1080), v
+          assert stream(yt, "audio")[0]["codec_name"] == "aac"
+          subs = stream(yt, "subtitle")
+          assert len(subs) == 2, subs
+          langs = sorted(s.get("tags", {}).get("language", "") for s in subs)
+          assert langs == ["bn", "en"], langs
+          assert any(s.get("disposition", {}).get("default") == 1 for s in subs), subs
+          assert abs(float(yt["format"]["duration"]) - 2.0) < 0.1, yt["format"]
+          reels = probe("output/wave20/batch/fox-dialogue-reels-9x16-bn.mp4.probe.json")
+          v = stream(reels, "video")[0]
+          assert (v["width"], v["height"]) == (1080, 1920), v
+          square = probe("output/wave20/batch/fox-dialogue-square-1x1-bn.mp4.probe.json")
+          v = stream(square, "video")[0]
+          assert (v["width"], v["height"]) == (1080, 1080), v
+          alpha = probe("output/wave20/alpha.mov.probe.json")
+          v = stream(alpha, "video")[0]
+          assert v["codec_name"] == "prores", v
+          assert v["pix_fmt"].startswith("yuva"), v
+          webm = probe("output/wave20/alpha.webm.probe.json")
+          v = stream(webm, "video")[0]
+          assert v["codec_name"] == "vp9" and v["pix_fmt"].startswith("yuva"), v
+          hdr = probe("output/wave20/hdr.mp4.probe.json")
+          v = stream(hdr, "video")[0]
+          assert v["codec_name"] == "hevc", v
+          assert v.get("color_transfer") == "smpte2084", v
+          assert "10" in v["pix_fmt"], v
+          audio = json.loads(pathlib.Path("output/wave20/audio/audio-qa.json").read_text())
+          assert audio["qa"]["integrated_lufs"] is not None, audio["qa"]
+          assert audio["qa"]["true_peak_dbtp"] <= -0.9, audio["qa"]
+          assert len(audio["stems"]) == 3, audio["stems"]
+          verify = json.loads(pathlib.Path("output/wave20/verify.json").read_text().strip().splitlines()[-1])
+          assert verify["report"]["ok"] is True, verify["report"]["failures"]
+          assert verify["report"]["decode_ok"] is True
+          loud = verify["report"]["measured_loudness_lufs"]
+          assert loud is not None and abs(loud + 14.0) <= 1.5, loud
+          exr = probe("output/wave20/exr-probe.json")
+          assert stream(exr, "video")[0]["codec_name"] == "exr", exr
+          print("wave20 assertions ok; loudness readback", loud)
+          PY
+          ls -la output/wave20 output/wave20/batch output/wave20/audio
+
+      - name: Upload Wave 20 finishing proof
+        uses: actions/upload-artifact@v4
+        with:
+          name: wave20-finishing-proof
+          path: |
+            output/wave20/contact-sheet.png
+            output/wave20/*.json
+            output/wave20/*.log
+            output/wave20/captions.ass
+            output/wave20/package-listing.txt
+            output/wave20/batch/*.json
+            output/wave20/audio/audio-qa.json
+            output/wave20/exr/*.json
           retention-days: 14
           if-no-files-found: error
 

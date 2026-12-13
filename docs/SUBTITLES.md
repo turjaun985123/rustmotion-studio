@@ -71,3 +71,10 @@ rustmotion subtitles projects/examples/fox-dialogue --format json --output subs.
 SRT/VTT carry cue text and timestamps (millisecond rounding).
 JSON additionally preserves language and word timings, which
 SRT/VTT cannot represent.
+
+Wave 20: ASS export with karaoke `\k` word timing, per-language
+track files, soft-track language/default/forced metadata in
+finished exports, and caption QA (reading speed, overlap, line
+length, safe area, missing glyphs) via
+`rustmotion finish subtitles|caption-qa`. See
+[FINISHING.md](FINISHING.md).

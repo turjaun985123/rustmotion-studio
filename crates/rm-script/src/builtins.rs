@@ -111,6 +111,10 @@ pub fn builtin_names() -> &'static [&'static str] {
         // Wave 18 asset queries
         "asset_matrix",
         "asset_report",
+        // Wave 20 finishing (pure helpers)
+        "delivery_presets",
+        "loudness_targets",
+        "caption_cps",
         // Wave 15 simulation queries
         "sim_state",
         "sim_evaluate",
@@ -1431,6 +1435,68 @@ pub fn call_builtin(
         "asset_matrix" => {
             arity(name, &args, "0", args.is_empty(), span)?;
             Ok(Value::from_json(&rm_core::assets::interchange_matrix()))
+        }
+        "delivery_presets" => {
+            arity(name, &args, "0", args.is_empty(), span)?;
+            Ok(Value::from_json(&json!([
+                {"name": "preview", "kind": "preview", "width": 640, "height": 360, "codec": "h264", "container": "mp4"},
+                {"name": "draft", "kind": "draft", "width": 960, "height": 540, "codec": "h264", "container": "mp4"},
+                {"name": "review", "kind": "review", "width": 1280, "height": 720, "codec": "h264", "container": "mp4"},
+                {"name": "final", "kind": "final", "codec": "h264", "container": "mp4", "loudness": "youtube"},
+                {"name": "archival", "kind": "archival", "codec": "prores", "container": "mov"},
+                {"name": "alpha-overlay", "kind": "archival", "codec": "prores", "container": "mov", "alpha": true},
+                {"name": "youtube-1080p", "kind": "social", "width": 1920, "height": 1080, "codec": "h264", "container": "mp4", "loudness": "youtube"},
+                {"name": "youtube-4k", "kind": "social", "width": 3840, "height": 2160, "codec": "hevc", "container": "mp4", "loudness": "youtube"},
+                {"name": "reels-9x16", "kind": "social", "width": 1080, "height": 1920, "codec": "h264", "container": "mp4", "loudness": "youtube"},
+                {"name": "tiktok-9x16", "kind": "social", "width": 1080, "height": 1920, "codec": "h264", "container": "mp4", "loudness": "youtube"},
+                {"name": "shorts-9x16", "kind": "social", "width": 1080, "height": 1920, "codec": "h264", "container": "mp4", "loudness": "youtube"},
+                {"name": "square-1x1", "kind": "social", "width": 1080, "height": 1080, "codec": "h264", "container": "mp4", "loudness": "youtube"},
+                {"name": "podcast-video", "kind": "social", "width": 1920, "height": 1080, "codec": "h264", "container": "mp4", "loudness": "podcast"},
+                {"name": "broadcast", "kind": "broadcast", "width": 1920, "height": 1080, "codec": "hevc", "container": "mp4", "loudness": "broadcast-ebu"},
+                {"name": "web", "kind": "web", "width": 1280, "height": 720, "codec": "vp9", "container": "webm", "loudness": "youtube"},
+                {"name": "mobile", "kind": "mobile", "width": 1280, "height": 720, "codec": "h264", "container": "mp4", "loudness": "youtube"},
+                {"name": "low-resource", "kind": "draft", "width": 640, "height": 360, "codec": "h264", "container": "mp4"}
+            ])))
+        }
+        "loudness_targets" => {
+            arity(name, &args, "0", args.is_empty(), span)?;
+            Ok(Value::from_json(&json!([
+                {"name": "youtube", "integrated_lufs": -14.0, "true_peak_dbtp": -1.5},
+                {"name": "podcast", "integrated_lufs": -16.0, "true_peak_dbtp": -1.0},
+                {"name": "broadcast-ebu", "integrated_lufs": -23.0, "true_peak_dbtp": -1.0},
+                {"name": "broadcast-atsc", "integrated_lufs": -24.0, "true_peak_dbtp": -2.0}
+            ])))
+        }
+        "caption_cps" => {
+            arity(name, &args, "2", args.len() == 2, span)?;
+            let text = string(&args[0], "text", span)?;
+            let seconds = num(&args[1], "seconds", span)?;
+            if seconds <= 0.0 {
+                return Err(ScriptError::new(
+                    ErrorKind::Type,
+                    "caption_cps seconds must be positive",
+                    Some(span),
+                ));
+            }
+            // Visible clusters: combining marks (incl. Bengali
+            // vowel signs/virama) do not count separately.
+            let chars = text
+                .chars()
+                .filter(|c| {
+                    !matches!(
+                        *c,
+                        '\u{0300}'..='\u{036F}'
+                            | '\u{0981}'..='\u{0983}'
+                            | '\u{09BC}'
+                            | '\u{09BE}'..='\u{09C4}'
+                            | '\u{09C7}'..='\u{09C8}'
+                            | '\u{09CB}'..='\u{09CD}'
+                            | '\u{09D7}'
+                            | '\u{200C}'..='\u{200D}'
+                    )
+                })
+                .count();
+            Ok(Value::Number(chars as f64 / seconds))
         }
         "asset_report" => {
             arity(name, &args, "0", args.is_empty(), span)?;

@@ -865,7 +865,7 @@ fn fs_post(input: VertexOutput) -> @location(0) vec4<f32> {
     // Debug views bypass post (scene shader already encoded).
     if (u.misc.y > 0.5) {
         let c = textureSample(hdr_texture, hdr_sampler, input.uv);
-        return vec4<f32>(clamp(c.rgb, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
+        return vec4<f32>(clamp(c.rgb, vec3<f32>(0.0), vec3<f32>(1.0)), c.a);
     }
     // Lens distortion remaps the sampling uv (documented:
     // applied at fetch time, before the color-stage stack).

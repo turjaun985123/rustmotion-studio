@@ -312,3 +312,13 @@ JS runtime, wasm core, project/assets, hash manifest,
 `rustmotion web capabilities|embed-code|three-convert` reports
 tiers, generates iframe embed code, and converts a Three.js
 scene JSON subset to a project RON. See [WEB.md](WEB.md).
+
+## Production finishing (Wave 20)
+
+`rustmotion finish profiles|templates|export|encode|batch|
+sequence|audio|caption-qa|subtitles|preflight|verify|
+contact-sheet|package|explain`. Delivery presets, ranges
+(`all|0-89|scene:1|shot:<id>`), per-output camera, codecs
+(h264/hevc/av1/vp9/prores), alpha/HDR, loudness targets,
+stems, caption QA, batch queue with resume, proof manifests,
+review packages. See [FINISHING.md](FINISHING.md).

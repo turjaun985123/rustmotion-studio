@@ -101,6 +101,20 @@ verified on user hardware, not in CI.
   editor Web panel, headless-Chrome browser proof in CI.
   Character meshes are placement proxies in the web tier.
   See `docs/WEB.md`.
+- **Wave 20 — Production rendering, audio, subtitles &
+  finishing.** Delivery profiles/social presets (9:16, 1:1,
+  16:9, 4K), frame/shot/scene ranges with per-output camera,
+  PNG/EXR image sequences, H.264/HEVC/AV1/VP9/ProRes with
+  CRF/bitrate/keyframe/pixel-format/color/HDR-metadata/alpha
+  and two-pass encoding, dialogue/music/effects buses with
+  ducking + EQ/compression/ceiling, BS.1770-style loudness and
+  audio QA, stems, burn-in + soft subtitle tracks with
+  language/default/forced flags, ASS karaoke, caption QA,
+  proof manifests, contact sheets, review packages, batch
+  queue with resume, output verification (probe + decode +
+  loudness readback), `finish` CLI, session/MCP `finish_*`
+  tools (registry 204), RMScript finishing builtins, editor
+  Finishing panel. See `docs/FINISHING.md`.
 
 ### Known limits
 

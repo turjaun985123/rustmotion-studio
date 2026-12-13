@@ -1501,6 +1501,10 @@ pub struct AudioClip {
     /// Loop the (trimmed) source to fill `duration_frames`.
     #[serde(default, rename = "loop")]
     pub loop_clip: bool,
+    /// Mix bus role (Wave 20): "dialogue" | "music" | "effects".
+    /// Absent = inferred from the clip id at mix time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
 }
 
 /// Word-level timing inside a dialogue line / subtitle cue, in
@@ -3009,6 +3013,14 @@ impl Project {
             }
             if clip.duration_frames == Some(0) {
                 return bad(format!("audio clip '{}' duration_frames is 0", clip.id));
+            }
+            if let Some(role) = &clip.role {
+                if !matches!(role.as_str(), "dialogue" | "music" | "effects") {
+                    return bad(format!(
+                        "audio clip '{}' role '{role}' must be dialogue|music|effects",
+                        clip.id
+                    ));
+                }
             }
             if !clip.gain_db.is_finite() || !(-60.0..=24.0).contains(&clip.gain_db) {
                 return bad(format!(

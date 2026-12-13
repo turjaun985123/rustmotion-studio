@@ -39,3 +39,9 @@ statistics (peak before/after limiter, RMS), subtitle cue count,
 and the full ffprobe report. Exit codes: 0 success, 2
 usage/validation, 3 render/GPU, 4 I/O, 5 output verification,
 6 encode (FFmpeg).
+
+Wave 20 adds `rustmotion finish export` — delivery presets,
+ranges, alpha/HDR, finished audio, soft subtitle tracks,
+verification and proof manifests. See
+[FINISHING.md](FINISHING.md). The legacy `export` path above is
+unchanged (H.264 command byte-identical).

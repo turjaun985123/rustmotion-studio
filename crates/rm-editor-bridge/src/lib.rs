@@ -2846,6 +2846,7 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
                 fade_in_frames: 0,
                 fade_out_frames: 0,
                 loop_clip: false,
+                role: None,
             });
             ensure_asset_inventory(project, file, "audio");
         }

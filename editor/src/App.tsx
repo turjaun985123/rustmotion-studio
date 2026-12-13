@@ -130,6 +130,7 @@ import {
 import { VP_ASPECT, ViewportOverlay, ViewportPanel, vpNodes } from "./viewportPanel";
 import { ImportWizardPanel } from "./assetsPanel";
 import { WebPanel } from "./webPanel";
+import { FinishingPanel } from "./finishingPanel";
 import { EditorStore, shouldAutosave } from "./store";
 import {
   clampMove,
@@ -453,7 +454,8 @@ export default function App() {
     | "script"
     | "viewport"
     | "web"
-  >("assets");
+    | "finishing"
+  >("finishing");
   const [vpState, setVpState] = useState<ViewportState>(() => {
     const base = defaultViewportState();
     base.camera = { ...base.camera, target: { x: 0, y: 0.7, z: 0 }, yaw: 0.55, pitch: 0.32, distance: 7.5 };
@@ -2442,6 +2444,7 @@ export default function App() {
                 ["plugins", t("plugins")],
                 ["script", t("script")],
                 ["web", t("web")],
+                ["finishing", t("finishing")],
                 ["activity", t("activity")],
               ] as const
             ).map(([id, label]) => (
@@ -2489,6 +2492,9 @@ export default function App() {
           )}
           {bottomOpen && bottomTab === "web" && (
             <WebPanel lang={lang} projectName={state.project.name} />
+          )}
+          {bottomOpen && bottomTab === "finishing" && (
+            <FinishingPanel lang={lang} projectName={state.project.name} />
           )}
           {bottomOpen && bottomTab === "cockpit" && (
             <CockpitPanel

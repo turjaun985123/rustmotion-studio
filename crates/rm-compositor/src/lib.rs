@@ -430,6 +430,25 @@ impl TextEngine {
     }
 }
 
+/// Missing-glyph caption check (RM-1720/1738): shape every cue
+/// with the exact bundled font stack used for burn-in and report
+/// cues containing .notdef glyphs. Bangla conjuncts
+/// (স্কুলে/বিশ্বাস/ক্ষমা) must produce no issues.
+pub fn caption_glyph_issues(cues: &[Cue]) -> Vec<String> {
+    let mut engine = TextEngine::new(None);
+    let mut issues = Vec::new();
+    for (index, cue) in cues.iter().enumerate() {
+        let ids = engine.shaped_glyph_ids(&cue.text, 32.0, true);
+        if ids.contains(&0) {
+            issues.push(format!(
+                "cue {index} contains characters with no glyph in the bundled font stack: {:?}",
+                cue.text
+            ));
+        }
+    }
+    issues
+}
+
 /// Build karaoke spans: the active word in `highlight`, the rest in
 /// `normal`. Falls back to a single span when word timings do not
 /// match the cue text.

@@ -291,3 +291,9 @@ Wave 18 asset tools: `asset_probe`, `asset_matrix`,
 `asset_export_scene`, `asset_import_scene`, `asset_pack`,
 `asset_unpack` (confirm_unpack). Registry-classified with
 capability + approval classes. See [ASSETS.md](ASSETS.md).
+
+Wave 20 finishing tools: `finish_profiles`, `finish_caption_qa`,
+`finish_audio_qa`, `finish_preflight`, `finish_plan`,
+`finish_verify`, `finish_export` (job; preset + range/scene/shot
++ camera, confirm_overwrite). Registry 197 → 204 commands, 82
+journaled. See [FINISHING.md](FINISHING.md).

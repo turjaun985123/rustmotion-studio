@@ -26,6 +26,8 @@ use symphonia::core::formats::{FormatOptions, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 
+pub mod finishing;
+
 /// Mix output sample rate (Hz) and channel count, always.
 pub const MIX_SAMPLE_RATE: u32 = 48_000;
 pub const MIX_CHANNELS: usize = 2;
@@ -252,7 +254,9 @@ fn resampled(audio: &DecodedAudio, position: f64, channel: usize) -> f32 {
 /// `fps`. Output length is exactly
 /// `round(total_frames / fps * 48000)` sample frames, so audio and
 /// video durations agree to the sample.
-pub fn mix(clips: &[MixClip], fps: u32, total_frames: u64) -> MixResult {
+/// Mix without the soft limiter (bus stems / finishing chain
+/// input). Same placement/fade/resample math as [`mix`].
+pub fn mix_unlimited(clips: &[MixClip], fps: u32, total_frames: u64) -> Vec<f32> {
     let total_samples =
         ((total_frames as f64 / fps.max(1) as f64) * MIX_SAMPLE_RATE as f64).round() as usize;
     let mut out = vec![0.0f32; total_samples * MIX_CHANNELS];
@@ -305,6 +309,12 @@ pub fn mix(clips: &[MixClip], fps: u32, total_frames: u64) -> MixResult {
         }
     }
 
+    out
+}
+
+pub fn mix(clips: &[MixClip], fps: u32, total_frames: u64) -> MixResult {
+    let mut out = mix_unlimited(clips, fps, total_frames);
+    let total_samples = out.len() / MIX_CHANNELS;
     let peak_before = out.iter().fold(0.0f32, |peak, s| peak.max(s.abs()));
     let limited = out.iter().filter(|s| s.abs() > 0.9).count();
     for sample in out.iter_mut() {
@@ -339,6 +349,18 @@ pub fn prepare_project_mix(
     project: &Project,
     project_dir: &Path,
 ) -> Result<Vec<MixClip>, AudioError> {
+    Ok(prepare_project_buses(project, project_dir)?
+        .into_iter()
+        .map(|(_, clip)| clip)
+        .collect())
+}
+
+/// Like [`prepare_project_mix`] but each clip carries its mix
+/// bus (dialogue/music/effects) for stems and ducking.
+pub fn prepare_project_buses(
+    project: &Project,
+    project_dir: &Path,
+) -> Result<Vec<(finishing::Bus, MixClip)>, AudioError> {
     let mut clips = Vec::new();
     // Multi-scene: each scene's clips/dialogue offset by the
     // scene's global start (transition overlaps included).
@@ -358,7 +380,7 @@ pub fn prepare_project_mix(
                 .map_err(|e| AudioError::Validation(format!("audio clip '{}': {e}", clip.id)))?;
             let mut mix_clip = MixClip::from_project_clip(clip, audio);
             mix_clip.start_frame += offset;
-            clips.push(mix_clip);
+            clips.push((finishing::Bus::classify(clip), mix_clip));
         }
         for (index, line) in scene_project.dialogue.iter().enumerate() {
             if let Some(file) = &line.audio {
@@ -367,16 +389,19 @@ pub fn prepare_project_mix(
                 let audio = decode_file(&path).map_err(|e| {
                     AudioError::Validation(format!("dialogue line {index} audio: {e}"))
                 })?;
-                clips.push(MixClip {
-                    audio,
-                    start_frame: line.start_frame + offset,
-                    trim_start_seconds: 0.0,
-                    duration_frames: Some(line.duration_frames),
-                    gain_db: line.gain_db,
-                    fade_in_frames: 0,
-                    fade_out_frames: 0,
-                    loop_clip: false,
-                });
+                clips.push((
+                    finishing::Bus::Dialogue,
+                    MixClip {
+                        audio,
+                        start_frame: line.start_frame + offset,
+                        trim_start_seconds: 0.0,
+                        duration_frames: Some(line.duration_frames),
+                        gain_db: line.gain_db,
+                        fade_in_frames: 0,
+                        fade_out_frames: 0,
+                        loop_clip: false,
+                    },
+                ));
             }
         }
     }

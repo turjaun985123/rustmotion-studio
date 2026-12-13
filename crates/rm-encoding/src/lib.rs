@@ -18,6 +18,8 @@ use std::process::Command;
 
 use serde::Serialize;
 
+pub mod finishing;
+
 #[derive(Debug, thiserror::Error)]
 pub enum EncodingError {
     #[error("ffmpeg not found on PATH — install FFmpeg to export MP4 (frames/WAV export works without it)")]
@@ -71,6 +73,10 @@ pub enum Codec {
     H264,
     Hevc,
     Av1,
+    /// VP9 (WebM/MP4/MKV; alpha via yuva420p in WebM).
+    Vp9,
+    /// Apple ProRes (MOV; 4444 profile carries alpha).
+    ProRes,
 }
 
 impl Codec {
@@ -79,8 +85,10 @@ impl Codec {
             "h264" => Ok(Codec::H264),
             "hevc" => Ok(Codec::Hevc),
             "av1" => Ok(Codec::Av1),
+            "vp9" => Ok(Codec::Vp9),
+            "prores" => Ok(Codec::ProRes),
             other => Err(EncodingError::Validation(format!(
-                "unknown codec '{other}' (expected h264|hevc|av1)"
+                "unknown codec '{other}' (expected h264|hevc|av1|vp9|prores)"
             ))),
         }
     }
@@ -92,6 +100,8 @@ impl Codec {
             Codec::H264 => "h264",
             Codec::Hevc => "hevc",
             Codec::Av1 => "av1",
+            Codec::Vp9 => "vp9",
+            Codec::ProRes => "prores",
         }
     }
 
@@ -103,6 +113,8 @@ impl Codec {
             Codec::H264 => &["libx264"],
             Codec::Hevc => &["libx265"],
             Codec::Av1 => &["libsvtav1", "libaom-av1"],
+            Codec::Vp9 => &["libvpx-vp9"],
+            Codec::ProRes => &["prores_ks"],
         }
     }
 
@@ -160,6 +172,11 @@ impl Quality {
             (Codec::Av1, Quality::Draft) => 45,
             (Codec::Av1, Quality::Standard) => 35,
             (Codec::Av1, Quality::High) => 28,
+            (Codec::Vp9, Quality::Draft) => 40,
+            (Codec::Vp9, Quality::Standard) => 32,
+            (Codec::Vp9, Quality::High) => 24,
+            // ProRes has no CRF; profile selection replaces it.
+            (Codec::ProRes, _) => 0,
         }
     }
 
@@ -177,6 +194,10 @@ impl Quality {
             (Codec::Av1, Quality::Draft) => "8",
             (Codec::Av1, Quality::Standard) => "6",
             (Codec::Av1, Quality::High) => "4",
+            (Codec::Vp9, Quality::Draft) => "4",
+            (Codec::Vp9, Quality::Standard) => "2",
+            (Codec::Vp9, Quality::High) => "1",
+            (Codec::ProRes, _) => "4444",
             (_, Quality::Draft) => "veryfast",
             (_, Quality::Standard) => "medium",
             (_, Quality::High) => "slow",
@@ -308,13 +329,43 @@ impl Default for EncodeRequest {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Default)]
 pub struct StreamInfo {
     pub codec_type: String,
     pub codec_name: String,
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub fps: Option<f64>,
+    /// Pixel format (video), e.g. yuv420p / yuva444p12le.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pix_fmt: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color_space: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color_transfer: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color_primaries: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color_range: Option<String>,
+    /// Audio sample rate / channel count.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sample_rate: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channels: Option<u32>,
+    /// Stream tags (language, title, ...), sorted by key.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub tags: std::collections::BTreeMap<String, String>,
+    /// Disposition flags that are set (default, forced, ...).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub dispositions: Vec<String>,
+}
+
+/// One chapter marker read back from a probed file.
+#[derive(Debug, Clone, Serialize)]
+pub struct ProbeChapter {
+    pub start_seconds: f64,
+    pub end_seconds: f64,
+    pub title: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -326,6 +377,12 @@ pub struct ProbeReport {
     /// Loudness normalization measurements, when it was requested
     /// and applied. `None` when not requested, or when requested
     /// but there was no audio (see `loudness_note`).
+    /// Chapter markers embedded in the file.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chapters: Vec<ProbeChapter>,
+    /// Container format tags (title, artist, ...).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub format_tags: std::collections::BTreeMap<String, String>,
     pub loudness: Option<LoudnessReport>,
     /// Why loudness normalization did not run, when it was
     /// requested but could not apply.
@@ -664,7 +721,128 @@ pub fn loudnorm_filter(measured: &LoudnormMeasured) -> String {
 
 /// Run the loudnorm measurement pass over `wav`.
 pub fn measure_loudnorm(wav: &Path) -> Result<LoudnormMeasured, EncodingError> {
-    let output = run_tool_capture("ffmpeg", &loudnorm_measure_args(wav))?;
+    measure_loudnorm_target(wav, &LoudnessTarget::youtube())
+}
+
+/// A loudness delivery target (EBU R128 integrated loudness,
+/// true-peak ceiling, loudness range).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct LoudnessTarget {
+    pub name: &'static str,
+    pub integrated_lufs: f64,
+    pub true_peak_dbtp: f64,
+    pub loudness_range_lu: f64,
+}
+
+impl LoudnessTarget {
+    /// YouTube / common streaming: -14 LUFS, -1.5 dBTP.
+    pub fn youtube() -> LoudnessTarget {
+        LoudnessTarget {
+            name: "youtube",
+            integrated_lufs: LOUDNORM_TARGET_I,
+            true_peak_dbtp: LOUDNORM_TARGET_TP,
+            loudness_range_lu: LOUDNORM_TARGET_LRA,
+        }
+    }
+    /// Podcast / Apple Podcasts: -16 LUFS stereo, -1 dBTP.
+    pub fn podcast() -> LoudnessTarget {
+        LoudnessTarget {
+            name: "podcast",
+            integrated_lufs: -16.0,
+            true_peak_dbtp: -1.0,
+            loudness_range_lu: 11.0,
+        }
+    }
+    /// EBU R128 broadcast: -23 LUFS, -1 dBTP.
+    pub fn broadcast_ebu() -> LoudnessTarget {
+        LoudnessTarget {
+            name: "broadcast-ebu",
+            integrated_lufs: -23.0,
+            true_peak_dbtp: -1.0,
+            loudness_range_lu: 20.0,
+        }
+    }
+    /// ATSC A/85 broadcast: -24 LUFS, -2 dBTP.
+    pub fn broadcast_atsc() -> LoudnessTarget {
+        LoudnessTarget {
+            name: "broadcast-atsc",
+            integrated_lufs: -24.0,
+            true_peak_dbtp: -2.0,
+            loudness_range_lu: 20.0,
+        }
+    }
+    pub fn parse(text: &str) -> Result<LoudnessTarget, EncodingError> {
+        match text.trim().to_ascii_lowercase().as_str() {
+            "youtube" | "streaming" => Ok(LoudnessTarget::youtube()),
+            "podcast" => Ok(LoudnessTarget::podcast()),
+            "broadcast" | "broadcast-ebu" | "ebu" => Ok(LoudnessTarget::broadcast_ebu()),
+            "broadcast-atsc" | "atsc" => Ok(LoudnessTarget::broadcast_atsc()),
+            other => Err(EncodingError::Validation(format!(
+                "unknown loudness target '{other}' (expected youtube|podcast|broadcast-ebu|broadcast-atsc)"
+            ))),
+        }
+    }
+    pub fn all() -> Vec<LoudnessTarget> {
+        vec![
+            LoudnessTarget::youtube(),
+            LoudnessTarget::podcast(),
+            LoudnessTarget::broadcast_ebu(),
+            LoudnessTarget::broadcast_atsc(),
+        ]
+    }
+    pub fn validate(&self) -> Result<(), EncodingError> {
+        if !(-70.0..=0.0).contains(&self.integrated_lufs)
+            || !(-20.0..=0.0).contains(&self.true_peak_dbtp)
+            || !(1.0..=50.0).contains(&self.loudness_range_lu)
+        {
+            return Err(EncodingError::Validation(format!(
+                "loudness target out of range: {} LUFS / {} dBTP / {} LU",
+                self.integrated_lufs, self.true_peak_dbtp, self.loudness_range_lu
+            )));
+        }
+        Ok(())
+    }
+}
+
+pub fn loudnorm_measure_args_target(wav: &Path, target: &LoudnessTarget) -> Vec<String> {
+    vec![
+        "-hide_banner".to_string(),
+        "-i".into(),
+        wav.display().to_string(),
+        "-vn".into(),
+        "-af".into(),
+        format!(
+            "loudnorm=I={}:TP={}:LRA={}:print_format=json",
+            fmt_loudnorm_value(target.integrated_lufs),
+            fmt_loudnorm_value(target.true_peak_dbtp),
+            fmt_loudnorm_value(target.loudness_range_lu),
+        ),
+        "-f".into(),
+        "null".into(),
+        "-".into(),
+    ]
+}
+
+pub fn loudnorm_filter_target(measured: &LoudnormMeasured, target: &LoudnessTarget) -> String {
+    format!(
+        "loudnorm=I={}:TP={}:LRA={}:measured_I={}:measured_TP={}:measured_LRA={}         :measured_thresh={}:offset={}:linear=true",
+        fmt_loudnorm_value(target.integrated_lufs),
+        fmt_loudnorm_value(target.true_peak_dbtp),
+        fmt_loudnorm_value(target.loudness_range_lu),
+        fmt_loudnorm_value(measured.input_i),
+        fmt_loudnorm_value(measured.input_tp),
+        fmt_loudnorm_value(measured.input_lra),
+        fmt_loudnorm_value(measured.input_thresh),
+        fmt_loudnorm_value(measured.target_offset),
+    )
+}
+
+pub fn measure_loudnorm_target(
+    wav: &Path,
+    target: &LoudnessTarget,
+) -> Result<LoudnormMeasured, EncodingError> {
+    target.validate()?;
+    let output = run_tool_capture("ffmpeg", &loudnorm_measure_args_target(wav, target))?;
     parse_loudnorm_json(&output.stderr)
 }
 
@@ -676,10 +854,28 @@ fn video_encoder_args(codec: Codec, encoder: &str, quality: Quality) -> Vec<Stri
         encoder.to_string(),
         "-pix_fmt".into(),
         "yuv420p".into(),
-        "-crf".into(),
-        quality.crf_for(codec).to_string(),
     ];
+    if codec != Codec::ProRes {
+        args.extend(["-crf".to_string(), quality.crf_for(codec).to_string()]);
+    }
     match encoder {
+        "libvpx-vp9" => {
+            args.extend([
+                "-b:v".to_string(),
+                "0".into(),
+                "-deadline".into(),
+                "good".into(),
+                "-cpu-used".into(),
+                quality.preset_for(codec).into(),
+                "-row-mt".into(),
+                "1".into(),
+            ]);
+        }
+        "prores_ks" => {
+            // 4444 profile (alpha-capable); pix_fmt overridden by
+            // the finishing path when alpha is requested.
+            args.extend(["-profile:v".to_string(), "4".into()]);
+        }
         "libaom-av1" => {
             // libaom CRF mode is constant-quality only with -b:v 0,
             // and speed is -cpu-used, not -preset.
@@ -834,6 +1030,11 @@ pub fn encode_mp4(request: &EncodeRequest) -> Result<ProbeReport, EncodingError>
             "frame_count must be at least 1".into(),
         ));
     }
+    if request.codec == Codec::ProRes {
+        return Err(EncodingError::Validation(
+            "ProRes needs a MOV container; use the finishing export (rustmotion finish export --codec prores)".into(),
+        ));
+    }
     if request.fps == 0 {
         return Err(EncodingError::Validation("fps must be at least 1".into()));
     }
@@ -922,6 +1123,7 @@ pub fn probe(path: &Path) -> Result<ProbeReport, EncodingError> {
             "error".into(),
             "-show_streams".into(),
             "-show_format".into(),
+            "-show_chapters".into(),
             "-of".into(),
             "json".into(),
             path.display().to_string(),
@@ -953,6 +1155,30 @@ pub fn parse_probe_json(path: &Path, json: &str) -> Result<ProbeReport, Encoding
                         .and_then(|r| r.as_str())
                         .and_then(parse_frame_rate)
                 });
+            let text_field = |name: &str| {
+                stream
+                    .get(name)
+                    .and_then(|v| v.as_str())
+                    .filter(|v| !v.is_empty() && *v != "unknown")
+                    .map(str::to_string)
+            };
+            let mut tags = std::collections::BTreeMap::new();
+            if let Some(map) = stream.get("tags").and_then(|t| t.as_object()) {
+                for (key, value) in map {
+                    if let Some(text) = value.as_str() {
+                        tags.insert(key.clone(), text.to_string());
+                    }
+                }
+            }
+            let mut dispositions = Vec::new();
+            if let Some(map) = stream.get("disposition").and_then(|d| d.as_object()) {
+                for (key, value) in map {
+                    if value.as_u64() == Some(1) {
+                        dispositions.push(key.clone());
+                    }
+                }
+            }
+            dispositions.sort();
             streams.push(StreamInfo {
                 codec_type: stream
                     .get("codec_type")
@@ -973,15 +1199,61 @@ pub fn parse_probe_json(path: &Path, json: &str) -> Result<ProbeReport, Encoding
                     .and_then(|v| v.as_u64())
                     .map(|v| v as u32),
                 fps,
+                pix_fmt: text_field("pix_fmt"),
+                color_space: text_field("color_space"),
+                color_transfer: text_field("color_transfer"),
+                color_primaries: text_field("color_primaries"),
+                color_range: text_field("color_range"),
+                sample_rate: stream
+                    .get("sample_rate")
+                    .and_then(|v| v.as_str())
+                    .and_then(|v| v.parse().ok()),
+                channels: stream
+                    .get("channels")
+                    .and_then(|v| v.as_u64())
+                    .map(|v| v as u32),
+                tags,
+                dispositions,
             });
         }
     }
     let size_bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    let mut chapters = Vec::new();
+    if let Some(list) = value.get("chapters").and_then(|c| c.as_array()) {
+        for chapter in list {
+            let parse_time = |name: &str| {
+                chapter
+                    .get(name)
+                    .and_then(|v| v.as_str())
+                    .and_then(|v| v.parse::<f64>().ok())
+                    .unwrap_or(0.0)
+            };
+            chapters.push(ProbeChapter {
+                start_seconds: parse_time("start_time"),
+                end_seconds: parse_time("end_time"),
+                title: chapter
+                    .pointer("/tags/title")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+            });
+        }
+    }
+    let mut format_tags = std::collections::BTreeMap::new();
+    if let Some(map) = value.pointer("/format/tags").and_then(|t| t.as_object()) {
+        for (key, val) in map {
+            if let Some(text) = val.as_str() {
+                format_tags.insert(key.clone(), text.to_string());
+            }
+        }
+    }
     Ok(ProbeReport {
         path: path.display().to_string(),
         duration_seconds: duration,
         size_bytes,
         streams,
+        chapters,
+        format_tags,
         loudness: None,
         loudness_note: None,
     })
@@ -1178,7 +1450,9 @@ mod tests {
         assert_eq!(Codec::parse("h264").unwrap(), Codec::H264);
         assert_eq!(Codec::parse("HEVC").unwrap(), Codec::Hevc);
         assert_eq!(Codec::parse(" av1 ").unwrap(), Codec::Av1);
-        assert!(Codec::parse("vp9").is_err());
+        assert_eq!(Codec::parse("vp9").unwrap(), Codec::Vp9);
+        assert_eq!(Codec::parse("prores").unwrap(), Codec::ProRes);
+        assert!(Codec::parse("wmv").is_err());
         assert_eq!(Codec::H264.as_str(), "h264");
         assert_eq!(Codec::Hevc.as_str(), "hevc");
         assert_eq!(Codec::Av1.as_str(), "av1");

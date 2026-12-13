@@ -245,3 +245,11 @@ interchange fidelity matrix, credits summary, and relink
 suggestions (`editor/src/assets.ts` + `assetsPanel.tsx`,
 vitest-tested pure logic). Execution goes through the
 session `asset_import` command / Tauri import flow.
+
+Wave 20: the **Finishing** bottom tab is the export panel —
+delivery presets with aspect/size/codec/container/loudness,
+range input, exact CLI export/batch commands, loudness target
+list, and a caption reading-speed check (Bangla-aware)
+(`editor/src/finishing.ts` + `finishingPanel.tsx`,
+vitest-tested). Encoding runs through the CLI / MCP
+`finish_export` job / Tauri export, not in demo mode.

@@ -96,8 +96,8 @@ const fn journaled_names() -> [&'static str; 82] {
     names
 }
 
-const fn excluded_names() -> [(&'static str, &'static str); 115] {
-    let mut names = [("", ""); 115];
+const fn excluded_names() -> [(&'static str, &'static str); 122] {
+    let mut names = [("", ""); 122];
     let mut index = 0;
     let mut i = 0;
     while i < crate::registry::COMMAND_REGISTRY.len() {

@@ -371,3 +371,384 @@ mod tests {
         assert_eq!(cues[1].end_seconds, 4.0);
     }
 }
+
+// ---- Wave 20 finishing: ASS export + caption QA (RM-1713/1714/1720/1738) ----
+
+/// ASS (Advanced SubStation Alpha) style for karaoke export.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AssStyle {
+    pub font_name: String,
+    pub font_size: u32,
+    pub primary_color: String,
+    pub highlight_color: String,
+    pub outline_color: String,
+    pub bold: bool,
+    pub alignment: u32,
+    pub margin_v: u32,
+}
+
+impl Default for AssStyle {
+    fn default() -> AssStyle {
+        AssStyle {
+            font_name: "Noto Sans Bengali".into(),
+            font_size: 48,
+            primary_color: "&H00FFFFFF".into(),
+            highlight_color: "&H0000FFFF".into(),
+            outline_color: "&H00000000".into(),
+            bold: true,
+            alignment: 2,
+            margin_v: 40,
+        }
+    }
+}
+
+fn ass_timestamp(seconds: f64) -> String {
+    let total_cs = (seconds.max(0.0) * 100.0).round() as u64;
+    format!(
+        "{}:{:02}:{:02}.{:02}",
+        total_cs / 360_000,
+        (total_cs / 6_000) % 60,
+        (total_cs / 100) % 60,
+        total_cs % 100
+    )
+}
+
+fn ass_escape(text: &str) -> String {
+    text.replace('\\', "\\\\")
+        .replace('{', "\\{")
+        .replace('}', "\\}")
+        .replace('\n', "\\N")
+}
+
+/// Serialize cues as ASS with karaoke `\k` timing when word
+/// timings exist (centiseconds per word), plain dialogue lines
+/// otherwise. PlayRes matches the delivery frame size.
+pub fn to_ass(cues: &[Cue], style: &AssStyle, width: u32, height: u32) -> String {
+    let mut out = String::new();
+    out.push_str("[Script Info]\nTitle: RustMotion subtitles\nScriptType: v4.00+\n");
+    out.push_str(&format!(
+        "PlayResX: {width}\nPlayResY: {height}\nWrapStyle: 0\n\n"
+    ));
+    out.push_str("[V4+ Styles]\n");
+    out.push_str("Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n");
+    out.push_str(&format!(
+        "Style: Default,{},{},{},{},{},&H64000000,{},0,0,0,100,100,0,0,1,2,0,{},{},{},{},1\n\n",
+        style.font_name,
+        style.font_size,
+        style.primary_color,
+        style.highlight_color,
+        style.outline_color,
+        if style.bold { -1 } else { 0 },
+        style.alignment,
+        40,
+        40,
+        style.margin_v,
+    ));
+    out.push_str("[Events]\n");
+    out.push_str(
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n",
+    );
+    for cue in cues {
+        let text = if cue.words.is_empty() {
+            ass_escape(&cue.text)
+        } else {
+            // Karaoke: \k<centiseconds> before each word; gaps
+            // before the first word become a leading \k.
+            let mut karaoke = String::new();
+            let mut cursor = cue.start_seconds;
+            for word in &cue.words {
+                let gap_cs = ((word.start_seconds - cursor).max(0.0) * 100.0).round() as u64;
+                if gap_cs > 0 {
+                    karaoke.push_str(&format!("{{\\k{gap_cs}}}"));
+                }
+                let word_cs =
+                    ((word.end_seconds - word.start_seconds).max(0.01) * 100.0).round() as u64;
+                karaoke.push_str(&format!("{{\\k{word_cs}}}{}", ass_escape(&word.text)));
+                cursor = word.end_seconds;
+            }
+            karaoke
+        };
+        out.push_str(&format!(
+            "Dialogue: 0,{},{},Default,,0,0,0,,{}\n",
+            ass_timestamp(cue.start_seconds),
+            ass_timestamp(cue.end_seconds),
+            text
+        ));
+    }
+    out
+}
+
+/// Caption QA thresholds (RM-1720).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CaptionQaOptions {
+    pub max_chars_per_second: f64,
+    pub max_line_chars: usize,
+    pub max_lines: usize,
+    pub min_duration_seconds: f64,
+    pub max_duration_seconds: f64,
+    /// Frame width the captions must fit (safe-area estimate).
+    pub frame_width: u32,
+    pub font_size_px: f64,
+}
+
+impl Default for CaptionQaOptions {
+    fn default() -> CaptionQaOptions {
+        CaptionQaOptions {
+            max_chars_per_second: 20.0,
+            max_line_chars: 42,
+            max_lines: 2,
+            min_duration_seconds: 0.8,
+            max_duration_seconds: 7.0,
+            frame_width: 1920,
+            font_size_px: 48.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CaptionIssue {
+    pub cue_index: usize,
+    pub kind: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CaptionQaReport {
+    pub cues: usize,
+    pub issues: Vec<CaptionIssue>,
+    pub max_cps: f64,
+    pub languages: Vec<String>,
+}
+
+/// Grapheme-ish character count: combining marks (incl. Bengali
+/// vowel signs and virama) do not count as separate characters,
+/// so স্কুলে counts as its visible clusters, not codepoints.
+pub fn visible_char_count(text: &str) -> usize {
+    text.chars()
+        .filter(|c| {
+            !matches!(
+                *c,
+                '\u{0300}'..='\u{036F}'
+                    | '\u{0981}'..='\u{0983}'
+                    | '\u{09BC}'
+                    | '\u{09BE}'..='\u{09C4}'
+                    | '\u{09C7}'..='\u{09C8}'
+                    | '\u{09CB}'..='\u{09CD}'
+                    | '\u{09D7}'
+                    | '\u{09E2}'..='\u{09E3}'
+                    | '\u{200C}'..='\u{200D}'
+            )
+        })
+        .count()
+}
+
+/// Caption QA: overlaps, reading speed (CPS), line length/count,
+/// duration bounds, safe-area width estimate. Missing-glyph
+/// checks live in the compositor (font stack); see
+/// `Compositor::caption_glyph_issues`.
+pub fn caption_qa(cues: &[Cue], options: &CaptionQaOptions) -> CaptionQaReport {
+    let mut issues = Vec::new();
+    let mut max_cps = 0.0f64;
+    let mut languages: Vec<String> = Vec::new();
+    // Safe area: 90% of frame width; average glyph ~0.55em.
+    let safe_chars = if options.font_size_px > 0.0 {
+        ((options.frame_width as f64 * 0.9) / (options.font_size_px * 0.55)).floor() as usize
+    } else {
+        usize::MAX
+    };
+    for (index, cue) in cues.iter().enumerate() {
+        if !languages.contains(&cue.language) {
+            languages.push(cue.language.clone());
+        }
+        let duration = cue.end_seconds - cue.start_seconds;
+        let mut issue = |kind: &str, message: String| {
+            issues.push(CaptionIssue {
+                cue_index: index,
+                kind: kind.to_string(),
+                message,
+            });
+        };
+        if duration <= 0.0 {
+            issue(
+                "duration",
+                format!("cue {index} ends at or before it starts ({duration:.2}s)"),
+            );
+            continue;
+        }
+        if duration < options.min_duration_seconds {
+            issue(
+                "duration",
+                format!(
+                    "cue {index} shows for {duration:.2}s (< {:.2}s minimum)",
+                    options.min_duration_seconds
+                ),
+            );
+        }
+        if duration > options.max_duration_seconds {
+            issue(
+                "duration",
+                format!(
+                    "cue {index} shows for {duration:.2}s (> {:.2}s maximum)",
+                    options.max_duration_seconds
+                ),
+            );
+        }
+        let chars = visible_char_count(&cue.text.replace('\n', " "));
+        let cps = chars as f64 / duration;
+        max_cps = max_cps.max(cps);
+        if cps > options.max_chars_per_second {
+            issue(
+                "reading-speed",
+                format!(
+                    "cue {index} reads at {cps:.1} chars/s (> {:.1})",
+                    options.max_chars_per_second
+                ),
+            );
+        }
+        let lines: Vec<&str> = cue.text.lines().collect();
+        if lines.len() > options.max_lines {
+            issue(
+                "lines",
+                format!(
+                    "cue {index} has {} lines (> {})",
+                    lines.len(),
+                    options.max_lines
+                ),
+            );
+        }
+        for line in &lines {
+            let line_chars = visible_char_count(line);
+            if line_chars > options.max_line_chars {
+                issue(
+                    "line-length",
+                    format!(
+                        "cue {index} line has {line_chars} chars (> {})",
+                        options.max_line_chars
+                    ),
+                );
+            }
+            if line_chars > safe_chars {
+                issue(
+                    "safe-area",
+                    format!(
+                        "cue {index} line ({line_chars} chars) may exceed the 90% safe area at {}px font on {}px frame",
+                        options.font_size_px, options.frame_width
+                    ),
+                );
+            }
+        }
+        if cue.text.trim().is_empty() {
+            issue("empty", format!("cue {index} has no text"));
+        }
+        if let Some(next) = cues.get(index + 1) {
+            if next.start_seconds < cue.end_seconds {
+                issue(
+                    "overlap",
+                    format!(
+                        "cue {index} overlaps cue {} by {:.2}s",
+                        index + 1,
+                        cue.end_seconds - next.start_seconds
+                    ),
+                );
+            }
+        }
+        // Word timings must sit inside the cue.
+        for word in &cue.words {
+            if word.start_seconds < cue.start_seconds - 0.001
+                || word.end_seconds > cue.end_seconds + 0.001
+            {
+                issue(
+                    "word-timing",
+                    format!("cue {index} word '{}' timing escapes the cue", word.text),
+                );
+            }
+        }
+    }
+    CaptionQaReport {
+        cues: cues.len(),
+        issues,
+        max_cps,
+        languages,
+    }
+}
+
+/// Group cues by language for multi-track export, preserving
+/// order; languages sorted for determinism.
+pub fn cues_by_language(cues: &[Cue]) -> Vec<(String, Vec<Cue>)> {
+    let mut languages: Vec<String> = Vec::new();
+    for cue in cues {
+        if !languages.contains(&cue.language) {
+            languages.push(cue.language.clone());
+        }
+    }
+    languages.sort();
+    languages
+        .into_iter()
+        .map(|language| {
+            let group = cues
+                .iter()
+                .filter(|cue| cue.language == language)
+                .cloned()
+                .collect();
+            (language, group)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod finishing_tests {
+    use super::*;
+
+    #[test]
+    fn ass_karaoke_and_style() {
+        let cues = vec![Cue {
+            start_seconds: 1.0,
+            end_seconds: 4.0,
+            text: "আমি স্কুলে যাচ্ছি, বিশ্বাস করো!".into(),
+            language: "bn".into(),
+            words: vec![WordCue {
+                text: "স্কুলে".into(),
+                start_seconds: 2.0,
+                end_seconds: 3.0,
+            }],
+        }];
+        let ass = to_ass(&cues, &AssStyle::default(), 1920, 1080);
+        assert!(ass.contains("PlayResX: 1920"));
+        assert!(ass.contains("Noto Sans Bengali"));
+        assert!(ass.contains("\\k"), "{ass}");
+        assert!(ass.contains("স্কুলে"));
+        assert!(ass.contains("Dialogue: 0,0:00:01.00,0:00:04.00"));
+    }
+
+    #[test]
+    fn caption_qa_flags_problems() {
+        let cues = vec![
+            Cue {
+                start_seconds: 0.0,
+                end_seconds: 0.5,
+                text: "This cue is far too fast to read comfortably at all".into(),
+                language: "en".into(),
+                words: Vec::new(),
+            },
+            Cue {
+                start_seconds: 0.4,
+                end_seconds: 3.0,
+                text: "আমি স্কুলে যাচ্ছি, বিশ্বাস করো!".into(),
+                language: "bn".into(),
+                words: Vec::new(),
+            },
+        ];
+        let report = caption_qa(&cues, &CaptionQaOptions::default());
+        let kinds: Vec<&str> = report.issues.iter().map(|i| i.kind.as_str()).collect();
+        assert!(kinds.contains(&"reading-speed"), "{kinds:?}");
+        assert!(kinds.contains(&"overlap"), "{kinds:?}");
+        assert!(kinds.contains(&"duration"), "{kinds:?}");
+        assert_eq!(report.languages, vec!["en".to_string(), "bn".to_string()]);
+        // Conjuncts count as clusters, not codepoints.
+        assert!(visible_char_count("স্কুলে") < "স্কুলে".chars().count());
+        assert_eq!(visible_char_count("hello"), 5);
+        let grouped = cues_by_language(&cues);
+        assert_eq!(grouped.len(), 2);
+        assert_eq!(grouped[0].0, "bn");
+    }
+}

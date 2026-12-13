@@ -80,3 +80,10 @@ rustmotion validate projects/examples/fox-dialogue   # decodes all audio
 ```
 
 `export` mixes automatically and muxes the result as AAC.
+
+Wave 20 finishing: dialogue/music/effects buses (`role` on
+audio clips, inferred from id otherwise), sidechain ducking,
+EQ/compressor/true-peak-ceiling chain, BS.1770-style gated
+loudness + audio QA (clipping/silence/DC), stems, and
+16/24-bit / float WAV at 44.1/48/96 kHz mono/stereo via
+`rustmotion finish audio`. See [FINISHING.md](FINISHING.md).

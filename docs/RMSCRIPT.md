@@ -317,3 +317,8 @@ Not yet in the language (partials in `PROGRAM_STATUS.md`):
 enums/pattern matching, generics, typed parameter
 annotations, lifecycle hooks, state blocks, hot reload,
 cooperative tasks, and WASM compilation.
+
+Wave 20 finishing builtins (pure): `delivery_presets()`,
+`loudness_targets()`, `caption_cps(text, seconds)` (visible-
+cluster counting; Bangla conjuncts count once). See
+[FINISHING.md](FINISHING.md).

@@ -39,6 +39,7 @@ mod wave14;
 mod wave15;
 mod wave18;
 mod wave19;
+mod wave20;
 mod world;
 
 use std::collections::HashMap;
@@ -681,6 +682,14 @@ impl SessionManager {
             "web_capabilities" => self.cmd_web_capabilities(args),
             "web_bundle_plan" => self.cmd_web_bundle_plan(session_id, args),
             "web_embed_code" => self.cmd_web_embed_code(args),
+            // Wave 20: production finishing (src/wave20.rs).
+            "finish_profiles" => self.cmd_finish_profiles(args),
+            "finish_caption_qa" => self.cmd_finish_caption_qa(session_id, args),
+            "finish_audio_qa" => self.cmd_finish_audio_qa(session_id),
+            "finish_preflight" => self.cmd_finish_preflight(session_id, args),
+            "finish_plan" => self.cmd_finish_plan(session_id, args),
+            "finish_verify" => self.cmd_finish_verify(args),
+            "finish_export" => self.cmd_finish_export(session_id, args),
             "examples_list" => self.cmd_examples_list(args),
             "edit_apply" => self.cmd_edit_apply(session_id, args, false),
             "edit_apply_batch" => self.cmd_edit_apply(session_id, args, true),

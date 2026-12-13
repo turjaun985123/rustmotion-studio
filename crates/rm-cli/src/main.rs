@@ -16,6 +16,7 @@ mod wave14;
 mod wave15;
 mod wave18;
 mod wave19;
+mod wave20;
 mod wave5;
 
 use std::path::{Path, PathBuf};
@@ -201,7 +202,7 @@ enum Command {
         /// subtitles are unaffected).
         #[arg(long)]
         no_soft_subtitles: bool,
-        /// Video codec: h264 | hevc | av1.
+        /// Video codec: h264 | hevc | av1 | vp9 (prores via finish export).
         #[arg(long, default_value = "h264")]
         codec: String,
         /// Two-pass loudness normalization to -14 LUFS.
@@ -309,7 +310,7 @@ enum Command {
         /// Do not embed a mov_text soft subtitle track.
         #[arg(long)]
         no_soft_subtitles: bool,
-        /// Video codec: h264 | hevc | av1.
+        /// Video codec: h264 | hevc | av1 | vp9 (prores via finish export).
         #[arg(long, default_value = "h264")]
         codec: String,
         /// Two-pass loudness normalization to -14 LUFS.
@@ -529,6 +530,14 @@ enum Command {
     Web {
         #[command(subcommand)]
         command: wave19::WebCommand,
+    },
+    /// Production finishing (Wave 20): delivery presets,
+    /// ranges, codecs/alpha/HDR, audio stems/QA, caption QA,
+    /// batch queue, verification, review packages.
+    /// See docs/FINISHING.md.
+    Finish {
+        #[command(subcommand)]
+        command: wave20::FinishCommand,
     },
 }
 
@@ -2253,6 +2262,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
             wasm,
         } => wave19::cmd_export_web(&project, &output, wasm.as_deref()),
         Command::Web { command } => wave19::cmd_web(command),
+        Command::Finish { command } => wave20::cmd_finish(command),
         Command::Mcp { args } => {
             let code = rm_mcp::run_stdio_from_args(&args);
             if code == 0 {
