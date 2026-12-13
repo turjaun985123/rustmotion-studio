@@ -95,6 +95,11 @@ pub mod actuator_production;
 pub mod actuator_project;
 pub mod deep_domains;
 pub mod deep_session;
+pub mod bind_delivery_encoder;
+pub mod bind_grant_enforcement;
+pub mod bind_worker_lease;
+pub mod evidence_ab_catalog;
+pub mod evidence_ab_validate;
 
 use std::collections::HashMap;
 use std::io::Write;

@@ -52,6 +52,7 @@ import {
   translatePanelAction,
   type PanelDispatchContext,
 } from "./panelDispatch";
+import { buildPanelDispatchContext, packStateFrom } from "./evidenceEfContext";
 import {
   TEST_IDS,
   aggregateHealth,
@@ -344,6 +345,10 @@ function savePref(key: string, text: string): void {
 export default function App() {
   const tauri = isTauri();
   const historyRef = useRef(new History());
+  // Phase E: last pack_state seen from a pack_command outcome;
+  // the real source for pipeline job specs + plugin lifecycle
+  // in panel dispatch context (never invented in this shell).
+  const packStateRef = useRef<unknown>(undefined);
   // Typed command/event store: project, selection, playhead,
   // playback, dirty/undo state and the session event log all
   // live here; every mutation dispatches through it. Local UI
@@ -1535,26 +1540,27 @@ export default function App() {
   // and render as labelled read-only previews. Phase D:
   // panelDispatch.translatePanelAction is the single
   // translation table (faithful + context + blocked). The
-  // context supplied here is only real state this shell
-  // owns — project name/duration/fps. Pipeline job specs and
-  // plugin lifecycle states have no source in this shell yet
-  // (the plugin list carries only an enabled boolean, which
-  // cannot distinguish installed/disabled/quarantined), so
-  // retry and plugin enable/disable block with
-  // missing_context instead of inventing arguments. A
+  // context supplied here is only real state: project
+  // name/duration/fps from this shell, plus pipeline job
+  // specs and plugin lifecycle states extracted from the
+  // last pack_state a pack_command outcome carried
+  // (evidenceEfContext; grant-first plugins with lifecycle
+  // null still block with missing_context instead of
+  // inventing arguments). A
   // production delivery asks through a real confirmation
   // dialog; the translator never synthesizes confirm args
   // from the click itself.
   const packDispatch = useCallback(
     (command: string, args?: Readonly<Record<string, unknown>>) => {
       const run = async () => {
-        const context: PanelDispatchContext = {
+        const context: PanelDispatchContext = buildPanelDispatchContext({
+          sessionState: packStateRef.current,
           project: {
             name: project.name,
             durationFrames: totalFrames,
             fps: project.fps,
           },
-        };
+        }).context;
         let translation = translatePanelAction(command, args ?? {}, context);
         if (
           translation.kind === "blocked" &&
@@ -1568,6 +1574,10 @@ export default function App() {
         }
         if (translation.kind === "pack") {
           const out = await bridge.packCommand(translation.command, translation.args);
+          const seenPackState = packStateFrom(out);
+          if (seenPackState !== undefined) {
+            packStateRef.current = seenPackState;
+          }
           const actuation = out.actuation as
             | { actuated?: boolean; duplicate?: boolean }
             | undefined;

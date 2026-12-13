@@ -40,9 +40,19 @@ use rm_distributed::exec_journal::RecordKind;
 use rm_distributed::exec_transport::{Hello, MessageKind, DEFAULT_MAX_FRAME_BYTES};
 use rm_distributed::host_journal::JournalFileHost;
 use rm_distributed::host_transport::{bind_ephemeral_loopback, connect_loopback};
+use rm_distributed::bind_coordinator::{Coordinator, QueuedJobSpec};
+use rm_distributed::bind_job_source::TransportJobSource;
 use rm_distributed::host_worker::{
-    ClaimedJob, LocalQueueSource, RunLimits, SystemClock, ThreadSleeper, WorkerHost,
+    ClaimedJob, Clock, LocalQueueSource, RunLimits, SystemClock, ThreadSleeper, WorkerHost,
 };
+use rm_session::actuator_common::{
+    DeliveryChunk, DeliveryState, PackJobState, PackJobStatus, PackState, SecurityGrantState,
+};
+use rm_session::bind_delivery_encoder::{execute_delivery, ChunkReceipt, ResumeSet};
+use rm_session::bind_grant_enforcement::{
+    enforce_pending, security_allows, EnforcementReceipt, GrantEnforcer, ENFORCEMENT_PENDING,
+};
+use rm_session::bind_worker_lease::{LeaseBook, LeaseFilter};
 use serde_json::{json, Value};
 
 use crate::{log_event, CliError};
@@ -208,6 +218,260 @@ fn journal_check(path: &std::path::Path) -> Result<Value, CliError> {
     }))
 }
 
+
+/// Phase E binding consumers, exercised end to end:
+/// coordinator + TransportJobSource over a real loopback
+/// Connection pair with real journal files on both sides,
+/// driving WorkerHost claim -> execute -> report; then the
+/// session-side bindings (worker lease book, delivery
+/// encoder plan execution, grant enforcement) over a real
+/// PackState. The encoder/enforcer are recording injected
+/// IO — no codec ran and no server config was written, and
+/// the report says so.
+fn bindings_check() -> Result<Value, CliError> {
+    let stamp = std::process::id();
+    let coord_journal_path = std::env::temp_dir().join(format!(
+        "rustmotion-host-check-coordinator-{stamp}.journal"
+    ));
+    let worker_journal_path = std::env::temp_dir().join(format!(
+        "rustmotion-host-check-bind-worker-{stamp}.journal"
+    ));
+    let result = bindings_check_inner(&coord_journal_path, &worker_journal_path);
+    let _ = std::fs::remove_file(&coord_journal_path);
+    let _ = std::fs::remove_file(&worker_journal_path);
+    result
+}
+
+fn bindings_check_inner(
+    coord_journal_path: &std::path::Path,
+    worker_journal_path: &std::path::Path,
+) -> Result<Value, CliError> {
+    let listener =
+        bind_ephemeral_loopback().map_err(|e| CliError::io(format!("bind listener: {e}")))?;
+    let addr = listener
+        .local_addr()
+        .map_err(|e| CliError::io(format!("bind addr: {e}")))?;
+    let coord_path = coord_journal_path.to_path_buf();
+    let server = std::thread::spawn(move || -> Result<Value, String> {
+        let mut conn = listener
+            .accept_hello(
+                &hello("host-check-coordinator"),
+                &["claim"],
+                Duration::from_secs(10),
+            )
+            .map_err(|e| e.to_string())?;
+        let (journal, _) =
+            JournalFileHost::open_locked(&coord_path, 1, 0).map_err(|e| e.to_string())?;
+        let mut coordinator = Coordinator::new(journal, 60_000)?;
+        for index in 0..2 {
+            coordinator.submit(QueuedJobSpec {
+                job_id: format!("bind-job-{index}"),
+                tenant: "local".to_string(),
+                kind: "render".to_string(),
+                priority_points: 10,
+                payload: format!("bind-payload-{index}").into_bytes(),
+            })?;
+        }
+        let clock = SystemClock::new();
+        loop {
+            let frame = conn
+                .recv(Duration::from_secs(10), clock.now_ms())
+                .map_err(|e| e.to_string())?
+                .ok_or_else(|| "coordinator: no frame".to_string())?;
+            if let Some((kind, bytes)) =
+                coordinator.handle_frame(frame.kind, &frame.payload, clock.now_ms())?
+            {
+                conn.send(kind, bytes, clock.now_ms())
+                    .map_err(|e| e.to_string())?;
+            }
+            let counts = coordinator.counts();
+            if counts.completed >= 2 {
+                return Ok(json!({
+                    "completed": counts.completed,
+                    "queued": counts.queued,
+                    "leased": counts.leased,
+                    "workers": counts.workers,
+                }));
+            }
+        }
+    });
+    let client = connect_loopback(
+        addr,
+        &hello("host-check-bind-worker"),
+        &["claim"],
+        Duration::from_secs(10),
+    )
+    .map_err(|e| CliError::io(format!("bind connect: {e}")))?;
+    let (worker_journal, _) = JournalFileHost::open_locked(worker_journal_path, 1, 0)
+        .map_err(|e| CliError::io(format!("bind worker journal: {e}")))?;
+    let source = TransportJobSource::new(
+        client,
+        worker_journal,
+        SystemClock::new(),
+        Duration::from_secs(10),
+        DEFAULT_MAX_FRAME_BYTES,
+    )
+    .map_err(CliError::verify)?;
+    let executor = |job: &ClaimedJob, _progress: &mut dyn FnMut(u16)| -> Result<Vec<u8>, String> {
+        Ok(job.payload.clone())
+    };
+    let mut host = WorkerHost::new(
+        "host-check-bind-worker",
+        1,
+        1_000,
+        source,
+        executor,
+        SystemClock::new(),
+        ThreadSleeper,
+    )
+    .map_err(|e| CliError::verify(format!("bind worker host: {e}")))?;
+    let outcome = host
+        .run(RunLimits {
+            max_iterations: 100,
+            max_completed: 2,
+            idle_claim_limit: 3,
+        })
+        .map_err(|e| CliError::verify(format!("bind worker run: {e}")))?;
+    drop(host);
+    let coordinator = server
+        .join()
+        .map_err(|_| CliError::verify("coordinator thread panicked"))?
+        .map_err(CliError::verify)?;
+    if outcome.completed != 2 || outcome.failed != 0 {
+        return Err(CliError::verify(format!(
+            "bind worker completed {} failed {} (expected 2/0)",
+            outcome.completed, outcome.failed
+        )));
+    }
+
+    // Session-side bindings over a real PackState.
+    let mut state = PackState::default();
+    state.jobs.push(PackJobState {
+        job_id: "pack-job-bind".to_string(),
+        dedupe_key: "bind".to_string(),
+        kind: "render".to_string(),
+        start_frame: 0,
+        end_frame: Some(90),
+        priority: "normal".to_string(),
+        priority_points: 10,
+        tenant: "local".to_string(),
+        project: None,
+        status: PackJobStatus::Queued,
+        revoke_leases: false,
+        preserve_verified_artifacts: false,
+    });
+    let mut book = LeaseBook::new();
+    let leased = book
+        .lease_next(&state, "host-check-bind-worker", &LeaseFilter::default(), 1_000, 60_000)
+        .map_err(CliError::verify)?
+        .ok_or_else(|| CliError::verify("lease book leased nothing"))?;
+    book.heartbeat(
+        &leased.job.job_id,
+        "host-check-bind-worker",
+        leased.lease.generation,
+        2_000,
+        60_000,
+    )
+    .map_err(CliError::verify)?;
+    let lease_outcome = book
+        .finish(
+            &leased.job.job_id,
+            "host-check-bind-worker",
+            leased.lease.generation,
+            true,
+            leased.payload.len(),
+            3_000,
+        )
+        .map_err(CliError::verify)?;
+
+    let mut delivery = DeliveryState {
+        delivery_id: "delivery-bind".to_string(),
+        platform: "youtube".to_string(),
+        total_frames: 90,
+        fps: 30,
+        chunk_frames: 30,
+        chunks: (0..3)
+            .map(|index| DeliveryChunk {
+                index,
+                start_frame: u64::from(index) * 30,
+                frame_count: 30,
+            })
+            .collect(),
+        status: "scheduled".to_string(),
+    };
+    let mut encoder = |_: &DeliveryState, chunk: &DeliveryChunk| -> Result<ChunkReceipt, String> {
+        Ok(ChunkReceipt {
+            index: chunk.index,
+            start_frame: chunk.start_frame,
+            frame_count: chunk.frame_count,
+            bytes: 1_000 + u64::from(chunk.index),
+            digest_hex: "ab".repeat(32),
+            output_name: format!("chunk-{}.mp4", chunk.index),
+        })
+    };
+    let delivery_receipt = execute_delivery(
+        &mut delivery,
+        &mut encoder,
+        &ResumeSet::default(),
+        &mut |_, _| {},
+    )
+    .map_err(CliError::verify)?;
+    if delivery_receipt.status != "encoded" || delivery.status != "encoded" {
+        return Err(CliError::verify("delivery plan did not encode"));
+    }
+
+    state.security_grants.push(SecurityGrantState {
+        capability: "read.project".to_string(),
+        path_prefix: "projects".to_string(),
+        enforcement: ENFORCEMENT_PENDING.to_string(),
+    });
+    struct RecordingEnforcer;
+    impl GrantEnforcer for RecordingEnforcer {
+        fn enforce_security_grant(
+            &mut self,
+            _grant: &SecurityGrantState,
+        ) -> Result<EnforcementReceipt, String> {
+            Ok(EnforcementReceipt {
+                receipt_id: "host-check-receipt".to_string(),
+            })
+        }
+        fn enforce_plugin_grants(
+            &mut self,
+            _plugin_id: &str,
+            _lifecycle: Option<&str>,
+            _grants: &BTreeSet<String>,
+        ) -> Result<EnforcementReceipt, String> {
+            Ok(EnforcementReceipt {
+                receipt_id: "host-check-receipt".to_string(),
+            })
+        }
+        fn enforce_script_grants(
+            &mut self,
+            _package_id: &str,
+            _capabilities: &BTreeSet<String>,
+        ) -> Result<EnforcementReceipt, String> {
+            Ok(EnforcementReceipt {
+                receipt_id: "host-check-receipt".to_string(),
+            })
+        }
+    }
+    let report = enforce_pending(&mut state, &mut RecordingEnforcer);
+    if !report.fully_enforced || !security_allows(&state, "read.project", "projects/demo") {
+        return Err(CliError::verify("grant enforcement did not enforce"));
+    }
+
+    Ok(json!({
+        "coordinator": coordinator,
+        "worker_completed": outcome.completed,
+        "worker_failed": outcome.failed,
+        "lease_finished_success": lease_outcome.success,
+        "delivery_status": delivery_receipt.status,
+        "delivery_chunks": delivery_receipt.chunks.len(),
+        "grants_enforced_now": report.enforced_now,
+        "note": "coordinator/worker over real loopback + journal files; encoder/enforcer are recording injected IO (no codec ran, no server config written)",
+    }))
+}
+
 fn cmd_check() -> Result<(), CliError> {
     let transport = transport_check()?;
     let worker = worker_check()?;
@@ -218,6 +482,7 @@ fn cmd_check() -> Result<(), CliError> {
     let journal = journal_check(&journal_path);
     let _ = std::fs::remove_file(&journal_path);
     let journal = journal?;
+    let bindings = bindings_check()?;
 
     let specs = domain_fixture_specs();
     let problems = validate_fixture_specs(&specs);
@@ -254,6 +519,7 @@ fn cmd_check() -> Result<(), CliError> {
         "transport": transport,
         "worker": worker,
         "journal": journal,
+        "bindings": bindings,
         "golden_coverage": coverage,
         "bench_cases": bench_cases,
         "note": "host diagnostics only; no performance number is claimed and software rendering is not GPU performance",

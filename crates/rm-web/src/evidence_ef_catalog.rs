@@ -665,5 +665,13 @@ mod tests {
             assert!(e.invariants.len() >= 2, "{}", e.id);
         }
     }
+    #[test]
+    fn phase_e_doc_refs_exist_in_tree() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for entry in WORKSTREAM_EVIDENCE {
+            assert!(root.join(entry.doc).exists(), "{} {}", entry.id, entry.doc);
+            assert!(!entry.outcome.is_empty() && !entry.non_goal.is_empty());
+            assert!(!entry.schema.is_empty() && !entry.surface.is_empty());
+        }
+    }
 }
-

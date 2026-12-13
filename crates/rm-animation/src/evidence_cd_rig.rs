@@ -1300,5 +1300,24 @@ mod tests {
         bad[3].cell_base += 1;
         assert!(!validate_cd_evidence(&bad, 5001).is_empty());
     }
-}
 
+    #[test]
+    fn phase_e_refs_exist_in_tree() {
+        // Integrator audit: D02/D09/D26 refs must resolve to
+        // real files/symbols in CI, not just non-empty text.
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for record in CD_RIG_EVIDENCE {
+            for (path, symbol) in [
+                (record.model_path, record.model_symbol),
+                (record.validation_path, record.validation_symbol),
+            ] {
+                let text = std::fs::read_to_string(root.join(path))
+                    .unwrap_or_else(|e| panic!("{} {path}: {e}", record.ws));
+                let base = symbol.rsplit("::").next().unwrap_or(symbol);
+                assert!(text.contains(base), "{} {path} lacks {symbol}", record.ws);
+            }
+            assert!(root.join(record.docs_ref).exists(), "{} {}", record.ws, record.docs_ref);
+            assert!(record.tutorial_steps.len() >= 3, "{}", record.ws);
+        }
+    }
+}

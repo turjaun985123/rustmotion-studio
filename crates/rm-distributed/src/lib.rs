@@ -40,6 +40,8 @@ pub mod exec_worker;
 pub mod host_journal;
 pub mod host_transport;
 pub mod host_worker;
+pub mod bind_coordinator;
+pub mod bind_job_source;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

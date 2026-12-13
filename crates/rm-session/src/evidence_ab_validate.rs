@@ -304,4 +304,26 @@ mod tests {
         assert!(!is_known_error_code("RMS999"));
         assert!(!is_known_error_code("not_a_real_code"));
     }
+    #[test]
+    fn phase_e_evidence_doc_has_concrete_sections() {
+        // D01/D26/D27 counting gate: the evidence doc must
+        // carry a concrete section per workstream, and every
+        // D27 claim in the catalog must be runnable-flagged
+        // with real command/builtin refs (checked above
+        // against the live registry/builtin catalog).
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let doc = std::fs::read_to_string(root.join("docs/mega/e-ab-evidence.md"))
+            .expect("e-ab evidence doc");
+        for entry in EVIDENCE_AB {
+            assert!(doc.contains(entry.workstream), "{}", entry.workstream);
+            if entry.claimed_new_dims.contains(&27) {
+                assert!(entry.tutorial_runnable, "{}", entry.workstream);
+                assert!(
+                    !entry.commands.is_empty() || !entry.builtins.is_empty(),
+                    "{} D27 without runnable refs",
+                    entry.workstream
+                );
+            }
+        }
+    }
 }
