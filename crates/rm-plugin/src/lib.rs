@@ -46,6 +46,12 @@ pub mod version;
 pub mod exec_host;
 pub mod exec_sandbox;
 
+// Phase D wiring: plugin execution hosts
+// (docs/mega/d-hosts-cells.md). The subprocess host is an API
+// gate, not an OS sandbox; no WASM runtime is claimed.
+pub mod host_declarative;
+pub mod host_subprocess;
+
 /// Plugin API version this SDK describes. The Wave 5 subprocess
 /// protocol is API 1; manifest v2 / granular capabilities are
 /// API 2. Hosts accept a window, see

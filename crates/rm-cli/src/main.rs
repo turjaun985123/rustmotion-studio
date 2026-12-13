@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 mod cmdpack_cmd;
+mod host_cmd;
 mod script_cmd;
 mod wave10;
 mod wave11;
@@ -362,6 +363,15 @@ enum Command {
     Pack {
         #[command(flatten)]
         args: cmdpack_cmd::PackArgs,
+    },
+    /// Phase D execution hosts: `host check` (loopback
+    /// transport + worker + journal + bench/golden judge
+    /// tables), `host journal-check`, `host golden-judge`,
+    /// `host bench-judge`. Diagnostics and judges only; no
+    /// performance number is claimed from software rendering.
+    Host {
+        #[command(subcommand)]
+        command: host_cmd::HostCommand,
     },
     /// Run the MCP stdio server (live agent control). All
     /// arguments are forwarded to rustmotion-mcp; see
@@ -2273,6 +2283,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
         Command::Web { command } => wave19::cmd_web(command),
         Command::Finish { command } => wave20::cmd_finish(command),
         Command::Pack { args } => cmdpack_cmd::cmd_pack(args),
+        Command::Host { command } => host_cmd::cmd_host(command),
         Command::Mcp { args } => {
             let code = rm_mcp::run_stdio_from_args(&args);
             if code == 0 {

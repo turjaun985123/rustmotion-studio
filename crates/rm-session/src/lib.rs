@@ -85,6 +85,17 @@ pub mod cmdpack_security;
 pub mod cmdpack_trust;
 pub mod cmdpack_web;
 
+// Phase D wiring: effect-plan actuators + deep session gates
+// (docs/mega/d-act-cells.md, docs/mega/d-deep-cells.md).
+pub mod actuator_agent;
+pub mod actuator_common;
+pub mod actuator_grants;
+pub mod actuator_pipeline;
+pub mod actuator_production;
+pub mod actuator_project;
+pub mod deep_domains;
+pub mod deep_session;
+
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
@@ -327,6 +338,12 @@ struct Session {
     /// grants, layout) consume these records as they land —
     /// a recorded plan is never presented as executed I/O.
     pack_records: Vec<Value>,
+    /// Phase D actuated pack state (actuator_common): the
+    /// typed state the 16 mutating pack commands execute
+    /// against (task plans, queued jobs, deliveries, grants,
+    /// layout, poses, ...). Hosts consume it; an actuated
+    /// plan is state, never presented as executed I/O.
+    pack_state: actuator_common::PackState,
 }
 
 impl Session {
@@ -339,6 +356,7 @@ impl Session {
             jobs: HashMap::new(),
             script_reload: None,
             pack_records: Vec::new(),
+            pack_state: actuator_common::PackState::default(),
         }
     }
 
@@ -1046,12 +1064,22 @@ impl SessionManager {
         }
     }
 
-    /// Phase C pack commands (cmdpack_index): capability gate
-    /// from the PackSpec, handler validation + effect plan,
-    /// and — for a non-dry-run apply — recording the validated
-    /// plan in session state (`pack_records`, journaled via
-    /// dispatch_inner when the registry row says so). Inspect
-    /// commands and dry runs record nothing.
+    /// Pack commands (cmdpack_index): capability gate from
+    /// the PackSpec, handler validation + effect plan, and —
+    /// for a non-dry-run apply — Phase D actuation: the plan
+    /// is validated against typed session state
+    /// (`actuator_common::plan_actuation`), its project edits
+    /// (if any) apply through the editor bridge first, and
+    /// only then is the state committed
+    /// (`commit_actuation`) and the record kept for audit
+    /// (`pack_records`, journaled via dispatch_inner when the
+    /// registry row says so). A blocked actuation (unknown
+    /// job, stale plugin state, unrepresentable tone mapper,
+    /// no project for a project-bound op) is a structured
+    /// error: nothing is recorded, nothing mutates, and the
+    /// apply never claims success it did not execute. A
+    /// duplicate replay actuates and records nothing.
+    /// Inspect commands and dry runs record nothing.
     fn cmd_cmdpack(&mut self, session_id: &str, name: &str, args: &Value) -> SessionResult<Value> {
         let spec = cmdpack_index::spec_for(name).ok_or_else(|| {
             StructuredError::new("unknown_tool", format!("unknown pack command '{name}'"))
@@ -1068,10 +1096,30 @@ impl SessionManager {
                     "result": out["result"].clone(),
                 });
                 let session = self.session_mut(session_id);
-                session.pack_records.push(record);
-                let count = session.pack_records.len();
-                out["recorded"] = json!(true);
-                out["pack_record_count"] = json!(count);
+                let project = session
+                    .editor
+                    .as_ref()
+                    .map(|editor| editor.project().clone());
+                let plan = actuator_common::plan_actuation(
+                    &session.pack_state,
+                    &record,
+                    project.as_ref(),
+                )?;
+                let actuation = plan.to_json();
+                let duplicate = plan.duplicate;
+                if !plan.edits.is_empty() {
+                    session.editor_mut()?.apply_batch(&plan.edits)?;
+                }
+                actuator_common::commit_actuation(&mut session.pack_state, plan);
+                if duplicate {
+                    out["recorded"] = json!(false);
+                } else {
+                    session.pack_records.push(record);
+                    out["recorded"] = json!(true);
+                }
+                out["pack_record_count"] = json!(session.pack_records.len());
+                out["actuation"] = actuation;
+                out["pack_state"] = session.pack_state.to_json();
                 self.emit(
                     session_id,
                     "pack_command_applied",
@@ -1123,6 +1171,7 @@ impl SessionManager {
             },
             "validation": state.validation,
             "pack_records": session.pack_records,
+            "pack_state": session.pack_state.to_json(),
             "jobs": session.jobs.values().map(|j| {
                 let s = j.snapshot();
                 json!({"job_id": s.job_id, "kind": s.kind, "status": s.status})
@@ -1149,6 +1198,8 @@ impl SessionManager {
         let session = self.session_mut(session_id);
         session.editor = Some(editor);
         session.script_reload = None;
+        session.pack_records.clear();
+        session.pack_state = actuator_common::PackState::default();
         session.playhead_frame = 0;
         session.selection = None;
         let value = self.state_json_for(session_id, false)?;
@@ -1168,6 +1219,8 @@ impl SessionManager {
         let session = self.session_mut(session_id);
         session.editor = Some(editor);
         session.script_reload = None;
+        session.pack_records.clear();
+        session.pack_state = actuator_common::PackState::default();
         session.playhead_frame = 0;
         session.selection = None;
         let value = self.state_json_for(session_id, false)?;
@@ -1192,6 +1245,8 @@ impl SessionManager {
         }
         session.editor = None;
         session.script_reload = None;
+        session.pack_records.clear();
+        session.pack_state = actuator_common::PackState::default();
         session.selection = None;
         self.emit(
             session_id,
