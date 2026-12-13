@@ -44,6 +44,9 @@ pub struct ClaimedJob {
 /// `host_transport` frames (ClaimRequest/ClaimGrant/
 /// Heartbeat/ResultReport) and journals each transition via
 /// `host_journal`; tests inject an in-memory queue.
+/// Heartbeat outcome: (renewed lease expiries, lost job ids).
+pub type HeartbeatOutcome = (Vec<(String, u64)>, Vec<String>);
+
 pub trait JobSource {
     fn register(&mut self, worker_id: &str) -> Result<(), String>;
     /// `Ok(None)` = no work available right now (backoff).
@@ -53,7 +56,7 @@ pub trait JobSource {
         &mut self,
         worker_id: &str,
         job_ids: &[String],
-    ) -> Result<(Vec<(String, u64)>, Vec<String>), String>;
+    ) -> Result<HeartbeatOutcome, String>;
     fn report(
         &mut self,
         worker_id: &str,
@@ -486,7 +489,7 @@ impl JobSource for LocalQueueSource {
         &mut self,
         _worker_id: &str,
         job_ids: &[String],
-    ) -> Result<(Vec<(String, u64)>, Vec<String>), String> {
+    ) -> Result<HeartbeatOutcome, String> {
         let lost: Vec<String> = job_ids
             .iter()
             .filter(|id| self.lose_on_heartbeat.contains(id))
@@ -620,7 +623,7 @@ mod tests {
         assert_eq!(outcome.executor_panics, 1);
         let source = h.into_source();
         assert_eq!(source.reports.len(), 3, "every lease settled");
-        assert_eq!(source.reports[1].1, false);
+        assert!(!source.reports[1].1);
         assert_eq!(source.reports[1].2, b"executor panicked");
     }
 
