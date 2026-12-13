@@ -390,7 +390,7 @@ impl SessionManager {
 
     pub(crate) fn cmd_character_compress(
         &mut self,
-        session_id: &str,
+        _session_id: &str,
         args: &Value,
     ) -> SessionResult<Value> {
         self.require("read")?;
