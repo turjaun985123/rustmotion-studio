@@ -697,7 +697,7 @@ impl SessionManager {
             let compiled = graph.compile().map_err(material_error)?;
             out["graph"] = to_json(compiled)?;
             out["wgsl_diagnostics"] =
-                to_json(validate_wgsl(&out["graph"]["wgsl"].as_str().unwrap_or("")))?;
+                to_json(validate_wgsl(out["graph"]["wgsl"].as_str().unwrap_or("")))?;
         }
         if let Some(source) = arg_str_opt(args, "wgsl") {
             out["wgsl_diagnostics"] = to_json(validate_wgsl(source))?;
