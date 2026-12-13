@@ -1359,7 +1359,7 @@ jobs:
           fixtures = {f["fixture"]: f for f in parity["fixtures"]}
           for name in ["scene-mesh-materials", "camera-orthographic",
                        "lights-fog", "instancing-lod-culling",
-                       "product-scene", "animation-skinning"]:
+                       "product-scene-three", "animation-skinning"]:
               assert name in fixtures, fixtures.keys()
               assert len(fixtures[name]["frame_hash"]) == 64
           inst = fixtures["instancing-lod-culling"]
