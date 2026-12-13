@@ -75,9 +75,9 @@ pub enum SimCommand {
     /// Ground height/normal query at x,z.
     Ground {
         project: PathBuf,
-        #[arg(long, default_value_t = 0.0)]
+        #[arg(long, default_value_t = 0.0, allow_negative_numbers = true)]
         x: f32,
-        #[arg(long, default_value_t = 0.0)]
+        #[arg(long, default_value_t = 0.0, allow_negative_numbers = true)]
         z: f32,
         #[arg(long)]
         scene: Option<usize>,
