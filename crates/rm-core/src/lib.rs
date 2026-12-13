@@ -35,8 +35,8 @@ pub use world::{
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-pub use rm_animation::AnimationSystem;
-use rm_animation::{Easing, Keyframe, LoopMode, Track};
+pub use rm_animation::{AnimationSystem, LoopMode};
+use rm_animation::{Easing, Keyframe, Track};
 use serde::{Deserialize, Serialize};
 
 /// Newest project format version this build writes/reads.

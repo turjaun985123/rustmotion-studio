@@ -2061,7 +2061,7 @@ impl Renderer {
                                     / project.fps.max(1) as f32
                                     * instance.speed,
                                 weight: 1.0,
-                                loop_mode: rm_animation::LoopMode::Loop,
+                                loop_mode: rm_core::LoopMode::Loop,
                                 speed: instance.speed,
                             }];
                             plan.additive_joints.clear();
