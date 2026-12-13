@@ -72,7 +72,7 @@ export function embedCode({ src, width = 960, height = 540, title = "RustMotion 
 const STYLE_ID = "rustmotion-player-styles";
 const CSS = [
   ".rm-player{position:relative;display:flex;flex-direction:column;background:#000;color:#fff;",
-  "font:14px/1.4 system-ui,sans-serif;border-radius:8px;overflow:hidden}",
+  "font:14px/1.4 'Noto Sans Bengali',system-ui,sans-serif;border-radius:8px;overflow:hidden}",
   ".rm-stage{position:relative;flex:1;min-height:0}",
   ".rm-stage canvas{display:block;width:100%;height:100%;outline-offset:-2px}",
   ".rm-caption{position:absolute;left:50%;bottom:4%;transform:translateX(-50%);max-width:90%;",

@@ -160,6 +160,12 @@ if (params.get('selftest') === '1') {{
       results.hash = snap1.hash;
       results.subtitle = snap1.subtitle;
       results.stats = snap1.stats;
+      const raw = runtime.evaluate(frame);
+      results.vertexCount = raw.vertex_count;
+      results.background = raw.background;
+      results.view = raw.view;
+      results.proj = raw.proj;
+      results.vertexSample = raw.vertices.slice(0, 21);
       results.steps.push('seek+snapshot');
       player.setParameter('camera.fov_degrees', 60);
       const snap2 = await player.snapshot();
