@@ -94,7 +94,7 @@ pub fn scan_text(text: &str) -> Vec<Finding> {
                 let footer = text[end..]
                     .find("-----END")
                     .map(|i| end + i)
-                    .and_then(|i| text[i..].find("-----").map(|j| i + j + 5));
+                    .and_then(|i| text[i + 8..].find("-----").map(|j| i + 8 + j + 5));
                 end = footer.unwrap_or_else(|| {
                     text[end..]
                         .find('\n')
@@ -149,7 +149,9 @@ pub fn scan_text(text: &str) -> Vec<Finding> {
                 }
                 // Short values ("token: none") are prose, and an
                 // already-redacted value needs no second pass.
-                if cursor - value_start >= 8 && &text[value_start..cursor] != REDACTED {
+                let value = &text[value_start..cursor];
+                let already = value.trim_start_matches('[').starts_with("redacted]");
+                if cursor - value_start >= 8 && value != REDACTED && !already {
                     findings.push(Finding {
                         kind: SecretKind::Assignment,
                         start: value_start,

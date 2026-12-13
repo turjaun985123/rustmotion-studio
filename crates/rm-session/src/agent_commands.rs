@@ -510,7 +510,16 @@ pub fn lint_rmscript(source: &str) -> Vec<ScriptDiagnostic> {
         let bytes: Vec<char> = line.chars().collect();
         let mut i = 0;
         while i < bytes.len() {
-            if bytes[i].is_ascii_alphabetic() || bytes[i] == '_' {
+            if bytes[i] == '"' {
+                i += 1;
+                while i < bytes.len() && bytes[i] != '"' {
+                    if bytes[i] == '\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                i += 1;
+            } else if bytes[i].is_ascii_alphabetic() || bytes[i] == '_' {
                 let start = i;
                 while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == '_') {
                     i += 1;

@@ -251,7 +251,7 @@ pub fn parser_recovery_points(source: &str) -> Vec<usize> {
 pub fn recover_after_error(source: &str, error_at: usize) -> Option<usize> {
     parser_recovery_points(source)
         .into_iter()
-        .find(|&p| p > error_at)
+        .find(|&p| p > error_at + 1)
 }
 // RM-1057/1058 literals + unit types
 #[derive(Debug, Clone, Copy, PartialEq)]
