@@ -6,6 +6,7 @@
 //! the same model drives the CLI today and the editor later.
 #![forbid(unsafe_code)]
 
+pub mod animation;
 pub mod governance;
 pub mod materials;
 pub mod render_graph;
@@ -32,6 +33,7 @@ pub use world::{
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+pub use rm_animation::AnimationSystem;
 use rm_animation::{Easing, Keyframe, LoopMode, Track};
 use serde::{Deserialize, Serialize};
 
@@ -2032,6 +2034,10 @@ pub struct Scene {
     /// Wave 3 look (PBR/post/fog/profile).
     #[serde(default)]
     pub look: LookSettings,
+    /// Wave 12 unified animation system (additive; empty in
+    /// older files, which serialize exactly as before).
+    #[serde(default, skip_serializing_if = "AnimationSystem::is_empty")]
+    pub animation: AnimationSystem,
 }
 
 impl Scene {
@@ -2058,6 +2064,7 @@ impl Scene {
             nodes: Vec::new(),
             active_layers: Vec::new(),
             look: LookSettings::default(),
+            animation: AnimationSystem::default(),
         }
     }
 }
@@ -2177,6 +2184,10 @@ pub struct Project {
     /// Material instances (Wave 11, RM-1253).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub material_instances: Vec<MaterialInstance>,
+    /// Wave 12 unified animation system for the single-scene
+    /// form (multi-scene projects carry it per scene).
+    #[serde(default, skip_serializing_if = "AnimationSystem::is_empty")]
+    pub animation: AnimationSystem,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -2880,6 +2891,11 @@ impl Project {
             self.validate_camera_track(track, &ids, &character_ids)?;
         }
         self.validate_v3(&character_ids)?;
+        // Wave 12 unified animation invariants (RM-1350).
+        let animation_problems = self.validate_animation();
+        if let Some(problem) = animation_problems.first() {
+            return bad(problem.clone());
+        }
         Ok(())
     }
 
@@ -3516,6 +3532,7 @@ impl Project {
             textures: self.textures.clone(),
             materials: self.materials.clone(),
             material_instances: self.material_instances.clone(),
+            animation: scene.animation.clone(),
         }
     }
 
@@ -4080,6 +4097,7 @@ impl Project {
                 nodes: std::mem::take(&mut project.nodes),
                 active_layers: std::mem::take(&mut project.active_layers),
                 look: project.look.clone(),
+                animation: std::mem::take(&mut project.animation),
             };
             project.scenes = vec![scene];
         }
@@ -4197,6 +4215,7 @@ impl Project {
                 AnimatedProperty::Scale => transform.scale = value,
             }
         }
+        let transform = self.apply_animation_transform(&object.id, transform, frame);
         self.world_transform(transform, object.parent.as_deref())
     }
 
@@ -4209,8 +4228,10 @@ impl Project {
             return Some(self.evaluated_transform(object, frame).position);
         }
         if let Some(character) = self.characters.iter().find(|c| c.id == id) {
+            let transform =
+                self.apply_animation_transform(&character.id, character.transform, frame);
             return Some(
-                self.world_transform(character.transform, character.parent.as_deref())
+                self.world_transform(transform, character.parent.as_deref())
                     .position,
             );
         }
@@ -4237,6 +4258,13 @@ impl Project {
                     AnimatedProperty::Scale => transform.scale = value,
                 }
                 touched = true;
+            }
+            if !self.animation.is_empty() {
+                let animated = self.apply_animation_transform(&node.name, transform, frame);
+                if animated != transform {
+                    transform = animated;
+                    touched = true;
+                }
             }
             if touched {
                 overrides.insert(node.identity().to_string(), transform);
@@ -4279,7 +4307,7 @@ impl Project {
     /// render-enabled, layer-active light nodes. With no light
     /// nodes this returns the legacy lights unchanged, so older
     /// projects render bit-identically.
-    pub fn effective_lights(&self, frame: u64) -> Lights {
+    fn effective_lights_base(&self, frame: u64) -> Lights {
         let mut lights = self.lights.clone();
         if self.nodes.is_empty() {
             // Wave 11 light mixer solo/mute (RM-1279); identity
@@ -4377,10 +4405,139 @@ impl Project {
         materials::apply_light_mixer(&lights)
     }
 
+    /// Lights with Wave 12 unified animation applied
+    /// (`<light>.intensity|color|position|direction|range`,
+    /// `directional.*`, `ambient.*`).
+    pub fn effective_lights(&self, frame: u64) -> Lights {
+        let mut lights = self.effective_lights_base(frame);
+        if self.animation.is_empty() {
+            return lights;
+        }
+        let values = self.animation_values(frame);
+        let scalar = |path: &str| values.get(path).and_then(|v| v.as_scalar());
+        let color = |path: &str| {
+            values
+                .get(path)
+                .and_then(|v| v.as_color())
+                .map(|c| Color::new(c[0], c[1], c[2], c[3]))
+        };
+        let vec3 = |path: &str| {
+            values
+                .get(path)
+                .and_then(|v| v.as_vec3())
+                .map(Vec3::from_array)
+        };
+        if let Some(dir) = &mut lights.directional {
+            let id = if dir.id.is_empty() {
+                "directional".to_string()
+            } else {
+                dir.id.clone()
+            };
+            if let Some(v) = scalar(&format!("{id}.intensity")) {
+                dir.intensity = v.max(0.0);
+            }
+            if let Some(c) = color(&format!("{id}.color")) {
+                dir.color = c;
+            }
+            if let Some(v) = vec3(&format!("{id}.direction")) {
+                dir.direction = v;
+            }
+        }
+        if let Some(v) = scalar("ambient.intensity") {
+            lights.ambient.intensity = v.max(0.0);
+        }
+        if let Some(c) = color("ambient.color") {
+            lights.ambient.color = c;
+        }
+        for light in &mut lights.point {
+            if let Some(v) = scalar(&format!("{}.intensity", light.id)) {
+                light.intensity = v.max(0.0);
+            }
+            if let Some(c) = color(&format!("{}.color", light.id)) {
+                light.color = c;
+            }
+            if let Some(v) = vec3(&format!("{}.position", light.id)) {
+                light.position = v;
+            }
+            if let Some(v) = scalar(&format!("{}.range", light.id)) {
+                light.range = v.max(0.0);
+            }
+        }
+        for light in &mut lights.spot {
+            if let Some(v) = scalar(&format!("{}.intensity", light.id)) {
+                light.intensity = v.max(0.0);
+            }
+            if let Some(c) = color(&format!("{}.color", light.id)) {
+                light.color = c;
+            }
+            if let Some(v) = vec3(&format!("{}.position", light.id)) {
+                light.position = v;
+            }
+            if let Some(v) = vec3(&format!("{}.direction", light.id)) {
+                light.direction = v;
+            }
+        }
+        for light in &mut lights.area {
+            if let Some(v) = scalar(&format!("{}.intensity", light.id)) {
+                light.intensity = v.max(0.0);
+            }
+            if let Some(c) = color(&format!("{}.color", light.id)) {
+                light.color = c;
+            }
+            if let Some(v) = vec3(&format!("{}.position", light.id)) {
+                light.position = v;
+            }
+        }
+        lights
+    }
+
+    /// Camera with Wave 12 shot assignment + unified
+    /// animation (`camera.position|look_at|fov_degrees`)
+    /// applied over the legacy camera track.
+    pub fn evaluated_camera(&self, frame: u64) -> Camera {
+        let mut camera = self.evaluated_camera_base(frame);
+        if self.animation.is_empty() {
+            return camera;
+        }
+        // Shot camera assignment (RM-1322): a named camera
+        // node supplies the shot framing.
+        if let Some(shot) = self.animation.shot_at(frame) {
+            if !shot.camera.is_empty() {
+                if let Some(entry) = self.node_evaluation(frame).get(&shot.camera) {
+                    camera.position = entry.world_position();
+                    if let NodeKind::Camera {
+                        fov_degrees,
+                        look_at,
+                        ..
+                    } = entry.kind
+                    {
+                        camera.fov_degrees = fov_degrees;
+                        if let Some(target) = look_at {
+                            camera.look_at = target;
+                        }
+                    }
+                } else if let Some(pos) = self.entity_position(&shot.camera, frame) {
+                    camera.position = pos;
+                }
+            }
+        }
+        let values = self.animation_values(frame);
+        if let Some(rm_animation::AnimValue::Vec3(v)) = values.get("camera.position") {
+            camera.position = Vec3::from_array(*v);
+        }
+        if let Some(rm_animation::AnimValue::Vec3(v)) = values.get("camera.look_at") {
+            camera.look_at = Vec3::from_array(*v);
+        }
+        if let Some(v) = values.get("camera.fov_degrees").and_then(|v| v.as_scalar()) {
+            camera.fov_degrees = v.clamp(1.0, 179.0);
+        }
+        camera
+    }
+
     /// Camera at an exact frame: static camera with the camera
     /// track (motion preset + shake) applied. Pure function of the
     /// frame number; safe for chunked rendering in any order.
-    pub fn evaluated_camera(&self, frame: u64) -> Camera {
+    fn evaluated_camera_base(&self, frame: u64) -> Camera {
         let mut camera = self.camera.clone();
         // Wave 9: an active camera node supplies the base shot
         // (position/look-at/fov/near/far); the camera track, when

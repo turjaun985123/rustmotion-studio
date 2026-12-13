@@ -10,6 +10,7 @@
 mod script_cmd;
 mod wave10;
 mod wave11;
+mod wave12;
 mod wave5;
 
 use std::path::{Path, PathBuf};
@@ -468,6 +469,13 @@ enum Command {
     Material {
         #[command(subcommand)]
         command: wave11::MaterialCommand,
+    },
+    /// Animation, curves, timeline & state machines (Wave 12):
+    /// inspect/evaluate/events/validate/pose-hash/export/
+    /// import/bake/import-gltf/presets.
+    Anim {
+        #[command(subcommand)]
+        command: wave12::AnimCommand,
     },
 }
 
@@ -2180,6 +2188,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
         Command::Script { command } => script_cmd::cmd_script(command),
         Command::Renderer { command } => wave10::cmd_renderer(command),
         Command::Material { command } => wave11::cmd_material(command),
+        Command::Anim { command } => wave12::cmd_anim(command),
         Command::Mcp { args } => {
             let code = rm_mcp::run_stdio_from_args(&args);
             if code == 0 {

@@ -584,3 +584,41 @@ textarea:focus-visible, [tabindex]:focus-visible {
 .script-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .script-edits { font-weight: 700; }
 .script-error { white-space: pre-wrap; word-break: break-word; margin: 2px 0; }
+
+/* Wave 12: unified animation panel (layers, normalized curves,
+   state machine graph, parameters, shots, events). */
+.anim-panel { font-size: 12px; }
+.anim-summary { margin: 2px 0 4px; line-height: 1.5; }
+.anim-layer { margin-bottom: 4px; }
+.anim-row {
+  display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+  padding: 2px 0; min-width: 0;
+}
+.anim-track-row { padding-left: 14px; cursor: pointer; }
+.anim-track-name { font-weight: 600; color: #dbe7f5; }
+.anim-curve-legend { margin: 4px 0 2px; }
+.anim-curve-legend li {
+  display: flex; align-items: center; gap: 6px; padding: 1px 0;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.anim-curve-legend i {
+  width: 12px; height: 3px; flex: none; display: inline-block; border-radius: 2px;
+}
+.anim-graph {
+  display: block; width: 100%; height: auto;
+  background: #0a111d; border: 1px solid #1c2a40; border-radius: 6px;
+}
+.anim-node { fill: #16233a; stroke: #33445e; stroke-width: 1.2; }
+.anim-node-entry { fill: #274268; stroke: #ffd240; }
+.anim-node-any { fill: #2a1e10; stroke: #ffb35c; stroke-dasharray: 5 3; }
+.anim-node-name {
+  fill: #dbe7f5; font-size: 12px; font-weight: 600; text-anchor: middle;
+}
+.anim-node-clip { fill: #7e93b1; font-size: 10px; text-anchor: middle; }
+.anim-edge-label { fill: #9db4d2; font-size: 9.5px; text-anchor: middle; }
+.anim-blend { margin: 3px 0 0; }
+.anim-shot-active {
+  background: rgba(255, 210, 64, 0.09); border-radius: 5px;
+  padding-left: 5px; padding-right: 5px;
+}
+.anim-event-frame { flex: none; width: 42px; font-variant-numeric: tabular-nums; }

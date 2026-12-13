@@ -565,6 +565,18 @@ pub fn builtin_doc(name: &str) -> Option<&'static str> {
         "apply_lighting_preset" => "apply_lighting_preset({preset, scene}) — apply a lighting preset",
         "set_environment" => "set_environment({preset, intensity, rotation_degrees, show_background, scene}) — IBL environment edit",
         "set_post" => "set_post({temperature, tint, white_point, debug_view, post_stack, scene}) — post/grade edit",
+        // Wave 12 animation
+        "anim_track" => "anim_track({target, layer, keys, pre_infinity, post_infinity, scene}) — typed animation track edit",
+        "anim_clip" => "anim_clip({id, name, owner, duration_frames, tracks, scene}) — reusable animation clip edit",
+        "anim_strip" => "anim_strip({id, clip, start_frame, duration_frames, speed, reverse, scene}) — NLA strip edit",
+        "state_machine" => "state_machine({id, character, entry, states, transitions, parameters, scene}) — state machine edit",
+        "set_anim_parameter" => "set_anim_parameter({name, frame, value, scene}) — parameter key edit",
+        "anim_event" => "anim_event({frame, name, payload, scene}) — animation event edit",
+        "set_animation" => "set_animation({animation, scene}) — replace animation system",
+        "timeline_op" => "timeline_op({op, scene}) — ripple/roll/slip timeline edit",
+        "animation_state" => "animation_state() — animation system + diagnostics query",
+        "animation_evaluate" => "animation_evaluate(frame) — evaluated animation values query",
+        "easing_presets" => "easing_presets() — built-in easing curve presets",
         // Timeline helpers
         "at" => "at(value) — timeline placement helper (identity)",
         "over" => "over(start_frame, duration_frames) — timing record",

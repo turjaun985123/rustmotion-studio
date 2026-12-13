@@ -450,6 +450,180 @@ impl Model {
         pose
     }
 
+    /// Evaluate a Wave 12 pose plan: weighted clips (state
+    /// machine / blend tree / crossfade) blended by weight,
+    /// then additive joint rotations. Deterministic pure
+    /// function of the plan.
+    pub fn evaluate_pose_plan(
+        &self,
+        plan: &rm_core::animation::PosePlan,
+        root_motion: bool,
+    ) -> Pose {
+        let total_weight: f32 = plan.clips.iter().map(|c| c.weight.max(0.0)).sum();
+        let mut pose = self.rest_pose();
+        if total_weight > 0.0 {
+            // Weighted blend: start from the first clip, then
+            // blend in the rest with renormalized weights.
+            let mut accumulated = 0.0f32;
+            for weighted in &plan.clips {
+                let weight = weighted.weight.max(0.0) / total_weight;
+                if weight <= 0.0 {
+                    continue;
+                }
+                let clip_pose = match self.clip(&weighted.clip) {
+                    Some(clip) => {
+                        let time =
+                            Self::map_clip_time(clip, weighted.local_seconds, weighted.loop_mode);
+                        self.sample_clip(clip, time)
+                    }
+                    None => self.rest_pose(),
+                };
+                if accumulated == 0.0 {
+                    pose = clip_pose;
+                    accumulated = weight;
+                } else {
+                    let t = weight / (accumulated + weight);
+                    pose = pose
+                        .iter()
+                        .zip(clip_pose.iter())
+                        .map(|(a, b)| a.blend(*b, t))
+                        .collect();
+                    accumulated += weight;
+                }
+            }
+        }
+        // Additive joint overlays (head-look etc.): rotate the
+        // named joint (exact name, else first containing it,
+        // case-insensitive) by the euler offset * weight.
+        for additive in &plan.additive_joints {
+            let index = self
+                .nodes
+                .iter()
+                .position(|n| n.name == additive.joint)
+                .or_else(|| {
+                    self.nodes.iter().position(|n| {
+                        n.name
+                            .to_lowercase()
+                            .contains(&additive.joint.to_lowercase())
+                    })
+                });
+            if let Some(index) = index {
+                let scaled = [
+                    additive.rotation_euler_deg[0] * additive.weight,
+                    additive.rotation_euler_deg[1] * additive.weight,
+                    additive.rotation_euler_deg[2] * additive.weight,
+                ];
+                let delta = rm_animation::euler_deg_to_quat(scaled);
+                pose[index].rotation =
+                    quat_normalize(rm_animation::quat_mul(pose[index].rotation, delta));
+            }
+        }
+        if !root_motion {
+            for node in self.root_motion_nodes() {
+                pose[node].translation[0] = self.nodes[node].rest.translation[0];
+                pose[node].translation[2] = self.nodes[node].rest.translation[2];
+            }
+        }
+        pose
+    }
+
+    /// Extracted root-motion offset for a pose plan
+    /// (RM-1316): weighted root translation relative to rest.
+    pub fn root_motion_offset(&self, plan: &rm_core::animation::PosePlan) -> [f32; 3] {
+        let pose = self.evaluate_pose_plan(plan, true);
+        let mut offset = [0.0f32; 3];
+        for node in self.root_motion_nodes() {
+            for axis in 0..3 {
+                offset[axis] +=
+                    pose[node].translation[axis] - self.nodes[node].rest.translation[axis];
+            }
+        }
+        offset
+    }
+
+    /// Deterministic pose hash (RM-1345).
+    pub fn pose_hash(pose: &Pose) -> u64 {
+        let mut hash = 0xcbf2_9ce4_8422_2325u64;
+        for trs in pose {
+            for value in trs
+                .translation
+                .iter()
+                .chain(trs.rotation.iter())
+                .chain(trs.scale.iter())
+            {
+                for byte in value.to_bits().to_le_bytes() {
+                    hash ^= byte as u64;
+                    hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+                }
+            }
+        }
+        hash
+    }
+
+    /// Import a glTF clip into the unified animation model
+    /// (RM-1328): one typed track per channel targeting
+    /// `<owner>.joint:<node>.<property>`.
+    pub fn clip_to_anim_clip(
+        &self,
+        clip_name: &str,
+        owner: &str,
+        fps: u32,
+    ) -> Option<rm_animation::AnimClip> {
+        let clip = self.clip(clip_name)?;
+        let mut tracks = Vec::new();
+        for channel in &clip.channels {
+            let node_name = self
+                .nodes
+                .get(channel.node)
+                .map(|n| n.name.clone())
+                .unwrap_or_else(|| format!("node{}", channel.node));
+            let (property, interpolation) = match channel.path {
+                ChannelPath::Translation => ("translation", channel.interpolation),
+                ChannelPath::Rotation => ("rotation_quat", channel.interpolation),
+                ChannelPath::Scale => ("scale", channel.interpolation),
+            };
+            let keys: Vec<rm_animation::AnimKey> = channel
+                .times
+                .iter()
+                .enumerate()
+                .map(|(i, time)| {
+                    let value = channel.key_value(i);
+                    let anim_value = match channel.path {
+                        ChannelPath::Rotation => rm_animation::AnimValue::Quat(value),
+                        _ => rm_animation::AnimValue::Vec3([value[0], value[1], value[2]]),
+                    };
+                    let mut key = rm_animation::AnimKey::new(*time as f64, anim_value);
+                    key.id = format!("{clip_name}-{node_name}-{property}-{i}");
+                    key.interpolation = match interpolation {
+                        Interpolation::Step => rm_animation::Interpolation::Stepped,
+                        Interpolation::Linear => rm_animation::Interpolation::Linear,
+                        Interpolation::CubicSpline => rm_animation::Interpolation::Cubic,
+                    };
+                    key
+                })
+                .collect();
+            tracks.push(rm_animation::AnimTrack {
+                id: format!("{clip_name}-{node_name}-{property}"),
+                name: format!("{node_name} {property}"),
+                target: format!("{owner}.joint:{node_name}.{property}"),
+                keys,
+                pre_infinity: rm_animation::InfinityMode::Constant,
+                post_infinity: rm_animation::InfinityMode::Constant,
+                muted: false,
+            });
+        }
+        Some(rm_animation::AnimClip {
+            id: clip_name.to_string(),
+            name: clip_name.to_string(),
+            owner: owner.to_string(),
+            start_frame: 0,
+            end_frame: (clip.duration * fps.max(1) as f32).round() as u64,
+            loop_mode: LoopMode::Loop,
+            tracks,
+            events: Vec::new(),
+        })
+    }
+
     /// Nodes whose horizontal translation counts as root motion:
     /// scene roots and joints whose parent is not itself a joint.
     fn root_motion_nodes(&self) -> Vec<usize> {

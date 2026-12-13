@@ -1,0 +1,513 @@
+// RustMotion Studio Wave 12 example: animation showcase.
+//
+// A 12-second state-machine fox: Survey -> Walk -> Run -> Walk
+// -> Survey, driven by the authored `speed` parameter over
+// time (no legacy action timeline — the state machine owns
+// the pose). Layered additive head-look on the head joint,
+// unified tracks for fox position (Bezier), camera
+// position/look-at/FOV, lantern material emissive (cycle
+// infinity), key-light intensity and look exposure, an NLA
+// clip strip pair on the beacon (second strip reversed), a
+// parameter driver, procedural lantern sway, a look-at
+// constraint on the sign, shots, events, and Bangla dialogue
+// with burned-in subtitles.
+//
+// Audio is procedurally generated placeholder tones, NOT
+// voice acting. Fox asset license: assets/LICENSE.md.
+// Inspect/evaluate with:
+//   rustmotion anim inspect projects/examples/animation-showcase
+//   rustmotion anim evaluate projects/examples/animation-showcase --frame 170
+//   rustmotion anim pose-hash projects/examples/animation-showcase --step 30
+(
+    format_version: 4,
+    name: "animation-showcase",
+    width: 960,
+    height: 540,
+    fps: 30,
+    duration_frames: 360,
+    background: (r: 0.04, g: 0.07, b: 0.12, a: 1.0),
+    camera: (
+        position: (x: 0.0, y: 1.25, z: 4.6),
+        look_at: (x: 0.0, y: 0.45, z: 0.0),
+        fov_degrees: 44.0,
+        near: 0.1,
+        far: 100.0,
+    ),
+    lights: (
+        directional: Some((
+            id: "key",
+            label: "Key light",
+            direction: (x: -0.5, y: 1.0, z: 0.45),
+            color: (r: 1.0, g: 0.95, b: 0.88, a: 1.0),
+            intensity: 1.25,
+            cast_shadow: true,
+        )),
+        ambient: (
+            color: (r: 0.65, g: 0.75, b: 1.0, a: 1.0),
+            intensity: 0.34,
+        ),
+        point: [
+            (
+                id: "lantern-light",
+                label: "Lantern light",
+                position: (x: -2.3, y: 1.05, z: 0.6),
+                color: (r: 1.0, g: 0.62, b: 0.25, a: 1.0),
+                intensity: 6.0,
+                range: 7.0,
+            ),
+        ],
+    ),
+    objects: [
+        (
+            id: "ground",
+            kind: Plane,
+            transform: (
+                position: (x: 0.0, y: 0.0, z: 0.0),
+                rotation_euler_deg: (x: 0.0, y: 0.0, z: 0.0),
+                scale: (x: 30.0, y: 1.0, z: 30.0),
+            ),
+            material: (base_color: (r: 0.09, g: 0.15, b: 0.08, a: 1.0)),
+        ),
+        (
+            id: "lantern",
+            kind: Cube,
+            transform: (
+                position: (x: -2.3, y: 1.05, z: 0.6),
+                rotation_euler_deg: (x: 0.0, y: 20.0, z: 0.0),
+                scale: (x: 0.34, y: 0.42, z: 0.34),
+            ),
+            material: (
+                base_color: (r: 0.25, g: 0.12, b: 0.04, a: 1.0),
+                emissive: (r: 1.0, g: 0.55, b: 0.18, a: 1.0),
+                emissive_intensity: 0.8,
+            ),
+        ),
+        (
+            id: "lantern-post",
+            kind: Cube,
+            transform: (
+                position: (x: -2.3, y: 0.42, z: 0.6),
+                rotation_euler_deg: (x: 0.0, y: 0.0, z: 0.0),
+                scale: (x: 0.07, y: 0.84, z: 0.07),
+            ),
+            material: (base_color: (r: 0.16, g: 0.10, b: 0.06, a: 1.0)),
+        ),
+        (
+            id: "beacon",
+            kind: Sphere,
+            transform: (
+                position: (x: 2.35, y: 1.15, z: 0.4),
+                rotation_euler_deg: (x: 0.0, y: 0.0, z: 0.0),
+                scale: (x: 0.30, y: 0.30, z: 0.30),
+            ),
+            material: (
+                base_color: (r: 0.05, g: 0.16, b: 0.22, a: 1.0),
+                emissive: (r: 0.15, g: 0.75, b: 1.0, a: 1.0),
+                emissive_intensity: 0.4,
+            ),
+        ),
+        (
+            id: "beacon-post",
+            kind: Cube,
+            transform: (
+                position: (x: 2.35, y: 0.5, z: 0.4),
+                rotation_euler_deg: (x: 0.0, y: 0.0, z: 0.0),
+                scale: (x: 0.07, y: 1.0, z: 0.07),
+            ),
+            material: (base_color: (r: 0.10, g: 0.12, b: 0.16, a: 1.0)),
+        ),
+        (
+            id: "sign",
+            kind: Cube,
+            transform: (
+                position: (x: 0.0, y: 0.55, z: -1.7),
+                rotation_euler_deg: (x: 0.0, y: 0.0, z: 0.0),
+                scale: (x: 1.15, y: 0.62, z: 0.06),
+            ),
+            material: (base_color: (r: 0.42, g: 0.26, b: 0.12, a: 1.0)),
+        ),
+    ],
+    characters: [
+        (
+            id: "fox",
+            asset: "assets/Fox.glb",
+            transform: (
+                position: (x: -1.6, y: 0.0, z: 0.0),
+                rotation_euler_deg: (x: 0.0, y: 90.0, z: 0.0),
+                scale: (x: 0.01, y: 0.01, z: 0.01),
+            ),
+            root_motion: false,
+        ),
+    ],
+    actions: [],
+    audio_clips: [
+        (
+            id: "music",
+            file: "audio/music.wav",
+            start_frame: 0,
+            duration_frames: Some(360),
+            gain_db: -20.0,
+            fade_in_frames: 30,
+            fade_out_frames: 45,
+        ),
+    ],
+    dialogue: [
+        (
+            character: Some("fox"),
+            text: "আমি স্কুলে যাচ্ছি, বিশ্বাস করো!",
+            audio: Some("audio/line1.wav"),
+            gain_db: -8.0,
+            start_frame: 30,
+            duration_frames: 78,
+            language: "bn",
+            emotion: Some("excited"),
+            words: [
+                (text: "আমি", start_frame: 30, end_frame: 46),
+                (text: "স্কুলে", start_frame: 46, end_frame: 62),
+                (text: "যাচ্ছি,", start_frame: 62, end_frame: 78),
+                (text: "বিশ্বাস", start_frame: 78, end_frame: 94),
+                (text: "করো!", start_frame: 94, end_frame: 108),
+            ],
+        ),
+        (
+            character: Some("fox"),
+            text: "ক্ষমা করো, আমি একটু দেরি করে ফেলেছি।",
+            audio: Some("audio/line2.wav"),
+            gain_db: -8.0,
+            start_frame: 246,
+            duration_frames: 78,
+            language: "bn",
+            emotion: Some("apologetic"),
+        ),
+    ],
+    subtitle_style: Some((
+        font_size_px: 30.0,
+        color: (r: 255, g: 255, b: 255),
+        bold: true,
+        outline_color: (r: 0, g: 0, b: 0),
+        outline_width_px: 2.0,
+        background: (r: 0, g: 0, b: 0, a: 140),
+        padding_px: 10.0,
+        position: Bottom,
+        margin_px: 24.0,
+        align: Center,
+        highlight_color: (r: 255, g: 210, b: 64),
+    )),
+    layers: [
+        (
+            id: "title",
+            start_frame: 0,
+            duration_frames: 100,
+            position: (x: 0.5, y: 0.08),
+            fade_in_frames: 12,
+            fade_out_frames: 15,
+            kind: Text(
+                text: "শিয়ালের দৌড়",
+                font_size_px: 52.0,
+                color: (r: 255, g: 226, b: 150),
+                bold: true,
+                align: Center,
+            ),
+        ),
+    ],
+    transitions: [
+        (kind: DissolveIn, start_frame: 0, duration_frames: 15),
+        (kind: FadeOut, start_frame: 345, duration_frames: 15),
+    ],
+    animation: (
+        layers: [
+            (
+                id: "base",
+                name: "Base",
+                mode: Replace,
+                weight: 1.0,
+                tracks: [
+                    (
+                        id: "fox-pos",
+                        target: "fox.position",
+                        keys: [
+                            (time: 0.0, value: Vec3([-1.6, 0.0, 0.0]), interpolation: Bezier,
+                             tangent_mode: Aligned, out_handle: [0.0, 0.0, 0.0, 0.0], out_handle_time: 0.8),
+                            (time: 2.5, value: Vec3([-1.6, 0.0, 0.0]), interpolation: Bezier,
+                             tangent_mode: Aligned, in_handle: [0.0, 0.0, 0.0, 0.0], in_handle_time: 0.8,
+                             out_handle: [0.25, 0.0, 0.0, 0.0], out_handle_time: 0.9),
+                            (time: 5.5, value: Vec3([-0.35, 0.0, 0.0]), interpolation: Bezier,
+                             tangent_mode: Aligned, in_handle: [0.25, 0.0, 0.0, 0.0], in_handle_time: 0.9,
+                             out_handle: [0.45, 0.0, 0.0, 0.0], out_handle_time: 0.9),
+                            (time: 8.5, value: Vec3([0.95, 0.0, 0.0]), interpolation: Bezier,
+                             tangent_mode: Aligned, in_handle: [0.45, 0.0, 0.0, 0.0], in_handle_time: 0.9,
+                             out_handle: [0.2, 0.0, 0.0, 0.0], out_handle_time: 0.7),
+                            (time: 10.5, value: Vec3([1.5, 0.0, 0.0]), interpolation: Bezier,
+                             tangent_mode: Aligned, in_handle: [0.2, 0.0, 0.0, 0.0], in_handle_time: 0.7,
+                             out_handle: [0.03, 0.0, 0.0, 0.0], out_handle_time: 0.5),
+                            (time: 12.0, value: Vec3([1.6, 0.0, 0.0]), interpolation: Bezier,
+                             tangent_mode: Aligned, in_handle: [0.03, 0.0, 0.0, 0.0], in_handle_time: 0.5),
+                        ],
+                    ),
+                    (
+                        id: "cam-pos",
+                        target: "camera.position",
+                        keys: [
+                            (time: 0.0, value: Vec3([-0.7, 1.25, 4.6]), interpolation: Cubic),
+                            (time: 4.0, value: Vec3([-0.25, 1.1, 4.1]), interpolation: Cubic),
+                            (time: 7.0, value: Vec3([0.35, 1.0, 3.7]), interpolation: Cubic),
+                            (time: 10.0, value: Vec3([0.7, 1.15, 4.2]), interpolation: Cubic),
+                            (time: 12.0, value: Vec3([0.75, 1.25, 4.6]), interpolation: Cubic),
+                        ],
+                    ),
+                    (
+                        id: "cam-look",
+                        target: "camera.look_at",
+                        keys: [
+                            (time: 0.0, value: Vec3([-1.2, 0.45, 0.0]), interpolation: Cubic),
+                            (time: 5.5, value: Vec3([-0.2, 0.45, 0.0]), interpolation: Cubic),
+                            (time: 8.5, value: Vec3([0.8, 0.45, 0.0]), interpolation: Cubic),
+                            (time: 12.0, value: Vec3([1.35, 0.45, 0.0]), interpolation: Cubic),
+                        ],
+                    ),
+                    (
+                        id: "cam-fov",
+                        target: "camera.fov_degrees",
+                        keys: [
+                            (time: 0.0, value: Scalar(44.0), interpolation: Cubic),
+                            (time: 5.5, value: Scalar(42.0), interpolation: Cubic),
+                            (time: 7.0, value: Scalar(50.0), interpolation: Cubic),
+                            (time: 8.5, value: Scalar(46.0), interpolation: Cubic),
+                            (time: 12.0, value: Scalar(44.0), interpolation: Cubic),
+                        ],
+                    ),
+                    (
+                        id: "lantern-glow",
+                        target: "lantern.material.emissive_intensity",
+                        post_infinity: Cycle,
+                        keys: [
+                            (time: 0.0, value: Scalar(0.7), interpolation: Cubic, tangent_mode: Flat),
+                            (time: 0.6, value: Scalar(1.9), interpolation: Cubic, tangent_mode: Flat),
+                            (time: 1.2, value: Scalar(0.7), interpolation: Cubic, tangent_mode: Flat),
+                        ],
+                    ),
+                    (
+                        id: "key-intensity",
+                        target: "key.intensity",
+                        keys: [
+                            (time: 0.0, value: Scalar(1.15), interpolation: Cubic),
+                            (time: 6.0, value: Scalar(1.45), interpolation: Cubic),
+                            (time: 12.0, value: Scalar(1.2), interpolation: Cubic),
+                        ],
+                    ),
+                    (
+                        id: "look-exposure",
+                        target: "look.exposure",
+                        keys: [
+                            (time: 0.0, value: Scalar(1.0), interpolation: Linear),
+                            (time: 7.0, value: Scalar(1.08), interpolation: Linear),
+                            (time: 12.0, value: Scalar(1.0), interpolation: Linear),
+                        ],
+                    ),
+                ],
+            ),
+            (
+                id: "head-look",
+                name: "Additive head look",
+                mode: Add,
+                weight: 1.0,
+                tracks: [
+                    (
+                        id: "head-yaw",
+                        target: "fox.joint:b_Head_05.rotation_euler_deg",
+                        keys: [
+                            (time: 0.0, value: Vec3([0.0, -26.0, 0.0]), interpolation: Cubic),
+                            (time: 3.0, value: Vec3([0.0, 24.0, 0.0]), interpolation: Cubic),
+                            (time: 6.0, value: Vec3([0.0, -18.0, 0.0]), interpolation: Cubic),
+                            (time: 9.0, value: Vec3([0.0, 18.0, 0.0]), interpolation: Cubic),
+                            (time: 12.0, value: Vec3([0.0, 0.0, 0.0]), interpolation: Cubic),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+        clips: [
+            (
+                id: "beacon-pulse",
+                name: "Beacon pulse",
+                owner: "beacon",
+                start_frame: 0,
+                end_frame: 60,
+                loop_mode: Loop,
+                tracks: [
+                    (
+                        id: "beacon-glow",
+                        target: "beacon.material.emissive_intensity",
+                        keys: [
+                            (time: 0.0, value: Scalar(0.35), interpolation: Cubic, tangent_mode: Flat),
+                            (time: 1.0, value: Scalar(2.2), interpolation: Cubic, tangent_mode: Flat),
+                            (time: 2.0, value: Scalar(0.35), interpolation: Cubic, tangent_mode: Flat),
+                        ],
+                    ),
+                ],
+                events: [
+                    (frame: 30, name: "beacon_peak", payload: ""),
+                ],
+            ),
+        ],
+        strips: [
+            (
+                id: "beacon-a",
+                clip_id: "beacon-pulse",
+                start_frame: 60,
+                duration_frames: 150,
+                blend_in_frames: 15,
+                blend_out_frames: 15,
+                mode: Replace,
+                weight: 1.0,
+            ),
+            (
+                id: "beacon-b",
+                clip_id: "beacon-pulse",
+                start_frame: 210,
+                duration_frames: 150,
+                speed: 1.5,
+                reverse: true,
+                blend_in_frames: 15,
+                blend_out_frames: 10,
+                mode: Replace,
+                weight: 1.0,
+            ),
+        ],
+        state_machines: [
+            (
+                id: "fox-locomotion",
+                name: "Fox locomotion",
+                character: Some("fox"),
+                entry: "Survey",
+                states: [
+                    (id: "Survey", clip: Some("Survey"), speed: 1.0, loop_mode: Loop, x: 0.0, y: 0.0),
+                    (id: "Walk", clip: Some("Walk"), speed: 1.0, loop_mode: Loop, x: 180.0, y: 0.0),
+                    (id: "Run", clip: Some("Run"), speed: 1.0, loop_mode: Loop, x: 360.0, y: 0.0),
+                ],
+                transitions: [
+                    (
+                        id: "survey-walk",
+                        from: Some("Survey"),
+                        to: "Walk",
+                        conditions: [(parameter: "speed", op: Greater, value: 0.5)],
+                        duration_frames: 12,
+                        interruptible: true,
+                    ),
+                    (
+                        id: "walk-run",
+                        from: Some("Walk"),
+                        to: "Run",
+                        conditions: [(parameter: "speed", op: Greater, value: 2.5)],
+                        duration_frames: 12,
+                        interruptible: true,
+                    ),
+                    (
+                        id: "run-walk",
+                        from: Some("Run"),
+                        to: "Walk",
+                        conditions: [(parameter: "speed", op: Less, value: 2.5)],
+                        duration_frames: 12,
+                        interruptible: true,
+                    ),
+                    (
+                        id: "walk-survey",
+                        from: Some("Walk"),
+                        to: "Survey",
+                        conditions: [(parameter: "speed", op: Less, value: 0.1)],
+                        duration_frames: 14,
+                        interruptible: true,
+                    ),
+                ],
+            ),
+        ],
+        parameters: [
+            (
+                name: "speed",
+                kind: Float,
+                default_value: 0.0,
+                keys: [
+                    (frame: 0, value: 0.0),
+                    (frame: 60, value: 0.0),
+                    (frame: 78, value: 1.0),
+                    (frame: 150, value: 1.0),
+                    (frame: 168, value: 4.0),
+                    (frame: 240, value: 4.0),
+                    (frame: 258, value: 1.0),
+                    (frame: 300, value: 1.0),
+                    (frame: 318, value: 0.0),
+                    (frame: 360, value: 0.0),
+                ],
+            ),
+            (
+                name: "grounded",
+                kind: Bool,
+                default_value: 1.0,
+            ),
+        ],
+        events: [
+            (frame: 0, name: "shot_start", payload: "survey"),
+            (frame: 69, name: "locomotion", payload: "walk"),
+            (frame: 159, name: "locomotion", payload: "run"),
+            (frame: 249, name: "locomotion", payload: "walk"),
+            (frame: 309, name: "locomotion", payload: "survey"),
+        ],
+        constraints: [
+            (
+                id: "sign-look",
+                kind: LookAt,
+                source: "fox",
+                target: "sign",
+                weight: 0.65,
+            ),
+        ],
+        drivers: [
+            (
+                id: "lantern-light-driver",
+                source_kind: Parameter,
+                source: "speed",
+                target: "lantern-light.intensity",
+                scale: 1.6,
+                offset: 4.5,
+                min: 4.5,
+                max: 11.0,
+            ),
+        ],
+        procedural: [
+            (
+                id: "lantern-sway",
+                kind: Wiggle,
+                target: "lantern.position",
+                amplitude: 0.02,
+                frequency_hz: 0.7,
+                seed: 12,
+            ),
+        ],
+        shots: [
+            (
+                id: "shot-survey",
+                name: "Survey",
+                start_frame: 0,
+                end_frame: 120,
+                transition: Cut,
+                transition_frames: 0,
+            ),
+            (
+                id: "shot-run",
+                name: "Run",
+                start_frame: 120,
+                end_frame: 270,
+                transition: Dissolve,
+                transition_frames: 12,
+            ),
+            (
+                id: "shot-settle",
+                name: "Settle",
+                start_frame: 270,
+                end_frame: 360,
+                transition: Fade,
+                transition_frames: 12,
+            ),
+        ],
+    ),
+)

@@ -196,5 +196,6 @@ export function projectForScene(project: Project, sceneIndex: number): Project {
     nodes: scene.nodes ?? [],
     active_layers: scene.active_layers ?? [],
     look: scene.look ?? project.look,
+    animation: scene.animation ?? project.animation,
   };
 }

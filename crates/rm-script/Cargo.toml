@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 rm-core = { path = "../rm-core" }
+rm-animation = { path = "../rm-animation" }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

@@ -617,6 +617,45 @@ pub enum Edit {
     SetActiveLayers {
         layers: Vec<String>,
     },
+    /// Wave 12: replace the unified animation system
+    /// (layers/clips/strips/state machines/parameters/...).
+    /// Multi-scene projects: wrap in InScene per scene.
+    SetAnimation {
+        animation: rm_animation::AnimationSystem,
+    },
+    /// Wave 12: set a state-machine parameter value at a
+    /// frame (inserts/replaces a parameter key).
+    SetAnimParameter {
+        name: String,
+        frame: u64,
+        value: f32,
+    },
+    /// Wave 12: upsert a track into a layer (created if absent).
+    UpsertAnimTrack {
+        layer: String,
+        track: rm_animation::AnimTrack,
+    },
+    /// Wave 12: upsert a reusable animation clip.
+    UpsertAnimClip {
+        clip: rm_animation::AnimClip,
+    },
+    /// Wave 12: upsert an NLA clip strip.
+    UpsertAnimStrip {
+        strip: rm_animation::ClipStrip,
+    },
+    /// Wave 12: upsert a state machine (+ parameters).
+    UpsertStateMachine {
+        machine: rm_animation::StateMachine,
+        parameters: Vec<rm_animation::AnimParameter>,
+    },
+    /// Wave 12: add an animation event/cue.
+    AddAnimEvent {
+        event: rm_animation::AnimEvent,
+    },
+    /// Wave 12: ripple/roll/slip timeline operation.
+    TimelineOp {
+        op: rm_core::animation::TimelineOp,
+    },
     /// Apply an inner edit inside one scene of a multi-scene
     /// project. Inner index/id addressing is scene-local.
     InScene {
@@ -733,9 +772,8 @@ impl rm_script::ScriptHost for BridgeScriptHost {
                     "schema_version": rm_core::MATERIAL_SCHEMA_VERSION,
                 }))
             }
-            "scene_nodes" | "node_query" | "scene_stats" => {
-                self.query_with_args(name, &serde_json::json!({}))
-            }
+            "scene_nodes" | "node_query" | "scene_stats" | "animation_state"
+            | "animation_evaluate" => self.query_with_args(name, &serde_json::json!({})),
             other => Err(format!("unknown script query '{other}'")),
         }
     }
@@ -808,6 +846,20 @@ impl rm_script::ScriptHost for BridgeScriptHost {
             "scene_stats" => Ok(serde_json::json!({
                 "frame": frame,
                 "stats": serde_json::to_value(&evaluation.stats).map_err(|e| e.to_string())?,
+            })),
+            "animation_state" => Ok(serde_json::json!({
+                "diagnostics": view.validate_animation(),
+                "system": view.animation,
+            })),
+            "animation_evaluate" => Ok(serde_json::json!({
+                "frame": frame,
+                "values": view.animation_values(frame),
+                "value_hash": format!("{:016x}", view.animation.value_hash(frame, view.fps)),
+                "events": view.animation.events_in_range(frame, frame + 1, view.duration_frames),
+                "shot": view.animation.shot_at(frame),
+                "parameters": view.animation.parameters.iter().map(|p| serde_json::json!({
+                    "name": p.name, "value": p.value_at(frame),
+                })).collect::<Vec<_>>(),
             })),
             other => Err(format!("unknown script query '{other}'")),
         }
@@ -1665,6 +1717,7 @@ fn scaffold_project(name: &str) -> Project {
         textures: Vec::new(),
         materials: Vec::new(),
         material_instances: Vec::new(),
+        animation: Default::default(),
     }
 }
 
@@ -2796,6 +2849,104 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
                 },
             });
         }
+        Edit::SetAnimation { animation } => {
+            project.animation = animation.clone();
+        }
+        Edit::SetAnimParameter { name, frame, value } => {
+            let parameter = project
+                .animation
+                .parameters
+                .iter_mut()
+                .find(|p| &p.name == name)
+                .ok_or_else(|| {
+                    EditorError::Edit(format!("unknown animation parameter '{name}'"))
+                })?;
+            if parameter.kind == rm_animation::ParameterKind::Trigger {
+                if *value != 0.0 && !parameter.trigger_frames.contains(frame) {
+                    parameter.trigger_frames.push(*frame);
+                    parameter.trigger_frames.sort_unstable();
+                }
+            } else if let Some(key) = parameter.keys.iter_mut().find(|k| k.frame == *frame) {
+                key.value = *value;
+            } else {
+                parameter.keys.push(rm_animation::ParameterKey {
+                    frame: *frame,
+                    value: *value,
+                });
+                parameter.keys.sort_by_key(|k| k.frame);
+            }
+        }
+        Edit::UpsertAnimTrack { layer, track } => {
+            let system = &mut project.animation;
+            let layer = match system.layers.iter_mut().find(|l| &l.id == layer) {
+                Some(layer) => layer,
+                None => {
+                    system.layers.push(rm_animation::AnimLayer {
+                        id: layer.clone(),
+                        name: layer.clone(),
+                        ..Default::default()
+                    });
+                    system.layers.last_mut().expect("just pushed")
+                }
+            };
+            match layer
+                .tracks
+                .iter_mut()
+                .find(|t| t.target == track.target && (track.id.is_empty() || t.id == track.id))
+            {
+                Some(existing) => *existing = track.clone(),
+                None => layer.tracks.push(track.clone()),
+            }
+        }
+        Edit::UpsertAnimClip { clip } => {
+            match project.animation.clips.iter_mut().find(|c| c.id == clip.id) {
+                Some(existing) => *existing = clip.clone(),
+                None => project.animation.clips.push(clip.clone()),
+            }
+        }
+        Edit::UpsertAnimStrip { strip } => {
+            match project
+                .animation
+                .strips
+                .iter_mut()
+                .find(|s| s.id == strip.id)
+            {
+                Some(existing) => *existing = strip.clone(),
+                None => project.animation.strips.push(strip.clone()),
+            }
+        }
+        Edit::UpsertStateMachine {
+            machine,
+            parameters,
+        } => {
+            match project
+                .animation
+                .state_machines
+                .iter_mut()
+                .find(|m| m.id == machine.id)
+            {
+                Some(existing) => *existing = machine.clone(),
+                None => project.animation.state_machines.push(machine.clone()),
+            }
+            for parameter in parameters {
+                match project
+                    .animation
+                    .parameters
+                    .iter_mut()
+                    .find(|p| p.name == parameter.name)
+                {
+                    Some(existing) => *existing = parameter.clone(),
+                    None => project.animation.parameters.push(parameter.clone()),
+                }
+            }
+        }
+        Edit::AddAnimEvent { event } => {
+            project.animation.events.push(event.clone());
+            project.animation.events.sort_by_key(|e| e.frame);
+        }
+        Edit::TimelineOp { op } => {
+            rm_core::animation::apply_timeline_op(project, *op).map_err(EditorError::Edit)?;
+        }
         Edit::InScene { scene, edit } => {
             ensure_multi_scene(project)?;
             check_index(project.scenes.len(), *scene, "scene")?;
@@ -2920,6 +3071,7 @@ fn write_back_scene(project: &mut Project, index: usize, scene_project: Project)
     scene.nodes = scene_project.nodes;
     scene.active_layers = scene_project.active_layers;
     scene.look = scene_project.look;
+    scene.animation = scene_project.animation;
     if scene_project.subtitle_style.is_some() {
         project.subtitle_style = scene_project.subtitle_style;
     }

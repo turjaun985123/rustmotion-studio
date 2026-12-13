@@ -1582,6 +1582,138 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      - name: Wave 12 animation showcase proof (state machine, layers, strips)
+        run: |
+          set -euo pipefail
+          mkdir -p output/wave12/stills
+          BIN=./target/release/rustmotion
+          PROJ=projects/examples/animation-showcase
+          $BIN validate $PROJ
+          $BIN anim validate $PROJ > output/wave12/anim-validate.json
+          $BIN anim inspect $PROJ > output/wave12/anim-inspect.json
+          $BIN anim presets > output/wave12/anim-presets.json
+          for frame in 30 75 120 165 210 255 330; do
+            $BIN anim evaluate $PROJ --frame $frame \
+              > output/wave12/evaluate-$frame.json
+            $BIN preview $PROJ --frame $frame \
+              --output output/wave12/stills/frame-$frame.png \
+              --force-fallback-adapter
+            $BIN frame-stats output/wave12/stills/frame-$frame.png \
+              > output/wave12/stills/frame-$frame.stats.json
+          done
+          $BIN anim events $PROJ --from 0 --to 360 > output/wave12/anim-events.json
+          $BIN anim pose-hash $PROJ --from 0 --to 360 --step 15 \
+            > output/wave12/pose-hash-a.json
+          $BIN anim pose-hash $PROJ --from 0 --to 360 --step 15 \
+            > output/wave12/pose-hash-b.json
+          cmp output/wave12/pose-hash-a.json output/wave12/pose-hash-b.json
+          $BIN anim bake $PROJ --target camera.fov_degrees --tolerance 0.01 \
+            > output/wave12/anim-bake.json
+          $BIN anim export $PROJ --output output/wave12/animation-export.json
+          cp -r $PROJ output/wave12/import-copy
+          $BIN anim import output/wave12/import-copy \
+            --input output/wave12/animation-export.json
+          $BIN anim validate output/wave12/import-copy \
+            > output/wave12/anim-validate-imported.json
+          $BIN anim import-gltf $PROJ/assets/Fox.glb --clip Walk --owner fox \
+            > output/wave12/import-gltf-walk.json
+          $BIN export $PROJ --output output/wave12/animation-showcase.mp4 \
+            --quality standard --force-fallback-adapter
+          ffprobe -v error -show_streams -show_format -of json \
+            output/wave12/animation-showcase.mp4 | tee output/wave12/probe.json
+          i=1
+          for t in 1.0 4.0 7.0 11.0; do
+            ffmpeg -v error -ss $t -i output/wave12/animation-showcase.mp4 \
+              -frames:v 1 output/wave12/stills/mp4-still-$i.png
+            i=$((i + 1))
+          done
+          python3 - <<'PYEOF4'
+          import json, os
+          load = lambda p: json.load(open(p))
+          validate = load("output/wave12/anim-validate.json")
+          assert validate["valid"] is True, validate
+          inspect = load("output/wave12/anim-inspect.json")
+          counts = inspect["counts"]
+          assert counts["layers"] == 2, counts
+          assert counts["tracks"] == 8, counts
+          assert counts["clips"] == 1 and counts["strips"] == 2, counts
+          assert counts["state_machines"] == 1, counts
+          assert counts["parameters"] == 2, counts
+          assert counts["constraints"] == 1 and counts["drivers"] == 1, counts
+          assert counts["procedural"] == 1 and counts["shots"] == 3, counts
+          presets = load("output/wave12/anim-presets.json")
+          assert len(presets["easing_presets"]) >= 12, presets
+          expected_states = {30: "Survey", 120: "Walk", 210: "Run", 330: "Survey"}
+          for frame, state in expected_states.items():
+              evaluated = load(f"output/wave12/evaluate-{frame}.json")
+              plan = evaluated["pose_plans"][0]
+              assert plan["state"] == state, (frame, plan)
+              assert plan["clips"], (frame, plan)
+              assert "fox.position" in evaluated["values"], frame
+              assert "camera.fov_degrees" in evaluated["values"], frame
+          for frame in [75, 165, 255]:
+              evaluated = load(f"output/wave12/evaluate-{frame}.json")
+              plan = evaluated["pose_plans"][0]
+              assert len(plan["clips"]) >= 2, (frame, plan)
+              total = sum(c["weight"] for c in plan["clips"])
+              assert abs(total - 1.0) < 0.01, (frame, plan)
+          head = load("output/wave12/evaluate-120.json")["pose_plans"][0]
+          assert head["additive_joints"], head
+          events = load("output/wave12/anim-events.json")["events"]
+          names = [e["name"] for e in events]
+          assert names.count("state_change") == 4, names
+          assert "beacon_peak" in names, names
+          hashes = load("output/wave12/pose-hash-a.json")["hashes"]
+          assert len(hashes) == 24, hashes
+          assert len({h["value_hash"] for h in hashes}) >= 20, hashes
+          bake = load("output/wave12/anim-bake.json")
+          assert bake["source_keys"] == 5 and bake["baked_keys"] >= 5, bake
+          imported = load("output/wave12/anim-validate-imported.json")
+          assert imported["valid"] is True, imported
+          gltf = load("output/wave12/import-gltf-walk.json")["clip"]
+          assert gltf["name"] == "Walk" and len(gltf["tracks"]) >= 10, gltf.keys()
+          for frame in [30, 75, 120, 165, 210, 255, 330]:
+              stats = load(f"output/wave12/stills/frame-{frame}.stats.json")
+              assert (stats["width"], stats["height"]) == (960, 540), stats
+              assert max(stats["stddev_rgb"]) > 5, (frame, stats)
+              assert 5 < sum(stats["mean_rgb"]) / 3 < 245, (frame, stats)
+          probe = load("output/wave12/probe.json")
+          video = next(s for s in probe["streams"] if s["codec_type"] == "video")
+          assert video["codec_name"] == "h264", video
+          assert (video["width"], video["height"]) == (960, 540), video
+          duration = float(probe["format"]["duration"])
+          assert 11.7 <= duration <= 12.3, duration
+          for i in [1, 2, 3, 4]:
+              assert os.path.getsize(f"output/wave12/stills/mp4-still-{i}.png") > 1000
+          print("Wave 12 animation showcase proof OK")
+          print(f"  states: {[load(f'output/wave12/evaluate-{f}.json')['pose_plans'][0]['state'] for f in [30, 75, 120, 165, 210, 255, 330]]}")
+          PYEOF4
+
+      - name: Upload Wave 12 animation showcase proof
+        uses: actions/upload-artifact@v4
+        with:
+          name: wave12-animation-showcase-proof
+          path: |
+            output/wave12/animation-showcase.mp4
+            output/wave12/probe.json
+            output/wave12/stills
+            output/wave12/anim-inspect.json
+            output/wave12/anim-validate.json
+            output/wave12/anim-events.json
+            output/wave12/pose-hash-a.json
+            output/wave12/anim-bake.json
+            output/wave12/animation-export.json
+            output/wave12/import-gltf-walk.json
+            output/wave12/evaluate-30.json
+            output/wave12/evaluate-75.json
+            output/wave12/evaluate-120.json
+            output/wave12/evaluate-165.json
+            output/wave12/evaluate-210.json
+            output/wave12/evaluate-255.json
+            output/wave12/evaluate-330.json
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Install cargo-audit
         uses: taiki-e/install-action@v2
         with:

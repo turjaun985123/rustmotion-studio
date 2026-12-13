@@ -1127,6 +1127,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "image",
+ "rm-animation",
  "rm-audio",
  "rm-character",
  "rm-collab",
@@ -1248,6 +1249,7 @@ dependencies = [
 name = "rm-script"
 version = "0.1.0"
 dependencies = [
+ "rm-animation",
  "rm-core",
  "serde",
  "serde_json",
@@ -1259,6 +1261,7 @@ name = "rm-session"
 version = "0.1.0"
 dependencies = [
  "image",
+ "rm-animation",
  "rm-audio",
  "rm-collab",
  "rm-compositor",

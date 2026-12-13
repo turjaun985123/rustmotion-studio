@@ -295,6 +295,26 @@ impl LoadedAssets {
                         .collect();
                     rm_character::validate_actions(&model, &actions)
                         .map_err(|e| RenderError::Asset(e.to_string()))?;
+                    // Wave 12: state-machine clips must exist too.
+                    if let Some(machine) = other.state_machine_for(&character.id) {
+                        for state in &machine.states {
+                            let mut clip_names: Vec<&str> = Vec::new();
+                            if let Some(clip) = &state.clip {
+                                clip_names.push(clip.as_str());
+                            }
+                            if let Some(tree) = &state.blend_tree {
+                                clip_names.extend(tree.children.iter().map(|c| c.clip.as_str()));
+                            }
+                            for clip_name in clip_names {
+                                if model.clip(clip_name).is_none() {
+                                    return Err(RenderError::Asset(format!(
+                                        "state machine '{}' state '{}' references unknown clip '{clip_name}'",
+                                        machine.id, state.id
+                                    )));
+                                }
+                            }
+                        }
+                    }
                 }
                 models.insert(character.id.clone(), model);
             }
@@ -1605,14 +1625,21 @@ impl Renderer {
             if !project.entity_visible(object.visible, object.parent.as_deref()) {
                 continue;
             }
+            if project.animation_visible(&object.id, frame) == Some(false) {
+                continue;
+            }
             let transform = project.evaluated_transform(object, frame);
             let mesh = primitive(object.kind);
-            let resolved = resolved_material(
-                project,
-                &object.material,
-                object.material_instance.as_deref(),
-                &format!("object '{}'", object.id),
-            )?;
+            let resolved = project.apply_animation_material(
+                &object.id,
+                resolved_material(
+                    project,
+                    &object.material,
+                    object.material_instance.as_deref(),
+                    &format!("object '{}'", object.id),
+                )?,
+                frame,
+            );
             let base = resolved.base_color;
             let m = &resolved;
             items.push(DrawItem {
@@ -1663,14 +1690,35 @@ impl Renderer {
                     character.id
                 ))
             })?;
-            let actions: Vec<_> = project
-                .actions
-                .iter()
-                .filter(|a| a.character == character.id)
-                .cloned()
-                .collect();
-            let pose = model.evaluate_actions(&actions, frame, project.fps, character.root_motion);
-            let world = project.world_transform(character.transform, character.parent.as_deref());
+            let plan = project.pose_plan(&character.id, frame);
+            let use_plan = plan.state.is_some() || !plan.additive_joints.is_empty();
+            let pose = if use_plan {
+                model.evaluate_pose_plan(&plan, character.root_motion)
+            } else {
+                let actions: Vec<_> = project
+                    .actions
+                    .iter()
+                    .filter(|a| a.character == character.id)
+                    .cloned()
+                    .collect();
+                model.evaluate_actions(&actions, frame, project.fps, character.root_motion)
+            };
+            let local =
+                project.apply_animation_transform(&character.id, character.transform, frame);
+            let mut world = project.world_transform(local, character.parent.as_deref());
+            // Root-motion extraction (RM-1316): apply the
+            // extracted offset to placement when enabled.
+            let root_settings = project.animation.root_motion;
+            if root_settings.extract && use_plan {
+                let offset = model.root_motion_offset(&plan);
+                if root_settings.apply_xz {
+                    world.position.x += offset[0] * world.scale.x;
+                    world.position.z += offset[2] * world.scale.z;
+                }
+                if root_settings.apply_y {
+                    world.position.y += offset[1] * world.scale.y;
+                }
+            }
             let placement =
                 Mat4::from_transform(world.position, world.rotation_euler_deg, world.scale);
             for primitive in model.skin(&pose) {
@@ -1898,12 +1946,16 @@ impl Renderer {
                     _ => renderable.map(|(g, m)| (g, m, Vec3::ONE)),
                 };
                 if let Some((geometry, material, extra_scale)) = primitive_draw {
-                    let material = resolved_material(
-                        project,
-                        &material,
-                        None,
-                        &format!("node '{}'", entry.name),
-                    )?;
+                    let material = project.apply_animation_material(
+                        &entry.name,
+                        resolved_material(
+                            project,
+                            &material,
+                            None,
+                            &format!("node '{}'", entry.name),
+                        )?,
+                        frame,
+                    );
                     let mesh = primitive(geometry);
                     let base = material.base_color;
                     let model = if extra_scale == Vec3::ONE {
@@ -2161,6 +2213,26 @@ impl Renderer {
         height: u32,
     ) -> Result<RenderedFrame, RenderError> {
         self.check_device()?;
+        // Wave 12: animated look/background evaluate into a
+        // frame-local project clone (only when they differ).
+        let animated_project;
+        let project = if !project.animation.is_empty() {
+            let look = project.evaluated_look(frame);
+            let background = project.evaluated_background(frame);
+            if look != project.look || background != project.background {
+                animated_project = {
+                    let mut clone = project.clone();
+                    clone.look = look;
+                    clone.background = background;
+                    clone
+                };
+                &animated_project
+            } else {
+                project
+            }
+        } else {
+            project
+        };
         // Renderer contract (RM-1250): unsupported combinations
         // are typed errors before any GPU work.
         let lights = project.effective_lights(frame);

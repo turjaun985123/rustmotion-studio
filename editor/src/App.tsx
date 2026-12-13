@@ -21,8 +21,10 @@ import { demoFoxInspect, demoProject } from "./demoProject";
 import { applyEditDemo, History } from "./edits";
 import { ColorField, NumField, SliderField, TextField, ToggleField, Vec3Fields, colorCss } from "./fields";
 import { loadLang, saveLang, translator, type Lang, type Translate } from "./i18n";
+import { fitZoomPxPerFrame, playheadFollowScroll } from "./animation";
 import {
   ASSET_DRAG_TYPE,
+  AnimationPanel,
   AssetBrowser,
   CommandPalette,
   CommentsPanel,
@@ -352,10 +354,12 @@ export default function App() {
   const [leftWidth, setLeftWidth] = useState(248);
   const [rightWidth, setRightWidth] = useState(304);
   const [bottomHeight, setBottomHeight] = useState(332);
-  // Wave 5: comments is the default bottom tab so the review
-  // surface (and its open-count badge) is visible on load.
+  // Wave 12: animation is the default bottom tab so the unified
+  // animation surface is visible on load; comments keep their
+  // open-count badge in the tab bar.
   const [bottomTab, setBottomTab] = useState<
     | "comments"
+    | "animation"
     | "keyframes"
     | "activity"
     | "markers"
@@ -363,7 +367,7 @@ export default function App() {
     | "templates"
     | "plugins"
     | "script"
-  >("comments");
+  >("animation");
   const [comments, setComments] = useState<ReviewComment[]>([]);
   const [templates, setTemplates] = useState<TemplateInfo[]>([]);
   const [plugins, setPlugins] = useState<PluginInfo[]>([]);
@@ -1436,6 +1440,10 @@ export default function App() {
       setBottomOpen(true);
       setBottomTab("keyframes");
     },
+    showAnimation: () => {
+      setBottomOpen(true);
+      setBottomTab("animation");
+    },
     showActivity: () => {
       setBottomOpen(true);
       setBottomTab("activity");
@@ -1485,6 +1493,7 @@ export default function App() {
     { id: "add-scene", title: "Add scene", run: (c) => c.addScene() },
     { id: "toggle-panels", title: "Toggle bottom panels", keywords: "keyframes activity markers hide show", run: (c) => c.togglePanels() },
     { id: "show-keyframes", title: "Show keyframe curve panel", run: (c) => c.showKeyframes() },
+    { id: "show-animation", title: "Show animation panel", keywords: "animation layers curves state machine shots parameters অ্যানিমেশন", run: (c) => c.showAnimation() },
     { id: "show-activity", title: "Show session activity log", run: (c) => c.showActivity() },
     { id: "show-markers", title: "Show markers & regions panel", run: (c) => c.showMarkers() },
     { id: "lights", title: "Edit lights", keywords: "directional point spot hemisphere ambient shadow", run: (c) => c.selectLights() },
@@ -1917,6 +1926,7 @@ export default function App() {
             {(
               [
                 ["comments", t("comments")],
+                ["animation", t("animation")],
                 ["keyframes", t("keyframes")],
                 ["markers", t("markers")],
                 ["diff", t("diff")],
@@ -1957,6 +1967,15 @@ export default function App() {
               {bottomOpen ? "▾" : "▴"}
             </button>
           </div>
+          {bottomOpen && bottomTab === "animation" && (
+            <AnimationPanel
+              project={viewProject}
+              fps={project.fps}
+              playheadLocal={atPlayhead.localFrame}
+              sceneDurationFrames={viewProject.duration_frames}
+              t={t}
+            />
+          )}
           {bottomOpen && bottomTab === "keyframes" && (
             <KeyframePanel
               project={viewProject}
@@ -3564,6 +3583,33 @@ function Timeline(props: {
 }) {
   const { project, zoom } = props;
   const [drag, setDrag] = useState<{ clip: TimelineClip; span: ClipSpan } | null>(null);
+  const [followPlayhead, setFollowPlayhead] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Wave 12: playhead-follow paging (pure math in animation.ts).
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!followPlayhead || !el) return;
+    el.scrollLeft = playheadFollowScroll({
+      playheadFrame: props.playhead,
+      pxPerFrame: zoom,
+      viewportWidthPx: el.clientWidth,
+      scrollLeftPx: el.scrollLeft,
+    });
+  }, [followPlayhead, props.playhead, zoom]);
+
+  const fitTimeline = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    props.setZoom(
+      fitZoomPxPerFrame(props.totalFrames, el.clientWidth, {
+        min: 0.4,
+        max: 8,
+        paddingPx: 80,
+      }),
+    );
+    el.scrollLeft = 0;
+  };
   const laneWidth = Math.max(600, frameToPx(props.totalFrames, zoom) + 80);
   const step = rulerStep(zoom, project.fps);
   const ticks: number[] = [];
@@ -3718,6 +3764,31 @@ function Timeline(props: {
             onChange={(e) => props.setZoom(Number(e.target.value))}
           />
         </label>
+        <button
+          className="mini"
+          aria-label="Zoom timeline out"
+          onClick={() => props.setZoom(Math.max(0.4, zoom / 1.25))}
+        >
+          −
+        </button>
+        <button
+          className="mini"
+          aria-label="Zoom timeline in"
+          onClick={() => props.setZoom(Math.min(8, zoom * 1.25))}
+        >
+          +
+        </button>
+        <button className="mini" aria-label="Fit timeline to width" onClick={fitTimeline}>
+          {props.t("fit")}
+        </button>
+        <label>
+          <input
+            type="checkbox"
+            checked={followPlayhead}
+            onChange={(e) => setFollowPlayhead(e.target.checked)}
+          />{" "}
+          {props.t("followPlayhead")}
+        </label>
         <span className="muted">
           frame {props.playhead} global · local {props.playheadLocal} in{" "}
           {props.playheadScene} · drag clip to move · drag edges to trim · click ruler
@@ -3752,7 +3823,7 @@ function Timeline(props: {
             </div>
           ))}
         </div>
-        <div className="timeline-scroll">
+        <div className="timeline-scroll" ref={scrollRef}>
           <div className="timeline-lanes" style={{ width: laneWidth }}>
             <div className="ruler" onPointerDown={scrub}>
               {ticks.map((f) => (

@@ -6,6 +6,19 @@
 //! order — the property distributed/CI rendering depends on.
 #![forbid(unsafe_code)]
 
+pub mod unified;
+
+pub use unified::{
+    easing_preset, easing_presets, euler_deg_to_quat, noise1, normalize_quat, quat_mul,
+    quat_to_euler_deg, sample_track, slerp_quat, AnimClip, AnimConstraint, AnimDiagnostic,
+    AnimDriver, AnimEvent, AnimKey, AnimLayer, AnimParameter, AnimState, AnimTrack, AnimValue,
+    AnimationSystem, BlendChild, BlendTree, ClipStrip, ConditionOp, ConstraintKind, CurveAsset,
+    DriverSourceKind, InfinityMode, Interpolation, LayerMode, LoopReport, NestedSequence,
+    ParameterKey, ParameterKind, ProceduralKind, ProceduralMotion, RemapKey, RootMotionSettings,
+    Shot, ShotTransition, StateAtFrame, StateMachine, StateSegment, StateTransition, TangentMode,
+    TransitionCondition, ANIMATION_INVARIANTS,
+};
+
 use serde::{Deserialize, Serialize};
 
 /// Interpolation curve applied to the segment that *starts* at a key.

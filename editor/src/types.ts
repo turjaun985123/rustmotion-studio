@@ -861,6 +861,242 @@ export interface AnimationTrack {
   keys: Vec3Keyframe[];
 }
 
+// ---- Wave 12: unified animation system -----------------------
+// Mirrors the core AnimationSystem serde JSON exactly (field
+// names and enum spellings). Project and Scene gain an optional
+// `animation` field; absent means the empty system. Track key
+// times are seconds; clips/strips/shots/events/parameters are
+// frame-based. Pure evaluation/editor math lives in
+// animation.ts.
+export type AnimLayerMode = "Replace" | "Add" | "Multiply" | "Mask";
+export type InfinityMode =
+  | "Constant"
+  | "Linear"
+  | "Cycle"
+  | "CycleOffset"
+  | "Oscillate";
+export type KeyInterpolation = "Stepped" | "Linear" | "Cubic" | "Bezier";
+export type TangentMode = "Auto" | "Aligned" | "Broken" | "Flat";
+/** Externally-tagged animated value (core AnimValue). */
+export type AnimValue =
+  | { Scalar: number }
+  | { Vec3: [number, number, number] }
+  | { Quat: [number, number, number, number] }
+  | { Color: [number, number, number, number] }
+  | { Bool: boolean }
+  | { Discrete: string };
+export interface AnimKey {
+  id: string;
+  /** Key time in seconds. */
+  time: number;
+  value: AnimValue;
+  interpolation: KeyInterpolation;
+  tangent_mode: TangentMode;
+  /**
+   * Value offset of the in tangent handle from the key, per
+   * component (unused components are 0). The handle point sits
+   * at (time - in_handle_time, value - in_handle), so the in
+   * slope is in_handle / in_handle_time.
+   */
+  in_handle: [number, number, number, number];
+  /** Value offset of the out tangent handle from the key. */
+  out_handle: [number, number, number, number];
+  /** Seconds from the key back to the in handle point (>= 0). */
+  in_handle_time: number;
+  /** Seconds from the key forward to the out handle point. */
+  out_handle_time: number;
+}
+export interface AnimTrack {
+  id: string;
+  name: string;
+  /** Property path, e.g. "fox.position", "camera.fov_degrees". */
+  target: string;
+  keys: AnimKey[];
+  pre_infinity: InfinityMode;
+  post_infinity: InfinityMode;
+  muted: boolean;
+}
+export interface AnimLayer {
+  id: string;
+  name: string;
+  mode: AnimLayerMode;
+  weight: number;
+  muted: boolean;
+  solo: boolean;
+  /** Property paths this layer masks (Mask mode). */
+  mask: string[];
+  tracks: AnimTrack[];
+}
+export interface AnimEvent {
+  id: string;
+  frame: number;
+  kind: string;
+  name: string;
+  payload: string;
+}
+export interface AnimClip {
+  id: string;
+  name: string;
+  /** Owning character/object id. */
+  owner: string;
+  start_frame: number;
+  end_frame: number;
+  loop_mode: LoopMode;
+  tracks: AnimTrack[];
+  events: AnimEvent[];
+}
+export interface ClipStrip {
+  id: string;
+  clip_id: string;
+  start_frame: number;
+  duration_frames: number;
+  offset_frames: number;
+  speed: number;
+  reverse: boolean;
+  blend_in_frames: number;
+  blend_out_frames: number;
+  mode: AnimLayerMode;
+  weight: number;
+  muted: boolean;
+}
+export interface BlendTreeChild {
+  clip: string;
+  threshold: number;
+}
+export interface BlendTree {
+  parameter: string;
+  children: BlendTreeChild[];
+}
+export interface AnimState {
+  id: string;
+  name: string;
+  clip: string | null;
+  speed: number;
+  loop_mode: LoopMode;
+  blend_tree: BlendTree | null;
+  /** Nominal state length for exit-time conditions. */
+  duration_frames?: number;
+  /** Graph layout position in the state machine editor. */
+  x: number;
+  y: number;
+}
+export type ConditionOp =
+  | "Greater"
+  | "Less"
+  | "Equal"
+  | "NotEqual"
+  | "True"
+  | "False"
+  | "Triggered";
+export interface TransitionCondition {
+  parameter: string;
+  op: ConditionOp;
+  value: number;
+}
+export interface StateTransition {
+  id: string;
+  /** Source state id; null means any-state. */
+  from: string | null;
+  to: string;
+  conditions: TransitionCondition[];
+  duration_frames: number;
+  /** Normalized exit time in [0, 1], or null for none. */
+  exit_time: number | null;
+  interruptible: boolean;
+}
+export interface StateMachine {
+  id: string;
+  name: string;
+  character: string | null;
+  /** Entry state id. */
+  entry: string;
+  states: AnimState[];
+  transitions: StateTransition[];
+}
+export type AnimParameterKind = "Float" | "Bool" | "Trigger";
+export interface AnimParameter {
+  name: string;
+  kind: AnimParameterKind;
+  default_value: number;
+  keys: { frame: number; value: number }[];
+  trigger_frames: number[];
+}
+export interface AnimConstraint {
+  id: string;
+  kind: string;
+  source: string;
+  target: string;
+  weight: number;
+  offset: [number, number, number];
+}
+export interface AnimDriver {
+  id: string;
+  source_kind: string;
+  source: string;
+  target: string;
+  scale: number;
+  offset: number;
+  min: number;
+  max: number;
+}
+export interface ProceduralMotion {
+  id: string;
+  kind: string;
+  target: string;
+  amplitude: number;
+  frequency_hz: number;
+  seed: number;
+  damping: number;
+  stiffness: number;
+}
+export interface NestedSequence {
+  id: string;
+  name: string;
+  start_frame: number;
+  duration_frames: number;
+  scene: string | null;
+  offset_frames: number;
+  speed: number;
+  reverse: boolean;
+}
+export interface Shot {
+  id: string;
+  name: string;
+  start_frame: number;
+  /** End frame, exclusive. */
+  end_frame: number;
+  camera: string;
+  transition: string;
+  transition_frames: number;
+}
+export interface CurveAsset {
+  id: string;
+  name: string;
+  /** Cubic bezier easing control points [x1, y1, x2, y2]. */
+  easing: [number, number, number, number];
+}
+export interface RootMotionSettings {
+  extract: boolean;
+  apply_xz: boolean;
+  apply_y: boolean;
+  apply_rotation: boolean;
+}
+export interface AnimationSystem {
+  layers: AnimLayer[];
+  clips: AnimClip[];
+  strips: ClipStrip[];
+  state_machines: StateMachine[];
+  parameters: AnimParameter[];
+  events: AnimEvent[];
+  constraints: AnimConstraint[];
+  drivers: AnimDriver[];
+  procedural: ProceduralMotion[];
+  sequences: NestedSequence[];
+  shots: Shot[];
+  curve_assets: CurveAsset[];
+  root_motion?: RootMotionSettings;
+}
+
 /** Project-level timeline marker (global frame). */
 export interface Marker {
   uid?: string;
@@ -1007,6 +1243,8 @@ export interface Scene {
   active_layers?: string[];
   /** Wave 3 look for this scene. */
   look?: LookSettingsInput;
+  /** Wave 12 unified animation system for this scene. */
+  animation?: AnimationSystem;
 }
 export interface Project {
   format_version: number;
@@ -1048,6 +1286,8 @@ export interface Project {
   textures?: TextureAsset[];
   materials?: NamedMaterial[];
   material_instances?: MaterialInstance[];
+  /** Wave 12 unified animation (single-scene form; multi-scene: per scene). */
+  animation?: AnimationSystem;
 }
 
 export interface ValidationReport {

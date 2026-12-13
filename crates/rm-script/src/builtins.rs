@@ -93,6 +93,10 @@ pub fn builtin_names() -> &'static [&'static str] {
         "node_query",
         "scene_stats",
         "visual_validate",
+        // Wave 12 animation queries + pure helpers
+        "animation_state",
+        "animation_evaluate",
+        "easing_presets",
         // Wave 11 materials/lighting/post (pure helpers)
         "material_presets",
         "kelvin_rgb",
@@ -144,6 +148,15 @@ pub fn builtin_names() -> &'static [&'static str] {
         "apply_lighting_preset",
         "set_environment",
         "set_post",
+        // Wave 12 animation construction (collect edits)
+        "anim_track",
+        "anim_clip",
+        "anim_strip",
+        "state_machine",
+        "set_anim_parameter",
+        "anim_event",
+        "set_animation",
+        "timeline_op",
         // Timeline helpers
         "at",
         "over",
@@ -442,7 +455,8 @@ fn push_edit(ctx: &mut dyn CallContext, edit: Json, span: Span) -> ScriptResult<
 pub fn builtin_capability(name: &str) -> Option<&'static str> {
     match name {
         "state" | "scene_summary" | "timeline_summary" | "validate" | "scene_nodes"
-        | "node_query" | "scene_stats" | "visual_validate" => Some("query"),
+        | "node_query" | "scene_stats" | "visual_validate" | "animation_state"
+        | "animation_evaluate" => Some("query"),
         "import" => Some("read"),
         "set_project"
         | "add_scene"
@@ -488,7 +502,15 @@ pub fn builtin_capability(name: &str) -> Option<&'static str> {
         | "set_material_library"
         | "apply_lighting_preset"
         | "set_environment"
-        | "set_post" => Some("write"),
+        | "set_post"
+        | "anim_track"
+        | "anim_clip"
+        | "anim_strip"
+        | "state_machine"
+        | "set_anim_parameter"
+        | "anim_event"
+        | "set_animation"
+        | "timeline_op" => Some("write"),
         _ => None,
     }
 }
@@ -1275,6 +1297,27 @@ pub fn call_builtin(
         "visual_validate" => {
             arity(name, &args, "0", args.is_empty(), span)?;
             match ctx.host_query("visual_validate") {
+                Ok(value) => Ok(Value::from_json(&value)),
+                Err(message) => Err(ScriptError::new(ErrorKind::Host, message, Some(span))),
+            }
+        }
+        // -- Wave 12 animation --
+        "easing_presets" => {
+            arity(name, &args, "0", args.is_empty(), span)?;
+            let presets: Vec<Json> = rm_animation::easing_presets()
+                .iter()
+                .map(|(name, curve)| json!({"name": name, "bezier": curve}))
+                .collect();
+            Ok(Value::from_json(&json!(presets)))
+        }
+        "animation_state" | "animation_evaluate" => {
+            arity(name, &args, "0 or 1", args.len() <= 1, span)?;
+            let query_args = match args.first() {
+                Some(Value::Number(frame)) => json!({"frame": *frame as u64}),
+                Some(value) => value.to_json(),
+                None => json!({}),
+            };
+            match ctx.host_query_with_args(name, &query_args) {
                 Ok(value) => Ok(Value::from_json(&value)),
                 Err(message) => Err(ScriptError::new(ErrorKind::Host, message, Some(span))),
             }
@@ -2072,6 +2115,79 @@ fn scene_builtin(
             }
             maybe_scene(&map, json!({"type": "setLook", "look": look}), span)?
         }
+        // -- Wave 12 animation construction --
+        "anim_track" => maybe_scene(
+            &map,
+            json!({
+                "type": "upsertAnimTrack",
+                "layer": opt_str(&map, "layer", "base", span)?,
+                "track": anim_track_json(&map, span)?,
+            }),
+            span,
+        )?,
+        "anim_clip" => maybe_scene(
+            &map,
+            json!({
+                "type": "upsertAnimClip",
+                "clip": anim_clip_json(&map, span)?,
+            }),
+            span,
+        )?,
+        "anim_strip" => maybe_scene(
+            &map,
+            json!({
+                "type": "upsertAnimStrip",
+                "strip": anim_strip_json(&map, span)?,
+            }),
+            span,
+        )?,
+        "state_machine" => maybe_scene(
+            &map,
+            json!({
+                "type": "upsertStateMachine",
+                "machine": state_machine_json(&map, span)?,
+                "parameters": anim_parameters_json(&map, span)?,
+            }),
+            span,
+        )?,
+        "set_anim_parameter" => maybe_scene(
+            &map,
+            json!({
+                "type": "setAnimParameter",
+                "name": req_str(&map, "name", name, span)?,
+                "frame": opt_frame(&map, "frame", 0, span)?,
+                "value": opt_num(&map, "value", 0.0, span)?,
+            }),
+            span,
+        )?,
+        "anim_event" => maybe_scene(
+            &map,
+            json!({
+                "type": "addAnimEvent",
+                "event": {
+                    "frame": opt_frame(&map, "frame", 0, span)?,
+                    "name": req_str(&map, "name", name, span)?,
+                    "payload": opt_str(&map, "payload", "", span)?,
+                },
+            }),
+            span,
+        )?,
+        "set_animation" => maybe_scene(
+            &map,
+            json!({
+                "type": "setAnimation",
+                "animation": field(&map, "animation").map(|v| v.to_json()).unwrap_or_else(|| json!({})),
+            }),
+            span,
+        )?,
+        "timeline_op" => maybe_scene(
+            &map,
+            json!({
+                "type": "timelineOp",
+                "op": field(&map, "op").map(|v| v.to_json()).unwrap_or_else(|| json!({})),
+            }),
+            span,
+        )?,
         "apply_edit" => {
             // Escape hatch: the record is the Edit JSON verbatim.
             // It still goes through host validation on apply.
@@ -2276,5 +2392,365 @@ fn keyframes_edit(map: &BTreeMap<String, Value>, span: Span) -> ScriptResult<Jso
         "property": property,
         "keys": out,
         "loop_mode": loop_mode_json(map, span)?,
+    }))
+}
+
+// ---- Wave 12 animation record -> JSON helpers -------------------------
+
+fn anim_value_json(value: &Value, span: Span) -> ScriptResult<Json> {
+    Ok(match value {
+        Value::Number(n) => json!({"Scalar": n}),
+        Value::Vec3(v) => json!({"Vec3": v}),
+        Value::Quat(q) => json!({"Quat": q}),
+        Value::Color(c) => json!({"Color": c}),
+        Value::Bool(b) => json!({"Bool": b}),
+        Value::String(s) => json!({"Discrete": s}),
+        Value::Angle(d) => json!({"Scalar": d}),
+        other => {
+            return Err(ScriptError::new(
+                ErrorKind::Type,
+                format!(
+                    "animation key value must be number/vec3/quat/color/bool/string, got {}",
+                    other.type_name()
+                ),
+                Some(span),
+            ))
+        }
+    })
+}
+
+fn anim_enum_json(
+    map: &BTreeMap<String, Value>,
+    key: &str,
+    default: &str,
+    allowed: &[(&str, &str)],
+    span: Span,
+) -> ScriptResult<Json> {
+    let raw = opt_str(map, key, default, span)?;
+    let normalized = raw.to_lowercase().replace('-', "_");
+    for (name, json_name) in allowed {
+        if normalized == *name {
+            return Ok(json!(json_name));
+        }
+    }
+    Err(ScriptError::new(
+        ErrorKind::Type,
+        format!(
+            "unknown {key} '{raw}' (expected one of: {})",
+            allowed
+                .iter()
+                .map(|(n, _)| *n)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        Some(span),
+    ))
+}
+
+fn anim_track_json(map: &BTreeMap<String, Value>, span: Span) -> ScriptResult<Json> {
+    let keys = match field(map, "keys") {
+        Some(Value::List(keys)) => keys,
+        _ => return Err(ScriptError::new(
+            ErrorKind::Type,
+            "anim_track() record needs a 'keys' list of [time_seconds, value] pairs or key records",
+            Some(span),
+        )),
+    };
+    let mut out = Vec::new();
+    for key in keys {
+        match key {
+            Value::List(parts) if parts.len() == 2 || parts.len() == 3 => {
+                let time = match &parts[0] {
+                    Value::Duration(s) => *s,
+                    other => num(other, "key time", span)?,
+                };
+                let mut entry = json!({
+                    "time": time,
+                    "value": anim_value_json(&parts[1], span)?,
+                });
+                if parts.len() == 3 {
+                    let interp = string(&parts[2], "key interpolation", span)?;
+                    entry["interpolation"] = json!(match interp.to_lowercase().as_str() {
+                        "stepped" | "step" => "Stepped",
+                        "linear" => "Linear",
+                        "cubic" => "Cubic",
+                        "bezier" => "Bezier",
+                        other => {
+                            return Err(ScriptError::new(
+                                ErrorKind::Type,
+                                format!("unknown interpolation '{other}'"),
+                                Some(span),
+                            ));
+                        }
+                    });
+                }
+                out.push(entry);
+            }
+            Value::Record(key_map) => {
+                out.push(json!({
+                    "id": opt_str(key_map, "id", "", span)?,
+                    "time": opt_num(key_map, "time", 0.0, span)?,
+                    "value": match field(key_map, "value") {
+                        Some(v) => anim_value_json(v, span)?,
+                        None => return Err(ScriptError::new(
+                            ErrorKind::Type,
+                            "animation key record needs a 'value' field",
+                            Some(span),
+                        )),
+                    },
+                    "interpolation": anim_enum_json(key_map, "interpolation", "linear", &[
+                        ("stepped", "Stepped"), ("step", "Stepped"),
+                        ("linear", "Linear"), ("cubic", "Cubic"), ("bezier", "Bezier"),
+                    ], span)?,
+                    "tangent_mode": anim_enum_json(key_map, "tangent_mode", "auto", &[
+                        ("auto", "Auto"), ("aligned", "Aligned"),
+                        ("broken", "Broken"), ("flat", "Flat"),
+                    ], span)?,
+                }));
+            }
+            _ => {
+                return Err(ScriptError::new(
+                    ErrorKind::Type,
+                    "each animation key must be [time_seconds, value] or a key record",
+                    Some(span),
+                ))
+            }
+        }
+    }
+    Ok(json!({
+        "id": opt_str(map, "id", "", span)?,
+        "name": opt_str(map, "name", "", span)?,
+        "target": req_str(map, "target", "anim_track", span)?,
+        "keys": out,
+        "pre_infinity": anim_enum_json(map, "pre_infinity", "constant", &[
+            ("constant", "Constant"), ("linear", "Linear"), ("cycle", "Cycle"),
+            ("cycle_offset", "CycleOffset"), ("oscillate", "Oscillate"),
+        ], span)?,
+        "post_infinity": anim_enum_json(map, "post_infinity", "constant", &[
+            ("constant", "Constant"), ("linear", "Linear"), ("cycle", "Cycle"),
+            ("cycle_offset", "CycleOffset"), ("oscillate", "Oscillate"),
+        ], span)?,
+        "muted": opt_bool(map, "muted", false, span)?,
+    }))
+}
+
+fn anim_clip_json(map: &BTreeMap<String, Value>, span: Span) -> ScriptResult<Json> {
+    let tracks = match field(map, "tracks") {
+        Some(Value::List(tracks)) => {
+            let mut out = Vec::new();
+            for track in tracks {
+                let track_map = record(track, "clip track", span)?;
+                out.push(anim_track_json(track_map, span)?);
+            }
+            out
+        }
+        _ => Vec::new(),
+    };
+    Ok(json!({
+        "id": req_str(map, "id", "anim_clip", span)?,
+        "name": opt_str(map, "name", "", span)?,
+        "owner": opt_str(map, "owner", "", span)?,
+        "start_frame": opt_frame(map, "start_frame", 0, span)?,
+        "end_frame": opt_frame(map, "start_frame", 0, span)?
+            + opt_frame(map, "duration_frames", 30, span)?,
+        "loop_mode": loop_mode_json(map, span)?,
+        "tracks": tracks,
+    }))
+}
+
+fn anim_strip_json(map: &BTreeMap<String, Value>, span: Span) -> ScriptResult<Json> {
+    Ok(json!({
+        "id": req_str(map, "id", "anim_strip", span)?,
+        "clip_id": req_str(map, "clip", "anim_strip", span)?,
+        "start_frame": opt_frame(map, "start_frame", 0, span)?,
+        "duration_frames": opt_frame(map, "duration_frames", 30, span)?,
+        "offset_frames": opt_num(map, "offset_frames", 0.0, span)? as i64,
+        "speed": opt_num(map, "speed", 1.0, span)?,
+        "reverse": opt_bool(map, "reverse", false, span)?,
+        "blend_in_frames": opt_frame(map, "blend_in_frames", 0, span)?,
+        "blend_out_frames": opt_frame(map, "blend_out_frames", 0, span)?,
+        "weight": opt_num(map, "weight", 1.0, span)?,
+        "muted": opt_bool(map, "muted", false, span)?,
+    }))
+}
+
+fn anim_parameters_json(map: &BTreeMap<String, Value>, span: Span) -> ScriptResult<Json> {
+    let parameters = match field(map, "parameters") {
+        Some(Value::List(parameters)) => parameters,
+        _ => return Ok(json!([])),
+    };
+    let mut out = Vec::new();
+    for parameter in parameters {
+        let parameter_map = record(parameter, "parameter", span)?;
+        let keys = match field(parameter_map, "keys") {
+            Some(Value::List(keys)) => {
+                let mut out = Vec::new();
+                for key in keys {
+                    match key {
+                        Value::List(parts) if parts.len() == 2 => out.push(json!({
+                            "frame": frame_num(num(&parts[0], "parameter key frame", span)?, "frame", span)?,
+                            "value": num(&parts[1], "parameter key value", span)?,
+                        })),
+                        _ => {
+                            return Err(ScriptError::new(
+                                ErrorKind::Type,
+                                "parameter keys must be [frame, value] pairs",
+                                Some(span),
+                            ))
+                        }
+                    }
+                }
+                out
+            }
+            _ => Vec::new(),
+        };
+        let trigger_frames = match field(parameter_map, "trigger_frames") {
+            Some(Value::List(frames)) => {
+                let mut out = Vec::new();
+                for frame in frames {
+                    out.push(json!(frame_num(
+                        num(frame, "trigger frame", span)?,
+                        "frame",
+                        span
+                    )?));
+                }
+                out
+            }
+            _ => Vec::new(),
+        };
+        out.push(json!({
+            "name": req_str(parameter_map, "name", "state_machine parameter", span)?,
+            "kind": anim_enum_json(parameter_map, "kind", "float", &[
+                ("float", "Float"), ("bool", "Bool"), ("trigger", "Trigger"),
+            ], span)?,
+            "default_value": opt_num(parameter_map, "default", 0.0, span)?,
+            "keys": keys,
+            "trigger_frames": trigger_frames,
+        }));
+    }
+    Ok(Json::Array(out))
+}
+
+fn state_machine_json(map: &BTreeMap<String, Value>, span: Span) -> ScriptResult<Json> {
+    let states = match field(map, "states") {
+        Some(Value::List(states)) => states,
+        _ => {
+            return Err(ScriptError::new(
+                ErrorKind::Type,
+                "state_machine() record needs a 'states' list",
+                Some(span),
+            ))
+        }
+    };
+    let mut state_out = Vec::new();
+    for state in states {
+        let state_map = record(state, "state", span)?;
+        let blend_tree = match field(state_map, "blend_tree") {
+            Some(Value::Record(tree_map)) => {
+                let children =
+                    match field(tree_map, "children") {
+                        Some(Value::List(children)) => {
+                            let mut out = Vec::new();
+                            for child in children {
+                                match child {
+                                    Value::List(parts) if parts.len() == 2 => out.push(json!({
+                                        "clip": string(&parts[0], "blend child clip", span)?,
+                                        "threshold": num(&parts[1], "blend child threshold", span)?,
+                                    })),
+                                    Value::Record(child_map) => out.push(json!({
+                                        "clip": req_str(child_map, "clip", "blend child", span)?,
+                                        "threshold": opt_num(child_map, "threshold", 0.0, span)?,
+                                    })),
+                                    _ => return Err(ScriptError::new(
+                                        ErrorKind::Type,
+                                        "blend children must be [clip, threshold] pairs or records",
+                                        Some(span),
+                                    )),
+                                }
+                            }
+                            out
+                        }
+                        _ => Vec::new(),
+                    };
+                json!({
+                    "parameter": req_str(tree_map, "parameter", "blend_tree", span)?,
+                    "children": children,
+                })
+            }
+            _ => Json::Null,
+        };
+        state_out.push(json!({
+            "id": req_str(state_map, "id", "state", span)?,
+            "clip": field(state_map, "clip")
+                .map(|v| string(v, "field 'clip'", span))
+                .transpose()?,
+            "blend_tree": blend_tree,
+            "speed": opt_num(state_map, "speed", 1.0, span)?,
+            "loop_mode": loop_mode_json(state_map, span)?,
+            "x": opt_num(state_map, "x", 0.0, span)?,
+            "y": opt_num(state_map, "y", 0.0, span)?,
+        }));
+    }
+    let transitions = match field(map, "transitions") {
+        Some(Value::List(transitions)) => transitions,
+        _ => {
+            return Ok(json!({
+                "id": req_str(map, "id", "state_machine", span)?,
+                "name": opt_str(map, "name", "", span)?,
+                "character": field(map, "character")
+                    .map(|v| string(v, "field 'character'", span))
+                    .transpose()?,
+                "entry": req_str(map, "entry", "state_machine", span)?,
+                "states": state_out,
+                "transitions": [],
+            }))
+        }
+    };
+    let mut transition_out = Vec::new();
+    for transition in transitions {
+        let transition_map = record(transition, "transition", span)?;
+        let conditions = match field(transition_map, "conditions") {
+            Some(Value::List(conditions)) => {
+                let mut out = Vec::new();
+                for condition in conditions {
+                    let condition_map = record(condition, "condition", span)?;
+                    out.push(json!({
+                        "parameter": req_str(condition_map, "parameter", "condition", span)?,
+                        "op": anim_enum_json(condition_map, "op", "greater", &[
+                            ("greater", "Greater"), ("less", "Less"),
+                            ("equal", "Equal"), ("not_equal", "NotEqual"),
+                            ("is_true", "True"), ("true", "True"),
+                            ("is_false", "False"), ("false", "False"),
+                            ("triggered", "Triggered"),
+                        ], span)?,
+                        "value": opt_num(condition_map, "value", 0.0, span)?,
+                    }));
+                }
+                out
+            }
+            _ => Vec::new(),
+        };
+        transition_out.push(json!({
+            "from": field(transition_map, "from")
+                .map(|v| string(v, "field 'from'", span))
+                .transpose()?,
+            "to": req_str(transition_map, "to", "transition", span)?,
+            "conditions": conditions,
+            "duration_frames": opt_frame(transition_map, "blend_frames", 10, span)?,
+            "exit_time": field(transition_map, "exit_time")
+                .map(|v| num(v, "field 'exit_time'", span))
+                .transpose()?,
+            "interruptible": opt_bool(transition_map, "interruptible", true, span)?,
+        }));
+    }
+    Ok(json!({
+        "id": req_str(map, "id", "state_machine", span)?,
+        "name": opt_str(map, "name", "", span)?,
+        "character": field(map, "character")
+            .map(|v| string(v, "field 'character'", span))
+            .transpose()?,
+        "entry": req_str(map, "entry", "state_machine", span)?,
+        "states": state_out,
+        "transitions": transition_out,
     }))
 }

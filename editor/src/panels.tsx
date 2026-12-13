@@ -6,6 +6,24 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
+  activeShotAtFrame,
+  animValueRange,
+  blendTreeWeights,
+  curveTimeToX,
+  curveValueToY,
+  normalizeAnimationSystem,
+  evaluateAnimTrackComponent,
+  fitCurveView,
+  flattenLayerTracks,
+  hasAnimationData,
+  normalizeValue,
+  parameterValueAtFrame,
+  sampleAnimTrack,
+  stateMachineGraph,
+  valueComponents,
+  type CurveView,
+} from "./animation";
+import {
   assetKind,
   formatBytes,
   shortSha,
@@ -55,6 +73,7 @@ import { frameToTimecode } from "./timeline";
 import {
   defaultLightColor,
   normalizeLights,
+  type AnimTrack,
   type AnimatedProperty,
   type Easing,
   type Edit,
@@ -498,6 +517,21 @@ export function KeyframePanel(props: {
           </span>
         </div>
       )}
+      {hasAnimationData(project.animation) &&
+        flattenLayerTracks(normalizeAnimationSystem(project.animation)).length >
+          0 && (
+          <>
+            <h4 className="collab-group-head">{props.t("unifiedCurves")}</h4>
+            <UnifiedCurveView
+              tracks={flattenLayerTracks(
+                normalizeAnimationSystem(project.animation),
+              ).map((entry) => entry.track)}
+              durationSec={durationSec}
+              playheadTime={frameToTime(props.playheadLocal, props.fps)}
+              height={96}
+            />
+          </>
+        )}
     </div>
   );
 }
@@ -1781,6 +1815,551 @@ export function ScriptPanel(props: {
           <pre className="collab-report" aria-label={t("scriptOutput")}>
             {outputText}
           </pre>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ---- Wave 12: unified animation panel -----------------------------
+// Read-mostly surface over the core AnimationSystem: layers and
+// their property tracks, the normalized multi-track curve view
+// with tangent handles, state machine graphs, parameter values
+// at the playhead, shots and events. Editing goes through core
+// session/MCP edits; this panel selects which tracks the curve
+// view shows. Pure math lives in animation.ts.
+
+const ANIM_TRACK_COLORS = [
+  "#ffd240",
+  "#7ee2a0",
+  "#6db3ff",
+  "#ff7a7a",
+  "#c792ff",
+  "#ffb35c",
+  "#5ce1e6",
+  "#f78fb3",
+];
+
+/**
+ * Normalized multi-track curve view: each track's first numeric
+ * component is scaled to its own key range so tracks with very
+ * different magnitudes (position vs fov) stay readable together.
+ * Tangent handles render for Cubic/Bezier keys; the legend names
+ * each track's pre/post infinity modes and playhead value.
+ */
+export function UnifiedCurveView(props: {
+  tracks: AnimTrack[];
+  durationSec: number;
+  playheadTime: number;
+  height?: number;
+}) {
+  const [width, setWidth] = useState(440);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const measure = () => setWidth(Math.max(240, el.clientWidth - 4));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const height = props.height ?? 116;
+  const view: CurveView = {
+    ...fitCurveView(props.tracks, width, height, {
+      durationSec: props.durationSec,
+    }),
+    valueMin: 0,
+    valueMax: 1,
+  };
+  const shown = props.tracks.filter((track) => track.keys.length > 0);
+  return (
+    <div>
+      <div ref={wrapRef} className="curve-wrap">
+        <svg
+          width={width}
+          height={height}
+          className="curve-svg"
+          role="img"
+          aria-label={`Unified animation curves, ${shown.length} tracks`}
+        >
+          {[0.25, 0.5, 0.75].map((f) => (
+            <line
+              key={f}
+              x1={0}
+              x2={width}
+              y1={height * f}
+              y2={height * f}
+              className="curve-grid"
+            />
+          ))}
+          <line
+            x1={curveTimeToX(view, props.playheadTime)}
+            x2={curveTimeToX(view, props.playheadTime)}
+            y1={0}
+            y2={height}
+            className="curve-playhead"
+          />
+          {shown.map((track, trackIndex) => {
+            const color = ANIM_TRACK_COLORS[trackIndex % ANIM_TRACK_COLORS.length];
+            const range = animValueRange([track], 0);
+            const yFor = (value: number) =>
+              curveValueToY(view, normalizeValue(value, range));
+            const points = sampleAnimTrack(track, 0, view.timeEnd, 160, 0)
+              .map(
+                (p) =>
+                  `${curveTimeToX(view, p.time).toFixed(1)},${yFor(p.value).toFixed(1)}`,
+              )
+              .join(" ");
+            return (
+              <g key={`${track.id}-${trackIndex}`} opacity={track.muted ? 0.35 : 1}>
+                <polyline
+                  fill="none"
+                  stroke={color}
+                  strokeWidth={1.8}
+                  points={points}
+                />
+                {track.keys.map((key, keyIndex) => {
+                  const value = valueComponents(key.value)[0] ?? 0;
+                  const cx = curveTimeToX(view, key.time);
+                  const cy = yFor(value);
+                  const showHandles =
+                    key.interpolation === "Cubic" || key.interpolation === "Bezier";
+                  return (
+                    <g key={`${key.id}-${keyIndex}`}>
+                      {showHandles && key.in_handle_time > 0 && (
+                        <>
+                          <line
+                            x1={cx}
+                            y1={cy}
+                            x2={curveTimeToX(view, key.time - key.in_handle_time)}
+                            y2={yFor(value - (key.in_handle[0] ?? 0))}
+                            stroke={color}
+                            strokeWidth={1}
+                            opacity={0.65}
+                          />
+                          <circle
+                            cx={curveTimeToX(view, key.time - key.in_handle_time)}
+                            cy={yFor(value - (key.in_handle[0] ?? 0))}
+                            r={2.6}
+                            fill="none"
+                            stroke={color}
+                            strokeWidth={1.2}
+                          />
+                        </>
+                      )}
+                      {showHandles && key.out_handle_time > 0 && (
+                        <>
+                          <line
+                            x1={cx}
+                            y1={cy}
+                            x2={curveTimeToX(view, key.time + key.out_handle_time)}
+                            y2={yFor(value + (key.out_handle[0] ?? 0))}
+                            stroke={color}
+                            strokeWidth={1}
+                            opacity={0.65}
+                          />
+                          <circle
+                            cx={curveTimeToX(view, key.time + key.out_handle_time)}
+                            cy={yFor(value + (key.out_handle[0] ?? 0))}
+                            r={2.6}
+                            fill="none"
+                            stroke={color}
+                            strokeWidth={1.2}
+                          />
+                        </>
+                      )}
+                      <circle cx={cx} cy={cy} r={3.6} fill={color} className="curve-key">
+                        <title>
+                          {track.name} · {key.time.toFixed(2)}s · {value.toFixed(3)} ·{" "}
+                          {key.interpolation} / {key.tangent_mode}
+                        </title>
+                      </circle>
+                    </g>
+                  );
+                })}
+              </g>
+            );
+          })}
+        </svg>
+        {shown.length === 0 && <p className="muted curve-empty">No tracks selected.</p>}
+      </div>
+      <ul className="plain anim-curve-legend">
+        {shown.map((track, trackIndex) => {
+          const atPlayhead = evaluateAnimTrackComponent(
+            track,
+            props.playheadTime,
+            0,
+          );
+          return (
+            <li key={`${track.id}-${trackIndex}`}>
+              <i
+                style={{
+                  background:
+                    ANIM_TRACK_COLORS[trackIndex % ANIM_TRACK_COLORS.length],
+                }}
+              />
+              <span className="anim-track-name">{track.name}</span>
+              <span className="muted">
+                {track.target} · ∞ {track.pre_infinity} → {track.post_infinity}
+                {atPlayhead !== null && <> · {atPlayhead.toFixed(3)}</>}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+const STATE_NODE_W = 118;
+const STATE_NODE_H = 42;
+
+export function AnimationPanel(props: {
+  /** Selected scene as a Project view. */
+  project: Project;
+  fps: number;
+  /** Scene-local playhead frame. */
+  playheadLocal: number;
+  sceneDurationFrames: number;
+  t: Translate;
+}) {
+  const { t } = props;
+  const system = normalizeAnimationSystem(props.project.animation);
+  const flatTracks = useMemo(() => flattenLayerTracks(system), [system]);
+  // null = every track shown in the curve view.
+  const [selectedIds, setSelectedIds] = useState<string[] | null>(null);
+  const shownTracks = flatTracks
+    .map((entry) => entry.track)
+    .filter((track) => selectedIds === null || selectedIds.includes(track.id));
+  const toggleTrack = (trackId: string) => {
+    const current = selectedIds ?? flatTracks.map((entry) => entry.track.id);
+    setSelectedIds(
+      current.includes(trackId)
+        ? current.filter((id) => id !== trackId)
+        : [...current, trackId],
+    );
+  };
+  const activeShot = activeShotAtFrame(system.shots, props.playheadLocal);
+  const durationSec = Math.max(
+    0.1,
+    frameToTime(props.sceneDurationFrames, props.fps),
+  );
+
+  if (!hasAnimationData(system)) {
+    return (
+      <div className="collab-panel anim-panel" aria-label={t("animation")}>
+        <p className="muted">{t("noAnimation")}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="collab-panel anim-panel" aria-label={t("animation")}>
+      <p className="muted anim-summary">
+        {system.layers.length} {t("layers").toLowerCase()} · {flatTracks.length}{" "}
+        tracks · {system.clips.length} {t("clips").toLowerCase()} ·{" "}
+        {system.strips.length} {t("strips").toLowerCase()} ·{" "}
+        {system.state_machines.length} {t("stateMachine").toLowerCase()} ·{" "}
+        {system.parameters.length} {t("parameters").toLowerCase()} ·{" "}
+        {system.shots.length} {t("shots").toLowerCase()} · {system.events.length}{" "}
+        {t("animEvents").toLowerCase()}
+        {system.constraints.length > 0 && <> · {system.constraints.length} constraints</>}
+        {system.drivers.length > 0 && <> · {system.drivers.length} drivers</>}
+        {system.procedural.length > 0 && <> · {system.procedural.length} procedural</>}
+        {system.sequences.length > 0 && <> · {system.sequences.length} sequences</>}
+        {system.curve_assets.length > 0 && (
+          <> · {system.curve_assets.length} {t("curveAssets").toLowerCase()}</>
+        )}
+      </p>
+
+      <h4 className="collab-group-head">{t("layers")}</h4>
+      {system.layers.map((layer, layerIndex) => (
+        <div key={`${layer.id}-${layerIndex}`} className="anim-layer">
+          <div className="anim-row">
+            <strong>{layer.name}</strong>
+            <span className="comment-assignee">{layer.mode}</span>
+            <span className="muted">w {layer.weight.toFixed(2)}</span>
+            {layer.muted && <span className="comment-assignee">{t("muted")}</span>}
+            {layer.solo && <span className="comment-assignee">{t("solo")}</span>}
+            {layer.mask.length > 0 && (
+              <span className="muted">mask {layer.mask.join(", ")}</span>
+            )}
+          </div>
+          {layer.tracks.map((track, trackIndex) => (
+            <label key={`${track.id}-${trackIndex}`} className="anim-row anim-track-row">
+              <input
+                type="checkbox"
+                checked={shownTracks.some((shown) => shown.id === track.id)}
+                aria-label={`Show ${track.name} curve`}
+                onChange={() => toggleTrack(track.id)}
+              />
+              <span className="anim-track-name">{track.name}</span>
+              <span className="muted">
+                {track.target} · {track.keys.length} keys · ∞ {track.pre_infinity} →{" "}
+                {track.post_infinity}
+                {track.muted && <> · {t("muted")}</>}
+              </span>
+            </label>
+          ))}
+        </div>
+      ))}
+
+      <h4 className="collab-group-head">{t("unifiedCurves")}</h4>
+      <UnifiedCurveView
+        tracks={shownTracks}
+        durationSec={durationSec}
+        playheadTime={frameToTime(props.playheadLocal, props.fps)}
+      />
+
+      {system.state_machines.map((machine, machineIndex) => {
+        const graph = stateMachineGraph(machine);
+        const nodeById = new Map(graph.nodes.map((node) => [node.id, node]));
+        const viewBox = `${graph.bounds.minX - 8} ${graph.bounds.minY - 8} ${
+          graph.bounds.width + STATE_NODE_W + 16
+        } ${graph.bounds.height + STATE_NODE_H + 16}`;
+        return (
+          <div key={`${machine.id}-${machineIndex}`}>
+            <h4 className="collab-group-head">
+              {t("stateMachine")} · {machine.name}
+              {machine.character && <> · {machine.character}</>}
+            </h4>
+            <svg
+              className="anim-graph"
+              viewBox={viewBox}
+              role="img"
+              aria-label={`${machine.name} state machine, ${graph.nodes.length} states, ${graph.edges.length} transitions`}
+            >
+              <defs>
+                <marker
+                  id={`anim-arrow-${machine.id}`}
+                  viewBox="0 0 10 10"
+                  refX={9}
+                  refY={5}
+                  markerWidth={6}
+                  markerHeight={6}
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 0 L 10 5 L 0 10 z" fill="#7e93b1" />
+                </marker>
+              </defs>
+              {graph.edges.map((edge) => {
+                const to = nodeById.get(edge.to);
+                if (!to) return null;
+                const from =
+                  edge.from === null
+                    ? graph.anyState
+                      ? { x: graph.anyState.x, y: graph.anyState.y }
+                      : null
+                    : nodeById.get(edge.from);
+                if (!from) return null;
+                const forward = to.x >= from.x;
+                const x1 = forward ? from.x + STATE_NODE_W : from.x;
+                const y1 = from.y + STATE_NODE_H / 2;
+                const x2 = forward ? to.x : to.x + STATE_NODE_W;
+                const y2 = to.y + STATE_NODE_H / 2;
+                const bend = forward ? 0 : -44;
+                const midX = (x1 + x2) / 2;
+                const midY = (y1 + y2) / 2 + bend / 2;
+                return (
+                  <g key={edge.id}>
+                    <path
+                      d={`M ${x1} ${y1} Q ${midX} ${midY + bend / 2} ${x2} ${y2}`}
+                      fill="none"
+                      stroke={edge.isAnyState ? "#ffb35c" : "#5b7295"}
+                      strokeWidth={1.4}
+                      strokeDasharray={edge.isAnyState ? "4 3" : undefined}
+                      markerEnd={`url(#anim-arrow-${machine.id})`}
+                    >
+                      <title>
+                        {edge.from === null
+                          ? t("anyState")
+                          : (nodeById.get(edge.from)?.name ?? edge.from)}{" "}
+                        → {to.name}: {edge.label}
+                      </title>
+                    </path>
+                    <text x={midX} y={midY - 3} className="anim-edge-label">
+                      {edge.label}
+                    </text>
+                  </g>
+                );
+              })}
+              {graph.anyState && (
+                <g>
+                  <rect
+                    x={graph.anyState.x}
+                    y={graph.anyState.y}
+                    width={STATE_NODE_W}
+                    height={STATE_NODE_H}
+                    rx={8}
+                    className="anim-node anim-node-any"
+                  />
+                  <text
+                    x={graph.anyState.x + STATE_NODE_W / 2}
+                    y={graph.anyState.y + STATE_NODE_H / 2 + 4}
+                    className="anim-node-name"
+                  >
+                    {t("anyState")}
+                  </text>
+                </g>
+              )}
+              {graph.nodes.map((node) => (
+                <g key={node.id}>
+                  <rect
+                    x={node.x}
+                    y={node.y}
+                    width={STATE_NODE_W}
+                    height={STATE_NODE_H}
+                    rx={8}
+                    className={
+                      node.isEntry ? "anim-node anim-node-entry" : "anim-node"
+                    }
+                  />
+                  <text
+                    x={node.x + STATE_NODE_W / 2}
+                    y={node.y + 18}
+                    className="anim-node-name"
+                  >
+                    {node.name}
+                    {node.isEntry && ` · ${t("entry")}`}
+                  </text>
+                  {node.clip && (
+                    <text
+                      x={node.x + STATE_NODE_W / 2}
+                      y={node.y + 33}
+                      className="anim-node-clip"
+                    >
+                      {node.clip}
+                    </text>
+                  )}
+                </g>
+              ))}
+            </svg>
+            {machine.states
+              .filter((state) => state.blend_tree !== null)
+              .map((state) => {
+                const tree = state.blend_tree as NonNullable<typeof state.blend_tree>;
+                const parameter = system.parameters.find(
+                  (p) => p.name === tree.parameter,
+                );
+                const value = parameter
+                  ? parameterValueAtFrame(parameter, props.playheadLocal)
+                  : 0;
+                const weights = blendTreeWeights(tree, value);
+                return (
+                  <p key={state.id} className="muted anim-blend">
+                    {state.name} blend · {tree.parameter} {value.toFixed(2)} ·{" "}
+                    {weights
+                      .map((w) => `${w.clip} ${Math.round(w.weight * 100)}%`)
+                      .join(" / ")}
+                  </p>
+                );
+              })}
+          </div>
+        );
+      })}
+
+      {system.parameters.length > 0 && (
+        <>
+          <h4 className="collab-group-head">
+            {t("parameters")} @ {props.playheadLocal}f
+          </h4>
+          {system.parameters.map((parameter) => {
+            const value = parameterValueAtFrame(parameter, props.playheadLocal);
+            const shown =
+              parameter.kind === "Bool"
+                ? value >= 0.5
+                  ? "true"
+                  : "false"
+                : parameter.kind === "Trigger"
+                  ? value >= 0.5
+                    ? "triggered"
+                    : "—"
+                  : value.toFixed(2);
+            return (
+              <div key={parameter.name} className="anim-row">
+                <span className="anim-track-name">{parameter.name}</span>
+                <span className="comment-assignee">{parameter.kind}</span>
+                <strong>{shown}</strong>
+                <span className="muted">
+                  {parameter.keys.length} keys
+                  {parameter.trigger_frames.length > 0 &&
+                    ` · triggers ${parameter.trigger_frames.join(", ")}`}
+                </span>
+              </div>
+            );
+          })}
+        </>
+      )}
+
+      {system.shots.length > 0 && (
+        <>
+          <h4 className="collab-group-head">{t("shots")}</h4>
+          {system.shots.map((shot, shotIndex) => (
+            <div
+              key={`${shot.id}-${shotIndex}`}
+              className={
+                activeShot?.id === shot.id ? "anim-row anim-shot-active" : "anim-row"
+              }
+            >
+              <span className="anim-track-name">{shot.name}</span>
+              <span className="muted">
+                {shot.start_frame}–{shot.end_frame}f · {shot.camera} ·{" "}
+                {shot.transition}
+                {shot.transition_frames > 0 && ` ${shot.transition_frames}f`}
+              </span>
+              {activeShot?.id === shot.id && (
+                <span className="comment-assignee">{t("active")}</span>
+              )}
+            </div>
+          ))}
+        </>
+      )}
+
+      {system.clips.length > 0 && (
+        <>
+          <h4 className="collab-group-head">{t("clips")}</h4>
+          {system.clips.map((clip, clipIndex) => (
+            <div key={`${clip.id}-${clipIndex}`} className="anim-row">
+              <span className="anim-track-name">{clip.name}</span>
+              <span className="muted">
+                {clip.owner} · {clip.start_frame}–{clip.end_frame}f · {clip.loop_mode}
+                {clip.tracks.length > 0 && ` · ${clip.tracks.length} tracks`}
+                {clip.events.length > 0 && ` · ${clip.events.length} events`}
+              </span>
+            </div>
+          ))}
+        </>
+      )}
+
+      {system.events.length > 0 && (
+        <>
+          <h4 className="collab-group-head">{t("animEvents")}</h4>
+          {[...system.events]
+            .sort((a, b) => a.frame - b.frame)
+            .map((event, eventIndex) => (
+              <div key={`${event.id}-${eventIndex}`} className="anim-row">
+                <span className="muted anim-event-frame">{event.frame}f</span>
+                <span className="comment-assignee">{event.kind}</span>
+                <span className="anim-track-name">{event.name}</span>
+                {event.payload && <span className="muted">{event.payload}</span>}
+              </div>
+            ))}
+        </>
+      )}
+
+      {system.curve_assets.length > 0 && (
+        <>
+          <h4 className="collab-group-head">{t("curveAssets")}</h4>
+          {system.curve_assets.map((asset, assetIndex) => (
+            <div key={`${asset.id}-${assetIndex}`} className="anim-row">
+              <span className="anim-track-name">{asset.name}</span>
+              <span className="muted">
+                cubic-bezier({asset.easing.map((v) => v.toFixed(2)).join(", ")})
+              </span>
+            </div>
+          ))}
         </>
       )}
     </div>

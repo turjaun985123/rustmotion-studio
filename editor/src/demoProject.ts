@@ -1,5 +1,6 @@
 import {
   defaultLook,
+  type AnimationSystem,
   type InspectReport,
   type PrefabDef,
   type Project,
@@ -303,6 +304,205 @@ const demoPrefabs: PrefabDef[] = [
   },
 ];
 
+// Wave 12 demo unified animation: layered property tracks with
+// bezier/cubic keys, the fox Survey/Walk/Run state machine driven
+// by a keyed speed parameter, shots and events — so the
+// Animation panel shows real data in the CI screenshot. Times in
+// track keys are seconds (12s scene at 30fps); the rest is frames.
+const demoAnimation: AnimationSystem = {
+  layers: [
+    {
+      id: "layer-base",
+      name: "Base",
+      mode: "Replace",
+      weight: 1,
+      muted: false,
+      solo: false,
+      mask: [],
+      tracks: [
+        {
+          id: "track-fox-position",
+          name: "Fox position",
+          target: "fox.position",
+          pre_infinity: "Constant",
+          post_infinity: "Constant",
+          muted: false,
+          keys: [
+            {
+              id: "fox-pos-1",
+              time: 0,
+              value: { Vec3: [-0.85, 0, -0.25] },
+              interpolation: "Bezier",
+              tangent_mode: "Broken",
+              in_handle: [0, 0, 0, 0],
+              out_handle: [0.35, 0.04, 0.08],
+              in_handle_time: 0,
+              out_handle_time: 1.4,
+            },
+            {
+              id: "fox-pos-2",
+              time: 6,
+              value: { Vec3: [0.15, 0.05, 0] },
+              interpolation: "Bezier",
+              tangent_mode: "Aligned",
+              in_handle: [0.3, 0.02, 0.06],
+              out_handle: [0.3, 0.02, 0.06],
+              in_handle_time: 1.2,
+              out_handle_time: 1.2,
+            },
+            {
+              id: "fox-pos-3",
+              time: 12,
+              value: { Vec3: [0.85, 0, -0.25] },
+              interpolation: "Linear",
+              tangent_mode: "Broken",
+              in_handle: [0.35, -0.04, 0.08],
+              out_handle: [0, 0, 0, 0],
+              in_handle_time: 1.4,
+              out_handle_time: 0,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "layer-glow",
+      name: "Glow & camera",
+      mode: "Add",
+      weight: 0.8,
+      muted: false,
+      solo: false,
+      mask: [],
+      tracks: [
+        {
+          id: "track-lantern-glow",
+          name: "Lantern glow",
+          target: "lantern.material.emissive_intensity",
+          pre_infinity: "Constant",
+          post_infinity: "Cycle",
+          muted: false,
+          keys: [
+            { id: "glow-1", time: 0, value: { Scalar: 0.6 }, interpolation: "Cubic", tangent_mode: "Auto", in_handle: [0, 0, 0, 0], out_handle: [0.2, 0, 0, 0], in_handle_time: 0.5, out_handle_time: 0.5 },
+            { id: "glow-2", time: 3, value: { Scalar: 1.4 }, interpolation: "Cubic", tangent_mode: "Aligned", in_handle: [0.25, 0, 0, 0], out_handle: [0.25, 0, 0, 0], in_handle_time: 0.6, out_handle_time: 0.6 },
+            { id: "glow-3", time: 6, value: { Scalar: 0.8 }, interpolation: "Cubic", tangent_mode: "Auto", in_handle: [0.15, 0, 0, 0], out_handle: [0.15, 0, 0, 0], in_handle_time: 0.5, out_handle_time: 0.5 },
+            { id: "glow-4", time: 9, value: { Scalar: 1.6 }, interpolation: "Cubic", tangent_mode: "Broken", in_handle: [0.3, 0, 0, 0], out_handle: [0.1, 0, 0, 0], in_handle_time: 0.7, out_handle_time: 0.4 },
+            { id: "glow-5", time: 12, value: { Scalar: 0.7 }, interpolation: "Linear", tangent_mode: "Flat", in_handle: [0, 0, 0, 0], out_handle: [0, 0, 0, 0], in_handle_time: 0.5, out_handle_time: 0.5 },
+          ],
+        },
+        {
+          id: "track-camera-fov",
+          name: "Camera FOV",
+          target: "camera.fov_degrees",
+          pre_infinity: "Constant",
+          post_infinity: "Constant",
+          muted: false,
+          keys: [
+            { id: "fov-1", time: 0, value: { Scalar: 45 }, interpolation: "Cubic", tangent_mode: "Flat", in_handle: [0, 0, 0, 0], out_handle: [0, 0, 0, 0], in_handle_time: 1, out_handle_time: 1 },
+            { id: "fov-2", time: 12, value: { Scalar: 38 }, interpolation: "Linear", tangent_mode: "Flat", in_handle: [0, 0, 0, 0], out_handle: [0, 0, 0, 0], in_handle_time: 1, out_handle_time: 1 },
+          ],
+        },
+      ],
+    },
+  ],
+  clips: [
+    { id: "clip-survey", name: "Survey", owner: "fox", start_frame: 0, end_frame: 45, loop_mode: "Once", tracks: [], events: [{ id: "ev-survey-end", frame: 44, kind: "cue", name: "survey_done", payload: "" }] },
+    { id: "clip-walk", name: "Walk", owner: "fox", start_frame: 35, end_frame: 200, loop_mode: "Loop", tracks: [], events: [] },
+    { id: "clip-run", name: "Run", owner: "fox", start_frame: 190, end_frame: 290, loop_mode: "Loop", tracks: [], events: [] },
+  ],
+  strips: [
+    { id: "strip-survey", clip_id: "clip-survey", start_frame: 0, duration_frames: 45, offset_frames: 0, speed: 1, reverse: false, blend_in_frames: 0, blend_out_frames: 10, mode: "Replace", weight: 1, muted: false },
+    { id: "strip-walk", clip_id: "clip-walk", start_frame: 35, duration_frames: 165, offset_frames: 0, speed: 1, reverse: false, blend_in_frames: 10, blend_out_frames: 10, mode: "Replace", weight: 1, muted: false },
+    { id: "strip-run", clip_id: "clip-run", start_frame: 190, duration_frames: 100, offset_frames: 0, speed: 1, reverse: false, blend_in_frames: 10, blend_out_frames: 10, mode: "Replace", weight: 1, muted: false },
+  ],
+  state_machines: [
+    {
+      id: "sm-fox",
+      name: "Fox locomotion",
+      character: "fox",
+      entry: "state-survey",
+      states: [
+        { id: "state-survey", name: "Survey", clip: "Survey", speed: 1, loop_mode: "Once", blend_tree: null, x: 0, y: 90 },
+        {
+          id: "state-walk",
+          name: "Walk",
+          clip: "Walk",
+          speed: 1,
+          loop_mode: "Loop",
+          blend_tree: {
+            parameter: "speed",
+            children: [
+              { clip: "Walk", threshold: 1.6 },
+              { clip: "Run", threshold: 3.8 },
+            ],
+          },
+          x: 190,
+          y: 90,
+        },
+        { id: "state-run", name: "Run", clip: "Run", speed: 1, loop_mode: "Loop", blend_tree: null, x: 380, y: 90 },
+      ],
+      transitions: [
+        { id: "tr-survey-walk", from: "state-survey", to: "state-walk", conditions: [{ parameter: "speed", op: "Greater", value: 0.5 }], duration_frames: 10, exit_time: null, interruptible: true },
+        { id: "tr-walk-run", from: "state-walk", to: "state-run", conditions: [{ parameter: "speed", op: "Greater", value: 3 }], duration_frames: 8, exit_time: null, interruptible: true },
+        { id: "tr-run-walk", from: "state-run", to: "state-walk", conditions: [{ parameter: "speed", op: "Less", value: 3 }], duration_frames: 8, exit_time: null, interruptible: true },
+        { id: "tr-walk-survey", from: "state-walk", to: "state-survey", conditions: [{ parameter: "speed", op: "Less", value: 0.1 }], duration_frames: 10, exit_time: 0.9, interruptible: false },
+        { id: "tr-any-survey", from: null, to: "state-survey", conditions: [{ parameter: "reset", op: "Triggered", value: 0 }], duration_frames: 6, exit_time: null, interruptible: true },
+      ],
+    },
+  ],
+  parameters: [
+    {
+      name: "speed",
+      kind: "Float",
+      default_value: 0,
+      keys: [
+        { frame: 0, value: 0 },
+        { frame: 35, value: 0 },
+        { frame: 90, value: 1.6 },
+        { frame: 190, value: 3.8 },
+        { frame: 280, value: 1.6 },
+        { frame: 360, value: 1.2 },
+      ],
+      trigger_frames: [],
+    },
+    {
+      name: "grounded",
+      kind: "Bool",
+      default_value: 1,
+      keys: [
+        { frame: 200, value: 0 },
+        { frame: 215, value: 1 },
+      ],
+      trigger_frames: [],
+    },
+    { name: "reset", kind: "Trigger", default_value: 0, keys: [], trigger_frames: [] },
+  ],
+  events: [
+    { id: "ev-footstep-1", frame: 60, kind: "footstep", name: "footstep_left", payload: "fox" },
+    { id: "ev-footstep-2", frame: 90, kind: "footstep", name: "footstep_right", payload: "fox" },
+    { id: "ev-run-start", frame: 190, kind: "cue", name: "run_start", payload: "" },
+    { id: "ev-dialogue-end", frame: 348, kind: "cue", name: "dialogue_end", payload: "" },
+  ],
+  constraints: [
+    { id: "constraint-look", kind: "look_at", source: "lantern", target: "fox.head", weight: 0.6, offset: [0, 0, 0] },
+  ],
+  drivers: [
+    { id: "driver-speed", source_kind: "parameter", source: "speed", target: "fox.playback_rate", scale: 0.25, offset: 0.6, min: 0.5, max: 1.6 },
+  ],
+  procedural: [
+    { id: "proc-lantern-bob", kind: "bob", target: "lantern.position", amplitude: 0.05, frequency_hz: 0.5, seed: 7, damping: 0.2, stiffness: 40 },
+  ],
+  sequences: [],
+  shots: [
+    { id: "shot-wide", name: "Wide establishing", start_frame: 0, end_frame: 114, camera: "main", transition: "Cut", transition_frames: 0 },
+    { id: "shot-tracking", name: "Tracking walk", start_frame: 114, end_frame: 280, camera: "main", transition: "Dissolve", transition_frames: 12 },
+    { id: "shot-close", name: "Close farewell", start_frame: 280, end_frame: 360, camera: "main", transition: "Cut", transition_frames: 0 },
+  ],
+  curve_assets: [
+    { id: "curve-ease-in-out", name: "ease-in-out", easing: [0.42, 0, 0.58, 1] },
+    { id: "curve-ease-out-back", name: "ease-out-back", easing: [0.34, 1.56, 0.64, 1] },
+  ],
+};
+
 const foxScene: Scene = {
   uid: "scene-fox-1",
   id: "scene-1",
@@ -589,6 +789,7 @@ const foxScene: Scene = {
   nodes: demoNodes,
   active_layers: ["render:main"],
   look: defaultLook(),
+  animation: demoAnimation,
 };
 
 function mirror<T>(value: T): T {
@@ -637,6 +838,7 @@ export const demoProject: Project = {
   prefabs: mirror(demoPrefabs),
   active_layers: mirror(foxScene.active_layers ?? []),
   look: mirror(foxScene.look),
+  animation: mirror(foxScene.animation),
   scenes: [foxScene],
   sequence_transitions: [],
   markers: [

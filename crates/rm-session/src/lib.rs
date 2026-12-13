@@ -31,6 +31,7 @@ mod error_codes;
 mod journal;
 mod scripting;
 mod wave11;
+mod wave12;
 mod world;
 
 use std::collections::HashMap;
@@ -739,6 +740,22 @@ impl SessionManager {
             "pass_outputs" => self.cmd_pass_outputs(session_id, args),
             "frame_compare" => self.cmd_frame_compare(args),
             "shader_inspect" => self.cmd_shader_inspect(args),
+            // Wave 12: animation, curves, timeline, state
+            // machines (src/wave12.rs).
+            "animation_state" => self.cmd_animation_state(session_id, args),
+            "animation_set" => self.cmd_animation_set(session_id, args),
+            "animation_evaluate" => self.cmd_animation_evaluate(session_id, args),
+            "animation_track_set" => self.cmd_animation_track_set(session_id, args),
+            "animation_clip_set" => self.cmd_animation_clip_set(session_id, args),
+            "animation_state_machine_set" => self.cmd_animation_state_machine_set(session_id, args),
+            "animation_parameter_set" => self.cmd_animation_parameter_set(session_id, args),
+            "animation_event_add" => self.cmd_animation_event_add(session_id, args),
+            "animation_timeline_op" => self.cmd_animation_timeline_op(session_id, args),
+            "animation_bake" => self.cmd_animation_bake(session_id, args),
+            "animation_export" => self.cmd_animation_export(session_id, args),
+            "animation_import" => self.cmd_animation_import(session_id, args),
+            "animation_diff" => self.cmd_animation_diff(session_id, args),
+            "animation_pose_hash" => self.cmd_animation_pose_hash(session_id, args),
             other => Err(StructuredError::new(
                 "unknown_tool",
                 format!("unknown command '{other}'"),
