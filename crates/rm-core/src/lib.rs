@@ -1865,7 +1865,7 @@ impl Project {
     pub fn to_ron(&self) -> Result<String, ProjectError> {
         // Deterministic serialization (RM-1183). Projects
         // without nodes/prefabs serialize exactly as before.
-        let mut canonical;
+        let canonical;
         let project = if self.nodes.is_empty()
             && self.prefabs.is_empty()
             && self.scenes.iter().all(|scene| scene.nodes.is_empty())
