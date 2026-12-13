@@ -142,7 +142,11 @@ pub fn check_listing(manifest: &Manifest) -> Vec<Diagnostic> {
         "marketplace listing requires an SPDX license",
     );
     require(
-        manifest.publisher.as_ref().map(|p| !p.name.trim().is_empty()).unwrap_or(false),
+        manifest
+            .publisher
+            .as_ref()
+            .map(|p| !p.name.trim().is_empty())
+            .unwrap_or(false),
         "listing_no_publisher",
         "publisher",
         "marketplace listing requires a publisher",
@@ -261,11 +265,7 @@ pub struct PerfVerdict {
     pub violations: Vec<String>,
 }
 
-pub fn check_perf(
-    sample: &UsageSample,
-    max_wall_ms: u64,
-    max_memory_bytes: u64,
-) -> PerfVerdict {
+pub fn check_perf(sample: &UsageSample, max_wall_ms: u64, max_memory_bytes: u64) -> PerfVerdict {
     let mut violations = Vec::new();
     if sample.wall_time_ms > max_wall_ms {
         violations.push(format!(
@@ -396,7 +396,11 @@ mod tests {
             assert!(
                 report.all_passed(),
                 "{kind:?}: {:?}",
-                report.checks.iter().filter(|c| !c.passed).collect::<Vec<_>>()
+                report
+                    .checks
+                    .iter()
+                    .filter(|c| !c.passed)
+                    .collect::<Vec<_>>()
             );
         }
     }

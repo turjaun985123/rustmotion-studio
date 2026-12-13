@@ -28,11 +28,17 @@ pub enum Capability {
     /// Render / export outputs.
     SessionExport,
     /// Read files under a project-relative path prefix.
-    FsRead { path: String },
+    FsRead {
+        path: String,
+    },
     /// Write files under a project-relative path prefix.
-    FsWrite { path: String },
+    FsWrite {
+        path: String,
+    },
     /// Outbound network to one host (exact or `*.suffix`).
-    Network { host: String },
+    Network {
+        host: String,
+    },
     /// Contribute editor panels/inspectors/overlays.
     EditorUi,
     /// Register editor commands / keybindings.
@@ -76,9 +82,7 @@ impl Capability {
     /// Human-facing risk, shown at install/approval time.
     pub fn risk(&self) -> Risk {
         match self {
-            Capability::SessionRead | Capability::EditorUi | Capability::ClipboardRead => {
-                Risk::Low
-            }
+            Capability::SessionRead | Capability::EditorUi | Capability::ClipboardRead => Risk::Low,
             Capability::EditorCommand
             | Capability::RenderHook
             | Capability::AssetAdapter
@@ -273,11 +277,20 @@ pub fn session_command_capability(command: &str) -> Option<Capability> {
         | "template_validate" | "plugins_list" | "job_status" | "audio_analyze" => {
             Capability::SessionRead
         }
-        "edit" | "edit_apply" | "edit_apply_batch" | "undo" | "redo" | "comment_add"
-        | "comment_reply" | "comment_resolve" | "comment_reopen" | "comment_assign"
-        | "approval_set" | "project_save" | "project_save_as" | "template_instantiate" => {
-            Capability::SessionWrite
-        }
+        "edit"
+        | "edit_apply"
+        | "edit_apply_batch"
+        | "undo"
+        | "redo"
+        | "comment_add"
+        | "comment_reply"
+        | "comment_resolve"
+        | "comment_reopen"
+        | "comment_assign"
+        | "approval_set"
+        | "project_save"
+        | "project_save_as"
+        | "template_instantiate" => Capability::SessionWrite,
         "export" | "export_mp4" | "render" | "render_frames" | "preview_frame"
         | "preview_start" | "subtitles_export" | "audio_mix" => Capability::SessionExport,
         _ => return None,
@@ -320,10 +333,9 @@ mod tests {
         // Narrower fs scope is not escalation; network is.
         assert_eq!(after.excess_over(&before), vec![net("api.example.com")]);
         assert!(!after.is_subset_of(&before));
-        assert!(before.is_subset_of(&CapabilitySet::new([
-            Capability::SessionRead,
-            fs_read("."),
-        ])));
+        assert!(before.is_subset_of(&CapabilitySet::new(
+            [Capability::SessionRead, fs_read("."),]
+        )));
     }
 
     #[test]
@@ -350,7 +362,9 @@ mod tests {
         for name in ["read", "write", "export"] {
             let caps = from_legacy(name).unwrap();
             assert!(!caps.contains(&Capability::ProcessSpawn));
-            assert!(caps.iter().all(|c| !matches!(c, Capability::Network { .. })));
+            assert!(caps
+                .iter()
+                .all(|c| !matches!(c, Capability::Network { .. })));
         }
         assert!(from_legacy("root").is_none());
     }

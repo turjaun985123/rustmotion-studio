@@ -68,10 +68,22 @@ pub struct SlaTargets {
 /// Internal targets only — not a customer promise.
 pub fn sla_targets(severity: Severity) -> SlaTargets {
     match severity {
-        Severity::Critical => SlaTargets { first_response_hours: 4, resolution_hours: 24 },
-        Severity::Major => SlaTargets { first_response_hours: 24, resolution_hours: 168 },
-        Severity::Minor => SlaTargets { first_response_hours: 72, resolution_hours: 720 },
-        Severity::Low => SlaTargets { first_response_hours: 168, resolution_hours: 2160 },
+        Severity::Critical => SlaTargets {
+            first_response_hours: 4,
+            resolution_hours: 24,
+        },
+        Severity::Major => SlaTargets {
+            first_response_hours: 24,
+            resolution_hours: 168,
+        },
+        Severity::Minor => SlaTargets {
+            first_response_hours: 72,
+            resolution_hours: 720,
+        },
+        Severity::Low => SlaTargets {
+            first_response_hours: 168,
+            resolution_hours: 2160,
+        },
     }
 }
 
@@ -158,9 +170,7 @@ pub fn bundle_problems(sections: &BTreeSet<String>) -> Vec<String> {
     }
     for forbidden in FORBIDDEN_BUNDLE_SECTIONS {
         if sections.contains(*forbidden) {
-            problems.push(format!(
-                "support bundle must not contain '{forbidden}'"
-            ));
+            problems.push(format!("support bundle must not contain '{forbidden}'"));
         }
     }
     problems
@@ -277,14 +287,33 @@ mod tests {
 
     #[test]
     fn severity_classification() {
-        assert_eq!(classify(&Signals { data_loss: true, ..signals() }), Severity::Critical);
         assert_eq!(
-            classify(&Signals { security_exposure: true, ..signals() }),
+            classify(&Signals {
+                data_loss: true,
+                ..signals()
+            }),
             Severity::Critical
         );
-        assert_eq!(classify(&Signals { crash: true, ..signals() }), Severity::Major);
         assert_eq!(
-            classify(&Signals { crash: true, workaround_exists: true, ..signals() }),
+            classify(&Signals {
+                security_exposure: true,
+                ..signals()
+            }),
+            Severity::Critical
+        );
+        assert_eq!(
+            classify(&Signals {
+                crash: true,
+                ..signals()
+            }),
+            Severity::Major
+        );
+        assert_eq!(
+            classify(&Signals {
+                crash: true,
+                workaround_exists: true,
+                ..signals()
+            }),
             Severity::Minor
         );
         assert_eq!(classify(&signals()), Severity::Low);
@@ -320,10 +349,19 @@ mod tests {
             first_response_hour: None,
             resolved_hour: None,
         };
-        assert_eq!(escalation_level(&critical, 0), EscalationLevel::IncidentCommander);
-        let minor = Ticket { severity: Severity::Minor, ..critical.clone() };
+        assert_eq!(
+            escalation_level(&critical, 0),
+            EscalationLevel::IncidentCommander
+        );
+        let minor = Ticket {
+            severity: Severity::Minor,
+            ..critical.clone()
+        };
         assert_eq!(escalation_level(&minor, 1), EscalationLevel::Triage);
-        assert_eq!(escalation_level(&minor, 10_000), EscalationLevel::Maintainer);
+        assert_eq!(
+            escalation_level(&minor, 10_000),
+            EscalationLevel::Maintainer
+        );
     }
 
     #[test]

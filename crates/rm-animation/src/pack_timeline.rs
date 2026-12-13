@@ -105,7 +105,13 @@ impl PackTimeline {
             .map(|s| s.end_frame())
             .max()
             .unwrap_or(0)
-            .max(self.shots.iter().map(|s| s.start_frame + s.duration_frames).max().unwrap_or(0))
+            .max(
+                self.shots
+                    .iter()
+                    .map(|s| s.start_frame + s.duration_frames)
+                    .max()
+                    .unwrap_or(0),
+            )
     }
 
     pub fn validate(&self) -> Vec<TimelineIssue> {
@@ -115,13 +121,19 @@ impl PackTimeline {
         }
         for strip in &self.strips {
             if strip.duration_frames <= 0 {
-                issues.push(TimelineIssue::NegativeDuration { strip: strip.id.clone() });
+                issues.push(TimelineIssue::NegativeDuration {
+                    strip: strip.id.clone(),
+                });
             }
             if strip.rate == 0.0 || !strip.rate.is_finite() {
-                issues.push(TimelineIssue::ZeroRate { strip: strip.id.clone() });
+                issues.push(TimelineIssue::ZeroRate {
+                    strip: strip.id.clone(),
+                });
             }
             if strip.blend_in_frames + strip.blend_out_frames > strip.duration_frames {
-                issues.push(TimelineIssue::BlendExceedsStrip { strip: strip.id.clone() });
+                issues.push(TimelineIssue::BlendExceedsStrip {
+                    strip: strip.id.clone(),
+                });
             }
         }
         // Same-track overlaps (blend overlaps allowed up to blend
@@ -250,7 +262,16 @@ pub fn flatten_nested(
         }
     }
     let mut out = Vec::new();
-    walk(root, placements, 0, 1.0, 0, max_depth, &mut Vec::new(), &mut out);
+    walk(
+        root,
+        placements,
+        0,
+        1.0,
+        0,
+        max_depth,
+        &mut Vec::new(),
+        &mut out,
+    );
     out.sort_by_key(|s| (s.start_frame, s.track));
     out
 }
@@ -269,7 +290,9 @@ impl TimeRemap {
         }
     }
     pub fn is_monotonic(&self) -> bool {
-        self.points.windows(2).all(|w| w[1].0 > w[0].0 && w[1].1 >= w[0].1)
+        self.points
+            .windows(2)
+            .all(|w| w[1].0 > w[0].0 && w[1].1 >= w[0].1)
     }
     pub fn map(&self, frame: i64) -> f64 {
         if self.points.is_empty() {
@@ -349,7 +372,10 @@ mod tests {
 
     #[test]
     fn overlap_rules_allow_blend_region_only() {
-        let mut tl = PackTimeline { fps: 30, ..Default::default() };
+        let mut tl = PackTimeline {
+            fps: 30,
+            ..Default::default()
+        };
         let mut a = strip("a", 0, 0, 30);
         a.blend_out_frames = 10;
         let mut b = strip("b", 0, 25, 30);
@@ -364,15 +390,36 @@ mod tests {
 
     #[test]
     fn shots_events_and_active() {
-        let mut tl = PackTimeline { fps: 30, ..Default::default() };
+        let mut tl = PackTimeline {
+            fps: 30,
+            ..Default::default()
+        };
         tl.strips = vec![strip("a", 0, 0, 60), strip("b", 1, 30, 60)];
         tl.shots = vec![
-            PackShot { id: "s1".into(), start_frame: 0, duration_frames: 45, camera: "cam1".into() },
-            PackShot { id: "s2".into(), start_frame: 45, duration_frames: 45, camera: "cam2".into() },
+            PackShot {
+                id: "s1".into(),
+                start_frame: 0,
+                duration_frames: 45,
+                camera: "cam1".into(),
+            },
+            PackShot {
+                id: "s2".into(),
+                start_frame: 45,
+                duration_frames: 45,
+                camera: "cam2".into(),
+            },
         ];
         tl.events = vec![
-            PackEvent { frame: 30, name: "footstep".into(), payload: "l".into() },
-            PackEvent { frame: 90, name: "door".into(), payload: String::new() },
+            PackEvent {
+                frame: 30,
+                name: "footstep".into(),
+                payload: "l".into(),
+            },
+            PackEvent {
+                frame: 90,
+                name: "door".into(),
+                payload: String::new(),
+            },
         ];
         assert_eq!(tl.validate(), Vec::new());
         assert_eq!(tl.active_at(40).len(), 2);
@@ -396,12 +443,18 @@ mod tests {
         let placements = vec![(
             "child".to_string(),
             child,
-            NestedPlacement { sequence_id: "child".into(), start_frame: 100, rate: 1.0 },
+            NestedPlacement {
+                sequence_id: "child".into(),
+                start_frame: 100,
+                rate: 1.0,
+            },
         )];
         let flat = flatten_nested(&root, &placements, 4);
         assert_eq!(flat.len(), 2);
         assert_eq!(flat[1].start_frame, 110);
-        let remap = TimeRemap { points: vec![(0, 0.0), (30, 15.0), (60, 60.0)] };
+        let remap = TimeRemap {
+            points: vec![(0, 0.0), (30, 15.0), (60, 60.0)],
+        };
         assert!(remap.is_monotonic());
         assert_eq!(remap.map(30), 15.0);
         assert!((remap.rate_at(0) - 0.5).abs() < 1e-9);
@@ -409,7 +462,10 @@ mod tests {
 
     #[test]
     fn ripple_shifts_later_items() {
-        let mut tl = PackTimeline { fps: 30, ..Default::default() };
+        let mut tl = PackTimeline {
+            fps: 30,
+            ..Default::default()
+        };
         tl.strips = vec![strip("a", 0, 0, 30), strip("b", 0, 30, 30)];
         let affected = ripple(&mut tl, 30, 15);
         assert_eq!(affected, 1);

@@ -85,10 +85,7 @@ impl Capability {
     pub fn is_ambient_denied(self) -> bool {
         matches!(
             self,
-            Capability::Network
-                | Capability::Process
-                | Capability::Publish
-                | Capability::Paid
+            Capability::Network | Capability::Process | Capability::Publish | Capability::Paid
         )
     }
 }
@@ -201,7 +198,12 @@ impl GrantSet {
         GrantSet::new(vec![Grant::unscoped(Capability::Read)])
     }
 
-    pub fn check(&self, capability: Capability, path: Option<&str>, now: i64) -> Result<(), Denial> {
+    pub fn check(
+        &self,
+        capability: Capability,
+        path: Option<&str>,
+        now: i64,
+    ) -> Result<(), Denial> {
         if self
             .grants
             .iter()
@@ -294,7 +296,10 @@ impl Denial {
                 self.capability.as_str()
             ),
             DenialReason::Expired => {
-                format!("the '{}' grant has expired{scope}", self.capability.as_str())
+                format!(
+                    "the '{}' grant has expired{scope}",
+                    self.capability.as_str()
+                )
             }
         }
     }
@@ -346,9 +351,7 @@ impl PermissionManifest {
                 problems.push(ManifestProblem::UnjustifiedAmbient(grant.capability));
             }
             if let Some(prefix) = &grant.path_prefix {
-                if prefix.starts_with('/')
-                    || prefix.split(['/', '\\']).any(|part| part == "..")
-                {
+                if prefix.starts_with('/') || prefix.split(['/', '\\']).any(|part| part == "..") {
                     problems.push(ManifestProblem::EscapingPrefix(prefix.clone()));
                 }
             }
@@ -533,7 +536,9 @@ mod tests {
         }]);
         assert!(set.allows(Capability::Network, None, 99));
         assert_eq!(
-            set.check(Capability::Network, None, 100).unwrap_err().reason,
+            set.check(Capability::Network, None, 100)
+                .unwrap_err()
+                .reason,
             DenialReason::Expired
         );
     }

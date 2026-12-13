@@ -53,7 +53,10 @@ impl Attestation {
             problems.push("attestation has no artifact id".to_string());
         }
         if !is_valid_digest(&self.artifact_digest) {
-            problems.push(format!("{}: artifact digest is not sha256 hex", self.artifact_id));
+            problems.push(format!(
+                "{}: artifact digest is not sha256 hex",
+                self.artifact_id
+            ));
         }
         if self.builder.trim().is_empty() {
             problems.push(format!("{}: builder not named", self.artifact_id));
@@ -68,12 +71,18 @@ impl Attestation {
             problems.push(format!("{}: tool version not recorded", self.artifact_id));
         }
         if release_artifact && self.inputs.is_empty() {
-            problems.push(format!("{}: release attestation names no inputs", self.artifact_id));
+            problems.push(format!(
+                "{}: release attestation names no inputs",
+                self.artifact_id
+            ));
         }
         let mut seen = BTreeSet::new();
         for input in &self.inputs {
             if !seen.insert(input.id.clone()) {
-                problems.push(format!("{}: duplicate input '{}'", self.artifact_id, input.id));
+                problems.push(format!(
+                    "{}: duplicate input '{}'",
+                    self.artifact_id, input.id
+                ));
             }
             if !is_valid_digest(&input.digest) {
                 problems.push(format!(
@@ -306,7 +315,10 @@ mod tests {
             artifact_digest: digest('a'),
             builder: "github-actions".into(),
             tool_version: "rustc 1.8x".into(),
-            inputs: vec![InputRef { id: "Cargo.lock".into(), digest: digest('b') }],
+            inputs: vec![InputRef {
+                id: "Cargo.lock".into(),
+                digest: digest('b'),
+            }],
             started_day: 10,
             finished_day: 10,
             reproducible_claim: true,

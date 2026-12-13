@@ -103,10 +103,7 @@ impl ExtensionManifest {
         problems
     }
     /// Effective grants = requested ∩ host-granted.
-    pub fn effective(
-        &self,
-        host_granted: &[EditorCapability],
-    ) -> Vec<EditorCapability> {
+    pub fn effective(&self, host_granted: &[EditorCapability]) -> Vec<EditorCapability> {
         self.requested
             .iter()
             .copied()
@@ -125,15 +122,10 @@ impl ExtensionManifest {
             .find(|c| c.id == command_id)
             .ok_or_else(|| format!("unknown command '{command_id}'"))?;
         if !self.effective(host_granted).contains(&cmd.capability) {
-            return Err(format!(
-                "capability {} not granted",
-                cmd.capability.name()
-            ));
+            return Err(format!("capability {} not granted", cmd.capability.name()));
         }
         if cmd.capability.needs_approval() && !approved {
-            return Err(format!(
-                "command '{command_id}' needs user approval"
-            ));
+            return Err(format!("command '{command_id}' needs user approval"));
         }
         Ok(())
     }
@@ -177,14 +169,8 @@ impl DerivedOp {
         match self {
             DerivedOp::Sum => values.iter().sum(),
             DerivedOp::Product => values.iter().product(),
-            DerivedOp::Min => values
-                .iter()
-                .copied()
-                .fold(f64::INFINITY, f64::min),
-            DerivedOp::Max => values
-                .iter()
-                .copied()
-                .fold(f64::NEG_INFINITY, f64::max),
+            DerivedOp::Min => values.iter().copied().fold(f64::INFINITY, f64::min),
+            DerivedOp::Max => values.iter().copied().fold(f64::NEG_INFINITY, f64::max),
             DerivedOp::Mean => {
                 if values.is_empty() {
                     0.0
@@ -236,9 +222,7 @@ impl ReactiveGraph {
         // Cycle check: name must not be reachable from its deps.
         for dep in deps {
             if *dep == name || self.reaches(dep, name) {
-                return Err(format!(
-                    "derived '{name}' would create a cycle via '{dep}'"
-                ));
+                return Err(format!("derived '{name}' would create a cycle via '{dep}'"));
             }
         }
         self.derived.insert(
@@ -276,11 +260,7 @@ impl ReactiveGraph {
         self.eval(name, &mut memo)
     }
 
-    fn eval(
-        &self,
-        name: &str,
-        memo: &mut BTreeMap<String, f64>,
-    ) -> Result<f64, String> {
+    fn eval(&self, name: &str, memo: &mut BTreeMap<String, f64>) -> Result<f64, String> {
         if let Some(v) = memo.get(name) {
             return Ok(*v);
         }
@@ -556,12 +536,7 @@ impl Scheduler {
         }
         self.schedule(id, self.tick + period_ticks, Some(period_ticks))
     }
-    fn schedule(
-        &mut self,
-        id: &str,
-        due_tick: u64,
-        period: Option<u64>,
-    ) -> Result<(), String> {
+    fn schedule(&mut self, id: &str, due_tick: u64, period: Option<u64>) -> Result<(), String> {
         if id.is_empty() {
             return Err("timer id required".into());
         }
@@ -708,10 +683,7 @@ mod tests {
         let manifest = ExtensionManifest {
             id: "fox-tools".into(),
             version: "1.0.0".into(),
-            requested: vec![
-                EditorCapability::ReadScene,
-                EditorCapability::WriteScene,
-            ],
+            requested: vec![EditorCapability::ReadScene, EditorCapability::WriteScene],
             commands: vec![
                 ExtensionCommand {
                     id: "inspect".into(),
@@ -755,13 +727,19 @@ mod tests {
         g.set_source("width", 5.0).unwrap();
         assert_eq!(g.get("area").unwrap(), 15.0);
         assert!(g.set_source("area", 1.0).is_err());
-        assert!(g.define_derived("width", &["area"], DerivedOp::Identity).is_err());
+        assert!(g
+            .define_derived("width", &["area"], DerivedOp::Identity)
+            .is_err());
         // cycle: x from y, then y from x
-        g.define_derived("x", &["width"], DerivedOp::Identity).unwrap();
+        g.define_derived("x", &["width"], DerivedOp::Identity)
+            .unwrap();
         g.define_derived("y", &["x"], DerivedOp::Identity).unwrap();
         assert!(g.define_derived("x", &["y"], DerivedOp::Identity).is_err());
         assert!(g.get("nope").is_err());
-        assert_eq!(g.dependents_of("width"), vec!["area", "double_area", "x", "y"]);
+        assert_eq!(
+            g.dependents_of("width"),
+            vec!["area", "double_area", "x", "y"]
+        );
         assert_eq!(g.version("width"), 2);
     }
 
@@ -769,10 +747,9 @@ mod tests {
     fn snapshot_diff_reports_changes() {
         let old: BTreeMap<String, f64> =
             [("a".into(), 1.0), ("b".into(), 2.0)].into_iter().collect();
-        let new: BTreeMap<String, f64> =
-            [("a".into(), 1.0), ("b".into(), 3.0), ("c".into(), 4.0)]
-                .into_iter()
-                .collect();
+        let new: BTreeMap<String, f64> = [("a".into(), 1.0), ("b".into(), 3.0), ("c".into(), 4.0)]
+            .into_iter()
+            .collect();
         let diff = snapshot_diff(&old, &new);
         assert_eq!(diff.len(), 2);
         assert_eq!(diff[0], ("b".into(), Some(2.0), Some(3.0)));
@@ -783,7 +760,8 @@ mod tests {
         let mut q = EventQueue::new();
         q.emit(5, EventKind::Script, "b", "s1", "").unwrap();
         q.emit(5, EventKind::Input, "a", "host", "").unwrap();
-        q.emit(3, EventKind::Production, "early", "host", "").unwrap();
+        q.emit(3, EventKind::Production, "early", "host", "")
+            .unwrap();
         q.emit(9, EventKind::Script, "late", "s1", "").unwrap();
         let drained = q.drain_until(5);
         let names: Vec<&str> = drained.iter().map(|e| e.name.as_str()).collect();

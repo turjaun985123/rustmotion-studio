@@ -25,7 +25,11 @@ impl SeededRng {
     pub fn new(seed: u64) -> SeededRng {
         // Zero is a fixed point for xorshift; remap it.
         SeededRng {
-            state: if seed == 0 { 0x9E37_79B9_7F4A_7C15 } else { seed },
+            state: if seed == 0 {
+                0x9E37_79B9_7F4A_7C15
+            } else {
+                seed
+            },
         }
     }
 
@@ -125,7 +129,11 @@ pub fn mutate(rng: &mut SeededRng, input: &[u8], other: &[u8]) -> Vec<u8> {
             out.extend_from_slice(&extra);
         }
         3 => {
-            let cut = if out.is_empty() { 0 } else { rng.below(out.len()) };
+            let cut = if out.is_empty() {
+                0
+            } else {
+                rng.below(out.len())
+            };
             let tail_from = if other.is_empty() {
                 0
             } else {
@@ -215,7 +223,11 @@ where
         if chunk == 1 {
             break;
         }
-        chunk = if progressed { chunk } else { (chunk / 2).max(1) };
+        chunk = if progressed {
+            chunk
+        } else {
+            (chunk / 2).max(1)
+        };
         if current.is_empty() {
             break;
         }

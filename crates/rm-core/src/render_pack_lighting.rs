@@ -119,7 +119,11 @@ pub fn irradiance_estimate(light: &LightPlan, point: [f32; 3], normal: [f32; 3])
     match light.kind {
         LightKindPlan::Ambient => light.intensity,
         LightKindPlan::Directional => {
-            let to_light = normalize([-light.direction[0], -light.direction[1], -light.direction[2]]);
+            let to_light = normalize([
+                -light.direction[0],
+                -light.direction[1],
+                -light.direction[2],
+            ]);
             light.intensity * dot(n, to_light).max(0.0)
         }
         LightKindPlan::Point | LightKindPlan::Spot | LightKindPlan::Area => {
@@ -250,11 +254,7 @@ pub fn pcf_offsets(radius: u32) -> Vec<[f32; 2]> {
 }
 
 /// PCSS penumbra width estimate from blocker/receiver depths.
-pub fn pcss_penumbra(
-    receiver_depth: f32,
-    blocker_depth: f32,
-    light_size: f32,
-) -> f32 {
+pub fn pcss_penumbra(receiver_depth: f32, blocker_depth: f32, light_size: f32) -> f32 {
     if blocker_depth <= 0.0 || receiver_depth <= blocker_depth {
         return 0.0;
     }
@@ -299,11 +299,7 @@ pub fn kelvin_to_linear_rgb(kelvin: f32) -> [f32; 3] {
         b.clamp(0.0, 255.0) / 255.0,
     ];
     // sRGB -> linear.
-    let linear = [
-        srgb[0].powf(2.2),
-        srgb[1].powf(2.2),
-        srgb[2].powf(2.2),
-    ];
+    let linear = [srgb[0].powf(2.2), srgb[1].powf(2.2), srgb[2].powf(2.2)];
     let max = linear[0].max(linear[1]).max(linear[2]).max(1e-6);
     [linear[0] / max, linear[1] / max, linear[2] / max]
 }

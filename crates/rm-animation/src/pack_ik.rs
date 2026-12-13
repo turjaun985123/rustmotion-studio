@@ -51,8 +51,7 @@ pub fn solve_two_bone(
     };
     let end = add(root, scale(dir, clamped_dist));
     // Law of cosines: distance from root along dir to mid projection.
-    let x = (len_a * len_a - len_b * len_b + clamped_dist * clamped_dist)
-        / (2.0 * clamped_dist);
+    let x = (len_a * len_a - len_b * len_b + clamped_dist * clamped_dist) / (2.0 * clamped_dist);
     let h = (len_a * len_a - x * x).max(0.0).sqrt();
     // Bend direction: component of (pole - root) orthogonal to dir.
     let pole_vec = sub(pole, root);
@@ -119,7 +118,10 @@ pub fn solve_fabrik(
     if positions.len() < 2 {
         return ChainSolution {
             positions: positions.to_vec(),
-            residual: positions.first().map(|p| len(sub(target, *p))).unwrap_or(0.0),
+            residual: positions
+                .first()
+                .map(|p| len(sub(target, *p)))
+                .unwrap_or(0.0),
             iterations: 0,
             converged: false,
         };
@@ -185,7 +187,10 @@ pub fn solve_ccd(
     if positions.len() < 2 {
         return ChainSolution {
             positions: positions.to_vec(),
-            residual: positions.first().map(|p| len(sub(target, *p))).unwrap_or(0.0),
+            residual: positions
+                .first()
+                .map(|p| len(sub(target, *p)))
+                .unwrap_or(0.0),
             iterations: 0,
             converged: false,
         };
@@ -208,8 +213,9 @@ pub fn solve_ccd(
             }
             let angle = angle_between(to_end, to_target);
             let q = quat_from_axis_angle(normalize(axis), angle);
+            let pivot = pts[joint];
             for p in pts.iter_mut().skip(joint + 1) {
-                *p = add(pts[joint], quat_rotate(q, sub(*p, pts[joint])));
+                *p = add(pivot, quat_rotate(q, sub(*p, pivot)));
             }
         }
         residual = len(sub(target, *pts.last().unwrap()));
@@ -235,7 +241,10 @@ pub struct JointLimit {
 
 impl JointLimit {
     pub fn clamp_angle(&self, angle_deg: f32) -> f32 {
-        angle_deg.clamp(self.min_deg.min(self.max_deg), self.max_deg.max(self.min_deg))
+        angle_deg.clamp(
+            self.min_deg.min(self.max_deg),
+            self.max_deg.max(self.min_deg),
+        )
     }
     pub fn violated_by(&self, angle_deg: f32) -> f32 {
         let clamped = self.clamp_angle(angle_deg);
@@ -246,10 +255,22 @@ impl JointLimit {
 /// Knee/elbow hinge limits as a preset (interior angle).
 pub fn hinge_limit(kind: &str) -> JointLimit {
     match kind {
-        "knee" => JointLimit { min_deg: 5.0, max_deg: 175.0 },
-        "elbow" => JointLimit { min_deg: 10.0, max_deg: 175.0 },
-        "ankle" => JointLimit { min_deg: 60.0, max_deg: 140.0 },
-        _ => JointLimit { min_deg: 0.0, max_deg: 180.0 },
+        "knee" => JointLimit {
+            min_deg: 5.0,
+            max_deg: 175.0,
+        },
+        "elbow" => JointLimit {
+            min_deg: 10.0,
+            max_deg: 175.0,
+        },
+        "ankle" => JointLimit {
+            min_deg: 60.0,
+            max_deg: 140.0,
+        },
+        _ => JointLimit {
+            min_deg: 0.0,
+            max_deg: 180.0,
+        },
     }
 }
 
@@ -412,10 +433,7 @@ pub fn evaluate_constraints(
         let mut out = driven;
         match c.kind {
             ConstraintKind::Parent => {
-                let target_pos = add(
-                    driver.position,
-                    quat_rotate(driver.rotation, c.offset_pos),
-                );
+                let target_pos = add(driver.position, quat_rotate(driver.rotation, c.offset_pos));
                 out.position = lerp3(driven.position, target_pos, w);
                 let target_rot = quat_mul(driver.rotation, c.offset_rot);
                 out.rotation = slerp(driven.rotation, target_rot, w);
@@ -462,36 +480,16 @@ pub fn quat_look_at(forward: Vec3, up: Vec3) -> Quat {
     let trace = m00 + m11 + m22;
     if trace > 0.0 {
         let s = (trace + 1.0).sqrt() * 2.0;
-        [
-            (m21 - m12) / s,
-            (m02 - m20) / s,
-            (m10 - m01) / s,
-            0.25 * s,
-        ]
+        [(m21 - m12) / s, (m02 - m20) / s, (m10 - m01) / s, 0.25 * s]
     } else if m00 > m11 && m00 > m22 {
         let s = (1.0 + m00 - m11 - m22).sqrt() * 2.0;
-        [
-            0.25 * s,
-            (m01 + m10) / s,
-            (m02 + m20) / s,
-            (m21 - m12) / s,
-        ]
+        [0.25 * s, (m01 + m10) / s, (m02 + m20) / s, (m21 - m12) / s]
     } else if m11 > m22 {
         let s = (1.0 + m11 - m00 - m22).sqrt() * 2.0;
-        [
-            (m01 + m10) / s,
-            0.25 * s,
-            (m12 + m21) / s,
-            (m02 - m20) / s,
-        ]
+        [(m01 + m10) / s, 0.25 * s, (m12 + m21) / s, (m02 - m20) / s]
     } else {
         let s = (1.0 + m22 - m00 - m11).sqrt() * 2.0;
-        [
-            (m02 + m20) / s,
-            (m12 + m21) / s,
-            0.25 * s,
-            (m10 - m01) / s,
-        ]
+        [(m02 + m20) / s, (m12 + m21) / s, 0.25 * s, (m10 - m01) / s]
     }
 }
 
@@ -624,7 +622,12 @@ mod tests {
 
     #[test]
     fn fabrik_and_ccd_converge() {
-        let chain = vec![[0.0, 0.0, 0.0], [0.3, 0.0, 0.0], [0.6, 0.0, 0.0], [0.9, 0.0, 0.0]];
+        let chain = vec![
+            [0.0, 0.0, 0.0],
+            [0.3, 0.0, 0.0],
+            [0.6, 0.0, 0.0],
+            [0.9, 0.0, 0.0],
+        ];
         let fabrik = solve_fabrik(&chain, [0.4, 0.5, 0.0], 32, 1e-4);
         assert!(fabrik.converged, "residual {}", fabrik.residual);
         assert_eq!(fabrik.positions[0], [0.0, 0.0, 0.0]);
@@ -674,7 +677,10 @@ mod tests {
         let mut nodes: BTreeMap<String, NodeTransform> = BTreeMap::new();
         nodes.insert(
             "prop".into(),
-            NodeTransform { position: [1.0, 2.0, 3.0], ..Default::default() },
+            NodeTransform {
+                position: [1.0, 2.0, 3.0],
+                ..Default::default()
+            },
         );
         nodes.insert("hand".into(), NodeTransform::default());
         evaluate_constraints(&[c1], &mut nodes).unwrap();

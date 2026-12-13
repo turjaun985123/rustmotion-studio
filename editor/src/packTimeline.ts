@@ -204,7 +204,7 @@ export function advancePlayback(p: Playback, elapsedFrames: number, totalFrames:
   let frame = p.frame + elapsedFrames * p.rate;
   const lo = p.loopStart ?? 0;
   const hi = p.loopEnd ?? Math.max(0, totalFrames - 1);
-  if (hi > lo && (frame > hi || frame < lo)) {
+  if (p.loopStart !== null && p.loopEnd !== null && hi > lo && (frame > hi || frame < lo)) {
     const span = hi - lo + 1;
     frame = lo + (((frame - lo) % span) + span) % span;
     return { ...p, frame };

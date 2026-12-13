@@ -187,25 +187,40 @@ fn detect_deliverable(lower: &str) -> DeliverableKind {
     if contains_word(lower, "shorts") || contains_word(lower, "reels") || lower.contains("9:16") {
         return DeliverableKind::ShortVideo;
     }
-    if contains_word(lower, "still") || contains_word(lower, "thumbnail") || contains_word(lower, "poster") {
+    if contains_word(lower, "still")
+        || contains_word(lower, "thumbnail")
+        || contains_word(lower, "poster")
+    {
         return DeliverableKind::PreviewStill;
     }
-    if contains_word(lower, "review") || contains_word(lower, "critique") || contains_word(lower, "audit") {
+    if contains_word(lower, "review")
+        || contains_word(lower, "critique")
+        || contains_word(lower, "audit")
+    {
         return DeliverableKind::Review;
     }
     if contains_word(lower, "rmscript") || contains_word(lower, "script") {
         return DeliverableKind::Script;
     }
-    if contains_word(lower, "render") || contains_word(lower, "export") || contains_word(lower, "mp4") {
+    if contains_word(lower, "render")
+        || contains_word(lower, "export")
+        || contains_word(lower, "mp4")
+    {
         return DeliverableKind::RenderExport;
     }
-    if contains_word(lower, "film") || contains_word(lower, "movie") || contains_word(lower, "episode") {
+    if contains_word(lower, "film")
+        || contains_word(lower, "movie")
+        || contains_word(lower, "episode")
+    {
         return DeliverableKind::Film;
     }
     if contains_word(lower, "scene") || contains_word(lower, "shot") {
         return DeliverableKind::Scene;
     }
-    if contains_word(lower, "video") || contains_word(lower, "animation") || contains_word(lower, "short") {
+    if contains_word(lower, "video")
+        || contains_word(lower, "animation")
+        || contains_word(lower, "short")
+    {
         return DeliverableKind::ShortVideo;
     }
     DeliverableKind::Unknown
@@ -220,7 +235,17 @@ fn extract_durations(lower: &str) -> Vec<u32> {
     for (i, token) in tokens.iter().enumerate() {
         let trimmed = token.trim_matches(|c: char| matches!(c, ',' | '.' | ';' | '(' | ')'));
         // Attached form: 60s / 90sec / 2min
-        for (suffix, mult) in [("seconds", 1.0f64), ("second", 1.0), ("secs", 1.0), ("sec", 1.0), ("minutes", 60.0), ("minute", 60.0), ("mins", 60.0), ("min", 60.0), ("s", 1.0)] {
+        for (suffix, mult) in [
+            ("seconds", 1.0f64),
+            ("second", 1.0),
+            ("secs", 1.0),
+            ("sec", 1.0),
+            ("minutes", 60.0),
+            ("minute", 60.0),
+            ("mins", 60.0),
+            ("min", 60.0),
+            ("s", 1.0),
+        ] {
             if let Some(num) = trimmed.strip_suffix(suffix) {
                 if let Ok(value) = num.parse::<f64>() {
                     if value > 0.0 && value <= 86_400.0 {
@@ -361,7 +386,10 @@ pub fn parse_intent(text: &str) -> Result<ProductionIntent, IntentError> {
         open_questions.push("what duration should the output be?".to_string());
     }
     if deliverable == DeliverableKind::Unknown {
-        open_questions.push("what deliverable is wanted (short, film, scene, still, render, script, review)?".to_string());
+        open_questions.push(
+            "what deliverable is wanted (short, film, scene, still, render, script, review)?"
+                .to_string(),
+        );
     }
     if language == IntentLanguage::Unknown {
         open_questions.push("what language should on-screen text use?".to_string());
@@ -424,7 +452,10 @@ mod tests {
 
     #[test]
     fn parses_short_request() {
-        let intent = parse_intent("Make a 60s vertical short about a fox. Must keep subtitles simple. Never add audio.").unwrap();
+        let intent = parse_intent(
+            "Make a 60s vertical short about a fox. Must keep subtitles simple. Never add audio.",
+        )
+        .unwrap();
         assert_eq!(intent.deliverable, DeliverableKind::ShortVideo);
         assert_eq!(intent.duration_seconds, Some(60));
         assert_eq!(intent.aspect, AspectRatio::new(9, 16));

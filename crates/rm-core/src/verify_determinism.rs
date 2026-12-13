@@ -44,7 +44,9 @@ pub enum FrameTolerance {
         max_exceeding_fraction: f64,
     },
     /// Mean absolute error ceiling across all channels.
-    MeanAbsError { max_mae: f64 },
+    MeanAbsError {
+        max_mae: f64,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -253,10 +255,8 @@ mod tests {
         };
         let summary = summarize_matrix(&[cell(CellVerdict::Pass), cell(CellVerdict::Unmeasured)]);
         assert!(!summary.claimable);
-        let summary = summarize_matrix(&[
-            cell(CellVerdict::Pass),
-            cell(CellVerdict::NotApplicable),
-        ]);
+        let summary =
+            summarize_matrix(&[cell(CellVerdict::Pass), cell(CellVerdict::NotApplicable)]);
         assert!(summary.claimable);
     }
 }

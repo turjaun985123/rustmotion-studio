@@ -130,16 +130,12 @@ pub fn scan_text(text: &str) -> Vec<Finding> {
             let key_start = from + found;
             let mut cursor = key_start + key.len();
             // Skip optional quote, whitespace, separator.
-            while cursor < bytes.len()
-                && matches!(bytes[cursor], b'"' | b'\'' | b' ' | b'\t')
-            {
+            while cursor < bytes.len() && matches!(bytes[cursor], b'"' | b'\'' | b' ' | b'\t') {
                 cursor += 1;
             }
             if cursor < bytes.len() && matches!(bytes[cursor], b'=' | b':') {
                 cursor += 1;
-                while cursor < bytes.len()
-                    && matches!(bytes[cursor], b'"' | b'\'' | b' ' | b'\t')
-                {
+                while cursor < bytes.len() && matches!(bytes[cursor], b'"' | b'\'' | b' ' | b'\t') {
                     cursor += 1;
                 }
                 let value_start = cursor;
@@ -153,9 +149,7 @@ pub fn scan_text(text: &str) -> Vec<Finding> {
                 }
                 // Short values ("token: none") are prose, and an
                 // already-redacted value needs no second pass.
-                if cursor - value_start >= 8
-                    && &text[value_start..cursor] != REDACTED
-                {
+                if cursor - value_start >= 8 && &text[value_start..cursor] != REDACTED {
                     findings.push(Finding {
                         kind: SecretKind::Assignment,
                         start: value_start,
@@ -190,9 +184,7 @@ pub fn scan_text(text: &str) -> Vec<Finding> {
     while let Some(found) = text[from..].find("://") {
         let auth_start = from + found + 3;
         let rest = &text[auth_start..];
-        let authority_end = rest
-            .find(['/', '?', '#', ' ', '\n'])
-            .unwrap_or(rest.len());
+        let authority_end = rest.find(['/', '?', '#', ' ', '\n']).unwrap_or(rest.len());
         let authority = &rest[..authority_end];
         if let Some(at) = authority.rfind('@') {
             if authority[..at].contains(':') {
@@ -251,10 +243,7 @@ pub fn redact_path(path: &str, home: Option<&str>, username: Option<&str>) -> St
     // /home/<user>/... and /Users/<user>/... even without `home`.
     for root in ["/home/", "/Users/"] {
         if let Some(rest) = out.strip_prefix(root) {
-            let tail = rest
-                .find('/')
-                .map(|index| &rest[index..])
-                .unwrap_or("");
+            let tail = rest.find('/').map(|index| &rest[index..]).unwrap_or("");
             out = format!("~{tail}");
         }
     }

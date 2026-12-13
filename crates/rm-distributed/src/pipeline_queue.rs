@@ -36,11 +36,11 @@ fn invalid(m: impl Into<String>) -> QueueModelError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FailureClass {
-    Transient,      // network blip, worker restart: retry
+    Transient,         // network blip, worker restart: retry
     ResourceExhausted, // OOM/disk: retry elsewhere, longer backoff
-    InvalidInput,   // bad scene/params: never retry
-    Integrity,      // digest mismatch: retry once on another worker
-    Cancelled,      // never retry
+    InvalidInput,      // bad scene/params: never retry
+    Integrity,         // digest mismatch: retry once on another worker
+    Cancelled,         // never retry
     Unknown,
 }
 impl FailureClass {
@@ -240,8 +240,7 @@ impl QueueTask {
     pub fn score(&self, now: u64, tenant_running: u64) -> i64 {
         let waited_min = now.saturating_sub(self.enqueued_at) / 60;
         let aging = (waited_min as i64 * AGING_POINTS_PER_MINUTE).min(MAX_AGING_POINTS);
-        self.class_weight() + i64::from(self.priority) + aging
-            - (tenant_running as i64 * 15)
+        self.class_weight() + i64::from(self.priority) + aging - (tenant_running as i64 * 15)
     }
     pub fn is_visible(&self, now: u64) -> bool {
         self.state == TaskState::Queued && now >= self.visible_at
@@ -288,7 +287,9 @@ impl Default for TaskQueue {
 pub enum EnqueueOutcome {
     Enqueued(String),
     /// Identical work already queued/running/done (RM-1773).
-    Deduplicated { existing_task: String },
+    Deduplicated {
+        existing_task: String,
+    },
 }
 
 impl TaskQueue {
@@ -354,7 +355,11 @@ impl TaskQueue {
             {
                 continue;
             }
-            let cand = (t.score(now, self.tenant_running(&t.tenant)), t.enqueued_at, t.id.clone());
+            let cand = (
+                t.score(now, self.tenant_running(&t.tenant)),
+                t.enqueued_at,
+                t.id.clone(),
+            );
             let better = match &best {
                 None => true,
                 Some((s, e, i)) => {
@@ -402,12 +407,23 @@ impl TaskQueue {
             }
         }
         for id in to_dead {
-            self.dead_letter(&id, FailureClass::Transient, "lease expired, attempts exhausted", now);
+            self.dead_letter(
+                &id,
+                FailureClass::Transient,
+                "lease expired, attempts exhausted",
+                now,
+            );
             reclaimed.push(id);
         }
         reclaimed
     }
-    pub fn heartbeat(&mut self, task_id: &str, worker_id: &str, generation: u64, now: u64) -> QResult<u64> {
+    pub fn heartbeat(
+        &mut self,
+        task_id: &str,
+        worker_id: &str,
+        generation: u64,
+        now: u64,
+    ) -> QResult<u64> {
         let t = self
             .tasks
             .get_mut(task_id)
@@ -618,7 +634,9 @@ impl ChaosFault {
     pub fn invariant(self) -> &'static str {
         match self {
             Self::WorkerLossMidTask => "lease expires, task re-leased, exactly one commit wins",
-            Self::DuplicateCommit => "same digest no-ops, different digest conflicts, never overwrites",
+            Self::DuplicateCommit => {
+                "same digest no-ops, different digest conflicts, never overwrites"
+            }
             Self::PartialUpload => "unverified artifacts are invisible to assembly",
             Self::NetworkPartition => "stale-generation commits are fenced after healing",
             Self::ClockSkew => "expiry uses injected/monotonic time, skew cannot resurrect leases",
@@ -641,7 +659,17 @@ impl ChaosFault {
 mod tests {
     use super::*;
     fn task(id: &str, tenant: &str, rank: u8, now: u64) -> QueueTask {
-        QueueTask::new(id, "job-1", tenant, "proj", rank, 0, &format!("dk-{id}"), now).unwrap()
+        QueueTask::new(
+            id,
+            "job-1",
+            tenant,
+            "proj",
+            rank,
+            0,
+            &format!("dk-{id}"),
+            now,
+        )
+        .unwrap()
     }
     fn caps(list: &[&str]) -> BTreeSet<String> {
         list.iter().map(|s| s.to_string()).collect()
@@ -657,7 +685,10 @@ mod tests {
         let mut q2 = TaskQueue::default();
         q2.enqueue(task("old-batch", "t", 2, 0)).unwrap();
         q2.enqueue(task("fresh-review", "t", 1, 6000)).unwrap();
-        assert_eq!(q2.lease_next("w1", &caps(&[]), 6000).unwrap().id, "old-batch");
+        assert_eq!(
+            q2.lease_next("w1", &caps(&[]), 6000).unwrap().id,
+            "old-batch"
+        );
     }
     #[test]
     fn fairness_penalizes_busy_tenant() {
@@ -712,25 +743,43 @@ mod tests {
         assert!(p.delay_for("t", 1, FailureClass::Integrity).is_some());
         // Deterministic jitter.
         assert_eq!(d1, p.delay_for("t", 1, FailureClass::Transient).unwrap());
-        assert_eq!(FailureClass::classify("connection timeout"), FailureClass::Transient);
-        assert_eq!(FailureClass::classify("digest mismatch"), FailureClass::Integrity);
-        assert_eq!(FailureClass::classify("validation failed"), FailureClass::InvalidInput);
+        assert_eq!(
+            FailureClass::classify("connection timeout"),
+            FailureClass::Transient
+        );
+        assert_eq!(
+            FailureClass::classify("digest mismatch"),
+            FailureClass::Integrity
+        );
+        assert_eq!(
+            FailureClass::classify("validation failed"),
+            FailureClass::InvalidInput
+        );
     }
     #[test]
     fn failure_requeues_then_dead_letters() {
-        let mut q = TaskQueue::new(60, RetryPolicy { max_attempts: 2, ..Default::default() }).unwrap();
+        let mut q = TaskQueue::new(
+            60,
+            RetryPolicy {
+                max_attempts: 2,
+                ..Default::default()
+            },
+        )
+        .unwrap();
         q.enqueue(task("t1", "t", 2, 0)).unwrap();
         let l = q.lease_next("w", &caps(&[]), 0).unwrap();
         let g = l.lease.unwrap().generation;
         assert_eq!(
-            q.fail("t1", "w", g, FailureClass::Transient, "timeout", 10).unwrap(),
+            q.fail("t1", "w", g, FailureClass::Transient, "timeout", 10)
+                .unwrap(),
             TaskState::Queued
         );
         assert!(q.lease_next("w", &caps(&[]), 11).is_none()); // visibility delay
         let l2 = q.lease_next("w", &caps(&[]), 10_000).unwrap();
         let g2 = l2.lease.unwrap().generation;
         assert_eq!(
-            q.fail("t1", "w", g2, FailureClass::Transient, "timeout", 10_010).unwrap(),
+            q.fail("t1", "w", g2, FailureClass::Transient, "timeout", 10_010)
+                .unwrap(),
             TaskState::DeadLettered
         );
         assert_eq!(q.dead_letters.len(), 1);
@@ -746,7 +795,9 @@ mod tests {
         assert_eq!(q.enqueue(a).unwrap(), EnqueueOutcome::Enqueued("a".into()));
         assert_eq!(
             q.enqueue(b).unwrap(),
-            EnqueueOutcome::Deduplicated { existing_task: "a".into() }
+            EnqueueOutcome::Deduplicated {
+                existing_task: "a".into()
+            }
         );
     }
     #[test]
@@ -784,7 +835,14 @@ mod tests {
     }
     #[test]
     fn poison_task_lease_expiry_dead_letters() {
-        let mut q = TaskQueue::new(10, RetryPolicy { max_attempts: 1, ..Default::default() }).unwrap();
+        let mut q = TaskQueue::new(
+            10,
+            RetryPolicy {
+                max_attempts: 1,
+                ..Default::default()
+            },
+        )
+        .unwrap();
         q.enqueue(task("t1", "t", 2, 0)).unwrap();
         let _ = q.lease_next("w", &caps(&[]), 0).unwrap();
         let reclaimed = q.reclaim_expired(11);

@@ -141,7 +141,10 @@ pub fn preflight_character(
         findings.push(finding(
             Severity::Warning,
             "CHAR_BONE_DEPTH",
-            format!("bone depth {} exceeds {}", summary.max_bone_depth, budgets.max_depth),
+            format!(
+                "bone depth {} exceeds {}",
+                summary.max_bone_depth, budgets.max_depth
+            ),
             "flatten helper chains",
         ));
     }
@@ -161,7 +164,10 @@ pub fn preflight_character(
         findings.push(finding(
             Severity::Error,
             "CHAR_UNWEIGHTED_VERTICES",
-            format!("{} vertices have no bone weights", summary.unweighted_vertices),
+            format!(
+                "{} vertices have no bone weights",
+                summary.unweighted_vertices
+            ),
             "seed weights from auto-rig or paint them",
         ));
     }
@@ -276,7 +282,10 @@ pub fn preflight_character(
         ));
     }
 
-    let errors = findings.iter().filter(|f| f.severity == Severity::Error).count();
+    let errors = findings
+        .iter()
+        .filter(|f| f.severity == Severity::Error)
+        .count();
     let warnings = findings
         .iter()
         .filter(|f| f.severity == Severity::Warning)

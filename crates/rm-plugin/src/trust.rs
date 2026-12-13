@@ -63,10 +63,7 @@ pub fn package_digest(files: &[FileDigest]) -> String {
 /// Returns one problem string per mismatch/missing/extra —
 /// extra files are reported because a package that grew
 /// files after signing is not the signed package.
-pub fn verify_files(
-    declared: &[FileDigest],
-    actual: &[(String, Vec<u8>)],
-) -> Vec<String> {
+pub fn verify_files(declared: &[FileDigest], actual: &[(String, Vec<u8>)]) -> Vec<String> {
     let mut problems = Vec::new();
     for want in declared {
         match actual.iter().find(|(path, _)| path == &want.path) {

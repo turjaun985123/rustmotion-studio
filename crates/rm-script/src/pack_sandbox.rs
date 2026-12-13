@@ -249,17 +249,10 @@ impl BudgetTracker {
     pub fn usage(&self) -> &BudgetUsage {
         &self.usage
     }
-    fn charge(
-        used: &mut u64,
-        amount: u64,
-        max: u64,
-        what: &str,
-    ) -> Result<(), String> {
+    fn charge(used: &mut u64, amount: u64, max: u64, what: &str) -> Result<(), String> {
         let next = used.saturating_add(amount);
         if next > max {
-            return Err(format!(
-                "budget exceeded: {what} {next} > {max}"
-            ));
+            return Err(format!("budget exceeded: {what} {next} > {max}"));
         }
         *used = next;
         Ok(())
@@ -310,8 +303,7 @@ impl BudgetTracker {
             ));
         }
         self.depth += 1;
-        self.usage.peak_call_depth =
-            self.usage.peak_call_depth.max(self.depth);
+        self.usage.peak_call_depth = self.usage.peak_call_depth.max(self.depth);
         Ok(())
     }
     pub fn exit_call(&mut self) {
@@ -328,7 +320,10 @@ impl BudgetTracker {
         };
         vec![
             ("steps", frac(self.usage.steps, self.budget.max_steps)),
-            ("heap_bytes", frac(self.usage.heap_bytes, self.budget.max_heap_bytes)),
+            (
+                "heap_bytes",
+                frac(self.usage.heap_bytes, self.budget.max_heap_bytes),
+            ),
             ("edits", frac(self.usage.edits, self.budget.max_edits)),
             ("logs", frac(self.usage.logs, self.budget.max_logs)),
         ]
@@ -415,12 +410,8 @@ impl VersionReq {
             VersionReq::Any => true,
             VersionReq::Exact(want) => v == *want,
             VersionReq::AtLeast(min) => v >= *min,
-            VersionReq::Tilde(base) => {
-                v >= *base && v.major == base.major && v.minor == base.minor
-            }
-            VersionReq::Caret(base) => {
-                v >= *base && base.is_compatible_upgrade(v)
-            }
+            VersionReq::Tilde(base) => v >= *base && v.major == base.major && v.minor == base.minor,
+            VersionReq::Caret(base) => v >= *base && base.is_compatible_upgrade(v),
         }
     }
     pub fn display(&self) -> String {
@@ -467,13 +458,8 @@ impl LockModel {
                 problems.push(format!("duplicate locked package '{}'", e.name));
             }
             seen.push(&e.name);
-            if e.checksum.len() < 16
-                || !e.checksum.chars().all(|c| c.is_ascii_hexdigit())
-            {
-                problems.push(format!(
-                    "package '{}' has a malformed checksum",
-                    e.name
-                ));
+            if e.checksum.len() < 16 || !e.checksum.chars().all(|c| c.is_ascii_hexdigit()) {
+                problems.push(format!("package '{}' has a malformed checksum", e.name));
             }
             for cap in &e.capabilities {
                 match Capability::from_name(cap) {
@@ -703,8 +689,14 @@ pub fn script_runs_on(script: SemVer, runtime: SemVer) -> Compatibility {
 pub fn edition_features(edition: u32) -> Option<Vec<&'static str>> {
     match edition {
         1 => Some(vec![
-            "let", "fn", "records", "lists", "duration", "angle",
-            "optional-chain", "capabilities-header",
+            "let",
+            "fn",
+            "records",
+            "lists",
+            "duration",
+            "angle",
+            "optional-chain",
+            "capabilities-header",
         ]),
         _ => None,
     }
@@ -732,9 +724,7 @@ mod tests {
         assert!(grants.allows(Capability::WriteScene));
         assert!(!grants.allows(Capability::ExportFile));
         assert!(grants.require(Capability::ExportFile).is_err());
-        let narrowed = grants.intersect(
-            &GrantSet::new(&[Capability::QueryScene]).unwrap(),
-        );
+        let narrowed = grants.intersect(&GrantSet::new(&[Capability::QueryScene]).unwrap());
         assert_eq!(narrowed.names(), vec!["query.scene"]);
         assert_eq!(
             grants.missing(&[Capability::WriteScene, Capability::ExportRender]),
@@ -820,7 +810,11 @@ mod tests {
             ],
         };
         let diff = diff_locks(&old, &new);
-        assert!(diff.contains(&LockChange::Upgraded("easing".into(), v(1, 0, 0), v(1, 1, 0))));
+        assert!(diff.contains(&LockChange::Upgraded(
+            "easing".into(),
+            v(1, 0, 0),
+            v(1, 1, 0)
+        )));
         assert!(diff.contains(&LockChange::ChecksumChanged("noise".into())));
         assert!(diff.contains(&LockChange::Removed("gone".into(), v(0, 1, 0))));
         assert!(diff.contains(&LockChange::Added("fresh".into(), v(0, 1, 0))));
@@ -878,9 +872,18 @@ mod tests {
         assert_eq!(dep.status_at(v(1, 5, 0)), "deprecated");
         assert_eq!(dep.status_at(v(2, 0, 0)), "removed");
         assert!(dep.warning().contains("use 'ease'"));
-        assert_eq!(script_runs_on(v(1, 0, 0), v(1, 5, 0)), Compatibility::Compatible);
-        assert_eq!(script_runs_on(v(1, 5, 0), v(1, 0, 0)), Compatibility::Breaking);
-        assert_eq!(script_runs_on(v(1, 0, 0), v(2, 0, 0)), Compatibility::Breaking);
+        assert_eq!(
+            script_runs_on(v(1, 0, 0), v(1, 5, 0)),
+            Compatibility::Compatible
+        );
+        assert_eq!(
+            script_runs_on(v(1, 5, 0), v(1, 0, 0)),
+            Compatibility::Breaking
+        );
+        assert_eq!(
+            script_runs_on(v(1, 0, 0), v(2, 0, 0)),
+            Compatibility::Breaking
+        );
         assert!(edition_features(1).is_some());
         assert!(edition_features(99).is_none());
     }

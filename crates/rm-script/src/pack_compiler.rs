@@ -42,12 +42,8 @@ impl Expr {
             Expr::Num(_) | Expr::Bool(_) | Expr::Var(_) => 1,
             Expr::Unary(_, e) => 1 + e.node_count(),
             Expr::Binary(_, a, b) => 1 + a.node_count() + b.node_count(),
-            Expr::Call(_, args) => {
-                1 + args.iter().map(|a| a.node_count()).sum::<usize>()
-            }
-            Expr::If(c, t, e) => {
-                1 + c.node_count() + t.node_count() + e.node_count()
-            }
+            Expr::Call(_, args) => 1 + args.iter().map(|a| a.node_count()).sum::<usize>(),
+            Expr::If(c, t, e) => 1 + c.node_count() + t.node_count() + e.node_count(),
         }
     }
     /// Side-effect free? Calls are assumed effectful (host
@@ -57,9 +53,7 @@ impl Expr {
             Expr::Num(_) | Expr::Bool(_) | Expr::Var(_) => true,
             Expr::Unary(_, e) => e.is_pure(),
             Expr::Binary(_, a, b) => a.is_pure() && b.is_pure(),
-            Expr::Call(name, args) => {
-                is_pure_builtin(name) && args.iter().all(|a| a.is_pure())
-            }
+            Expr::Call(name, args) => is_pure_builtin(name) && args.iter().all(|a| a.is_pure()),
             Expr::If(c, t, e) => c.is_pure() && t.is_pure() && e.is_pure(),
         }
     }
@@ -97,9 +91,23 @@ impl Expr {
 pub fn is_pure_builtin(name: &str) -> bool {
     matches!(
         name,
-        "abs" | "min" | "max" | "clamp" | "floor" | "ceil" | "round"
-            | "sqrt" | "sin" | "cos" | "length" | "len" | "keys"
-            | "random" | "type_of" | "str" | "number"
+        "abs"
+            | "min"
+            | "max"
+            | "clamp"
+            | "floor"
+            | "ceil"
+            | "round"
+            | "sqrt"
+            | "sin"
+            | "cos"
+            | "length"
+            | "len"
+            | "keys"
+            | "random"
+            | "type_of"
+            | "str"
+            | "number"
     )
 }
 
@@ -282,9 +290,7 @@ pub fn optimize(expr: &Expr, stats: &mut OptStats) -> Expr {
                     stats.folded += 1;
                     Expr::Bool(!b)
                 }
-                ("-", Expr::Unary(inner_op, inner_e))
-                    if inner_op == "-" =>
-                {
+                ("-", Expr::Unary(inner_op, inner_e)) if inner_op == "-" => {
                     stats.simplified += 1;
                     (**inner_e).clone()
                 }
@@ -335,9 +341,7 @@ pub fn optimize(expr: &Expr, stats: &mut OptStats) -> Expr {
             }
             // algebraic identities (pure sides only for *0 / *1)
             match (op.as_str(), &a, &b) {
-                ("+", e, Expr::Num(n)) | ("+", Expr::Num(n), e)
-                    if *n == 0.0 =>
-                {
+                ("+", e, Expr::Num(n)) | ("+", Expr::Num(n), e) if *n == 0.0 => {
                     stats.simplified += 1;
                     return e.clone();
                 }
@@ -345,15 +349,11 @@ pub fn optimize(expr: &Expr, stats: &mut OptStats) -> Expr {
                     stats.simplified += 1;
                     return e.clone();
                 }
-                ("*", e, Expr::Num(n)) | ("*", Expr::Num(n), e)
-                    if *n == 1.0 =>
-                {
+                ("*", e, Expr::Num(n)) | ("*", Expr::Num(n), e) if *n == 1.0 => {
                     stats.simplified += 1;
                     return e.clone();
                 }
-                ("*", e, Expr::Num(n)) | ("*", Expr::Num(n), e)
-                    if *n == 0.0 && e.is_pure() =>
-                {
+                ("*", e, Expr::Num(n)) | ("*", Expr::Num(n), e) if *n == 0.0 && e.is_pure() => {
                     stats.simplified += 1;
                     return Expr::Num(0.0);
                 }
@@ -366,13 +366,9 @@ pub fn optimize(expr: &Expr, stats: &mut OptStats) -> Expr {
             Expr::Binary(op.clone(), Box::new(a), Box::new(b))
         }
         Expr::Call(name, args) => {
-            let args: Vec<Expr> =
-                args.iter().map(|a| optimize(a, stats)).collect();
+            let args: Vec<Expr> = args.iter().map(|a| optimize(a, stats)).collect();
             let candidate = Expr::Call(name.clone(), args);
-            if is_pure_builtin(name)
-                && candidate.is_pure()
-                && args_all_literal(&candidate)
-            {
+            if is_pure_builtin(name) && candidate.is_pure() && args_all_literal(&candidate) {
                 if let Ok(Val::Num(n)) = eval(&candidate, &BTreeMap::new()) {
                     if n.is_finite() {
                         stats.folded += 1;
@@ -405,9 +401,9 @@ pub fn optimize(expr: &Expr, stats: &mut OptStats) -> Expr {
 
 fn args_all_literal(expr: &Expr) -> bool {
     match expr {
-        Expr::Call(_, args) => {
-            args.iter().all(|a| matches!(a, Expr::Num(_) | Expr::Bool(_)))
-        }
+        Expr::Call(_, args) => args
+            .iter()
+            .all(|a| matches!(a, Expr::Num(_) | Expr::Bool(_))),
         _ => false,
     }
 }
@@ -444,11 +440,7 @@ pub fn check_equivalence(
         match (&a, &b) {
             (Ok(x), Ok(y)) if x == y => {}
             (Err(_), Err(_)) => {}
-            _ => {
-                return Err(format!(
-                    "sample {i}: original {a:?} != optimized {b:?}"
-                ))
-            }
+            _ => return Err(format!("sample {i}: original {a:?} != optimized {b:?}")),
         }
     }
     Ok(())
@@ -463,10 +455,7 @@ pub struct Binding {
     pub value: Expr,
 }
 
-pub fn eliminate_dead_bindings(
-    bindings: &[Binding],
-    result: &Expr,
-) -> Vec<Binding> {
+pub fn eliminate_dead_bindings(bindings: &[Binding], result: &Expr) -> Vec<Binding> {
     let mut live: Vec<String> = result.free_vars();
     let mut kept_reversed: Vec<Binding> = Vec::new();
     for binding in bindings.iter().rev() {
@@ -600,9 +589,7 @@ impl CostModel {
             .iter()
             .map(|(class, n)| (*class, *n, class.cost_units() * n))
             .collect();
-        rows.sort_by(|a, b| {
-            b.2.cmp(&a.2).then_with(|| a.0.name().cmp(b.0.name()))
-        });
+        rows.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.name().cmp(b.0.name())));
         rows
     }
     /// Would this profile fit a per-frame script budget?
@@ -618,13 +605,9 @@ pub fn estimate_cost(expr: &Expr) -> u64 {
     match expr {
         Expr::Num(_) | Expr::Bool(_) => OpClass::Load.cost_units(),
         Expr::Var(_) => OpClass::Load.cost_units(),
-        Expr::Unary(_, e) => {
-            OpClass::Arithmetic.cost_units() + estimate_cost(e)
-        }
+        Expr::Unary(_, e) => OpClass::Arithmetic.cost_units() + estimate_cost(e),
         Expr::Binary(_, a, b) => {
-            OpClass::Arithmetic.cost_units()
-                + estimate_cost(a)
-                + estimate_cost(b)
+            OpClass::Arithmetic.cost_units() + estimate_cost(a) + estimate_cost(b)
         }
         Expr::Call(name, args) => {
             let base = if is_pure_builtin(name) {
@@ -635,9 +618,7 @@ pub fn estimate_cost(expr: &Expr) -> u64 {
             base + args.iter().map(estimate_cost).sum::<u64>()
         }
         Expr::If(c, t, e) => {
-            OpClass::Jump.cost_units()
-                + estimate_cost(c)
-                + estimate_cost(t).max(estimate_cost(e))
+            OpClass::Jump.cost_units() + estimate_cost(c) + estimate_cost(t).max(estimate_cost(e))
         }
     }
 }

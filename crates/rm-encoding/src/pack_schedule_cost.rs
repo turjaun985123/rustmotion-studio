@@ -203,7 +203,11 @@ pub fn estimate_cost(
     stored_gb_months: f64,
     egress_gb: f64,
 ) -> CostEstimate {
-    let hour_rate = rates.per_worker_hour.get(worker_class).copied().unwrap_or(0);
+    let hour_rate = rates
+        .per_worker_hour
+        .get(worker_class)
+        .copied()
+        .unwrap_or(0);
     CostEstimate {
         compute: (hour_rate as f64 * worker_hours.max(0.0)).round() as MinorUnits,
         storage: (rates.per_gb_stored_month as f64 * stored_gb_months.max(0.0)).round()
@@ -490,9 +494,15 @@ mod tests {
             worker("gpu-2", true, 3.0, false),
         ];
         assert_eq!(pick_worker(&workers, &job).unwrap().id, "gpu-2");
-        let gpu_job = EncodeJob { requires_gpu: true, ..job.clone() };
+        let gpu_job = EncodeJob {
+            requires_gpu: true,
+            ..job.clone()
+        };
         assert!(!mismatch_reasons(&workers[0], &gpu_job).is_empty());
-        let av1_job = EncodeJob { codec: "av1".into(), ..job.clone() };
+        let av1_job = EncodeJob {
+            codec: "av1".into(),
+            ..job.clone()
+        };
         assert!(pick_worker(&workers, &av1_job).is_none());
         assert_eq!(estimated_seconds(&job, &workers[2], 30.0), 20.0);
         assert!(estimated_seconds(&job, &workers[2], 0.0).is_infinite());

@@ -172,10 +172,7 @@ impl JobState {
         }
     }
     pub fn is_terminal(self) -> bool {
-        matches!(
-            self,
-            Self::Succeeded | Self::Cancelled | Self::DeadLettered
-        )
+        matches!(self, Self::Succeeded | Self::Cancelled | Self::DeadLettered)
     }
     pub fn can_transition_to(self, to: JobState) -> bool {
         use JobState::*;
@@ -213,7 +210,11 @@ fn check_id(kind: &str, id: &str) -> JobResult<()> {
     Ok(())
 }
 fn check_digest(d: &str) -> JobResult<()> {
-    if d.len() != 64 || !d.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()) {
+    if d.len() != 64
+        || !d
+            .chars()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+    {
         return Err(invalid(format!(
             "digest must be 64 lowercase hex chars, got '{d}'"
         )));
@@ -644,8 +645,9 @@ impl PipelineMetrics {
     }
     /// Units completed per 1000 submitted units.
     pub fn completion_permille(&self) -> Option<u32> {
-        (self.total_units > 0)
-            .then(|| ((self.completed_units.min(self.total_units) * 1000) / self.total_units) as u32)
+        (self.total_units > 0).then(|| {
+            ((self.completed_units.min(self.total_units) * 1000) / self.total_units) as u32
+        })
     }
     pub fn retry_rate_permille(&self, job_count: u64) -> Option<u32> {
         (job_count > 0).then(|| ((self.retried_jobs * 1000) / job_count) as u32)

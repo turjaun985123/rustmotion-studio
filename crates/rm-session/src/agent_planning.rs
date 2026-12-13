@@ -270,11 +270,7 @@ impl TaskPlan {
                     remaining.iter().map(|t| t.id.clone()).collect(),
                 ));
             }
-            ready.sort_by(|a, b| {
-                b.priority
-                    .cmp(&a.priority)
-                    .then_with(|| a.id.cmp(&b.id))
-            });
+            ready.sort_by(|a, b| b.priority.cmp(&a.priority).then_with(|| a.id.cmp(&b.id)));
             let next = ready[0].id.clone();
             done.push(next.clone());
             remaining.retain(|t| t.id != next);
@@ -299,7 +295,12 @@ impl TaskPlan {
                 .unwrap_or(0);
             depth.push((id.clone(), d));
         }
-        let waves_count = depth.iter().map(|(_, d)| *d).max().map(|m| m + 1).unwrap_or(0);
+        let waves_count = depth
+            .iter()
+            .map(|(_, d)| *d)
+            .max()
+            .map(|m| m + 1)
+            .unwrap_or(0);
         let mut waves: Vec<Vec<String>> = vec![Vec::new(); waves_count];
         for (id, d) in depth {
             waves[d].push(id);
@@ -320,9 +321,7 @@ impl TaskPlan {
             let mut minutes = task.estimated_minutes as u64;
             let mut path = vec![id.clone()];
             for dep in &task.depends_on {
-                if let Some((_, dep_minutes, dep_path)) =
-                    best.iter().find(|(n, _, _)| n == dep)
-                {
+                if let Some((_, dep_minutes, dep_path)) = best.iter().find(|(n, _, _)| n == dep) {
                     let candidate = dep_minutes + task.estimated_minutes as u64;
                     if candidate > minutes {
                         minutes = candidate;
@@ -467,8 +466,12 @@ pub fn decompose_film(goal: &str, scene_names: &[&str], with_audio: bool) -> Tas
         }
     };
     let mut tasks = vec![
-        PlanTask::new("research", "Research references and constraints", TaskKind::Research)
-            .estimate(15, 1),
+        PlanTask::new(
+            "research",
+            "Research references and constraints",
+            TaskKind::Research,
+        )
+        .estimate(15, 1),
         PlanTask::new("script", "Write RMScript / shot list", TaskKind::Script)
             .after(&["research"])
             .estimate(20, 1),
@@ -600,7 +603,10 @@ mod tests {
             Err(PlanError::CycleDetected(path)) => assert!(path.len() >= 3),
             other => panic!("expected cycle, got {other:?}"),
         }
-        assert_eq!(TaskPlan::new("g", vec![]).validate(), Err(PlanError::EmptyPlan));
+        assert_eq!(
+            TaskPlan::new("g", vec![]).validate(),
+            Err(PlanError::EmptyPlan)
+        );
     }
 
     #[test]
@@ -628,6 +634,9 @@ mod tests {
     #[test]
     fn order_is_deterministic() {
         let plan = sample();
-        assert_eq!(plan.execution_order().unwrap(), plan.execution_order().unwrap());
+        assert_eq!(
+            plan.execution_order().unwrap(),
+            plan.execution_order().unwrap()
+        );
     }
 }

@@ -317,9 +317,8 @@ pub fn select_context(items: &[ContextItem], budget_tokens: u64) -> ContextSelec
         .filter(|i| i.kind != ContextKind::Pinned)
         .collect();
     rest.sort_by(|a, b| {
-        let density = |item: &ContextItem| -> f64 {
-            item.priority as f64 / (item.tokens.max(1) as f64)
-        };
+        let density =
+            |item: &ContextItem| -> f64 { item.priority as f64 / (item.tokens.max(1) as f64) };
         density(b)
             .partial_cmp(&density(a))
             .unwrap_or(std::cmp::Ordering::Equal)

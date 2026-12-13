@@ -210,12 +210,7 @@ pub fn active_parameter(source_before_cursor: &str) -> Option<usize> {
 }
 
 /// Hover markdown for a builtin/user symbol.
-pub fn hover_markdown(
-    name: &str,
-    signature: &str,
-    doc: &str,
-    capability: Option<&str>,
-) -> String {
+pub fn hover_markdown(name: &str, signature: &str, doc: &str, capability: Option<&str>) -> String {
     let mut out = format!("```rmscript\n{signature}\n```\n\n{doc}");
     if let Some(cap) = capability {
         out.push_str(&format!("\n\nRequires capability: `{cap}`"));
@@ -326,9 +321,7 @@ pub fn identifier_occurrences(source: &str, name: &str) -> Vec<(usize, usize)> {
         if c.is_alphabetic() || c == '_' {
             let start = byte;
             let mut end = byte;
-            while idx < chars.len()
-                && (chars[idx].1.is_alphanumeric() || chars[idx].1 == '_')
-            {
+            while idx < chars.len() && (chars[idx].1.is_alphanumeric() || chars[idx].1 == '_') {
                 end = chars[idx].0 + chars[idx].1.len_utf8();
                 idx += 1;
             }
@@ -354,7 +347,11 @@ pub fn plan_rename(
     keywords: &[&str],
 ) -> Result<Vec<(usize, usize, String)>, String> {
     if new.is_empty()
-        || !new.chars().next().map(|c| c.is_alphabetic() || c == '_').unwrap_or(false)
+        || !new
+            .chars()
+            .next()
+            .map(|c| c.is_alphabetic() || c == '_')
+            .unwrap_or(false)
         || !new.chars().all(|c| c.is_alphanumeric() || c == '_')
     {
         return Err(format!("'{new}' is not a valid identifier"));
@@ -424,9 +421,7 @@ pub fn semantic_tokens_line(
         if c.is_ascii_digit() {
             let start = byte;
             let mut end = byte;
-            while idx < chars.len()
-                && (chars[idx].1.is_ascii_digit() || chars[idx].1 == '.')
-            {
+            while idx < chars.len() && (chars[idx].1.is_ascii_digit() || chars[idx].1 == '.') {
                 end = chars[idx].0 + 1;
                 idx += 1;
             }
@@ -436,9 +431,7 @@ pub fn semantic_tokens_line(
         if c.is_alphabetic() || c == '_' {
             let start = byte;
             let mut end = byte;
-            while idx < chars.len()
-                && (chars[idx].1.is_alphanumeric() || chars[idx].1 == '_')
-            {
+            while idx < chars.len() && (chars[idx].1.is_alphanumeric() || chars[idx].1 == '_') {
                 end = chars[idx].0 + chars[idx].1.len_utf8();
                 idx += 1;
             }
@@ -675,10 +668,19 @@ mod tests {
             let pos = byte_to_position(source, offset);
             let back = position_to_byte(source, pos);
             // round-trip lands on a char boundary at/after offset
-            assert!(source.is_char_boundary(back), "{offset} -> {pos:?} -> {back}");
+            assert!(
+                source.is_char_boundary(back),
+                "{offset} -> {pos:?} -> {back}"
+            );
         }
         let pos = byte_to_position(source, source.find("let x").unwrap());
-        assert_eq!(pos, Position { line: 1, character: 0 });
+        assert_eq!(
+            pos,
+            Position {
+                line: 1,
+                character: 0
+            }
+        );
         // past-end clamps to line end
         let clamped = position_to_byte(
             source,
@@ -709,7 +711,12 @@ mod tests {
             documentation: String::new(),
             insert_text: label.into(),
         };
-        let items = vec![item("add_scene"), item("add_node"), item("advance"), item("log")];
+        let items = vec![
+            item("add_scene"),
+            item("add_node"),
+            item("advance"),
+            item("log"),
+        ];
         let ranked = rank_completions(&items, "add", 10);
         let labels: Vec<&str> = ranked.iter().map(|i| i.label.as_str()).collect();
         assert_eq!(labels, vec!["add_node", "add_scene"]);
@@ -726,7 +733,12 @@ mod tests {
         assert_eq!(active_parameter("clamp(x, 0,"), Some(2));
         assert_eq!(active_parameter("clamp(\"a,b\", 0"), Some(1));
         assert_eq!(active_parameter("let x = 1;"), None);
-        let hover = hover_markdown("add_scene", "add_scene(spec)", "Add a scene.", Some("write"));
+        let hover = hover_markdown(
+            "add_scene",
+            "add_scene(spec)",
+            "Add a scene.",
+            Some("write"),
+        );
         assert!(hover.contains("Requires capability: `write`"));
     }
 
@@ -771,9 +783,7 @@ mod tests {
     fn lint_rules_fire_with_codes() {
         let source = "let x = 1;   \n\tlet y = 2;\n// TODO fix\nold_ease(1);";
         let mut config = LintConfig::default();
-        config
-            .deprecated
-            .insert("old_ease".into(), "ease".into());
+        config.deprecated.insert("old_ease".into(), "ease".into());
         let findings = lint_lines(source, &config);
         let codes: Vec<&str> = findings.iter().map(|f| f.code).collect();
         assert!(codes.contains(&"RMS-L01"));

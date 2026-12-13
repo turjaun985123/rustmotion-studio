@@ -107,7 +107,10 @@ impl ImportExportDescriptor {
     pub fn validate(&self) -> Vec<String> {
         let mut problems = Vec::new();
         if self.schema_version != IO_SCHEMA_VERSION {
-            problems.push(format!("schema_version {} unsupported", self.schema_version));
+            problems.push(format!(
+                "schema_version {} unsupported",
+                self.schema_version
+            ));
         }
         if !is_snake_case(&self.workstream) {
             problems.push(format!("workstream {:?} is not a slug", self.workstream));
@@ -135,9 +138,7 @@ impl ImportExportDescriptor {
                             row.format
                         ));
                     }
-                    if row.direction == Direction::Both
-                        && row.round_trip != RoundTrip::Identity
-                    {
+                    if row.direction == Direction::Both && row.round_trip != RoundTrip::Identity {
                         problems.push(format!(
                             "lossless both-direction format {} must round-trip identically",
                             row.format
@@ -171,7 +172,9 @@ impl ImportExportDescriptor {
 
     /// Worst fidelity across rows, for honest summary badges.
     pub fn has_lossy_row(&self) -> bool {
-        self.formats.iter().any(|r| r.fidelity != Fidelity::Lossless)
+        self.formats
+            .iter()
+            .any(|r| r.fidelity != Fidelity::Lossless)
     }
 }
 
@@ -230,7 +233,10 @@ impl CliSurfaceDescriptor {
     pub fn validate(&self) -> Vec<String> {
         let mut problems = Vec::new();
         if self.schema_version != IO_SCHEMA_VERSION {
-            problems.push(format!("schema_version {} unsupported", self.schema_version));
+            problems.push(format!(
+                "schema_version {} unsupported",
+                self.schema_version
+            ));
         }
         if !is_snake_case(&self.workstream) {
             problems.push(format!("workstream {:?} is not a slug", self.workstream));
@@ -365,14 +371,16 @@ pub struct WebSurfaceDescriptor {
     pub proof_claim: String,
 }
 
-pub const HONEST_WEB_PROOF: &str =
-    "model-only: tier declared, browser proof pending Phase B";
+pub const HONEST_WEB_PROOF: &str = "model-only: tier declared, browser proof pending Phase B";
 
 impl WebSurfaceDescriptor {
     pub fn validate(&self) -> Vec<String> {
         let mut problems = Vec::new();
         if self.schema_version != IO_SCHEMA_VERSION {
-            problems.push(format!("schema_version {} unsupported", self.schema_version));
+            problems.push(format!(
+                "schema_version {} unsupported",
+                self.schema_version
+            ));
         }
         if !is_snake_case(&self.workstream) {
             problems.push(format!("workstream {:?} is not a slug", self.workstream));
@@ -391,9 +399,7 @@ impl WebSurfaceDescriptor {
         }
         let claim = self.proof_claim.to_lowercase();
         if claim.contains("webgpu") && (claim.contains("proven") || claim.contains("verified")) {
-            problems.push(
-                "WebGPU pixel proof does not exist yet; do not claim it verified".into(),
-            );
+            problems.push("WebGPU pixel proof does not exist yet; do not claim it verified".into());
         }
         if self.proof_claim.trim().is_empty() {
             problems.push("proof_claim must state the honest proof state".into());

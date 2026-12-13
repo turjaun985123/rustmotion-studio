@@ -221,7 +221,12 @@ pub fn manifest_fingerprint(manifest: &ProofManifest) -> String {
 pub fn judge_claim_wording(manifest: &ProofManifest) -> Vec<String> {
     let text = manifest.claim_text.to_lowercase();
     let quantitative = [
-        "fastest", "fps", "x faster", "times faster", "realtime", "real-time",
+        "fastest",
+        "fps",
+        "x faster",
+        "times faster",
+        "realtime",
+        "real-time",
     ]
     .iter()
     .any(|needle| text.contains(needle));
@@ -244,7 +249,9 @@ pub fn judge_evidence_age(max_age_days: u32, ages_days: &[u32]) -> Vec<String> {
         .enumerate()
         .filter(|(_, age)| **age > max_age_days)
         .map(|(index, age)| {
-            format!("evidence[{index}] is {age} days old, over the {max_age_days}-day freshness bound")
+            format!(
+                "evidence[{index}] is {age} days old, over the {max_age_days}-day freshness bound"
+            )
         })
         .collect()
 }
@@ -285,7 +292,9 @@ mod tests {
     #[test]
     fn missing_required_evidence_is_named() {
         let mut manifest = wave_manifest();
-        manifest.entries.retain(|e| e.kind != EvidenceKind::StillImage);
+        manifest
+            .entries
+            .retain(|e| e.kind != EvidenceKind::StillImage);
         let problems = judge_manifest(&manifest);
         assert!(
             problems.iter().any(|p| p.contains("StillImage")),

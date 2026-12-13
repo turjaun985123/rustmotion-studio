@@ -178,10 +178,7 @@ impl RenderGraphPlan {
                 if writer.name == reader.name {
                     continue;
                 }
-                let shared = writer
-                    .writes
-                    .iter()
-                    .any(|w| reader.reads.contains(w));
+                let shared = writer.writes.iter().any(|w| reader.reads.contains(w));
                 if shared {
                     edge_pairs.push((writer.name.as_str(), reader.name.as_str()));
                 }
@@ -239,10 +236,7 @@ impl RenderGraphPlan {
         }
         for resource in &self.resources {
             if resource.imported {
-                lifetimes.insert(
-                    resource.name.clone(),
-                    (0, order.len().saturating_sub(1)),
-                );
+                lifetimes.insert(resource.name.clone(), (0, order.len().saturating_sub(1)));
             }
         }
         lifetimes

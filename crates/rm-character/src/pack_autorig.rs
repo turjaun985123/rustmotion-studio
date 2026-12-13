@@ -35,7 +35,10 @@ impl MeshBounds {
         ]
     }
     pub fn is_valid(&self) -> bool {
-        self.min.iter().chain(self.max.iter()).all(|c| c.is_finite())
+        self.min
+            .iter()
+            .chain(self.max.iter())
+            .all(|c| c.is_finite())
             && self.size().iter().all(|s| *s > 0.0)
     }
 }
@@ -131,7 +134,8 @@ pub fn fit_humanoid(bounds: &MeshBounds, landmarks: &Landmarks) -> AutoRigReport
     }
     if size[2] / height > 0.45 {
         guidance.push(
-            "mesh is deep relative to height; check the character faces +Z and is not lying down".into(),
+            "mesh is deep relative to height; check the character faces +Z and is not lying down"
+                .into(),
         );
     }
 
@@ -156,7 +160,11 @@ pub fn fit_humanoid(bounds: &MeshBounds, landmarks: &Landmarks) -> AutoRigReport
         None => push(
             "head",
             [cx, y("chin"), cz],
-            if landmarks.head_top.is_some() { 0.9 } else { 0.7 },
+            if landmarks.head_top.is_some() {
+                0.9
+            } else {
+                0.7
+            },
             JointSource::Proportion,
         ),
     }
@@ -198,7 +206,11 @@ pub fn fit_humanoid(bounds: &MeshBounds, landmarks: &Landmarks) -> AutoRigReport
             },
         );
         let wrist = wrist_lm.unwrap_or(if t_pose {
-            [bounds.centre()[0] + sign * size[0] / 2.0 * 0.92, y("wrist_tpose"), cz]
+            [
+                bounds.centre()[0] + sign * size[0] / 2.0 * 0.92,
+                y("wrist_tpose"),
+                cz,
+            ]
         } else {
             [cx + sign * shoulder_half * 1.6, y("hip"), cz]
         });

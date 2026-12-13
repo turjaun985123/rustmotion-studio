@@ -148,7 +148,11 @@ pub fn subtitle_qa(cues: &[QaCue], options: &SubtitleQaOptions) -> SubtitleQaRep
         if cue.duration_ms() > 0 && cue.duration_ms() < options.audience.min_cue_ms() {
             push(
                 "cue.too_short",
-                format!("{} ms < {} ms minimum", cue.duration_ms(), options.audience.min_cue_ms()),
+                format!(
+                    "{} ms < {} ms minimum",
+                    cue.duration_ms(),
+                    options.audience.min_cue_ms()
+                ),
             );
         }
         let cps = chars_per_second(cue);
@@ -188,7 +192,11 @@ pub fn subtitle_qa(cues: &[QaCue], options: &SubtitleQaOptions) -> SubtitleQaRep
             } else if cue.start_ms - prev.end_ms < options.min_gap_ms {
                 push(
                     "cue.gap_too_small",
-                    format!("gap {} ms < {} ms", cue.start_ms - prev.end_ms, options.min_gap_ms),
+                    format!(
+                        "gap {} ms < {} ms",
+                        cue.start_ms - prev.end_ms,
+                        options.min_gap_ms
+                    ),
                 );
             }
         }
@@ -212,15 +220,17 @@ pub struct SafeArea {
 }
 
 pub fn title_safe_area() -> SafeArea {
-    SafeArea { x: 0.05, y: 0.05, width: 0.90, height: 0.90 }
+    SafeArea {
+        x: 0.05,
+        y: 0.05,
+        width: 0.90,
+        height: 0.90,
+    }
 }
 
 impl SafeArea {
     pub fn contains(&self, x: f64, y: f64, w: f64, h: f64) -> bool {
-        x >= self.x
-            && y >= self.y
-            && x + w <= self.x + self.width
-            && y + h <= self.y + self.height
+        x >= self.x && y >= self.y && x + w <= self.x + self.width && y + h <= self.y + self.height
     }
     /// Clamp a box into the safe area, preserving size when possible.
     pub fn clamp_box(&self, x: f64, y: f64, w: f64, h: f64) -> (f64, f64) {
@@ -403,7 +413,11 @@ mod tests {
         assert_eq!(report.cue_count, 2);
 
         let bad = vec![
-            cue(0, 500, "This line is far too fast to read comfortably at all"),
+            cue(
+                0,
+                500,
+                "This line is far too fast to read comfortably at all",
+            ),
             cue(400, 900, ""),
             cue(950, 3000, "one\ntwo\nthree"),
         ];
@@ -437,19 +451,43 @@ mod tests {
         assert!((y - 0.85).abs() < 1e-9);
         assert!((contrast_ratio((255, 255, 255), (0, 0, 0)) - 21.0).abs() < 0.1);
         assert!(subtitle_contrast_ok((255, 255, 255), (0, 0, 0), true));
-        assert!(!subtitle_contrast_ok((128, 128, 128), (140, 140, 140), false));
+        assert!(!subtitle_contrast_ok(
+            (128, 128, 128),
+            (140, 140, 140),
+            false
+        ));
     }
 
     #[test]
     fn track_set_rules() {
         let ok = vec![
-            SubtitleTrackPlan { language: "bn".into(), is_default: true, is_forced: false, cue_count: 10 },
-            SubtitleTrackPlan { language: "en".into(), is_default: false, is_forced: false, cue_count: 10 },
+            SubtitleTrackPlan {
+                language: "bn".into(),
+                is_default: true,
+                is_forced: false,
+                cue_count: 10,
+            },
+            SubtitleTrackPlan {
+                language: "en".into(),
+                is_default: false,
+                is_forced: false,
+                cue_count: 10,
+            },
         ];
         assert!(validate_track_set(&ok).is_empty());
         let bad = vec![
-            SubtitleTrackPlan { language: "bn".into(), is_default: true, is_forced: true, cue_count: 0 },
-            SubtitleTrackPlan { language: "BN".into(), is_default: true, is_forced: false, cue_count: 5 },
+            SubtitleTrackPlan {
+                language: "bn".into(),
+                is_default: true,
+                is_forced: true,
+                cue_count: 0,
+            },
+            SubtitleTrackPlan {
+                language: "BN".into(),
+                is_default: true,
+                is_forced: false,
+                cue_count: 5,
+            },
         ];
         let problems = validate_track_set(&bad);
         assert_eq!(problems.len(), 4);
@@ -459,12 +497,28 @@ mod tests {
     fn karaoke_and_scripts() {
         let c = cue(1000, 3000, "hello brave world");
         let words = vec![
-            KaraokeWord { text: "hello".into(), start_ms: 1000, end_ms: 1600 },
-            KaraokeWord { text: "brave".into(), start_ms: 1600, end_ms: 2200 },
-            KaraokeWord { text: "world".into(), start_ms: 2200, end_ms: 3000 },
+            KaraokeWord {
+                text: "hello".into(),
+                start_ms: 1000,
+                end_ms: 1600,
+            },
+            KaraokeWord {
+                text: "brave".into(),
+                start_ms: 1600,
+                end_ms: 2200,
+            },
+            KaraokeWord {
+                text: "world".into(),
+                start_ms: 2200,
+                end_ms: 3000,
+            },
         ];
         assert!(validate_karaoke(&c, &words).is_empty());
-        let bad = vec![KaraokeWord { text: "x".into(), start_ms: 500, end_ms: 400 }];
+        let bad = vec![KaraokeWord {
+            text: "x".into(),
+            start_ms: 500,
+            end_ms: 400,
+        }];
         assert_eq!(validate_karaoke(&c, &bad).len(), 2);
         assert_eq!(scripts_present("Hello"), vec![ScriptKind::Latin]);
         assert_eq!(

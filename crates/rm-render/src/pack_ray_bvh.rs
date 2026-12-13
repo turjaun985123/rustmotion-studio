@@ -62,16 +62,8 @@ pub struct AabbPlan {
 impl AabbPlan {
     pub fn new(min: Vec3, max: Vec3) -> AabbPlan {
         AabbPlan {
-            min: [
-                min[0].min(max[0]),
-                min[1].min(max[1]),
-                min[2].min(max[2]),
-            ],
-            max: [
-                min[0].max(max[0]),
-                min[1].max(max[1]),
-                min[2].max(max[2]),
-            ],
+            min: [min[0].min(max[0]), min[1].min(max[1]), min[2].min(max[2])],
+            max: [min[0].max(max[0]), min[1].max(max[1]), min[2].max(max[2])],
         }
     }
     pub fn from_points(points: &[Vec3]) -> Option<AabbPlan> {
@@ -338,9 +330,7 @@ impl BvhPlan {
         fn depth(node: &BvhNode) -> usize {
             match node {
                 BvhNode::Leaf { .. } => 1,
-                BvhNode::Internal { left, right, .. } => {
-                    1 + depth(left).max(depth(right))
-                }
+                BvhNode::Internal { left, right, .. } => 1 + depth(left).max(depth(right)),
             }
         }
         self.root.as_ref().map(depth).unwrap_or(0)
@@ -349,9 +339,7 @@ impl BvhPlan {
     pub fn traversal_cost(&self) -> f32 {
         fn sum_area(node: &BvhNode) -> f32 {
             match node {
-                BvhNode::Leaf { bounds, items } => {
-                    bounds.surface_area() * items.len() as f32
-                }
+                BvhNode::Leaf { bounds, items } => bounds.surface_area() * items.len() as f32,
                 BvhNode::Internal {
                     bounds,
                     left,

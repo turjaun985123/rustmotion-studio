@@ -381,9 +381,7 @@ pub fn ease(kind: EasingKind, t: f32) -> f32 {
                 n1 * u * u + 0.984375
             }
         }
-        EasingKind::EaseInOutSine => {
-            -(std::f32::consts::PI * t).cos() / 2.0 + 0.5
-        }
+        EasingKind::EaseInOutSine => -(std::f32::consts::PI * t).cos() / 2.0 + 0.5,
     }
 }
 
@@ -471,13 +469,17 @@ mod tests {
                 name: "base".into(),
                 mode: LayerMode::Override,
                 weight: 1.0,
-                curve: PackCurve { keys: vec![CurveKey::new(0.0, 10.0)] },
+                curve: PackCurve {
+                    keys: vec![CurveKey::new(0.0, 10.0)],
+                },
             },
             CurveLayer {
                 name: "add".into(),
                 mode: LayerMode::Additive,
                 weight: 0.5,
-                curve: PackCurve { keys: vec![CurveKey::new(0.0, 4.0)] },
+                curve: PackCurve {
+                    keys: vec![CurveKey::new(0.0, 4.0)],
+                },
             },
         ];
         assert_eq!(evaluate_layers(0.0, &layers, 0.0), 12.0);

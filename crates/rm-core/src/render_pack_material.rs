@@ -69,9 +69,20 @@ impl PbrParams {
         clamp01(&mut out.sheen, "sheen");
         clamp01(&mut out.specular_factor, "specular_factor");
         for (i, c) in out.base_color.iter_mut().enumerate() {
-            let v = if c.is_finite() { c.clamp(0.0, 1.0) } else { 1.0 };
+            let v = if c.is_finite() {
+                c.clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
             if v != *c {
-                changed.push(["base_color.r", "base_color.g", "base_color.b", "base_color.a"][i]);
+                changed.push(
+                    [
+                        "base_color.r",
+                        "base_color.g",
+                        "base_color.b",
+                        "base_color.a",
+                    ][i],
+                );
                 *c = v;
             }
         }
@@ -225,9 +236,7 @@ impl TextureFormatPlan {
             TextureFormatPlan::Rgba16Float => (8, 1),
             TextureFormatPlan::Rgba32Float => (16, 1),
             TextureFormatPlan::Bc1 | TextureFormatPlan::Etc2Rgb => (8, 4),
-            TextureFormatPlan::Bc3 | TextureFormatPlan::Bc7 | TextureFormatPlan::Astc4x4 => {
-                (16, 4)
-            }
+            TextureFormatPlan::Bc3 | TextureFormatPlan::Bc7 | TextureFormatPlan::Astc4x4 => (16, 4),
             TextureFormatPlan::Depth32 => (4, 1),
         }
     }
@@ -255,12 +264,7 @@ pub fn mip_level_count(width: u32, height: u32) -> u32 {
 pub fn mip_chain(width: u32, height: u32) -> Vec<(u32, u32)> {
     let levels = mip_level_count(width, height);
     (0..levels)
-        .map(|level| {
-            (
-                (width >> level).max(1),
-                (height >> level).max(1),
-            )
-        })
+        .map(|level| ((width >> level).max(1), (height >> level).max(1)))
         .collect()
 }
 
@@ -306,12 +310,7 @@ impl SamplerPlan {
     pub fn sanitized(&self, max_anisotropy: u32) -> SamplerPlan {
         let mut out = *self;
         let cap = max_anisotropy.max(1).next_power_of_two().min(16);
-        out.anisotropy = out
-            .anisotropy
-            .max(1)
-            .min(cap)
-            .next_power_of_two()
-            .min(cap);
+        out.anisotropy = out.anisotropy.max(1).min(cap).next_power_of_two().min(cap);
         if out.anisotropy > 1 {
             out.linear = true;
             out.mip_linear = true;
@@ -339,7 +338,11 @@ pub fn variant_key(features: &BTreeSet<&str>) -> String {
     features.iter().copied().collect::<Vec<_>>().join("+")
 }
 
-pub fn variant_features(params: &PbrParams, has_base_texture: bool, skinned: bool) -> BTreeSet<&'static str> {
+pub fn variant_features(
+    params: &PbrParams,
+    has_base_texture: bool,
+    skinned: bool,
+) -> BTreeSet<&'static str> {
     let mut set = BTreeSet::new();
     if has_base_texture {
         set.insert("base_texture");
@@ -370,7 +373,8 @@ pub fn variant_features(params: &PbrParams, has_base_texture: bool, skinned: boo
 
 /// Estimate variant explosion: product of axis sizes, capped report.
 pub fn variant_count(axes: &[usize]) -> u64 {
-    axes.iter().fold(1u64, |acc, n| acc.saturating_mul(*n as u64))
+    axes.iter()
+        .fold(1u64, |acc, n| acc.saturating_mul(*n as u64))
 }
 
 #[cfg(test)]

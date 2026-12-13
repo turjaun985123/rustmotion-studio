@@ -67,9 +67,9 @@ impl SemVer {
             })?;
         }
         if !pre.is_empty()
-            && !pre
-                .split('.')
-                .all(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+            && !pre.split('.').all(|id| {
+                !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            })
         {
             return Err(PluginError::InvalidVersion(format!(
                 "'{text}' has an invalid pre-release"

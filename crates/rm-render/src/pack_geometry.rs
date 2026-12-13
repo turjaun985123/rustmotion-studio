@@ -132,11 +132,7 @@ pub fn compute_normals(mesh: &MeshPlan) -> Vec<Vec3> {
     let mut normals = vec![[0.0f32; 3]; mesh.positions.len()];
     for tri in mesh.indices.chunks_exact(3) {
         let (ia, ib, ic) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
-        let (a, b, c) = (
-            mesh.positions[ia],
-            mesh.positions[ib],
-            mesh.positions[ic],
-        );
+        let (a, b, c) = (mesh.positions[ia], mesh.positions[ib], mesh.positions[ic]);
         let face = cross(sub(b, a), sub(c, a));
         for i in [ia, ib, ic] {
             normals[i][0] += face[0];
@@ -160,11 +156,7 @@ pub fn compute_tangents(mesh: &MeshPlan, normals: &[Vec3]) -> Vec<[f32; 4]> {
     if mesh.uvs.len() == count {
         for tri in mesh.indices.chunks_exact(3) {
             let (ia, ib, ic) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
-            let (a, b, c) = (
-                mesh.positions[ia],
-                mesh.positions[ib],
-                mesh.positions[ic],
-            );
+            let (a, b, c) = (mesh.positions[ia], mesh.positions[ib], mesh.positions[ic]);
             let (ua, ub, uc) = (mesh.uvs[ia], mesh.uvs[ib], mesh.uvs[ic]);
             let e1 = sub(b, a);
             let e2 = sub(c, a);
@@ -244,11 +236,7 @@ pub fn weld_vertices(mesh: &MeshPlan, epsilon: f32) -> (MeshPlan, usize) {
         remap.push(index);
     }
     let removed = mesh.positions.len() - positions.len();
-    let indices = mesh
-        .indices
-        .iter()
-        .map(|i| remap[*i as usize])
-        .collect();
+    let indices = mesh.indices.iter().map(|i| remap[*i as usize]).collect();
     (
         MeshPlan {
             positions,

@@ -137,9 +137,7 @@ impl FogPlan {
             FogPlan::Linear { start, end } => {
                 ((distance - start) / (end - start).max(0.01)).clamp(0.0, 1.0)
             }
-            FogPlan::Exponential { density } => {
-                1.0 - (-density.max(0.0) * distance.max(0.0)).exp()
-            }
+            FogPlan::Exponential { density } => 1.0 - (-density.max(0.0) * distance.max(0.0)).exp(),
             FogPlan::ExponentialSquared { density } => {
                 let d = density.max(0.0) * distance.max(0.0);
                 1.0 - (-d * d).exp()
@@ -171,12 +169,7 @@ pub fn height_fog_factor(
 }
 
 /// Three-stop sky gradient by view direction Y.
-pub fn sky_gradient(
-    dir_y: f32,
-    horizon: [f32; 3],
-    zenith: [f32; 3],
-    ground: [f32; 3],
-) -> [f32; 3] {
+pub fn sky_gradient(dir_y: f32, horizon: [f32; 3], zenith: [f32; 3], ground: [f32; 3]) -> [f32; 3] {
     let y = dir_y.clamp(-1.0, 1.0);
     let (from, to, t) = if y >= 0.0 {
         (horizon, zenith, y.powf(0.6))
@@ -243,7 +236,11 @@ pub struct SeededRng(pub u64);
 
 impl SeededRng {
     pub fn next_u64(&mut self) -> u64 {
-        let mut x = if self.0 == 0 { 0x9e37_79b9_7f4a_7c15 } else { self.0 };
+        let mut x = if self.0 == 0 {
+            0x9e37_79b9_7f4a_7c15
+        } else {
+            self.0
+        };
         x ^= x << 13;
         x ^= x >> 7;
         x ^= x << 17;
@@ -322,11 +319,10 @@ pub fn spawn_cone(
     lifetime: (f32, f32),
     count: usize,
 ) -> Vec<ParticlePlan> {
-    let dir_len = (direction[0] * direction[0]
-        + direction[1] * direction[1]
-        + direction[2] * direction[2])
-        .sqrt()
-        .max(1e-6);
+    let dir_len =
+        (direction[0] * direction[0] + direction[1] * direction[1] + direction[2] * direction[2])
+            .sqrt()
+            .max(1e-6);
     let dir = [
         direction[0] / dir_len,
         direction[1] / dir_len,
@@ -340,16 +336,11 @@ pub fn spawn_cone(
                 rng.range(-spread, spread),
                 rng.range(-spread, spread),
             ];
-            let mut velocity = [
-                dir[0] + jitter[0],
-                dir[1] + jitter[1],
-                dir[2] + jitter[2],
-            ];
-            let len = (velocity[0] * velocity[0]
-                + velocity[1] * velocity[1]
-                + velocity[2] * velocity[2])
-                .sqrt()
-                .max(1e-6);
+            let mut velocity = [dir[0] + jitter[0], dir[1] + jitter[1], dir[2] + jitter[2]];
+            let len =
+                (velocity[0] * velocity[0] + velocity[1] * velocity[1] + velocity[2] * velocity[2])
+                    .sqrt()
+                    .max(1e-6);
             let s = rng.range(speed.0, speed.1);
             for v in velocity.iter_mut() {
                 *v = *v / len * s;
@@ -367,20 +358,12 @@ pub fn spawn_cone(
 
 /// Trail ribbon: expand a polyline into camera-facing strip
 /// vertices (two per point) with width tapering to the tail.
-pub fn trail_ribbon(
-    points: &[[f32; 3]],
-    camera_position: [f32; 3],
-    width: f32,
-) -> Vec<[f32; 3]> {
+pub fn trail_ribbon(points: &[[f32; 3]], camera_position: [f32; 3], width: f32) -> Vec<[f32; 3]> {
     let mut out = Vec::with_capacity(points.len() * 2);
     for (i, point) in points.iter().enumerate() {
         let next = points.get(i + 1).copied().unwrap_or(*point);
         let prev = if i == 0 { *point } else { points[i - 1] };
-        let tangent = [
-            next[0] - prev[0],
-            next[1] - prev[1],
-            next[2] - prev[2],
-        ];
+        let tangent = [next[0] - prev[0], next[1] - prev[1], next[2] - prev[2]];
         let to_camera = [
             camera_position[0] - point[0],
             camera_position[1] - point[1],
@@ -477,8 +460,10 @@ mod tests {
         assert_eq!(linear.factor(110.0), 1.0);
         let exp = FogPlan::ExponentialSquared { density: 0.01 };
         assert!(exp.factor(200.0) > 0.98);
-        assert!(height_fog_factor(0.0, 0.0, 50.0, 0.02, 0.1)
-            > height_fog_factor(50.0, 50.0, 50.0, 0.02, 0.1));
+        assert!(
+            height_fog_factor(0.0, 0.0, 50.0, 0.02, 0.1)
+                > height_fog_factor(50.0, 50.0, 50.0, 0.02, 0.1)
+        );
     }
 
     #[test]
@@ -496,8 +481,24 @@ mod tests {
     fn particles_deterministic_and_die() {
         let mut rng_a = SeededRng(7);
         let mut rng_b = SeededRng(7);
-        let mut a = spawn_cone(&mut rng_a, [0.0; 3], [0.0, 1.0, 0.0], 15.0, (1.0, 2.0), (0.5, 1.0), 32);
-        let b = spawn_cone(&mut rng_b, [0.0; 3], [0.0, 1.0, 0.0], 15.0, (1.0, 2.0), (0.5, 1.0), 32);
+        let mut a = spawn_cone(
+            &mut rng_a,
+            [0.0; 3],
+            [0.0, 1.0, 0.0],
+            15.0,
+            (1.0, 2.0),
+            (0.5, 1.0),
+            32,
+        );
+        let b = spawn_cone(
+            &mut rng_b,
+            [0.0; 3],
+            [0.0, 1.0, 0.0],
+            15.0,
+            (1.0, 2.0),
+            (0.5, 1.0),
+            32,
+        );
         assert_eq!(a, b);
         for _ in 0..20 {
             step_particles(&mut a, 0.1, [0.0, -9.8, 0.0], 0.1, [0.0; 3], Some(0.0));
@@ -514,6 +515,9 @@ mod tests {
         let head = (ribbon[0][1] - ribbon[1][1]).abs();
         let tail = (ribbon[4][1] - ribbon[5][1]).abs();
         assert!(head > tail);
-        assert_eq!(beam_quad([0.0; 3], [1.0, 0.0, 0.0], [0.0, 0.0, 5.0], 0.1).len(), 4);
+        assert_eq!(
+            beam_quad([0.0; 3], [1.0, 0.0, 0.0], [0.0, 0.0, 5.0], 0.1).len(),
+            4
+        );
     }
 }

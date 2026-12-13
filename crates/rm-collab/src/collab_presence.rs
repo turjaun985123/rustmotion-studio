@@ -220,9 +220,7 @@ impl Default for LockTable {
 }
 impl LockTable {
     fn live_lock(&self, entity_id: &str, now: u64) -> Option<&EntityLock> {
-        self.locks
-            .get(entity_id)
-            .filter(|l| !l.is_expired(now))
+        self.locks.get(entity_id).filter(|l| !l.is_expired(now))
     }
     /// Acquire an exclusive lock. Re-acquiring your own lock
     /// renews it (same generation); another holder conflicts
@@ -327,7 +325,13 @@ impl LockTable {
     }
     /// Fencing check before committing an edit: holder +
     /// generation + not expired.
-    pub fn check_fence(&self, entity_id: &str, holder: &str, generation: u64, now: u64) -> PResult<()> {
+    pub fn check_fence(
+        &self,
+        entity_id: &str,
+        holder: &str,
+        generation: u64,
+        now: u64,
+    ) -> PResult<()> {
         match self.live_lock(entity_id, now) {
             Some(lock) if lock.holder == holder && lock.generation == generation => Ok(()),
             _ => Err(PresenceError::LockConflict(format!(
@@ -431,7 +435,9 @@ mod tests {
             .acquire("fox", "agent-1", ActorKind::Agent, "retarget", 2000)
             .unwrap();
         assert!(stolen.generation > lock.generation);
-        assert!(table.check_fence("fox", "alice", lock.generation, 2001).is_err());
+        assert!(table
+            .check_fence("fox", "alice", lock.generation, 2001)
+            .is_err());
         assert!(table
             .check_fence("fox", "agent-1", stolen.generation, 2001)
             .is_ok());
@@ -447,10 +453,18 @@ mod tests {
             .acquire_all(&batch, "alice", ActorKind::Human, "scene pass", 1010)
             .is_err());
         // Nothing locked for alice.
-        assert!(table.acquire("fox", "carol", ActorKind::Human, "x", 1011).is_ok());
+        assert!(table
+            .acquire("fox", "carol", ActorKind::Human, "x", 1011)
+            .is_ok());
         table.release_all("carol");
         let locks = table
-            .acquire_all(&["fox".to_string()], "alice", ActorKind::Human, "pose", 1020)
+            .acquire_all(
+                &["fox".to_string()],
+                "alice",
+                ActorKind::Human,
+                "pose",
+                1020,
+            )
             .unwrap();
         table.release("fox", "alice", locks[0].generation).unwrap();
         table.release("fox", "alice", locks[0].generation).unwrap(); // idempotent

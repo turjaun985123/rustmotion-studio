@@ -129,17 +129,30 @@ pub struct PanelContribution {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "widget", rename_all = "snake_case")]
 pub enum Widget {
-    Label { text: String },
-    Button { label: String, command: String },
-    Toggle { label: String, bind: String },
+    Label {
+        text: String,
+    },
+    Button {
+        label: String,
+        command: String,
+    },
+    Toggle {
+        label: String,
+        bind: String,
+    },
     Slider {
         label: String,
         bind: String,
         min: f64,
         max: f64,
     },
-    TextInput { label: String, bind: String },
-    List { bind: String },
+    TextInput {
+        label: String,
+        bind: String,
+    },
+    List {
+        bind: String,
+    },
     Divider,
 }
 
@@ -225,13 +238,7 @@ fn check_namespaced(plugin_id: &str, id: &str, field: &str, out: &mut Vec<Diagno
     }
 }
 
-fn check_enum(
-    value: &str,
-    allowed: &[&str],
-    field: &str,
-    what: &str,
-    out: &mut Vec<Diagnostic>,
-) {
+fn check_enum(value: &str, allowed: &[&str], field: &str, what: &str, out: &mut Vec<Diagnostic>) {
     if !allowed.contains(&value) {
         out.push(Diagnostic::error(
             "contribution_bad_value",
@@ -282,7 +289,13 @@ pub fn validate_contributions(plugin_id: &str, c: &Contributions) -> Vec<Diagnos
     }
     for panel in &c.panels {
         check_namespaced(plugin_id, &panel.id, "contributions.panels", &mut out);
-        check_enum(&panel.zone, &PANEL_ZONES, "contributions.panels", "panel zone", &mut out);
+        check_enum(
+            &panel.zone,
+            &PANEL_ZONES,
+            "contributions.panels",
+            "panel zone",
+            &mut out,
+        );
         check_widgets(&panel.widgets, "contributions.panels", &mut out);
     }
     for insp in &c.inspectors {
@@ -298,7 +311,13 @@ pub fn validate_contributions(plugin_id: &str, c: &Contributions) -> Vec<Diagnos
     }
     for overlay in &c.overlays {
         check_namespaced(plugin_id, &overlay.id, "contributions.overlays", &mut out);
-        check_enum(&overlay.kind, &OVERLAY_KINDS, "contributions.overlays", "overlay kind", &mut out);
+        check_enum(
+            &overlay.kind,
+            &OVERLAY_KINDS,
+            "contributions.overlays",
+            "overlay kind",
+            &mut out,
+        );
     }
     for tool in &c.agent_tools {
         check_namespaced(plugin_id, &tool.id, "contributions.agent_tools", &mut out);
@@ -306,7 +325,10 @@ pub fn validate_contributions(plugin_id: &str, c: &Contributions) -> Vec<Diagnos
             out.push(Diagnostic::error(
                 "agent_tool_empty_description",
                 "contributions.agent_tools",
-                format!("agent tool '{}' needs a description agents can route on", tool.id),
+                format!(
+                    "agent tool '{}' needs a description agents can route on",
+                    tool.id
+                ),
             ));
         }
         let schema_ok = tool
@@ -319,13 +341,27 @@ pub fn validate_contributions(plugin_id: &str, c: &Contributions) -> Vec<Diagnos
             out.push(Diagnostic::error(
                 "agent_tool_schema_not_object",
                 "contributions.agent_tools",
-                format!("agent tool '{}' input_schema must be a JSON object schema", tool.id),
+                format!(
+                    "agent tool '{}' input_schema must be a JSON object schema",
+                    tool.id
+                ),
             ));
         }
     }
     for adapter in &c.asset_adapters {
-        check_namespaced(plugin_id, &adapter.id, "contributions.asset_adapters", &mut out);
-        check_enum(&adapter.mode, &ADAPTER_MODES, "contributions.asset_adapters", "adapter mode", &mut out);
+        check_namespaced(
+            plugin_id,
+            &adapter.id,
+            "contributions.asset_adapters",
+            &mut out,
+        );
+        check_enum(
+            &adapter.mode,
+            &ADAPTER_MODES,
+            "contributions.asset_adapters",
+            "adapter mode",
+            &mut out,
+        );
         if adapter.extensions.is_empty()
             || adapter
                 .extensions
@@ -335,23 +371,47 @@ pub fn validate_contributions(plugin_id: &str, c: &Contributions) -> Vec<Diagnos
             out.push(Diagnostic::error(
                 "adapter_bad_extensions",
                 "contributions.asset_adapters",
-                format!("adapter '{}' extensions must be lowercase without dots", adapter.id),
+                format!(
+                    "adapter '{}' extensions must be lowercase without dots",
+                    adapter.id
+                ),
             ));
         }
     }
     for hook in &c.render_hooks {
         check_namespaced(plugin_id, &hook.id, "contributions.render_hooks", &mut out);
-        check_enum(&hook.slot, &RENDER_SLOTS, "contributions.render_hooks", "render slot", &mut out);
-        check_enum(&hook.cost, &COST_CLASSES, "contributions.render_hooks", "cost class", &mut out);
+        check_enum(
+            &hook.slot,
+            &RENDER_SLOTS,
+            "contributions.render_hooks",
+            "render slot",
+            &mut out,
+        );
+        check_enum(
+            &hook.cost,
+            &COST_CLASSES,
+            "contributions.render_hooks",
+            "cost class",
+            &mut out,
+        );
     }
     for tpl in &c.templates {
         check_namespaced(plugin_id, &tpl.id, "contributions.templates", &mut out);
-        check_enum(&tpl.kind, &TEMPLATE_KINDS, "contributions.templates", "template kind", &mut out);
+        check_enum(
+            &tpl.kind,
+            &TEMPLATE_KINDS,
+            "contributions.templates",
+            "template kind",
+            &mut out,
+        );
         if tpl.path.starts_with('/') || tpl.path.split('/').any(|s| s == "..") {
             out.push(Diagnostic::error(
                 "template_path_escapes_package",
                 "contributions.templates",
-                format!("template '{}' path '{}' must stay inside the package", tpl.id, tpl.path),
+                format!(
+                    "template '{}' path '{}' must stay inside the package",
+                    tpl.id, tpl.path
+                ),
             ));
         }
     }
@@ -421,7 +481,9 @@ mod tests {
         c.commands[0].id = "core.render".into(); // shadowing core
         c.panels[0].id = "acme.lint.check".into(); // duplicates agent tool
         let diags = validate_contributions("acme.lint", &c);
-        assert!(diags.iter().any(|d| d.code == "contribution_not_namespaced"));
+        assert!(diags
+            .iter()
+            .any(|d| d.code == "contribution_not_namespaced"));
         assert!(diags.iter().any(|d| d.code == "contribution_duplicate_id"));
     }
 

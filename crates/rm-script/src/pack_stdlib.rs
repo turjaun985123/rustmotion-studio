@@ -461,10 +461,7 @@ pub fn join_str(parts: &[String], sep: &str) -> String {
 
 /// Template interpolation `{name}` from a record of strings;
 /// unknown names are an error, `{{`/`}}` escape braces.
-pub fn format_template(
-    template: &str,
-    vars: &BTreeMap<String, String>,
-) -> Result<String, String> {
+pub fn format_template(template: &str, vars: &BTreeMap<String, String>) -> Result<String, String> {
     let mut out = String::new();
     let mut chars = template.chars().peekable();
     while let Some(c) = chars.next() {
@@ -602,10 +599,7 @@ pub fn zip_pairs<A: Clone, B: Clone>(a: &[A], b: &[B]) -> Vec<(A, B)> {
 }
 
 /// Group consecutive equal keys; input order preserved.
-pub fn group_by_key<T: Clone, K: PartialEq>(
-    xs: &[T],
-    key: impl Fn(&T) -> K,
-) -> Vec<(K, Vec<T>)> {
+pub fn group_by_key<T: Clone, K: PartialEq>(xs: &[T], key: impl Fn(&T) -> K) -> Vec<(K, Vec<T>)> {
     let mut out: Vec<(K, Vec<T>)> = Vec::new();
     for x in xs {
         let k = key(x);
@@ -714,12 +708,7 @@ pub fn parse_hex_color(text: &str) -> Option<Color> {
                 1.0,
             ])
         }
-        6 => Some([
-            byte(&hex[0..2])?,
-            byte(&hex[2..4])?,
-            byte(&hex[4..6])?,
-            1.0,
-        ]),
+        6 => Some([byte(&hex[0..2])?, byte(&hex[2..4])?, byte(&hex[4..6])?, 1.0]),
         8 => Some([
             byte(&hex[0..2])?,
             byte(&hex[2..4])?,
@@ -735,7 +724,13 @@ pub fn to_hex_color(c: Color) -> String {
     if c[3] >= 1.0 {
         format!("#{:02x}{:02x}{:02x}", b(c[0]), b(c[1]), b(c[2]))
     } else {
-        format!("#{:02x}{:02x}{:02x}{:02x}", b(c[0]), b(c[1]), b(c[2]), b(c[3]))
+        format!(
+            "#{:02x}{:02x}{:02x}{:02x}",
+            b(c[0]),
+            b(c[1]),
+            b(c[2]),
+            b(c[3])
+        )
     }
 }
 
@@ -819,14 +814,89 @@ pub fn contrast_ratio(a: Color, b: Color) -> f64 {
 /// LSP completion and the reference doc render from (D05/D26).
 pub fn stdlib_modules() -> Vec<(&'static str, Vec<&'static str>)> {
     vec![
-        ("math", vec!["clamp", "lerp", "remap", "smoothstep", "wrap_degrees", "lerp_angle", "round_to", "approx_eq"]),
-        ("vec3", vec!["add", "sub", "scale", "dot", "cross", "length", "normalize", "lerp", "distance"]),
+        (
+            "math",
+            vec![
+                "clamp",
+                "lerp",
+                "remap",
+                "smoothstep",
+                "wrap_degrees",
+                "lerp_angle",
+                "round_to",
+                "approx_eq",
+            ],
+        ),
+        (
+            "vec3",
+            vec![
+                "add",
+                "sub",
+                "scale",
+                "dot",
+                "cross",
+                "length",
+                "normalize",
+                "lerp",
+                "distance",
+            ],
+        ),
         ("easing", vec!["eval", "cubic_bezier", "names"]),
-        ("random", vec!["at", "stream", "noise2d", "fbm2d", "shuffle", "pick"]),
-        ("string", vec!["len", "substring", "repeat", "pad_start", "pad_end", "split", "join", "format", "slugify", "wrap"]),
-        ("collections", vec!["sum", "mean", "median", "min_max", "sort", "chunk", "zip", "group_by", "frequencies", "range_step"]),
-        ("time", vec!["frames_to_seconds", "seconds_to_frames", "timecode", "parse_timecode", "duration_label"]),
-        ("color", vec!["parse_hex", "to_hex", "lerp", "rgb_to_hsl", "hsl_to_rgb", "contrast_ratio"]),
+        (
+            "random",
+            vec!["at", "stream", "noise2d", "fbm2d", "shuffle", "pick"],
+        ),
+        (
+            "string",
+            vec![
+                "len",
+                "substring",
+                "repeat",
+                "pad_start",
+                "pad_end",
+                "split",
+                "join",
+                "format",
+                "slugify",
+                "wrap",
+            ],
+        ),
+        (
+            "collections",
+            vec![
+                "sum",
+                "mean",
+                "median",
+                "min_max",
+                "sort",
+                "chunk",
+                "zip",
+                "group_by",
+                "frequencies",
+                "range_step",
+            ],
+        ),
+        (
+            "time",
+            vec![
+                "frames_to_seconds",
+                "seconds_to_frames",
+                "timecode",
+                "parse_timecode",
+                "duration_label",
+            ],
+        ),
+        (
+            "color",
+            vec![
+                "parse_hex",
+                "to_hex",
+                "lerp",
+                "rgb_to_hsl",
+                "hsl_to_rgb",
+                "contrast_ratio",
+            ],
+        ),
     ]
 }
 
@@ -852,7 +922,10 @@ mod tests {
 
     #[test]
     fn vec3_math() {
-        assert_eq!(vec3_cross([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]), [0.0, 0.0, 1.0]);
+        assert_eq!(
+            vec3_cross([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+            [0.0, 0.0, 1.0]
+        );
         assert_eq!(vec3_length([3.0, 4.0, 0.0]), 5.0);
         assert_eq!(vec3_normalize([0.0, 0.0, 0.0]), None);
         assert_eq!(vec3_distance([0.0, 0.0, 0.0], [3.0, 4.0, 0.0]), 5.0);
@@ -928,7 +1001,10 @@ mod tests {
         assert!(repeat_str("ab", 100, 10).is_err());
         let mut vars = BTreeMap::new();
         vars.insert("name".to_string(), "fox".to_string());
-        assert_eq!(format_template("hi {name} {{ok}}", &vars).unwrap(), "hi fox {ok}");
+        assert_eq!(
+            format_template("hi {name} {{ok}}", &vars).unwrap(),
+            "hi fox {ok}"
+        );
         assert!(format_template("hi {nope}", &vars).is_err());
         assert_eq!(slugify("Hello, Fox World!"), "hello-fox-world");
         assert_eq!(wrap_text("one two three", 7), vec!["one two", "three"]);

@@ -60,7 +60,12 @@ pub fn standard_channels() -> Vec<FacialChannel> {
         "jaw_right",
         "tongue_out",
     ];
-    let bipolar = ["brow_outer_up_l", "brow_outer_up_r", "mouth_left", "mouth_right"];
+    let bipolar = [
+        "brow_outer_up_l",
+        "brow_outer_up_r",
+        "mouth_left",
+        "mouth_right",
+    ];
     let mut channels: Vec<FacialChannel> = unipolar
         .iter()
         .map(|id| FacialChannel {
@@ -112,9 +117,7 @@ impl FacialPose {
         for key in keys {
             if let Some(stem) = key.strip_suffix("_l") {
                 let mirror = format!("{stem}_r");
-                if let (Some(&a), Some(&b)) =
-                    (self.values.get(&key), self.values.get(&mirror))
-                {
+                if let (Some(&a), Some(&b)) = (self.values.get(&key), self.values.get(&mirror)) {
                     let avg = (a + b) / 2.0;
                     self.values.insert(key.clone(), avg);
                     self.values.insert(mirror, avg);
@@ -209,8 +212,7 @@ impl Corrective {
                 0.0
             };
         }
-        let t = ((angle_deg - self.start_deg) / (self.full_deg - self.start_deg))
-            .clamp(0.0, 1.0);
+        let t = ((angle_deg - self.start_deg) / (self.full_deg - self.start_deg)).clamp(0.0, 1.0);
         // Smoothstep ramp: no velocity pop at either end.
         let smooth = t * t * (3.0 - 2.0 * t);
         smooth * self.max_weight
@@ -361,10 +363,7 @@ pub const CORE_CHANNELS: &[&str] = &[
     "mouth_smile_r",
 ];
 
-pub fn validate_facial(
-    channels: &[FacialChannel],
-    pose: &FacialPose,
-) -> Vec<FacialIssue> {
+pub fn validate_facial(channels: &[FacialChannel], pose: &FacialPose) -> Vec<FacialIssue> {
     let mut issues = Vec::new();
     let mut seen: Vec<&str> = Vec::new();
     for ch in channels {

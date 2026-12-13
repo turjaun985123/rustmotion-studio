@@ -85,18 +85,16 @@ pub fn plan_batches(items: &[DrawItem], instance_transparent: bool) -> Vec<DrawB
 /// front-to-back grouped by pipeline then material (early-z +
 /// fewest binds); transparent strictly back-to-front.
 pub fn sort_batches(batches: &mut [DrawBatch], depth_of: &dyn Fn(&DrawBatch) -> f32) {
-    batches.sort_by(|a, b| {
-        match (a.transparent, b.transparent) {
-            (false, true) => std::cmp::Ordering::Less,
-            (true, false) => std::cmp::Ordering::Greater,
-            (false, false) => a
-                .pipeline_key
-                .cmp(&b.pipeline_key)
-                .then(a.material_key.cmp(&b.material_key))
-                .then(a.mesh_key.cmp(&b.mesh_key))
-                .then(depth_of(a).total_cmp(&depth_of(b))),
-            (true, true) => depth_of(b).total_cmp(&depth_of(a)),
-        }
+    batches.sort_by(|a, b| match (a.transparent, b.transparent) {
+        (false, true) => std::cmp::Ordering::Less,
+        (true, false) => std::cmp::Ordering::Greater,
+        (false, false) => a
+            .pipeline_key
+            .cmp(&b.pipeline_key)
+            .then(a.material_key.cmp(&b.material_key))
+            .then(a.mesh_key.cmp(&b.mesh_key))
+            .then(depth_of(a).total_cmp(&depth_of(b))),
+        (true, true) => depth_of(b).total_cmp(&depth_of(a)),
     });
 }
 
@@ -388,9 +386,7 @@ mod tests {
 
     #[test]
     fn instancing_groups_repeated_mesh_material() {
-        let items: Vec<DrawItem> = (0..100)
-            .map(|i| item(i, 7, 3, false, i as f32))
-            .collect();
+        let items: Vec<DrawItem> = (0..100).map(|i| item(i, 7, 3, false, i as f32)).collect();
         let batches = plan_batches(&items, false);
         assert_eq!(batches.len(), 1);
         assert_eq!(batches[0].instance_count(), 100);

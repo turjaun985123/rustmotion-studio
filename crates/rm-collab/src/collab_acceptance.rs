@@ -46,8 +46,10 @@ pub struct DashboardSnapshot {
 }
 impl DashboardSnapshot {
     pub fn budget_used_permille(&self) -> Option<u32> {
-        (self.budget_cap_micro > 0)
-            .then(|| ((self.spend_micro_24h.min(self.budget_cap_micro) * 1000) / self.budget_cap_micro) as u32)
+        (self.budget_cap_micro > 0).then(|| {
+            ((self.spend_micro_24h.min(self.budget_cap_micro) * 1000) / self.budget_cap_micro)
+                as u32
+        })
     }
     pub fn worker_health_band(&self) -> HealthBand {
         if self.workers_total == 0 {
@@ -65,13 +67,19 @@ impl DashboardSnapshot {
     pub fn overall_band(&self) -> HealthBand {
         if self.integrity_failures_24h > 0
             || self.worker_health_band() == HealthBand::Critical
-            || self.budget_used_permille().map(|p| p >= 1000).unwrap_or(false)
+            || self
+                .budget_used_permille()
+                .map(|p| p >= 1000)
+                .unwrap_or(false)
         {
             HealthBand::Critical
         } else if self.dead_lettered > 0
             || self.failed_jobs_24h > 0
             || self.oldest_queued_secs > 3600
-            || self.budget_used_permille().map(|p| p >= 800).unwrap_or(false)
+            || self
+                .budget_used_permille()
+                .map(|p| p >= 800)
+                .unwrap_or(false)
         {
             HealthBand::Warn
         } else {
@@ -96,7 +104,10 @@ impl DashboardSnapshot {
             }
         }
         if self.dead_lettered > 0 {
-            alerts.push(format!("{} dead-lettered tasks need triage", self.dead_lettered));
+            alerts.push(format!(
+                "{} dead-lettered tasks need triage",
+                self.dead_lettered
+            ));
         }
         if self.oldest_queued_secs > 3600 {
             alerts.push(format!(
@@ -193,7 +204,10 @@ pub fn operator_runbook() -> Vec<RunbookEntry> {
             id: "tenant-isolation".into(),
             title: "Cross-tenant access attempt".into(),
             symptom: "denied key/share/audit events".into(),
-            checks: vec!["audit chain verification".into(), "share link scopes".into()],
+            checks: vec![
+                "audit chain verification".into(),
+                "share link scopes".into(),
+            ],
             actions: vec!["revoke share links", "review tenant scopes on workers"]
                 .into_iter()
                 .map(String::from)
@@ -218,21 +232,96 @@ pub struct TestCase {
 /// integration harness adds end-to-end rows in Phase B.
 pub fn pipeline_test_matrix() -> Vec<TestCase> {
     let rows = [
-        ("queue", "priority + aging order", "interactive first, batch cannot starve", "pipeline_queue"),
-        ("queue", "tenant fairness", "busy tenant penalized", "pipeline_queue"),
-        ("leases", "expiry reclaim + fencing", "stale worker cannot commit", "pipeline_queue"),
-        ("leases", "heartbeat extension", "live lease not reclaimed", "pipeline_queue"),
-        ("retries", "bounded backoff + classification", "invalid input never retries", "pipeline_queue"),
-        ("retries", "dead-letter after budget", "poison task isolated", "pipeline_queue"),
-        ("cancellation", "cancel revokes leases", "verified artifacts preserved", "pipeline_queue"),
-        ("verification", "partial upload invisible", "unverified cannot commit/assemble", "pipeline_artifacts"),
-        ("verification", "idempotent commit", "same digest no-op, different conflict", "pipeline_artifacts"),
-        ("verification", "reconciliation categories", "missing/corrupt/orphan reported", "pipeline_artifacts"),
-        ("verification", "checkpoint resume", "only verified units reused", "pipeline_artifacts"),
-        ("chaos", "worker loss / duplicate commit / partition", "exactly-one commit wins", "pipeline_queue"),
-        ("collab", "three-way merge conflicts explicit", "no silent overwrite or loss", "collab_merge"),
-        ("collab", "approval stale revision", "changed content needs re-review", "collab_review"),
-        ("collab", "lock fencing", "expired holder cannot commit edit", "collab_presence"),
+        (
+            "queue",
+            "priority + aging order",
+            "interactive first, batch cannot starve",
+            "pipeline_queue",
+        ),
+        (
+            "queue",
+            "tenant fairness",
+            "busy tenant penalized",
+            "pipeline_queue",
+        ),
+        (
+            "leases",
+            "expiry reclaim + fencing",
+            "stale worker cannot commit",
+            "pipeline_queue",
+        ),
+        (
+            "leases",
+            "heartbeat extension",
+            "live lease not reclaimed",
+            "pipeline_queue",
+        ),
+        (
+            "retries",
+            "bounded backoff + classification",
+            "invalid input never retries",
+            "pipeline_queue",
+        ),
+        (
+            "retries",
+            "dead-letter after budget",
+            "poison task isolated",
+            "pipeline_queue",
+        ),
+        (
+            "cancellation",
+            "cancel revokes leases",
+            "verified artifacts preserved",
+            "pipeline_queue",
+        ),
+        (
+            "verification",
+            "partial upload invisible",
+            "unverified cannot commit/assemble",
+            "pipeline_artifacts",
+        ),
+        (
+            "verification",
+            "idempotent commit",
+            "same digest no-op, different conflict",
+            "pipeline_artifacts",
+        ),
+        (
+            "verification",
+            "reconciliation categories",
+            "missing/corrupt/orphan reported",
+            "pipeline_artifacts",
+        ),
+        (
+            "verification",
+            "checkpoint resume",
+            "only verified units reused",
+            "pipeline_artifacts",
+        ),
+        (
+            "chaos",
+            "worker loss / duplicate commit / partition",
+            "exactly-one commit wins",
+            "pipeline_queue",
+        ),
+        (
+            "collab",
+            "three-way merge conflicts explicit",
+            "no silent overwrite or loss",
+            "collab_merge",
+        ),
+        (
+            "collab",
+            "approval stale revision",
+            "changed content needs re-review",
+            "collab_review",
+        ),
+        (
+            "collab",
+            "lock fencing",
+            "expired holder cannot commit edit",
+            "collab_presence",
+        ),
     ];
     rows.iter()
         .enumerate()
@@ -277,20 +366,104 @@ pub fn acceptance_production_script() -> Vec<AcceptanceStep> {
         depends_on: deps.iter().map(|s| s.to_string()).collect(),
     };
     vec![
-        step("A01", AcceptanceActor::HumanDirector, "create project + snapshot v1", "snapshot digest recorded", &[]),
-        step("A02", AcceptanceActor::AgentBuilder, "announce intent, lock fox rig, pose", "lock granted, presence visible", &["A01"]),
-        step("A03", AcceptanceActor::HumanDirector, "branch client-cut from v1", "branch head = v1", &["A01"]),
-        step("A04", AcceptanceActor::AgentRenderer, "submit render job (batch) + review job", "review leases before batch", &["A02"]),
-        step("A05", AcceptanceActor::AgentRenderer, "worker killed mid-chunk", "lease expires, chunk re-leased, one commit", &["A04"]),
-        step("A06", AcceptanceActor::HumanReviewer, "frame annotation at shot-3 f135 with camera meta", "comment anchored, director notified", &["A04"]),
-        step("A07", AcceptanceActor::AgentBuilder, "fix tail, new snapshot, request approval", "approval pending on new revision", &["A06"]),
-        step("A08", AcceptanceActor::HumanReviewer, "approve stale revision attempt", "conflict: re-review required", &["A07"]),
-        step("A09", AcceptanceActor::HumanReviewer, "approve current revision (quorum)", "shot approved", &["A08"]),
-        step("A10", AcceptanceActor::HumanDirector, "merge client-cut", "clean merge or explicit conflicts", &["A03", "A09"]),
-        step("A11", AcceptanceActor::HumanDirector, "share review package link (view+comment, watermark)", "client can view, cannot download", &["A09"]),
-        step("A12", AcceptanceActor::ClientViewer, "comment via share link", "comment recorded, team notified", &["A11"]),
-        step("A13", AcceptanceActor::HumanDirector, "final delivery approval + package", "delivery gate open, manifest verified", &["A10", "A12"]),
-        step("A14", AcceptanceActor::HumanDirector, "revoke share link, audit review", "link denied, audit chain verifies", &["A13"]),
+        step(
+            "A01",
+            AcceptanceActor::HumanDirector,
+            "create project + snapshot v1",
+            "snapshot digest recorded",
+            &[],
+        ),
+        step(
+            "A02",
+            AcceptanceActor::AgentBuilder,
+            "announce intent, lock fox rig, pose",
+            "lock granted, presence visible",
+            &["A01"],
+        ),
+        step(
+            "A03",
+            AcceptanceActor::HumanDirector,
+            "branch client-cut from v1",
+            "branch head = v1",
+            &["A01"],
+        ),
+        step(
+            "A04",
+            AcceptanceActor::AgentRenderer,
+            "submit render job (batch) + review job",
+            "review leases before batch",
+            &["A02"],
+        ),
+        step(
+            "A05",
+            AcceptanceActor::AgentRenderer,
+            "worker killed mid-chunk",
+            "lease expires, chunk re-leased, one commit",
+            &["A04"],
+        ),
+        step(
+            "A06",
+            AcceptanceActor::HumanReviewer,
+            "frame annotation at shot-3 f135 with camera meta",
+            "comment anchored, director notified",
+            &["A04"],
+        ),
+        step(
+            "A07",
+            AcceptanceActor::AgentBuilder,
+            "fix tail, new snapshot, request approval",
+            "approval pending on new revision",
+            &["A06"],
+        ),
+        step(
+            "A08",
+            AcceptanceActor::HumanReviewer,
+            "approve stale revision attempt",
+            "conflict: re-review required",
+            &["A07"],
+        ),
+        step(
+            "A09",
+            AcceptanceActor::HumanReviewer,
+            "approve current revision (quorum)",
+            "shot approved",
+            &["A08"],
+        ),
+        step(
+            "A10",
+            AcceptanceActor::HumanDirector,
+            "merge client-cut",
+            "clean merge or explicit conflicts",
+            &["A03", "A09"],
+        ),
+        step(
+            "A11",
+            AcceptanceActor::HumanDirector,
+            "share review package link (view+comment, watermark)",
+            "client can view, cannot download",
+            &["A09"],
+        ),
+        step(
+            "A12",
+            AcceptanceActor::ClientViewer,
+            "comment via share link",
+            "comment recorded, team notified",
+            &["A11"],
+        ),
+        step(
+            "A13",
+            AcceptanceActor::HumanDirector,
+            "final delivery approval + package",
+            "delivery gate open, manifest verified",
+            &["A10", "A12"],
+        ),
+        step(
+            "A14",
+            AcceptanceActor::HumanDirector,
+            "revoke share link, audit review",
+            "link denied, audit chain verifies",
+            &["A13"],
+        ),
     ]
 }
 pub fn validate_acceptance_script(steps: &[AcceptanceStep]) -> AResult<()> {
@@ -317,14 +490,26 @@ pub fn validate_acceptance_script(steps: &[AcceptanceStep]) -> AResult<()> {
     // Must actually be multi-user AND multi-agent.
     let humans = steps
         .iter()
-        .filter(|s| matches!(s.actor, AcceptanceActor::HumanDirector | AcceptanceActor::HumanReviewer))
+        .filter(|s| {
+            matches!(
+                s.actor,
+                AcceptanceActor::HumanDirector | AcceptanceActor::HumanReviewer
+            )
+        })
         .count();
     let agents = steps
         .iter()
-        .filter(|s| matches!(s.actor, AcceptanceActor::AgentBuilder | AcceptanceActor::AgentRenderer))
+        .filter(|s| {
+            matches!(
+                s.actor,
+                AcceptanceActor::AgentBuilder | AcceptanceActor::AgentRenderer
+            )
+        })
         .count();
     if humans < 2 || agents < 2 {
-        return Err(invalid("acceptance must involve >=2 human and >=2 agent steps"));
+        return Err(invalid(
+            "acceptance must involve >=2 human and >=2 agent steps",
+        ));
     }
     Ok(())
 }
@@ -395,7 +580,14 @@ mod tests {
     #[test]
     fn test_matrix_areas() {
         let matrix = pipeline_test_matrix();
-        for area in ["queue", "leases", "retries", "cancellation", "verification", "chaos"] {
+        for area in [
+            "queue",
+            "leases",
+            "retries",
+            "cancellation",
+            "verification",
+            "chaos",
+        ] {
             assert!(matrix.iter().any(|t| t.area == area), "missing {area}");
         }
     }

@@ -103,7 +103,9 @@ fn stats_problems(label: &str, mean: [f64; 3], stddev: [f64; 3]) -> Vec<String> 
     }
     for (i, v) in stddev.iter().enumerate() {
         if !v.is_finite() || *v < 0.0 {
-            problems.push(format!("{label} stddev_rgb[{i}]={v} is negative or non-finite"));
+            problems.push(format!(
+                "{label} stddev_rgb[{i}]={v} is negative or non-finite"
+            ));
         }
     }
     problems
@@ -112,11 +114,7 @@ fn stats_problems(label: &str, mean: [f64; 3], stddev: [f64; 3]) -> Vec<String> 
 /// Judge one measured frame against its golden. Mirrors the
 /// CI Python rule exactly: dimensions exact, per-channel
 /// mean/stddev within tolerance, block-hash hamming bounded.
-pub fn judge_frame(
-    golden: &GoldenFrame,
-    got: &FrameStats,
-    tol: &FrameTolerances,
-) -> GoldenVerdict {
+pub fn judge_frame(golden: &GoldenFrame, got: &FrameStats, tol: &FrameTolerances) -> GoldenVerdict {
     let mut invalid = stats_problems("golden", golden.mean_rgb, golden.stddev_rgb);
     invalid.extend(stats_problems("measured", got.mean_rgb, got.stddev_rgb));
     if golden.width == 0 || golden.height == 0 || got.width == 0 || got.height == 0 {
@@ -147,7 +145,10 @@ pub fn judge_frame(
         if mean_delta > tol.mean_rgb {
             failures.push(format!(
                 "{}: mean_rgb[{channel}] {:.2} vs golden {:.2} (delta {:.2} > {:.2})",
-                golden.id, got.mean_rgb[channel], golden.mean_rgb[channel], mean_delta,
+                golden.id,
+                got.mean_rgb[channel],
+                golden.mean_rgb[channel],
+                mean_delta,
                 tol.mean_rgb
             ));
         }
@@ -155,7 +156,10 @@ pub fn judge_frame(
         if std_delta > tol.stddev_rgb {
             failures.push(format!(
                 "{}: stddev_rgb[{channel}] {:.2} vs golden {:.2} (delta {:.2} > {:.2})",
-                golden.id, got.stddev_rgb[channel], golden.stddev_rgb[channel], std_delta,
+                golden.id,
+                got.stddev_rgb[channel],
+                golden.stddev_rgb[channel],
+                std_delta,
                 tol.stddev_rgb
             ));
         }
@@ -311,7 +315,10 @@ pub fn judge_golden_update(update: &GoldenUpdate) -> GoldenVerdict {
         ));
     }
     if update.reason.trim().is_empty() {
-        failures.push(format!("{}: golden update has no stated reason", update.frame_id));
+        failures.push(format!(
+            "{}: golden update has no stated reason",
+            update.frame_id
+        ));
     }
     if !update.same_commit_as_change {
         failures.push(format!(
@@ -319,8 +326,7 @@ pub fn judge_golden_update(update: &GoldenUpdate) -> GoldenVerdict {
             update.frame_id
         ));
     }
-    if update.hamming_from_previous > LARGE_GOLDEN_JUMP_HAMMING
-        && update.second_reviewer.is_none()
+    if update.hamming_from_previous > LARGE_GOLDEN_JUMP_HAMMING && update.second_reviewer.is_none()
     {
         failures.push(format!(
             "{}: hamming jump {} > {LARGE_GOLDEN_JUMP_HAMMING} needs a second reviewer",
@@ -410,7 +416,10 @@ mod tests {
     fn hamming_and_hash_parsing() {
         assert_eq!(hamming_distance(0, 0), 0);
         assert_eq!(hamming_distance(0, u64::MAX), 64);
-        assert_eq!(parse_block_hash("0000107effffffff"), Some(0x0000_107e_ffff_ffff));
+        assert_eq!(
+            parse_block_hash("0000107effffffff"),
+            Some(0x0000_107e_ffff_ffff)
+        );
         assert_eq!(parse_block_hash("107e"), None);
         assert_eq!(parse_block_hash("zzzz107effffffff"), None);
     }

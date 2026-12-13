@@ -230,11 +230,7 @@ pub fn idle_motion(seed: u64, time_s: f32, breath_rate_hz: f32) -> IdleMotion {
     let breath_phase = time_s * breath_rate_hz.max(0.01) * std::f32::consts::TAU;
     // Inhale faster than exhale: shaped sine.
     let raw = breath_phase.sin();
-    let chest_rise = if raw > 0.0 {
-        raw.powf(0.8)
-    } else {
-        raw * 0.6
-    };
+    let chest_rise = if raw > 0.0 { raw.powf(0.8) } else { raw * 0.6 };
     IdleMotion {
         chest_rise,
         sway_x: (noise1(seed, time_s * 0.11) - 0.5) * 0.04,
@@ -263,10 +259,7 @@ pub enum DriverError {
 
 pub const MAX_DRIVER_LEN: usize = 512;
 
-pub fn eval_driver(
-    expr: &str,
-    vars: &BTreeMap<String, f32>,
-) -> Result<f32, DriverError> {
+pub fn eval_driver(expr: &str, vars: &BTreeMap<String, f32>) -> Result<f32, DriverError> {
     if expr.len() > MAX_DRIVER_LEN {
         return Err(DriverError::TooLong);
     }
@@ -518,7 +511,10 @@ mod tests {
             eval_driver("evil()", &vars),
             Err(DriverError::UnknownFunction { .. })
         ));
-        assert_eq!(eval_driver("1 / 0", &vars), Err(DriverError::DivisionByZero));
+        assert_eq!(
+            eval_driver("1 / 0", &vars),
+            Err(DriverError::DivisionByZero)
+        );
         assert!(eval_driver("speed; rm()", &vars).is_err());
     }
 

@@ -46,7 +46,10 @@ pub enum EmbedVerdict {
 }
 
 impl EmbedPolicy {
-    pub fn new(allowed_origins: Vec<String>, expected_nonce: String) -> Result<EmbedPolicy, &'static str> {
+    pub fn new(
+        allowed_origins: Vec<String>,
+        expected_nonce: String,
+    ) -> Result<EmbedPolicy, &'static str> {
         if allowed_origins.iter().any(|o| o == "*" || o.is_empty()) {
             return Err("EMBED_WILDCARD_ORIGIN");
         }
@@ -88,10 +91,20 @@ impl EmbedPolicy {
 /// data, never functions/DOM nodes across the boundary.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EmbedEvent {
-    Ready { duration_ms: u64 },
-    StateChanged { state: &'static str, position_ms: u64 },
-    Caption { text: String },
-    Error { code: &'static str, message: String },
+    Ready {
+        duration_ms: u64,
+    },
+    StateChanged {
+        state: &'static str,
+        position_ms: u64,
+    },
+    Caption {
+        text: String,
+    },
+    Error {
+        code: &'static str,
+        message: String,
+    },
     Disposed,
 }
 
@@ -110,7 +123,12 @@ impl EmbedEvent {
 /// iframe sandbox tokens for an embedded player (F12): the
 /// minimum set; scripts+same-origin together would let the
 /// frame remove its own sandbox, so that pair is refused.
-pub fn sandbox_tokens(scripts: bool, same_origin: bool, fullscreen: bool, autoplay: bool) -> Result<String, &'static str> {
+pub fn sandbox_tokens(
+    scripts: bool,
+    same_origin: bool,
+    fullscreen: bool,
+    autoplay: bool,
+) -> Result<String, &'static str> {
     if scripts && same_origin {
         return Err("EMBED_SANDBOX_ESCAPE");
     }
@@ -171,7 +189,12 @@ impl CspPolicy {
             script_src: vec!["'self'".into(), "'wasm-unsafe-eval'".into()],
             worker_src: vec!["'self'".into(), "blob:".into()],
             connect_src: vec!["'self'".into(), asset_origin.into()],
-            img_src: vec!["'self'".into(), asset_origin.into(), "data:".into(), "blob:".into()],
+            img_src: vec![
+                "'self'".into(),
+                asset_origin.into(),
+                "data:".into(),
+                "blob:".into(),
+            ],
             media_src: vec!["'self'".into(), asset_origin.into(), "blob:".into()],
             frame_ancestors,
         }
@@ -322,16 +345,56 @@ impl MigrationReport {
             note: n.into(),
         };
         vec![
-            item("Scene/Group/Object3D", MigrationSupport::Supported, "scene graph nodes"),
-            item("PerspectiveCamera", MigrationSupport::Supported, "fov/near/far mapped"),
-            item("Mesh + BufferGeometry", MigrationSupport::Partial, "indexed triangles; morphs partial"),
-            item("MeshStandardMaterial", MigrationSupport::Partial, "PBR factors; custom onBeforeCompile unsupported"),
-            item("ShaderMaterial/GLSL", MigrationSupport::Unsupported, "no arbitrary GLSL; rewrite as RMScript/material"),
-            item("AnimationMixer/clips", MigrationSupport::Partial, "keyframe tracks mapped; blending partial"),
-            item("Points/particles", MigrationSupport::Partial, "capped by quality tier"),
-            item("Post-processing EffectComposer", MigrationSupport::Unsupported, "use built-in post chain"),
-            item("Raycaster picking", MigrationSupport::Supported, "sphere/model picking in pack_player"),
-            item("OrbitControls", MigrationSupport::Supported, "host-side camera control"),
+            item(
+                "Scene/Group/Object3D",
+                MigrationSupport::Supported,
+                "scene graph nodes",
+            ),
+            item(
+                "PerspectiveCamera",
+                MigrationSupport::Supported,
+                "fov/near/far mapped",
+            ),
+            item(
+                "Mesh + BufferGeometry",
+                MigrationSupport::Partial,
+                "indexed triangles; morphs partial",
+            ),
+            item(
+                "MeshStandardMaterial",
+                MigrationSupport::Partial,
+                "PBR factors; custom onBeforeCompile unsupported",
+            ),
+            item(
+                "ShaderMaterial/GLSL",
+                MigrationSupport::Unsupported,
+                "no arbitrary GLSL; rewrite as RMScript/material",
+            ),
+            item(
+                "AnimationMixer/clips",
+                MigrationSupport::Partial,
+                "keyframe tracks mapped; blending partial",
+            ),
+            item(
+                "Points/particles",
+                MigrationSupport::Partial,
+                "capped by quality tier",
+            ),
+            item(
+                "Post-processing EffectComposer",
+                MigrationSupport::Unsupported,
+                "use built-in post chain",
+            ),
+            item(
+                "Raycaster picking",
+                MigrationSupport::Supported,
+                "sphere/model picking in pack_player",
+            ),
+            item(
+                "OrbitControls",
+                MigrationSupport::Supported,
+                "host-side camera control",
+            ),
         ]
     }
 }
@@ -389,7 +452,12 @@ pub fn telemetry_event(
     }
     // Only allowlisted event names; anything else is dropped
     // rather than forwarded with unknown payload semantics.
-    const ALLOWED: &[&str] = &["player_ready", "player_error", "tier_selected", "asset_failed"];
+    const ALLOWED: &[&str] = &[
+        "player_ready",
+        "player_error",
+        "tier_selected",
+        "asset_failed",
+    ];
     if !ALLOWED.contains(&name) {
         return None;
     }
@@ -425,11 +493,31 @@ pub struct ErrorInfo {
 
 pub fn error_info(code: &str) -> ErrorInfo {
     match code {
-        "WASM_LOAD_FAILED" => ErrorInfo { code: "WASM_LOAD_FAILED", retryable: true, hint: "check wasm URL and MIME type application/wasm" },
-        "WEBGPU_UNAVAILABLE" => ErrorInfo { code: "WEBGPU_UNAVAILABLE", retryable: false, hint: "fall back to WebGL2 tier" },
-        "ASSET_HASH_MISMATCH" => ErrorInfo { code: "ASSET_HASH_MISMATCH", retryable: false, hint: "republish manifest and assets together" },
-        "EMBED_ORIGIN_DENIED" => ErrorInfo { code: "EMBED_ORIGIN_DENIED", retryable: false, hint: "add the embedding origin to the allowlist" },
-        _ => ErrorInfo { code: "UNKNOWN", retryable: false, hint: "see player console for detail" },
+        "WASM_LOAD_FAILED" => ErrorInfo {
+            code: "WASM_LOAD_FAILED",
+            retryable: true,
+            hint: "check wasm URL and MIME type application/wasm",
+        },
+        "WEBGPU_UNAVAILABLE" => ErrorInfo {
+            code: "WEBGPU_UNAVAILABLE",
+            retryable: false,
+            hint: "fall back to WebGL2 tier",
+        },
+        "ASSET_HASH_MISMATCH" => ErrorInfo {
+            code: "ASSET_HASH_MISMATCH",
+            retryable: false,
+            hint: "republish manifest and assets together",
+        },
+        "EMBED_ORIGIN_DENIED" => ErrorInfo {
+            code: "EMBED_ORIGIN_DENIED",
+            retryable: false,
+            hint: "add the embedding origin to the allowlist",
+        },
+        _ => ErrorInfo {
+            code: "UNKNOWN",
+            retryable: false,
+            hint: "see player console for detail",
+        },
     }
 }
 
@@ -452,17 +540,26 @@ mod tests {
     #[test]
     fn embed_origin_nonce_protocol_gates() {
         let p = policy();
-        assert_eq!(p.validate("https://host.example", &msg(EmbedCommand::Pause)), EmbedVerdict::Accept);
+        assert_eq!(
+            p.validate("https://host.example", &msg(EmbedCommand::Pause)),
+            EmbedVerdict::Accept
+        );
         assert_eq!(
             p.validate("https://evil.example", &msg(EmbedCommand::Pause)),
             EmbedVerdict::Reject("EMBED_ORIGIN_DENIED")
         );
         let mut bad = msg(EmbedCommand::Pause);
         bad.nonce = "wrong-nonce".into();
-        assert_eq!(p.validate("https://host.example", &bad), EmbedVerdict::Reject("EMBED_NONCE_MISMATCH"));
+        assert_eq!(
+            p.validate("https://host.example", &bad),
+            EmbedVerdict::Reject("EMBED_NONCE_MISMATCH")
+        );
         let mut future = msg(EmbedCommand::Pause);
         future.protocol_major = 99;
-        assert_eq!(p.validate("https://host.example", &future), EmbedVerdict::Reject("EMBED_PROTOCOL_MAJOR"));
+        assert_eq!(
+            p.validate("https://host.example", &future),
+            EmbedVerdict::Reject("EMBED_PROTOCOL_MAJOR")
+        );
     }
 
     #[test]
@@ -473,7 +570,10 @@ mod tests {
             EmbedVerdict::Reject("EMBED_AUTOPLAY_DENIED")
         );
         p.allow_autoplay_command = true;
-        assert_eq!(p.validate("https://host.example", &msg(EmbedCommand::Play)), EmbedVerdict::Accept);
+        assert_eq!(
+            p.validate("https://host.example", &msg(EmbedCommand::Play)),
+            EmbedVerdict::Accept
+        );
         assert_eq!(
             p.validate("https://host.example", &msg(EmbedCommand::SetVolume(101))),
             EmbedVerdict::Reject("EMBED_VOLUME_RANGE")
@@ -485,13 +585,20 @@ mod tests {
     #[test]
     fn sandbox_escape_refused() {
         assert!(sandbox_tokens(true, true, false, false).is_err());
-        assert_eq!(sandbox_tokens(true, false, true, false).unwrap(), "allow-scripts allow-fullscreen");
-        assert_eq!(allow_attribute(true, false, true, false), "fullscreen; xr-spatial-tracking");
+        assert_eq!(
+            sandbox_tokens(true, false, true, false).unwrap(),
+            "allow-scripts allow-fullscreen"
+        );
+        assert_eq!(
+            allow_attribute(true, false, true, false),
+            "fullscreen; xr-spatial-tracking"
+        );
     }
 
     #[test]
     fn csp_baseline_clean_and_audited() {
-        let csp = CspPolicy::player_baseline("https://cdn.example", vec!["https://host.example".into()]);
+        let csp =
+            CspPolicy::player_baseline("https://cdn.example", vec!["https://host.example".into()]);
         assert!(csp.audit().is_empty());
         let header = csp.header();
         assert!(header.contains("'wasm-unsafe-eval'"));
@@ -513,7 +620,9 @@ mod tests {
 
     #[test]
     fn migration_coverage_and_blockers() {
-        let report = MigrationReport { items: MigrationReport::known_mappings() };
+        let report = MigrationReport {
+            items: MigrationReport::known_mappings(),
+        };
         assert!(report.coverage() > 0.5 && report.coverage() < 1.0);
         assert_eq!(report.blockers().len(), 2);
         assert_eq!(MigrationReport { items: vec![] }.coverage(), 1.0);
@@ -531,9 +640,20 @@ mod tests {
     fn telemetry_opt_in_allowlist_and_redaction() {
         assert!(telemetry_event("player_ready", "webgl2", "high", None, 42, false).is_none());
         assert!(telemetry_event("scene_name_leak", "webgl2", "high", None, 42, true).is_none());
-        let e = telemetry_event("player_error", "webgl2", "low", Some("WASM_LOAD_FAILED"), 1234, true).unwrap();
+        let e = telemetry_event(
+            "player_error",
+            "webgl2",
+            "low",
+            Some("WASM_LOAD_FAILED"),
+            1234,
+            true,
+        )
+        .unwrap();
         assert_eq!(e.duration_bucket_ms, 5_000);
-        assert_eq!(redact_url("https://user:pass@cdn.example/a.wasm?token=x#y"), "https://cdn.example/a.wasm");
+        assert_eq!(
+            redact_url("https://user:pass@cdn.example/a.wasm?token=x#y"),
+            "https://cdn.example/a.wasm"
+        );
         assert_eq!(error_info("WEBGPU_UNAVAILABLE").retryable, false);
         assert_eq!(error_info("nope").code, "UNKNOWN");
     }

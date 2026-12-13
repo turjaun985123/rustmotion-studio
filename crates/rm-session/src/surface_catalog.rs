@@ -119,7 +119,9 @@ impl SurfaceDimension {
             SurfaceDimension::Command => "Typed commands, results, events, and undo behavior.",
             SurfaceDimension::Script => "Typed script surface with examples and capability checks.",
             SurfaceDimension::Editor => "Panel, inspector, overlay, or interaction contract.",
-            SurfaceDimension::Mcp => "Tool schema, preconditions, result shape, and approval gates.",
+            SurfaceDimension::Mcp => {
+                "Tool schema, preconditions, result shape, and approval gates."
+            }
             SurfaceDimension::ImportExport => {
                 "Supported formats, loss reporting, and round-trip behavior."
             }
@@ -185,26 +187,71 @@ const fn ws(domain: char, index: u32, slug: &'static str, title: &'static str) -
 /// `analysis/plan-3/01..08-*.md` in domain/index order.
 pub const WORKSTREAMS: [Workstream; WORKSTREAM_COUNT] = [
     // A — Agentic Studio & Autonomy (RM-2001..3000)
-    ws('A', 1, "agent_skill_routing", "Agent skill routing and discovery"),
+    ws(
+        'A',
+        1,
+        "agent_skill_routing",
+        "Agent skill routing and discovery",
+    ),
     ws('A', 2, "agent_intent", "Natural-language production intent"),
     ws('A', 3, "agent_planning", "Agent planning and decomposition"),
     ws('A', 4, "agent_commands", "Typed command synthesis"),
-    ws('A', 5, "agent_script_repair", "RMScript generation and repair"),
-    ws('A', 6, "agent_grounding", "Visual grounding and reference analysis"),
-    ws('A', 7, "agent_scene_reasoning", "Scene inspection and reasoning"),
+    ws(
+        'A',
+        5,
+        "agent_script_repair",
+        "RMScript generation and repair",
+    ),
+    ws(
+        'A',
+        6,
+        "agent_grounding",
+        "Visual grounding and reference analysis",
+    ),
+    ws(
+        'A',
+        7,
+        "agent_scene_reasoning",
+        "Scene inspection and reasoning",
+    ),
     ws('A', 8, "agent_rig_reasoning", "Rig and animation reasoning"),
     ws('A', 9, "agent_critique", "Preview critique and iteration"),
     ws('A', 10, "agent_coordination", "Multi-agent coordination"),
-    ws('A', 11, "agent_memory", "Agent memory and session continuity"),
+    ws(
+        'A',
+        11,
+        "agent_memory",
+        "Agent memory and session continuity",
+    ),
     ws('A', 12, "agent_approval", "Human approval and intervention"),
-    ws('A', 13, "agent_safety", "Agent safety and prompt-injection defense"),
+    ws(
+        'A',
+        13,
+        "agent_safety",
+        "Agent safety and prompt-injection defense",
+    ),
     ws('A', 14, "agent_eval", "Agent evaluation and benchmarks"),
     ws('A', 15, "agent_observability", "Agent tool observability"),
     ws('A', 16, "agent_qa", "Autonomous QA and regression triage"),
-    ws('A', 17, "agent_asset_research", "Agent-driven asset research and licensing"),
-    ws('A', 18, "agent_scheduling", "Agent-driven production scheduling"),
+    ws(
+        'A',
+        17,
+        "agent_asset_research",
+        "Agent-driven asset research and licensing",
+    ),
+    ws(
+        'A',
+        18,
+        "agent_scheduling",
+        "Agent-driven production scheduling",
+    ),
     ws('A', 19, "agent_handoff", "Agent handoff and documentation"),
-    ws('A', 20, "agent_marketplace", "Agent marketplace and skill packaging"),
+    ws(
+        'A',
+        20,
+        "agent_marketplace",
+        "Agent marketplace and skill packaging",
+    ),
     // B — RMScript & Runtime (RM-3001..4000)
     ws('B', 1, "script_grammar", "Language grammar"),
     ws('B', 2, "script_types", "Type system"),
@@ -225,7 +272,12 @@ pub const WORKSTREAMS: [Workstream; WORKSTREAM_COUNT] = [
     ws('B', 17, "script_profiler", "Profiler"),
     ws('B', 18, "script_language_server", "Language server"),
     ws('B', 19, "script_testing", "Testing framework"),
-    ws('B', 20, "script_compat", "Language evolution and compatibility"),
+    ws(
+        'B',
+        20,
+        "script_compat",
+        "Language evolution and compatibility",
+    ),
     // C — 3D Engine & Rendering (RM-4001..5000)
     ws('C', 1, "scene_graph", "Scene graph"),
     ws('C', 2, "transform_hierarchy", "Transform hierarchy"),
@@ -264,9 +316,19 @@ pub const WORKSTREAMS: [Workstream; WORKSTREAM_COUNT] = [
     ws('D', 14, "crowds", "Crowds"),
     ws('D', 15, "physics_rigid_bodies", "Physics rigid bodies"),
     ws('D', 16, "cloth_hair", "Cloth and hair"),
-    ws('D', 17, "sim_particles_destruction", "Particles and destruction"),
+    ws(
+        'D',
+        17,
+        "sim_particles_destruction",
+        "Particles and destruction",
+    ),
     ws('D', 18, "sim_caching", "Simulation caching"),
-    ws('D', 19, "anim_compression_export", "Animation compression and export"),
+    ws(
+        'D',
+        19,
+        "anim_compression_export",
+        "Animation compression and export",
+    ),
     ws('D', 20, "character_validation", "Character validation"),
     // E — Editor & HCI (RM-6001..7000)
     ws('E', 1, "editor_viewport", "Viewport"),
@@ -288,7 +350,12 @@ pub const WORKSTREAMS: [Workstream; WORKSTREAM_COUNT] = [
     ws('E', 17, "editor_collab_review", "Collaboration and review"),
     ws('E', 18, "editor_perf_ux", "Performance and UX"),
     ws('E', 19, "editor_plugin_ui", "Plugin UI"),
-    ws('E', 20, "editor_testing_telemetry", "Editor testing and telemetry"),
+    ws(
+        'E',
+        20,
+        "editor_testing_telemetry",
+        "Editor testing and telemetry",
+    ),
     // F — Web, XR & Real-time Runtime (RM-7001..8000)
     ws('F', 1, "web_wasm_core", "WASM core"),
     ws('F', 2, "web_webgpu_runtime", "WebGPU runtime"),
@@ -303,18 +370,33 @@ pub const WORKSTREAMS: [Workstream; WORKSTREAM_COUNT] = [
     ws('F', 11, "web_accessibility", "Web accessibility"),
     ws('F', 12, "web_security_csp", "Security and CSP"),
     ws('F', 13, "web_threejs_migration", "Three.js migration"),
-    ws('F', 14, "web_framework_adapters", "React/Vue/Svelte adapters"),
+    ws(
+        'F',
+        14,
+        "web_framework_adapters",
+        "React/Vue/Svelte adapters",
+    ),
     ws('F', 15, "web_realtime_interaction", "Real-time interaction"),
     ws('F', 16, "web_xr", "XR and WebXR"),
     ws('F', 17, "web_audio_video", "Web audio/video"),
     ws('F', 18, "web_live_streaming", "Live streaming"),
     ws('F', 19, "web_testing_matrix", "Web testing and matrix"),
-    ws('F', 20, "web_deployment_observability", "Web deployment and observability"),
+    ws(
+        'F',
+        20,
+        "web_deployment_observability",
+        "Web deployment and observability",
+    ),
     // G — Production Pipeline & Cloud (RM-8001..9000)
     ws('G', 1, "pipeline_asset_ingestion", "Asset ingestion"),
     ws('G', 2, "pipeline_dcc_interchange", "DCC interchange"),
     ws('G', 3, "pipeline_project_format", "Project format"),
-    ws('G', 4, "pipeline_versioning_merge", "Versioning, diff, merge"),
+    ws(
+        'G',
+        4,
+        "pipeline_versioning_merge",
+        "Versioning, diff, merge",
+    ),
     ws('G', 5, "pipeline_review_approval", "Review and approval"),
     ws('G', 6, "pipeline_job_queue", "Job queue"),
     ws('G', 7, "pipeline_worker_fleet", "Worker fleet"),
@@ -323,16 +405,46 @@ pub const WORKSTREAMS: [Workstream; WORKSTREAM_COUNT] = [
     ws('G', 10, "pipeline_cost_budget", "Cost and budget"),
     ws('G', 11, "pipeline_multi_tenant", "Multi-tenant"),
     ws('G', 12, "pipeline_secrets_sandbox", "Secrets and sandbox"),
-    ws('G', 13, "pipeline_observability_sre", "Observability and SRE"),
+    ws(
+        'G',
+        13,
+        "pipeline_observability_sre",
+        "Observability and SRE",
+    ),
     ws('G', 14, "pipeline_backup_recovery", "Backup and recovery"),
-    ws('G', 15, "pipeline_encoding_finishing", "Encoding and finishing"),
+    ws(
+        'G',
+        15,
+        "pipeline_encoding_finishing",
+        "Encoding and finishing",
+    ),
     ws('G', 16, "pipeline_audio_subtitles", "Audio and subtitles"),
-    ws('G', 17, "pipeline_delivery_publishing", "Delivery and publishing"),
-    ws('G', 18, "pipeline_compliance_licensing", "Compliance and licensing"),
+    ws(
+        'G',
+        17,
+        "pipeline_delivery_publishing",
+        "Delivery and publishing",
+    ),
+    ws(
+        'G',
+        18,
+        "pipeline_compliance_licensing",
+        "Compliance and licensing",
+    ),
     ws('G', 19, "pipeline_automation", "Pipeline automation"),
-    ws('G', 20, "pipeline_production_acceptance", "Production acceptance"),
+    ws(
+        'G',
+        20,
+        "pipeline_production_acceptance",
+        "Production acceptance",
+    ),
     // H — Trust, Ecosystem & Business (RM-9001..10000)
-    ws('H', 1, "trust_security_architecture", "Security architecture"),
+    ws(
+        'H',
+        1,
+        "trust_security_architecture",
+        "Security architecture",
+    ),
     ws('H', 2, "trust_supply_chain", "Supply chain"),
     ws('H', 3, "trust_release_engineering", "Release engineering"),
     ws('H', 4, "trust_documentation", "Documentation"),
@@ -340,18 +452,58 @@ pub const WORKSTREAMS: [Workstream; WORKSTREAM_COUNT] = [
     ws('H', 6, "trust_plugin_sdk", "Plugin SDK"),
     ws('H', 7, "trust_marketplace", "Marketplace"),
     ws('H', 8, "trust_partner_integrations", "Partner integrations"),
-    ws('H', 9, "trust_community_governance", "Community and governance"),
-    ws('H', 10, "trust_support_operations", "Support and operations"),
-    ws('H', 11, "trust_licensing_business", "Licensing and business model"),
-    ws('H', 12, "trust_benchmarking_showcases", "Benchmarking and showcases"),
-    ws('H', 13, "trust_compatibility_matrix", "Compatibility matrix"),
+    ws(
+        'H',
+        9,
+        "trust_community_governance",
+        "Community and governance",
+    ),
+    ws(
+        'H',
+        10,
+        "trust_support_operations",
+        "Support and operations",
+    ),
+    ws(
+        'H',
+        11,
+        "trust_licensing_business",
+        "Licensing and business model",
+    ),
+    ws(
+        'H',
+        12,
+        "trust_benchmarking_showcases",
+        "Benchmarking and showcases",
+    ),
+    ws(
+        'H',
+        13,
+        "trust_compatibility_matrix",
+        "Compatibility matrix",
+    ),
     ws('H', 14, "trust_migration_services", "Migration services"),
-    ws('H', 15, "trust_training_certification", "Training and certification"),
-    ws('H', 16, "trust_accessibility_localization", "Accessibility and localization"),
+    ws(
+        'H',
+        15,
+        "trust_training_certification",
+        "Training and certification",
+    ),
+    ws(
+        'H',
+        16,
+        "trust_accessibility_localization",
+        "Accessibility and localization",
+    ),
     ws('H', 17, "trust_data_privacy", "Data privacy"),
     ws('H', 18, "trust_incident_response", "Incident response"),
     ws('H', 19, "trust_adoption_metrics", "Adoption metrics"),
-    ws('H', 20, "trust_long_horizon_research", "Long-horizon research"),
+    ws(
+        'H',
+        20,
+        "trust_long_horizon_research",
+        "Long-horizon research",
+    ),
 ];
 
 pub fn workstream(domain: char, index: u32) -> Option<&'static Workstream> {
@@ -434,12 +586,25 @@ mod tests {
     #[test]
     fn cell_rm_math_matches_plan_examples() {
         // A01 base 2001; D04 is the 4th cell of the range.
-        assert_eq!(workstream('A', 1).unwrap().cell_rm(SurfaceDimension::Command), 2004);
+        assert_eq!(
+            workstream('A', 1)
+                .unwrap()
+                .cell_rm(SurfaceDimension::Command),
+            2004
+        );
         // C04 materials: base 4001 + 3*50 = 4151; D08 -> 4158.
         assert_eq!(workstream('C', 4).unwrap().base_rm(), 4151);
-        assert_eq!(workstream('C', 4).unwrap().cell_rm(SurfaceDimension::ImportExport), 4158);
+        assert_eq!(
+            workstream('C', 4)
+                .unwrap()
+                .cell_rm(SurfaceDimension::ImportExport),
+            4158
+        );
         // H20 x D30 is the last surface cell: 9951 + 29.
-        assert_eq!(workstream('H', 20).unwrap().cell_rm(SurfaceDimension::Web), 9980);
+        assert_eq!(
+            workstream('H', 20).unwrap().cell_rm(SurfaceDimension::Web),
+            9980
+        );
     }
 
     #[test]

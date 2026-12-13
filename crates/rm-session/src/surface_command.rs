@@ -169,7 +169,10 @@ impl CommandDescriptor {
     pub fn validate(&self) -> Vec<String> {
         let mut problems = Vec::new();
         if self.schema_version != COMMAND_DESCRIPTOR_SCHEMA_VERSION {
-            problems.push(format!("schema_version {} unsupported", self.schema_version));
+            problems.push(format!(
+                "schema_version {} unsupported",
+                self.schema_version
+            ));
         }
         if !is_snake_case(&self.name) {
             problems.push(format!("name {:?} is not clean snake_case", self.name));
@@ -253,8 +256,7 @@ impl CommandDescriptor {
             }
             match &self.confirm_arg {
                 Some(arg) if self.args.iter().any(|a| &a.name == arg && a.required) => {}
-                _ => problems
-                    .push("irreversible command needs a required confirm argument".into()),
+                _ => problems.push("irreversible command needs a required confirm argument".into()),
             }
         }
         if let Some(arg) = &self.confirm_arg {
@@ -511,10 +513,8 @@ mod tests {
     #[test]
     fn registry_cross_check_separates_present_from_missing() {
         let (inspect, apply) = default_pair("scene_graph", "Scene graph");
-        let (present, missing) = cross_check_registry(
-            &[inspect, apply],
-            &["scene_summary", "scene_graph_inspect"],
-        );
+        let (present, missing) =
+            cross_check_registry(&[inspect, apply], &["scene_summary", "scene_graph_inspect"]);
         assert_eq!(present, ["scene_graph_inspect"]);
         assert_eq!(missing, ["scene_graph_apply"]);
     }

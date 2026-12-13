@@ -97,7 +97,10 @@ impl Dag {
         for node in self.nodes.values() {
             for dep in &node.depends_on {
                 if dep == &node.id {
-                    return Err(ScheduleError::Cycle(format!("{} depends on itself", node.id)));
+                    return Err(ScheduleError::Cycle(format!(
+                        "{} depends on itself",
+                        node.id
+                    )));
                 }
                 if !self.nodes.contains_key(dep) {
                     return Err(invalid(format!("{} depends on unknown {dep}", node.id)));
@@ -119,22 +122,18 @@ impl Dag {
                 .filter(|n| n.depends_on.iter().all(|d| done.contains(d)))
                 .collect();
             if ready.is_empty() {
-                let stuck: Vec<&String> = self
-                    .nodes
-                    .keys()
-                    .filter(|id| !done.contains(*id))
-                    .collect();
+                let stuck: Vec<&String> =
+                    self.nodes.keys().filter(|id| !done.contains(*id)).collect();
                 return Err(ScheduleError::Cycle(format!(
                     "cycle among {}",
-                    stuck.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(",")
+                    stuck
+                        .iter()
+                        .map(|s| s.as_str())
+                        .collect::<Vec<_>>()
+                        .join(",")
                 )));
             }
-            ready.sort_by(|a, b| {
-                a.stage
-                    .order()
-                    .cmp(&b.stage.order())
-                    .then(a.id.cmp(&b.id))
-            });
+            ready.sort_by(|a, b| a.stage.order().cmp(&b.stage.order()).then(a.id.cmp(&b.id)));
             let next = ready[0].id.clone();
             done.insert(next.clone());
             order.push(next);
@@ -253,7 +252,8 @@ pub fn estimate_cost(
     egress_bytes: u64,
 ) -> CostEstimate {
     const GB: u128 = 1_000_000_000;
-    let storage = (u128::from(storage_bytes) * u128::from(storage_days)
+    let storage = (u128::from(storage_bytes)
+        * u128::from(storage_days)
         * u128::from(rates.storage_gb_month_micro))
         / (GB * 30);
     let egress = (u128::from(egress_bytes) * u128::from(rates.egress_gb_micro)) / GB;
@@ -375,9 +375,17 @@ pub struct SecretRef {
     pub inject_as_env: String,
 }
 impl SecretRef {
-    pub fn new(name: &str, tenant: &str, job_id: &str, expires_at: u64, env: &str) -> SResult<Self> {
+    pub fn new(
+        name: &str,
+        tenant: &str,
+        job_id: &str,
+        expires_at: u64,
+        env: &str,
+    ) -> SResult<Self> {
         if name.is_empty()
-            || !env.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+            || !env
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
             || env.is_empty()
         {
             return Err(invalid("secret name required; env must be UPPER_SNAKE"));
@@ -395,7 +403,10 @@ impl SecretRef {
     }
     /// Manifest-safe rendering: reference only, never a value.
     pub fn manifest_entry(&self) -> String {
-        format!("secret://{}/{} (env {})", self.tenant, self.name, self.inject_as_env)
+        format!(
+            "secret://{}/{} (env {})",
+            self.tenant, self.name, self.inject_as_env
+        )
     }
 }
 /// Redact known secret values and common credential shapes
@@ -453,7 +464,9 @@ impl SandboxPolicy {
         }
         for root in self.read_roots.iter().chain(&self.write_roots) {
             if !root.starts_with('/') || root.split('/').any(|s| s == "..") {
-                return Err(invalid(format!("sandbox root must be absolute, no ..: {root}")));
+                return Err(invalid(format!(
+                    "sandbox root must be absolute, no ..: {root}"
+                )));
             }
         }
         Ok(())
@@ -474,7 +487,11 @@ impl SandboxPolicy {
         Self::under(path, &self.write_roots)
     }
     pub fn authorize(&self, path: &str, write: bool) -> SResult<()> {
-        let ok = if write { self.can_write(path) } else { self.can_read(path) };
+        let ok = if write {
+            self.can_write(path)
+        } else {
+            self.can_read(path)
+        };
         if ok {
             Ok(())
         } else {
@@ -543,7 +560,10 @@ fn ct_eq(a: &str, b: &str) -> bool {
     if a.len() != b.len() {
         return false;
     }
-    a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+    a.bytes()
+        .zip(b.bytes())
+        .fold(0u8, |acc, (x, y)| acc | (x ^ y))
+        == 0
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ReplayGuard {
@@ -565,7 +585,9 @@ impl ReplayGuard {
         now: u64,
     ) -> SResult<()> {
         if now.abs_diff(delivery.timestamp) > self.max_skew_secs {
-            return Err(ScheduleError::Denied("webhook timestamp outside skew window".into()));
+            return Err(ScheduleError::Denied(
+                "webhook timestamp outside skew window".into(),
+            ));
         }
         if self.seen_event_ids.contains(&delivery.event_id) {
             return Err(ScheduleError::Denied(format!(
@@ -668,7 +690,9 @@ impl ApiError {
         let (code, retryable, hint) = match err {
             ScheduleError::Invalid(_) => ("invalid_argument", false, "fix the request fields"),
             ScheduleError::Cycle(_) => ("dependency_cycle", false, "break the dependency cycle"),
-            ScheduleError::Budget(_) => ("budget_exceeded", false, "raise the cap or shrink the job"),
+            ScheduleError::Budget(_) => {
+                ("budget_exceeded", false, "raise the cap or shrink the job")
+            }
             ScheduleError::Denied(_) => ("denied", false, "check tenant/scope permissions"),
         };
         Self {
@@ -701,7 +725,11 @@ impl PageRequest {
         }
     }
 }
-pub fn page_ids(ids: &[String], after: Option<&str>, limit: usize) -> (Vec<String>, Option<String>) {
+pub fn page_ids(
+    ids: &[String],
+    after: Option<&str>,
+    limit: usize,
+) -> (Vec<String>, Option<String>) {
     let limit = PageRequest::clamped(limit).limit;
     let start = after
         .and_then(|cursor| ids.iter().position(|id| id == cursor).map(|i| i + 1))
@@ -729,10 +757,14 @@ mod tests {
     fn pipeline() -> Dag {
         let mut dag = Dag::default();
         dag.add(node("import", Stage::Import, &[], 10)).unwrap();
-        dag.add(node("sim", Stage::Simulation, &["import"], 100)).unwrap();
-        dag.add(node("render", Stage::Render, &["sim"], 600)).unwrap();
-        dag.add(node("audio", Stage::Audio, &["import"], 50)).unwrap();
-        dag.add(node("encode", Stage::Encode, &["render", "audio"], 120)).unwrap();
+        dag.add(node("sim", Stage::Simulation, &["import"], 100))
+            .unwrap();
+        dag.add(node("render", Stage::Render, &["sim"], 600))
+            .unwrap();
+        dag.add(node("audio", Stage::Audio, &["import"], 50))
+            .unwrap();
+        dag.add(node("encode", Stage::Encode, &["render", "audio"], 120))
+            .unwrap();
         dag
     }
     #[test]
@@ -741,7 +773,9 @@ mod tests {
         let order = dag.topo_order().unwrap();
         assert_eq!(order[0], "import");
         assert_eq!(order.last().unwrap(), "encode");
-        assert!(order.iter().position(|i| i == "render") < order.iter().position(|i| i == "encode"));
+        assert!(
+            order.iter().position(|i| i == "render") < order.iter().position(|i| i == "encode")
+        );
         let (secs, path) = dag.critical_path().unwrap();
         assert_eq!(secs, 10 + 100 + 600 + 120);
         assert_eq!(path, vec!["import", "sim", "render", "encode"]);
@@ -838,12 +872,18 @@ mod tests {
         );
         let delivery = sign_webhook(b"signing-key", "evt-1", "job.succeeded", 1000, b"{}");
         let mut guard = ReplayGuard::new(300);
-        guard.verify(b"signing-key", &delivery, b"{}", 1100).unwrap();
-        assert!(guard.verify(b"signing-key", &delivery, b"{}", 1100).is_err()); // replay
+        guard
+            .verify(b"signing-key", &delivery, b"{}", 1100)
+            .unwrap();
+        assert!(guard
+            .verify(b"signing-key", &delivery, b"{}", 1100)
+            .is_err()); // replay
         let d2 = sign_webhook(b"signing-key", "evt-2", "job.succeeded", 1000, b"{}");
         assert!(guard.verify(b"wrong-key", &d2, b"{}", 1100).is_err());
         assert!(guard.verify(b"signing-key", &d2, b"{}", 5000).is_err()); // skew
-        assert!(guard.verify(b"signing-key", &d2, b"tampered", 1100).is_err());
+        assert!(guard
+            .verify(b"signing-key", &d2, b"tampered", 1100)
+            .is_err());
     }
     #[test]
     fn api_contract_routes_and_errors() {

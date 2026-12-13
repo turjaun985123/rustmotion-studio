@@ -84,10 +84,7 @@ pub struct RoleMap {
     pub target_only: Vec<String>,
 }
 
-pub fn build_role_map(
-    source: &[(String, String)],
-    target: &[(String, String)],
-) -> RoleMap {
+pub fn build_role_map(source: &[(String, String)], target: &[(String, String)]) -> RoleMap {
     let src: BTreeMap<&str, usize> = source
         .iter()
         .enumerate()
@@ -153,12 +150,11 @@ impl ProportionProfile {
 /// target_bind * (source_bind^-1 * source_local).
 /// This preserves the animated delta from bind, so different bind
 /// poses (T vs A) do not leak into the result.
-pub fn transfer_rotation(
-    source_bind: Quat,
-    source_local: Quat,
-    target_bind: Quat,
-) -> Quat {
-    let delta = quat_mul(quat_conj(quat_normalize(source_bind)), quat_normalize(source_local));
+pub fn transfer_rotation(source_bind: Quat, source_local: Quat, target_bind: Quat) -> Quat {
+    let delta = quat_mul(
+        quat_conj(quat_normalize(source_bind)),
+        quat_normalize(source_local),
+    );
     quat_normalize(quat_mul(quat_normalize(target_bind), delta))
 }
 
@@ -201,11 +197,7 @@ pub fn scale_root_motion(
 /// Foot-slide metric: during contact frames (foot height below
 /// threshold), horizontal foot speed should be ~0 relative to the
 /// ground. Returns mean slide speed in units/second.
-pub fn foot_slide(
-    foot_positions: &[Vec3],
-    fps: f32,
-    contact_height: f32,
-) -> f32 {
+pub fn foot_slide(foot_positions: &[Vec3], fps: f32, contact_height: f32) -> f32 {
     if foot_positions.len() < 2 || fps <= 0.0 {
         return 0.0;
     }
@@ -330,14 +322,8 @@ mod tests {
 
     #[test]
     fn role_map_reports_unmapped() {
-        let source = vec![
-            ("a".into(), "hips".into()),
-            ("b".into(), "tail".into()),
-        ];
-        let target = vec![
-            ("x".into(), "hips".into()),
-            ("y".into(), "head".into()),
-        ];
+        let source = vec![("a".into(), "hips".into()), ("b".into(), "tail".into())];
+        let target = vec![("x".into(), "hips".into()), ("y".into(), "head".into())];
         let map = build_role_map(&source, &target);
         assert_eq!(map.mapped.len(), 1);
         assert_eq!(map.source_only, vec!["tail".to_string()]);
@@ -357,8 +343,16 @@ mod tests {
 
     #[test]
     fn root_motion_scales_by_legs() {
-        let src = ProportionProfile { height: 1.8, leg_length: 0.9, arm_length: 0.7 };
-        let tgt = ProportionProfile { height: 1.2, leg_length: 0.45, arm_length: 0.6 };
+        let src = ProportionProfile {
+            height: 1.8,
+            leg_length: 0.9,
+            arm_length: 0.7,
+        };
+        let tgt = ProportionProfile {
+            height: 1.2,
+            leg_length: 0.45,
+            arm_length: 0.6,
+        };
         let scaled = scale_root_motion(&[[2.0, 1.0, 0.0]], &src, &tgt);
         assert!((scaled[0][0] - 1.0).abs() < 1e-6); // leg ratio 0.5
         assert!((scaled[0][1] - 1.0 * (1.2 / 1.8)).abs() < 1e-6);

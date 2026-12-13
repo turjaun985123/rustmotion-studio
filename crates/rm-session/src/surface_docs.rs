@@ -58,7 +58,10 @@ impl DocsDescriptor {
     pub fn validate(&self) -> Vec<String> {
         let mut problems = Vec::new();
         if self.schema_version != DOCS_SCHEMA_VERSION {
-            problems.push(format!("schema_version {} unsupported", self.schema_version));
+            problems.push(format!(
+                "schema_version {} unsupported",
+                self.schema_version
+            ));
         }
         if !is_snake_case(&self.workstream) {
             problems.push(format!("workstream {:?} is not a slug", self.workstream));
@@ -137,7 +140,10 @@ impl TutorialDescriptor {
     pub fn validate(&self) -> Vec<String> {
         let mut problems = Vec::new();
         if self.schema_version != DOCS_SCHEMA_VERSION {
-            problems.push(format!("schema_version {} unsupported", self.schema_version));
+            problems.push(format!(
+                "schema_version {} unsupported",
+                self.schema_version
+            ));
         }
         if !is_snake_case(&self.workstream) {
             problems.push(format!("workstream {:?} is not a slug", self.workstream));
@@ -160,7 +166,10 @@ impl TutorialDescriptor {
             }
             if let Some(command) = &step.command {
                 if !is_snake_case(command) {
-                    problems.push(format!("step {} command {command:?} is not snake_case", index + 1));
+                    problems.push(format!(
+                        "step {} command {command:?} is not snake_case",
+                        index + 1
+                    ));
                 }
             }
         }
@@ -174,7 +183,10 @@ impl TutorialDescriptor {
             problems.push("estimated_minutes must be within 1..=240".into());
         }
         if self.language.len() != 2 || !self.language.chars().all(|c| c.is_ascii_lowercase()) {
-            problems.push(format!("language {:?} is not a 2-letter code", self.language));
+            problems.push(format!(
+                "language {:?} is not a 2-letter code",
+                self.language
+            ));
         }
         problems
     }
@@ -191,7 +203,10 @@ pub fn default_tutorial(workstream_slug: &str, title: &str) -> TutorialDescripto
         schema_version: DOCS_SCHEMA_VERSION,
         workstream: workstream_slug.to_string(),
         title: format!("First steps with {title}"),
-        prerequisites: vec!["RustMotion Studio installed".into(), "a project open".into()],
+        prerequisites: vec![
+            "RustMotion Studio installed".into(),
+            "a project open".into(),
+        ],
         steps: vec![
             TutorialStep {
                 title: "Inspect the current state".into(),
@@ -266,7 +281,11 @@ impl TemplateVariable {
             }
             VariableKind::Enum { choices } => match value.as_str() {
                 Some(choice) if choices.iter().any(|c| c == choice) => Ok(()),
-                _ => Err(format!("{} must be one of {}", self.name, choices.join(", "))),
+                _ => Err(format!(
+                    "{} must be one of {}",
+                    self.name,
+                    choices.join(", ")
+                )),
             },
         }
     }
@@ -289,7 +308,10 @@ impl TemplateDescriptor {
     pub fn validate(&self) -> Vec<String> {
         let mut problems = Vec::new();
         if self.schema_version != DOCS_SCHEMA_VERSION {
-            problems.push(format!("schema_version {} unsupported", self.schema_version));
+            problems.push(format!(
+                "schema_version {} unsupported",
+                self.schema_version
+            ));
         }
         if !is_snake_case(&self.workstream) || !is_snake_case(&self.template_id) {
             problems.push("workstream and template_id must be slugs".into());
@@ -378,7 +400,10 @@ pub fn default_template(workstream_slug: &str, title: &str) -> TemplateDescripto
             },
             TemplateVariable {
                 name: "duration_frames".into(),
-                kind: VariableKind::Integer { min: 30, max: 36000 },
+                kind: VariableKind::Integer {
+                    min: 30,
+                    max: 36000,
+                },
                 default: Value::from(1800),
                 description: "Timeline length in frames".into(),
             },
@@ -427,7 +452,10 @@ mod tests {
 
     #[test]
     fn defaults_are_valid() {
-        assert_eq!(default_docs("materials_pbr").validate(), Vec::<String>::new());
+        assert_eq!(
+            default_docs("materials_pbr").validate(),
+            Vec::<String>::new()
+        );
         assert_eq!(
             default_tutorial("materials_pbr", "Materials and PBR").validate(),
             Vec::<String>::new()

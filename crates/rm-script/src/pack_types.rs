@@ -27,11 +27,7 @@ pub struct Production {
     pub since: &'static str,
 }
 
-const fn prod(
-    name: &'static str,
-    syntax: &'static str,
-    example: &'static str,
-) -> Production {
+const fn prod(name: &'static str, syntax: &'static str, example: &'static str) -> Production {
     Production {
         name,
         syntax,
@@ -45,18 +41,46 @@ pub fn grammar_productions() -> Vec<Production> {
     vec![
         prod("let", "let NAME = expr;", "let speed = 2.5;"),
         prod("assign", "NAME (=|+=|-=|*=|/=) expr;", "total += step;"),
-        prod("fn-decl", "fn NAME(params) { stmts }", "fn ease(t) { return t * t; }"),
-        prod("fn-expr", "fn(params) { stmts }", "let f = fn(x) { return x + 1; };"),
-        prod("if", "if expr { stmts } else { stmts }", "if t > 0.5 { log(\"half\"); }"),
-        prod("for", "for NAME in expr { stmts }", "for i in range(10) { log(i); }"),
-        prod("while", "while expr { stmts }", "while total < 10 { total += 1; }"),
+        prod(
+            "fn-decl",
+            "fn NAME(params) { stmts }",
+            "fn ease(t) { return t * t; }",
+        ),
+        prod(
+            "fn-expr",
+            "fn(params) { stmts }",
+            "let f = fn(x) { return x + 1; };",
+        ),
+        prod(
+            "if",
+            "if expr { stmts } else { stmts }",
+            "if t > 0.5 { log(\"half\"); }",
+        ),
+        prod(
+            "for",
+            "for NAME in expr { stmts }",
+            "for i in range(10) { log(i); }",
+        ),
+        prod(
+            "while",
+            "while expr { stmts }",
+            "while total < 10 { total += 1; }",
+        ),
         prod("return", "return expr;", "return vec3(0, 1, 0);"),
         prod("list", "[expr, ...]", "let xs = [1, 2, 3];"),
-        prod("record", "{key: expr, ...}", "let rec = {id: \"fox\", frames: 90};"),
+        prod(
+            "record",
+            "{key: expr, ...}",
+            "let rec = {id: \"fox\", frames: 90};",
+        ),
         prod("index", "expr[expr]", "xs[0]"),
         prod("field", "expr.NAME", "rec.id"),
         prod("optional-field", "expr?.NAME", "rec?.id ?? \"none\""),
-        prod("call", "expr(args)", "add_scene({id: \"forest\", duration_frames: 90})"),
+        prod(
+            "call",
+            "expr(args)",
+            "add_scene({id: \"forest\", duration_frames: 90})",
+        ),
         prod("duration", "NUMBER(s|ms)", "2s, 500ms"),
         prod("angle", "NUMBERdeg", "45deg"),
         prod("string-interp", "\"text ${expr} text\"", "\"frame ${n}\""),
@@ -72,8 +96,8 @@ pub fn production_named(name: &str) -> Option<Production> {
 /// Reserved words; identifiers colliding with these are a lex
 /// error in the real lexer, this list lets tooling pre-check.
 pub const KEYWORDS: &[&str] = &[
-    "let", "fn", "if", "else", "for", "in", "while", "return",
-    "true", "false", "null", "import", "break", "continue",
+    "let", "fn", "if", "else", "for", "in", "while", "return", "true", "false", "null", "import",
+    "break", "continue",
 ];
 
 pub fn is_keyword(word: &str) -> bool {
@@ -251,8 +275,7 @@ impl Type {
             Type::Optional(t) => format!("{}?", t.display()),
             Type::Handle(k) => k.name().into(),
             Type::Fn(params, ret) => {
-                let parts: Vec<String> =
-                    params.iter().map(|p| p.display()).collect();
+                let parts: Vec<String> = params.iter().map(|p| p.display()).collect();
                 format!("fn({}) -> {}", parts.join(", "), ret.display())
             }
             Type::Interface(name) => name.clone(),
@@ -266,10 +289,7 @@ impl Type {
         if let Some(inner) = text.strip_suffix('?') {
             return Type::parse(inner).map(|t| Type::Optional(Box::new(t)));
         }
-        if let Some(inner) = text
-            .strip_prefix("list<")
-            .and_then(|s| s.strip_suffix('>'))
-        {
+        if let Some(inner) = text.strip_prefix("list<").and_then(|s| s.strip_suffix('>')) {
             return Type::parse(inner).map(|t| Type::List(Box::new(t)));
         }
         if let Some(inner) = text
@@ -308,9 +328,7 @@ impl Type {
             "Material" => Type::Handle(HandleKind::Material),
             "Camera" => Type::Handle(HandleKind::Camera),
             "Light" => Type::Handle(HandleKind::Light),
-            other if is_valid_identifier(other) => {
-                Type::Interface(other.to_string())
-            }
+            other if is_valid_identifier(other) => Type::Interface(other.to_string()),
             _ => return None,
         })
     }
@@ -326,11 +344,7 @@ impl InterfaceRegistry {
     pub fn new() -> Self {
         Self::default()
     }
-    pub fn define(
-        &mut self,
-        name: &str,
-        fields: BTreeMap<String, Type>,
-    ) -> Result<(), String> {
+    pub fn define(&mut self, name: &str, fields: BTreeMap<String, Type>) -> Result<(), String> {
         if !is_valid_identifier(name) {
             return Err(format!("invalid interface name '{name}'"));
         }
@@ -353,11 +367,7 @@ impl InterfaceRegistry {
 /// (extra fields allowed), depth checked. Optionals: `T` and
 /// `null` flow into `T?`, never the reverse without a guard.
 /// Numbers: unit must match exactly (convert explicitly).
-pub fn is_assignable(
-    from: &Type,
-    to: &Type,
-    registry: &InterfaceRegistry,
-) -> bool {
+pub fn is_assignable(from: &Type, to: &Type, registry: &InterfaceRegistry) -> bool {
     match (from, to) {
         (Type::Any, _) | (_, Type::Any) => true,
         (Type::Never, _) => true,
@@ -368,23 +378,19 @@ pub fn is_assignable(
                     if is_assignable(f, inner, registry))
         }
         (Type::Optional(_), _) => false,
-        (Type::Record(have), Type::Interface(name)) => {
-            match registry.fields(name) {
-                Some(want) => want.iter().all(|(k, wt)| {
-                    have.get(k)
-                        .map(|ht| is_assignable(ht, wt, registry))
-                        .unwrap_or(false)
-                }),
-                None => false,
-            }
-        }
-        (Type::Record(have), Type::Record(want)) => {
-            want.iter().all(|(k, wt)| {
+        (Type::Record(have), Type::Interface(name)) => match registry.fields(name) {
+            Some(want) => want.iter().all(|(k, wt)| {
                 have.get(k)
                     .map(|ht| is_assignable(ht, wt, registry))
                     .unwrap_or(false)
-            })
-        }
+            }),
+            None => false,
+        },
+        (Type::Record(have), Type::Record(want)) => want.iter().all(|(k, wt)| {
+            have.get(k)
+                .map(|ht| is_assignable(ht, wt, registry))
+                .unwrap_or(false)
+        }),
         (Type::List(a), Type::List(b)) => is_assignable(a, b, registry),
         (Type::Fn(pa, ra), Type::Fn(pb, rb)) => {
             pa.len() == pb.len()
@@ -410,9 +416,7 @@ pub fn join(a: &Type, b: &Type) -> Type {
             Type::Optional(_) | Type::Any => t.clone(),
             _ => Type::Optional(Box::new(t.clone())),
         },
-        (Type::List(x), Type::List(y)) => {
-            Type::List(Box::new(join(x, y)))
-        }
+        (Type::List(x), Type::List(y)) => Type::List(Box::new(join(x, y))),
         (Type::Record(x), Type::Record(y)) => {
             // common fields only: the join knows less
             let mut out = BTreeMap::new();
@@ -436,8 +440,7 @@ pub fn binary_result(op: &str, a: &Type, b: &Type) -> Result<Type, String> {
     }
     match op {
         "==" | "!=" | "<" | "<=" | ">" | ">=" => {
-            if a == b || matches!((a, b), (Type::Number(_), Type::Number(_)))
-            {
+            if a == b || matches!((a, b), (Type::Number(_), Type::Number(_))) {
                 Ok(Type::Bool)
             } else {
                 Err(format!(
@@ -457,20 +460,12 @@ pub fn binary_result(op: &str, a: &Type, b: &Type) -> Result<Type, String> {
         "+" => match (a, b) {
             (Type::Str, Type::Str) => Ok(Type::Str),
             (Type::Vec3, Type::Vec3) => Ok(Type::Vec3),
-            (Type::Number(x), Type::Number(y)) if x == y => {
-                Ok(Type::Number(*x))
-            }
-            _ => Err(format!(
-                "cannot add {} and {}",
-                a.display(),
-                b.display()
-            )),
+            (Type::Number(x), Type::Number(y)) if x == y => Ok(Type::Number(*x)),
+            _ => Err(format!("cannot add {} and {}", a.display(), b.display())),
         },
         "-" => match (a, b) {
             (Type::Vec3, Type::Vec3) => Ok(Type::Vec3),
-            (Type::Number(x), Type::Number(y)) if x == y => {
-                Ok(Type::Number(*x))
-            }
+            (Type::Number(x), Type::Number(y)) if x == y => Ok(Type::Number(*x)),
             _ => Err(format!(
                 "cannot subtract {} from {}",
                 b.display(),
@@ -479,11 +474,10 @@ pub fn binary_result(op: &str, a: &Type, b: &Type) -> Result<Type, String> {
         },
         "*" => match (a, b) {
             (Type::Number(Unit::None), Type::Number(u))
-            | (Type::Number(u), Type::Number(Unit::None)) => {
-                Ok(Type::Number(*u))
+            | (Type::Number(u), Type::Number(Unit::None)) => Ok(Type::Number(*u)),
+            (Type::Vec3, Type::Number(Unit::None)) | (Type::Number(Unit::None), Type::Vec3) => {
+                Ok(Type::Vec3)
             }
-            (Type::Vec3, Type::Number(Unit::None))
-            | (Type::Number(Unit::None), Type::Vec3) => Ok(Type::Vec3),
             _ => Err(format!(
                 "cannot multiply {} by {}",
                 a.display(),
@@ -491,23 +485,13 @@ pub fn binary_result(op: &str, a: &Type, b: &Type) -> Result<Type, String> {
             )),
         },
         "/" => match (a, b) {
-            (Type::Number(x), Type::Number(y)) if x == y => {
-                Ok(Type::number())
-            }
-            (Type::Number(u), Type::Number(Unit::None)) => {
-                Ok(Type::Number(*u))
-            }
+            (Type::Number(x), Type::Number(y)) if x == y => Ok(Type::number()),
+            (Type::Number(u), Type::Number(Unit::None)) => Ok(Type::Number(*u)),
             (Type::Vec3, Type::Number(Unit::None)) => Ok(Type::Vec3),
-            _ => Err(format!(
-                "cannot divide {} by {}",
-                a.display(),
-                b.display()
-            )),
+            _ => Err(format!("cannot divide {} by {}", a.display(), b.display())),
         },
         "%" => match (a, b) {
-            (Type::Number(x), Type::Number(y)) if x == y => {
-                Ok(Type::Number(*x))
-            }
+            (Type::Number(x), Type::Number(y)) if x == y => Ok(Type::Number(*x)),
             _ => Err("modulo needs matching numeric units".into()),
         },
         "??" => match a {
@@ -572,22 +556,102 @@ const fn diag(
 pub fn diagnostic_catalog() -> Vec<DiagnosticInfo> {
     use Severity::{Error, Hint, Warning};
     vec![
-        diag("RMS001", Error, "unexpected token", "check the grammar production for this construct"),
-        diag("RMS002", Error, "unterminated string", "close the quote; interpolation uses ${...}"),
-        diag("RMS003", Error, "unknown name", "check spelling; see the did-you-mean suggestion"),
-        diag("RMS004", Error, "wrong argument count", "hover the function for its signature"),
-        diag("RMS005", Error, "type mismatch", "convert units explicitly, e.g. seconds(frames, fps)"),
-        diag("RMS006", Error, "unit mismatch", "frames, seconds and degrees do not mix implicitly"),
-        diag("RMS007", Error, "optional used without guard", "use ?. or ?? or check != null first"),
-        diag("RMS008", Error, "capability denied", "declare the capability in the header and host grant"),
-        diag("RMS009", Error, "budget exceeded", "raise the limit or make the loop bounded"),
-        diag("RMS010", Error, "host query failed", "open a project or grant the query capability"),
-        diag("RMS011", Warning, "unused variable", "prefix with _ if intentional"),
-        diag("RMS012", Warning, "unreachable code", "remove statements after return"),
-        diag("RMS013", Warning, "deprecated builtin", "see the migration note for the replacement"),
-        diag("RMS014", Hint, "prefer const-style let", "this binding is never reassigned"),
-        diag("RMS015", Error, "handle forged or stale", "handles come from host queries, never literals"),
-        diag("RMS016", Error, "record field missing", "check the interface fields for this record"),
+        diag(
+            "RMS001",
+            Error,
+            "unexpected token",
+            "check the grammar production for this construct",
+        ),
+        diag(
+            "RMS002",
+            Error,
+            "unterminated string",
+            "close the quote; interpolation uses ${...}",
+        ),
+        diag(
+            "RMS003",
+            Error,
+            "unknown name",
+            "check spelling; see the did-you-mean suggestion",
+        ),
+        diag(
+            "RMS004",
+            Error,
+            "wrong argument count",
+            "hover the function for its signature",
+        ),
+        diag(
+            "RMS005",
+            Error,
+            "type mismatch",
+            "convert units explicitly, e.g. seconds(frames, fps)",
+        ),
+        diag(
+            "RMS006",
+            Error,
+            "unit mismatch",
+            "frames, seconds and degrees do not mix implicitly",
+        ),
+        diag(
+            "RMS007",
+            Error,
+            "optional used without guard",
+            "use ?. or ?? or check != null first",
+        ),
+        diag(
+            "RMS008",
+            Error,
+            "capability denied",
+            "declare the capability in the header and host grant",
+        ),
+        diag(
+            "RMS009",
+            Error,
+            "budget exceeded",
+            "raise the limit or make the loop bounded",
+        ),
+        diag(
+            "RMS010",
+            Error,
+            "host query failed",
+            "open a project or grant the query capability",
+        ),
+        diag(
+            "RMS011",
+            Warning,
+            "unused variable",
+            "prefix with _ if intentional",
+        ),
+        diag(
+            "RMS012",
+            Warning,
+            "unreachable code",
+            "remove statements after return",
+        ),
+        diag(
+            "RMS013",
+            Warning,
+            "deprecated builtin",
+            "see the migration note for the replacement",
+        ),
+        diag(
+            "RMS014",
+            Hint,
+            "prefer const-style let",
+            "this binding is never reassigned",
+        ),
+        diag(
+            "RMS015",
+            Error,
+            "handle forged or stale",
+            "handles come from host queries, never literals",
+        ),
+        diag(
+            "RMS016",
+            Error,
+            "record field missing",
+            "check the interface fields for this record",
+        ),
     ]
 }
 
@@ -637,9 +701,9 @@ impl Handle {
     pub fn new(kind: HandleKind, id: &str) -> Result<Handle, String> {
         if id.is_empty()
             || id.len() > 128
-            || !id.chars().all(|c| {
-                c.is_alphanumeric() || matches!(c, '-' | '_' | ':' | '.')
-            })
+            || !id
+                .chars()
+                .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | ':' | '.'))
         {
             return Err(format!("invalid {} handle id '{id}'", kind.name()));
         }
@@ -708,8 +772,16 @@ mod tests {
     #[test]
     fn type_parse_display_round_trip() {
         for text in [
-            "number", "number<s>", "number<frames>", "string", "bool?",
-            "list<number>", "list<list<string>>", "Node", "vec3", "any",
+            "number",
+            "number<s>",
+            "number<frames>",
+            "string",
+            "bool?",
+            "list<number>",
+            "list<list<string>>",
+            "Node",
+            "vec3",
+            "any",
         ] {
             let t = Type::parse(text).expect(text);
             assert_eq!(t.display(), text, "{text}");
@@ -723,9 +795,21 @@ mod tests {
         let reg = InterfaceRegistry::new();
         assert!(is_assignable(&Type::number(), &Type::Any, &reg));
         assert!(is_assignable(&Type::Any, &Type::Str, &reg));
-        assert!(is_assignable(&Type::Null, &Type::Optional(Box::new(Type::Str)), &reg));
-        assert!(is_assignable(&Type::Str, &Type::Optional(Box::new(Type::Str)), &reg));
-        assert!(!is_assignable(&Type::Optional(Box::new(Type::Str)), &Type::Str, &reg));
+        assert!(is_assignable(
+            &Type::Null,
+            &Type::Optional(Box::new(Type::Str)),
+            &reg
+        ));
+        assert!(is_assignable(
+            &Type::Str,
+            &Type::Optional(Box::new(Type::Str)),
+            &reg
+        ));
+        assert!(!is_assignable(
+            &Type::Optional(Box::new(Type::Str)),
+            &Type::Str,
+            &reg
+        ));
         // unit mismatch rejected
         assert!(!is_assignable(
             &Type::Number(Unit::Frames),
@@ -745,9 +829,12 @@ mod tests {
         let mut reg = InterfaceRegistry::new();
         reg.define(
             "SceneSpec",
-            [("id".into(), Type::Str), ("duration_frames".into(), Type::Number(Unit::Frames))]
-                .into_iter()
-                .collect(),
+            [
+                ("id".into(), Type::Str),
+                ("duration_frames".into(), Type::Number(Unit::Frames)),
+            ]
+            .into_iter()
+            .collect(),
         )
         .unwrap();
         assert!(reg.define("SceneSpec", BTreeMap::new()).is_err());
@@ -756,15 +843,26 @@ mod tests {
             ("duration_frames", Type::Number(Unit::Frames)),
             ("extra", Type::Bool),
         ]);
-        assert!(is_assignable(&have, &Type::Interface("SceneSpec".into()), &reg));
+        assert!(is_assignable(
+            &have,
+            &Type::Interface("SceneSpec".into()),
+            &reg
+        ));
         let missing = rec(&[("id", Type::Str)]);
-        assert!(!is_assignable(&missing, &Type::Interface("SceneSpec".into()), &reg));
+        assert!(!is_assignable(
+            &missing,
+            &Type::Interface("SceneSpec".into()),
+            &reg
+        ));
         assert!(!is_assignable(&have, &Type::Interface("Nope".into()), &reg));
     }
 
     #[test]
     fn join_and_narrowing() {
-        assert_eq!(join(&Type::Str, &Type::Null), Type::Optional(Box::new(Type::Str)));
+        assert_eq!(
+            join(&Type::Str, &Type::Null),
+            Type::Optional(Box::new(Type::Str))
+        );
         assert_eq!(join(&Type::Never, &Type::Bool), Type::Bool);
         assert_eq!(join(&Type::Str, &Type::Bool), Type::Any);
         let j = join(
@@ -786,7 +884,10 @@ mod tests {
         assert!(binary_result("+", &sec, &frames).is_err());
         assert_eq!(binary_result("/", &sec, &sec).unwrap(), Type::number());
         assert_eq!(binary_result("*", &Type::number(), &sec).unwrap(), sec);
-        assert_eq!(binary_result("+", &Type::Str, &Type::Str).unwrap(), Type::Str);
+        assert_eq!(
+            binary_result("+", &Type::Str, &Type::Str).unwrap(),
+            Type::Str
+        );
         assert!(binary_result("&&", &Type::Bool, &Type::number()).is_err());
         assert_eq!(
             binary_result("??", &Type::Optional(Box::new(Type::Str)), &Type::Str).unwrap(),
@@ -807,7 +908,10 @@ mod tests {
 
     #[test]
     fn suggestions_and_handles() {
-        assert_eq!(suggest_name("add_scnee", &["add_scene", "add_node"]), Some("add_scene"));
+        assert_eq!(
+            suggest_name("add_scnee", &["add_scene", "add_node"]),
+            Some("add_scene")
+        );
         assert_eq!(suggest_name("zzzzzz", &["add_scene"]), None);
         assert_eq!(edit_distance("kitten", "sitting"), 3);
         let h = Handle::new(HandleKind::Node, "fox-1").unwrap();

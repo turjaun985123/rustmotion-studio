@@ -32,9 +32,8 @@ pub struct CrowdSpec {
 }
 
 fn hash01(seed: u64, index: u64, salt: u64) -> f32 {
-    let mut z = seed
-        ^ index.wrapping_mul(0x9e37_79b9_7f4a_7c15)
-        ^ salt.wrapping_mul(0xc2b2_ae3d_27d4_eb4f);
+    let mut z =
+        seed ^ index.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ salt.wrapping_mul(0xc2b2_ae3d_27d4_eb4f);
     z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
     z ^= z >> 31;
@@ -54,10 +53,9 @@ pub fn generate_crowd(spec: &CrowdSpec) -> Vec<CrowdAgent> {
     for i in 0..count {
         let col = i % cols;
         let row = i / cols;
-        let fx = (col as f32 + 0.5 + (hash01(spec.seed, i as u64, 1) - 0.5) * 0.8)
-            / cols as f32;
-        let fz = (row as f32 + 0.5 + (hash01(spec.seed, i as u64, 2) - 0.5) * 0.8)
-            / rows.max(1) as f32;
+        let fx = (col as f32 + 0.5 + (hash01(spec.seed, i as u64, 1) - 0.5) * 0.8) / cols as f32;
+        let fz =
+            (row as f32 + 0.5 + (hash01(spec.seed, i as u64, 2) - 0.5) * 0.8) / rows.max(1) as f32;
         let x = spec.area_min[0] + fx.clamp(0.0, 1.0) * (spec.area_max[0] - spec.area_min[0]);
         let z = spec.area_min[2] + fz.clamp(0.0, 1.0) * (spec.area_max[2] - spec.area_min[2]);
         agents.push(CrowdAgent {
@@ -218,11 +216,7 @@ pub fn due_this_frame(agent_ids: &[u32], frame: u64, spread: u64) -> Vec<u32> {
 /// `min_distance`. O(n^2) reference implementation for small
 /// crowds / validation; production path uses spatial hashing
 /// elsewhere. Returns corrected positions.
-pub fn separation_pass(
-    positions: &[[f32; 3]],
-    min_distance: f32,
-    strength: f32,
-) -> Vec<[f32; 3]> {
+pub fn separation_pass(positions: &[[f32; 3]], min_distance: f32, strength: f32) -> Vec<[f32; 3]> {
     let mut out = positions.to_vec();
     for i in 0..positions.len() {
         for j in (i + 1)..positions.len() {

@@ -301,7 +301,7 @@ export function tourAdvance(state: TourState, steps: readonly TourStep[]): TourS
     : state.completed;
   const next = state.stepIndex + 1;
   return {
-    stepIndex: Math.min(next, Math.max(0, steps.length - 1)),
+    stepIndex: next,
     completed,
     skipped: false,
     finished: next >= steps.length,

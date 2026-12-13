@@ -120,9 +120,7 @@ pub fn parse_deep_link(hash: &str) -> DeepLink {
                     }
                 }
             }
-            "lang" if !value.is_empty() && value.len() <= 35 => {
-                link.lang = Some(value.to_string())
-            }
+            "lang" if !value.is_empty() && value.len() <= 35 => link.lang = Some(value.to_string()),
             "captions" => {
                 link.captions = match value {
                     "1" | "true" | "on" => Some(true),
@@ -298,16 +296,56 @@ pub struct ApiEntry {
 }
 
 pub const PUBLIC_API: &[ApiEntry] = &[
-    ApiEntry { name: "createRuntime", since_major: 1, stability: ApiStability::Stable },
-    ApiEntry { name: "createPlayer", since_major: 1, stability: ApiStability::Stable },
-    ApiEntry { name: "runtime.load", since_major: 1, stability: ApiStability::Stable },
-    ApiEntry { name: "runtime.play", since_major: 1, stability: ApiStability::Stable },
-    ApiEntry { name: "runtime.pause", since_major: 1, stability: ApiStability::Stable },
-    ApiEntry { name: "runtime.seek", since_major: 1, stability: ApiStability::Stable },
-    ApiEntry { name: "runtime.setParameter", since_major: 1, stability: ApiStability::Stable },
-    ApiEntry { name: "runtime.dispose", since_major: 1, stability: ApiStability::Stable },
-    ApiEntry { name: "runtime.enterXr", since_major: 1, stability: ApiStability::Experimental },
-    ApiEntry { name: "runtime.streamPreview", since_major: 1, stability: ApiStability::Experimental },
+    ApiEntry {
+        name: "createRuntime",
+        since_major: 1,
+        stability: ApiStability::Stable,
+    },
+    ApiEntry {
+        name: "createPlayer",
+        since_major: 1,
+        stability: ApiStability::Stable,
+    },
+    ApiEntry {
+        name: "runtime.load",
+        since_major: 1,
+        stability: ApiStability::Stable,
+    },
+    ApiEntry {
+        name: "runtime.play",
+        since_major: 1,
+        stability: ApiStability::Stable,
+    },
+    ApiEntry {
+        name: "runtime.pause",
+        since_major: 1,
+        stability: ApiStability::Stable,
+    },
+    ApiEntry {
+        name: "runtime.seek",
+        since_major: 1,
+        stability: ApiStability::Stable,
+    },
+    ApiEntry {
+        name: "runtime.setParameter",
+        since_major: 1,
+        stability: ApiStability::Stable,
+    },
+    ApiEntry {
+        name: "runtime.dispose",
+        since_major: 1,
+        stability: ApiStability::Stable,
+    },
+    ApiEntry {
+        name: "runtime.enterXr",
+        since_major: 1,
+        stability: ApiStability::Experimental,
+    },
+    ApiEntry {
+        name: "runtime.streamPreview",
+        since_major: 1,
+        stability: ApiStability::Experimental,
+    },
 ];
 
 pub fn api_entry(name: &str) -> Option<&'static ApiEntry> {
@@ -416,7 +454,10 @@ mod tests {
         // FNV-1a reference values.
         assert_eq!(fixture_hash_hex(b""), "cbf29ce484222325");
         assert_eq!(fixture_hash_hex(b"a"), "af63dc4c8601ec8c");
-        assert_eq!(check_fixture("af63dc4c8601ec8c", b"a"), FixtureVerdict::Match);
+        assert_eq!(
+            check_fixture("af63dc4c8601ec8c", b"a"),
+            FixtureVerdict::Match
+        );
         match check_fixture("0000000000000000", b"a") {
             FixtureVerdict::Mismatch { actual, .. } => assert_eq!(actual, "af63dc4c8601ec8c"),
             FixtureVerdict::Match => panic!("must mismatch"),
@@ -425,7 +466,10 @@ mod tests {
 
     #[test]
     fn api_surface_stability_rules() {
-        assert_eq!(api_entry("createRuntime").unwrap().stability, ApiStability::Stable);
+        assert_eq!(
+            api_entry("createRuntime").unwrap().stability,
+            ApiStability::Stable
+        );
         assert!(!removal_allowed("createRuntime", 99));
         assert!(removal_allowed("runtime.enterXr", 1));
         assert!(!removal_allowed("doesNotExist", 99));

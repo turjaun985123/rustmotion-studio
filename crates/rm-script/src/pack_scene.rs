@@ -43,8 +43,7 @@ impl FieldValue {
             }
             FieldValue::Bool(b) => b.to_string(),
             FieldValue::List(items) => {
-                let parts: Vec<String> =
-                    items.iter().map(|i| i.to_json()).collect();
+                let parts: Vec<String> = items.iter().map(|i| i.to_json()).collect();
                 format!("[{}]", parts.join(","))
             }
             FieldValue::Record(fields) => {
@@ -67,9 +66,7 @@ pub fn escape_json(s: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => {
-                out.push_str(&format!("\\u{:04x}", c as u32))
-            }
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
             c => out.push(c),
         }
     }
@@ -209,11 +206,7 @@ impl SceneBuilder {
         self.node_ids.iter().any(|n| n == id)
     }
 
-    pub fn add_scene(
-        &mut self,
-        id: &str,
-        duration_frames: u32,
-    ) -> Result<(), String> {
+    pub fn add_scene(&mut self, id: &str, duration_frames: u32) -> Result<(), String> {
         validate_id(id)?;
         if duration_frames == 0 {
             return Err("scene duration_frames must be >= 1".into());
@@ -387,12 +380,7 @@ impl Curve {
     pub fn new() -> Curve {
         Self::default()
     }
-    pub fn add_key(
-        &mut self,
-        frame: u32,
-        value: f64,
-        interp: Interpolation,
-    ) -> Result<(), String> {
+    pub fn add_key(&mut self, frame: u32, value: f64, interp: Interpolation) -> Result<(), String> {
         finite("keyframe value", value)?;
         if self.keys.iter().any(|k| k.frame == frame) {
             return Err(format!("duplicate keyframe at frame {frame}"));
@@ -418,16 +406,12 @@ impl Curve {
         if frame >= last.frame as f64 {
             return Some(last.value);
         }
-        let idx = self
-            .keys
-            .partition_point(|k| (k.frame as f64) <= frame);
+        let idx = self.keys.partition_point(|k| (k.frame as f64) <= frame);
         let (a, b) = (&self.keys[idx - 1], &self.keys[idx]);
         let t = (frame - a.frame as f64) / (b.frame - a.frame) as f64;
         Some(match a.interp {
             Interpolation::Step => a.value,
-            Interpolation::Linear | Interpolation::Bezier => {
-                a.value + (b.value - a.value) * t
-            }
+            Interpolation::Linear | Interpolation::Bezier => a.value + (b.value - a.value) * t,
             Interpolation::Smooth => {
                 let s = t * t * (3.0 - 2.0 * t);
                 a.value + (b.value - a.value) * s
@@ -568,12 +552,7 @@ impl StateMachine {
         self.states.push(name.to_string());
         Ok(())
     }
-    pub fn add_transition(
-        &mut self,
-        from: &str,
-        guard: &str,
-        to: &str,
-    ) -> Result<(), String> {
+    pub fn add_transition(&mut self, from: &str, guard: &str, to: &str) -> Result<(), String> {
         for s in [from, to] {
             if !self.states.iter().any(|x| x == s) {
                 return Err(format!("unknown state '{s}'"));
@@ -595,10 +574,7 @@ impl StateMachine {
     pub fn unreachable_states(&self) -> Vec<String> {
         self.states
             .iter()
-            .filter(|s| {
-                *s != &self.initial
-                    && !self.transitions.iter().any(|(_, _, to)| to == *s)
-            })
+            .filter(|s| *s != &self.initial && !self.transitions.iter().any(|(_, _, to)| to == *s))
             .cloned()
             .collect()
     }
@@ -651,12 +627,7 @@ impl RigBuilder {
         });
         Ok(())
     }
-    pub fn set_limit(
-        &mut self,
-        name: &str,
-        min_deg: f64,
-        max_deg: f64,
-    ) -> Result<(), String> {
+    pub fn set_limit(&mut self, name: &str, min_deg: f64, max_deg: f64) -> Result<(), String> {
         if min_deg > max_deg {
             return Err("bone limit min > max".into());
         }
@@ -718,9 +689,8 @@ impl Pose {
                 Some(bone) => {
                     if let Some((lo, hi)) = bone.limit_deg {
                         if *deg < lo || *deg > hi {
-                            problems.push(format!(
-                                "bone '{name}' at {deg}deg outside [{lo}, {hi}]"
-                            ));
+                            problems
+                                .push(format!("bone '{name}' at {deg}deg outside [{lo}, {hi}]"));
                         }
                     }
                 }
@@ -754,14 +724,12 @@ pub fn two_bone_ik(l1: f64, l2: f64, distance: f64) -> Option<(f64, f64)> {
     if distance > l1 + l2 || distance < (l1 - l2).abs() {
         return None;
     }
-    let cos_elbow =
-        ((l1 * l1 + l2 * l2 - distance * distance) / (2.0 * l1 * l2)).clamp(-1.0, 1.0);
+    let cos_elbow = ((l1 * l1 + l2 * l2 - distance * distance) / (2.0 * l1 * l2)).clamp(-1.0, 1.0);
     let elbow_deg = cos_elbow.acos() * 180.0 / std::f64::consts::PI;
     let cos_shoulder = if distance < f64::EPSILON {
         1.0
     } else {
-        ((l1 * l1 + distance * distance - l2 * l2) / (2.0 * l1 * distance))
-            .clamp(-1.0, 1.0)
+        ((l1 * l1 + distance * distance - l2 * l2) / (2.0 * l1 * distance)).clamp(-1.0, 1.0)
     };
     let shoulder_deg = cos_shoulder.acos() * 180.0 / std::f64::consts::PI;
     Some((shoulder_deg, elbow_deg))
@@ -852,9 +820,7 @@ impl AssetRef {
         license: &str,
     ) -> Result<AssetRef, String> {
         validate_id(id)?;
-        if content_hash.len() < 8
-            || !content_hash.chars().all(|c| c.is_ascii_hexdigit())
-        {
+        if content_hash.len() < 8 || !content_hash.chars().all(|c| c.is_ascii_hexdigit()) {
             return Err(format!("asset '{id}' needs a hex content hash"));
         }
         if license.trim().is_empty() {
@@ -882,10 +848,7 @@ impl AssetRef {
 
 /// Preflight a set of asset refs: duplicates, hash collisions
 /// with different ids, missing kinds a scene requires.
-pub fn asset_preflight(
-    assets: &[AssetRef],
-    required_kinds: &[AssetKind],
-) -> Vec<String> {
+pub fn asset_preflight(assets: &[AssetRef], required_kinds: &[AssetKind]) -> Vec<String> {
     let mut problems = Vec::new();
     for (i, a) in assets.iter().enumerate() {
         for b in &assets[i + 1..] {
@@ -928,10 +891,14 @@ mod tests {
         b.add_scene("forest", 90).unwrap();
         assert!(b.add_scene("forest", 10).is_err());
         assert!(b.add_scene("empty", 0).is_err());
-        b.add_node("set", NodeKind::Group, Some("forest"), [0.0, 0.0, 0.0]).unwrap();
-        b.add_node("tower", NodeKind::Mesh, Some("set"), [0.0, 1.0, 0.0]).unwrap();
+        b.add_node("set", NodeKind::Group, Some("forest"), [0.0, 0.0, 0.0])
+            .unwrap();
+        b.add_node("tower", NodeKind::Mesh, Some("set"), [0.0, 1.0, 0.0])
+            .unwrap();
         assert!(b.add_node("tower", NodeKind::Mesh, None, [0.0; 3]).is_err());
-        assert!(b.add_node("orphan", NodeKind::Mesh, Some("nope"), [0.0; 3]).is_err());
+        assert!(b
+            .add_node("orphan", NodeKind::Mesh, Some("nope"), [0.0; 3])
+            .is_err());
         assert!(b.move_node("ghost", [0.0; 3]).is_err());
         b.add_dialogue("forest", "fox", "ক্ষমা করো…", 10, 60).unwrap();
         assert!(b.add_dialogue("forest", "fox", "  ", 0, 10).is_err());
@@ -984,8 +951,11 @@ mod tests {
         track.add(10, "step").unwrap();
         track.add(0, "start").unwrap();
         track.add(10, "land").unwrap();
-        let names: Vec<&str> =
-            track.between(0, 20).iter().map(|e| e.name.as_str()).collect();
+        let names: Vec<&str> = track
+            .between(0, 20)
+            .iter()
+            .map(|e| e.name.as_str())
+            .collect();
         assert_eq!(names, vec!["start", "step", "land"]);
     }
 

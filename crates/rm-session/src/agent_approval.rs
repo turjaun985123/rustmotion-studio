@@ -122,7 +122,10 @@ pub fn decide(level: AutonomyLevel, request: &ActionRequest) -> PolicyDecision {
         };
     }
     let ask = |what: &str| PolicyDecision::RequireApproval {
-        reason: format!("{what} requires human approval at {} autonomy", level.as_str()),
+        reason: format!(
+            "{what} requires human approval at {} autonomy",
+            level.as_str()
+        ),
     };
     match level {
         AutonomyLevel::Observe => ask(request.risk.as_str()),
@@ -342,17 +345,18 @@ impl DiffProposal {
             modified,
             removed,
             touches_removal: removed > 0,
-            headline: format!(
-                "{}: +{added} ~{modified} -{removed}",
-                self.title
-            ),
+            headline: format!("{}: +{added} ~{modified} -{removed}", self.title),
         }
     }
 
     /// Risk implied by the diff itself: removals are
     /// destructive, pure additions/modifications reversible.
     pub fn implied_risk(&self) -> ActionRisk {
-        if self.entries.iter().any(|e| e.kind == DiffChangeKind::Removed) {
+        if self
+            .entries
+            .iter()
+            .any(|e| e.kind == DiffChangeKind::Removed)
+        {
             ActionRisk::Destructive
         } else if self.entries.is_empty() {
             ActionRisk::ReadOnly
@@ -405,7 +409,11 @@ mod tests {
     fn policy_matrix() {
         assert!(decide(AutonomyLevel::Observe, &request(ActionRisk::ReadOnly)).is_allow());
         assert!(!decide(AutonomyLevel::Observe, &request(ActionRisk::ReversibleEdit)).is_allow());
-        assert!(decide(AutonomyLevel::Assisted, &request(ActionRisk::ReversibleEdit)).is_allow());
+        assert!(decide(
+            AutonomyLevel::Assisted,
+            &request(ActionRisk::ReversibleEdit)
+        )
+        .is_allow());
         assert!(!decide(AutonomyLevel::Assisted, &request(ActionRisk::Expensive)).is_allow());
         assert!(decide(AutonomyLevel::Supervised, &request(ActionRisk::Expensive)).is_allow());
         assert!(!decide(AutonomyLevel::Supervised, &request(ActionRisk::Destructive)).is_allow());
@@ -433,16 +441,40 @@ mod tests {
 
     #[test]
     fn approval_lifecycle() {
-        let mut req = ApprovalRequest::new("ap-1", "agent-1", "render final", ActionRisk::Publish, 0, 100);
+        let mut req = ApprovalRequest::new(
+            "ap-1",
+            "agent-1",
+            "render final",
+            ActionRisk::Publish,
+            0,
+            100,
+        );
         req.approve(10, "human", Some("go".to_string())).unwrap();
         assert_eq!(req.state, ApprovalState::Approved);
         assert!(req.reject(11, "human", None).is_err());
 
-        let mut req = ApprovalRequest::new("ap-2", "agent-1", "delete scene", ActionRisk::Destructive, 0, 10);
-        assert_eq!(req.approve(20, "human", None), Err(ApprovalError::AlreadyExpired));
+        let mut req = ApprovalRequest::new(
+            "ap-2",
+            "agent-1",
+            "delete scene",
+            ActionRisk::Destructive,
+            0,
+            10,
+        );
+        assert_eq!(
+            req.approve(20, "human", None),
+            Err(ApprovalError::AlreadyExpired)
+        );
         assert_eq!(req.state, ApprovalState::Expired);
 
-        let mut req = ApprovalRequest::new("ap-3", "agent-1", "edit", ActionRisk::ReversibleEdit, 0, 100);
+        let mut req = ApprovalRequest::new(
+            "ap-3",
+            "agent-1",
+            "edit",
+            ActionRisk::ReversibleEdit,
+            0,
+            100,
+        );
         req.take_over(5, "human").unwrap();
         assert_eq!(req.state, ApprovalState::TakenOver);
     }

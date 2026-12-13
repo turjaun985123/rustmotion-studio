@@ -181,7 +181,10 @@ pub fn critique_preview(
         issues.push(issue(
             "agent.subject_too_large",
             IssueSeverity::Warning,
-            format!("subject coverage {:.3} crowds the frame", metrics.subject_coverage),
+            format!(
+                "subject coverage {:.3} crowds the frame",
+                metrics.subject_coverage
+            ),
             "pull camera back",
         ));
     }
@@ -189,7 +192,10 @@ pub fn critique_preview(
         issues.push(issue(
             "agent.subject_off_center",
             IssueSeverity::Warning,
-            format!("subject offset {:.3} from center", metrics.subject_center_offset),
+            format!(
+                "subject offset {:.3} from center",
+                metrics.subject_center_offset
+            ),
             "re-frame or apply rule-of-thirds offset intentionally",
         ));
     }
@@ -207,7 +213,10 @@ pub fn critique_preview(
         issues.push(issue(
             "agent.subtitle_unreadable",
             IssueSeverity::Blocking,
-            format!("subtitle contrast {:.3} is unreadable", metrics.subtitle_contrast),
+            format!(
+                "subtitle contrast {:.3} is unreadable",
+                metrics.subtitle_contrast
+            ),
             "add subtitle backing plate or raise text contrast",
         ));
     }
@@ -226,7 +235,10 @@ pub fn critique_preview(
                 && metrics.subject_coverage <= thresholds.max_subject_coverage,
             0.20,
         ),
-        (metrics.subject_center_offset <= thresholds.max_center_offset, 0.10),
+        (
+            metrics.subject_center_offset <= thresholds.max_center_offset,
+            0.10,
+        ),
         (
             metrics.clipped_highlight_fraction <= thresholds.max_clipped_fraction
                 && metrics.clipped_shadow_fraction <= thresholds.max_clipped_fraction,
@@ -390,7 +402,14 @@ fn classify(metric: &str, detail: &str) -> RegressionClass {
         RegressionClass::Performance
     } else if has(&["render", "encode", "codec", "hash"]) {
         RegressionClass::Render
-    } else if has(&["luminance", "contrast", "sharpness", "coverage", "pixel", "visual"]) {
+    } else if has(&[
+        "luminance",
+        "contrast",
+        "sharpness",
+        "coverage",
+        "pixel",
+        "visual",
+    ]) {
         RegressionClass::Visual
     } else {
         RegressionClass::Unknown
@@ -403,10 +422,7 @@ fn classify(metric: &str, detail: &str) -> RegressionClass {
 /// by falling; error-like metrics regress by rising. The metric
 /// name decides via a small explicit table — no guessing for
 /// unknown metrics (they regress on any large move).
-pub fn triage_observations(
-    observations: &[QaObservation],
-    tolerance: f64,
-) -> Vec<TriageVerdict> {
+pub fn triage_observations(observations: &[QaObservation], tolerance: f64) -> Vec<TriageVerdict> {
     let higher_is_better = |metric: &str| {
         matches!(
             metric,

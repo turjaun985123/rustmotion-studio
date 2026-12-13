@@ -207,15 +207,18 @@ impl Manifest {
     }
 
     pub fn from_value(value: Value) -> PluginResult<Manifest> {
-        let is_legacy = value.get("schema_version").is_none()
-            && value.get("api_version").is_some();
+        let is_legacy = value.get("schema_version").is_none() && value.get("api_version").is_some();
         if is_legacy {
             return Self::from_legacy(&value);
         }
         // `version` is a string in JSON but SemVer in the
         // model; normalize before deserializing.
         let mut value = value;
-        if let Some(v) = value.get("version").and_then(Value::as_str).map(str::to_string) {
+        if let Some(v) = value
+            .get("version")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+        {
             let parsed = SemVer::parse(&v)?;
             value["version"] = serde_json::to_value(&parsed)
                 .map_err(|e| PluginError::InvalidManifest(e.to_string()))?;
@@ -290,8 +293,8 @@ impl Manifest {
     pub fn to_json(&self) -> PluginResult<String> {
         // Serialize version back to its string spelling so the
         // on-disk format stays human-diffable.
-        let mut value = serde_json::to_value(self)
-            .map_err(|e| PluginError::InvalidManifest(e.to_string()))?;
+        let mut value =
+            serde_json::to_value(self).map_err(|e| PluginError::InvalidManifest(e.to_string()))?;
         value["version"] = Value::String(self.version.to_string());
         serde_json::to_string_pretty(&value)
             .map_err(|e| PluginError::InvalidManifest(e.to_string()))
@@ -378,7 +381,10 @@ impl Manifest {
                     ));
                 }
             }
-            EntryPoint::Native { library, abi_version } => {
+            EntryPoint::Native {
+                library,
+                abi_version,
+            } => {
                 if path_escapes(library) || *abi_version == 0 {
                     out.push(Diagnostic::error(
                         "manifest_bad_native_entry",
@@ -595,7 +601,14 @@ mod tests {
     fn plugin_id_rules() {
         assert!(validate_plugin_id("acme.subtitle-lint").is_ok());
         assert!(validate_plugin_id("subtitle-lint").is_ok()); // legacy
-        for bad in ["Acme.lint", "core.lint", "-acme.lint", "a.lint", "acme..lint", ""] {
+        for bad in [
+            "Acme.lint",
+            "core.lint",
+            "-acme.lint",
+            "a.lint",
+            "acme..lint",
+            "",
+        ] {
             assert!(validate_plugin_id(bad).is_err(), "{bad}");
         }
     }

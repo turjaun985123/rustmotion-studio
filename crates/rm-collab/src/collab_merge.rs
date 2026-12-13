@@ -73,7 +73,10 @@ impl Entity {
         Ok(Self {
             id: id.into(),
             kind,
-            fields: fields.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+            fields: fields
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
         })
     }
     pub fn digest(&self) -> String {
@@ -519,11 +522,7 @@ impl VersionStore {
     }
     /// Merge a branch into a target revision using the branch's
     /// base snapshot as the merge base.
-    pub fn merge_branch(
-        &self,
-        branch_name: &str,
-        target: &Revision,
-    ) -> MResult<MergeOutcome> {
+    pub fn merge_branch(&self, branch_name: &str, target: &Revision) -> MResult<MergeOutcome> {
         let branch = self
             .branches
             .get(branch_name)
@@ -662,12 +661,7 @@ mod tests {
         Revision::from_entities(entities).unwrap()
     }
     fn fox(tail: &str, color: &str) -> Entity {
-        Entity::new(
-            "fox",
-            EntityKind::Rig,
-            &[("tail", tail), ("color", color)],
-        )
-        .unwrap()
+        Entity::new("fox", EntityKind::Rig, &[("tail", tail), ("color", color)]).unwrap()
     }
     #[test]
     fn semantic_diff_categories() {
@@ -713,7 +707,7 @@ mod tests {
         let outcome = three_way_merge(&base, &ours, &theirs);
         assert_eq!(outcome.conflicts.len(), 1);
         assert!(outcome.merged.entities.contains_key("fox")); // no silent loss
-        // Delete vs untouched deletes cleanly.
+                                                              // Delete vs untouched deletes cleanly.
         let clean = three_way_merge(&base, &ours, &base);
         assert!(clean.is_clean());
         assert!(clean.merged.entities.is_empty());
@@ -723,7 +717,9 @@ mod tests {
         let base_rev = rev(vec![fox("up", "orange")]);
         let mut store = VersionStore::new();
         store
-            .add_snapshot(Snapshot::new("snap-1", "v1", base_rev.clone(), "alice", 100, None).unwrap())
+            .add_snapshot(
+                Snapshot::new("snap-1", "v1", base_rev.clone(), "alice", 100, None).unwrap(),
+            )
             .unwrap();
         assert!(store
             .add_snapshot(Snapshot::new("snap-1", "dup", base_rev, "alice", 101, None).unwrap())
@@ -734,8 +730,15 @@ mod tests {
         let branch_rev = rev(vec![fox("up", "red")]);
         store
             .add_snapshot(
-                Snapshot::new("snap-2", "red fox", branch_rev, "bob", 120, Some("snap-1".into()))
-                    .unwrap(),
+                Snapshot::new(
+                    "snap-2",
+                    "red fox",
+                    branch_rev,
+                    "bob",
+                    120,
+                    Some("snap-1".into()),
+                )
+                .unwrap(),
             )
             .unwrap();
         store.advance_branch("client-cut", "snap-2").unwrap();
@@ -747,9 +750,15 @@ mod tests {
     }
     #[test]
     fn snapshot_immutable_verify() {
-        let mut snap = Snapshot::new("s", "label", rev(vec![fox("up", "orange")]), "a", 1, None).unwrap();
+        let mut snap =
+            Snapshot::new("s", "label", rev(vec![fox("up", "orange")]), "a", 1, None).unwrap();
         assert!(snap.verify());
-        snap.revision.entities.get_mut("fox").unwrap().fields.insert("tail".into(), "down".into());
+        snap.revision
+            .entities
+            .get_mut("fox")
+            .unwrap()
+            .fields
+            .insert("tail".into(), "down".into());
         assert!(!snap.verify());
     }
     #[test]
@@ -776,7 +785,8 @@ mod tests {
         assert_eq!(restored.entities["fox"].fields["tail"], "up");
         assert_eq!(restored.entities["tree"].fields["x"], "9"); // untouched
         assert_eq!(diff.changed.len(), 2);
-        let (restored2, _) = selective_restore_kind(&current, &snap, EntityKind::SceneNode).unwrap();
+        let (restored2, _) =
+            selective_restore_kind(&current, &snap, EntityKind::SceneNode).unwrap();
         assert_eq!(restored2.entities["tree"].fields["x"], "1");
         assert!(!restored2.entities.contains_key("rock")); // absent then
         assert_eq!(restored2.entities["fox"].fields["tail"], "down");
@@ -784,9 +794,33 @@ mod tests {
     #[test]
     fn history_timeline_queries() {
         let mut history = HistoryTimeline::default();
-        history.append(100, HistoryKind::Edit, "alice", false, "pose fox", None, vec!["fox".into()]);
-        history.append(200, HistoryKind::ScriptRun, "agent-1", true, "build scene", None, vec!["tree".into()]);
-        history.append(300, HistoryKind::Approval, "bob", false, "approve shot", None, vec![]);
+        history.append(
+            100,
+            HistoryKind::Edit,
+            "alice",
+            false,
+            "pose fox",
+            None,
+            vec!["fox".into()],
+        );
+        history.append(
+            200,
+            HistoryKind::ScriptRun,
+            "agent-1",
+            true,
+            "build scene",
+            None,
+            vec!["tree".into()],
+        );
+        history.append(
+            300,
+            HistoryKind::Approval,
+            "bob",
+            false,
+            "approve shot",
+            None,
+            vec![],
+        );
         assert_eq!(history.for_entity("fox").len(), 1);
         assert_eq!(history.between(150, 300).len(), 2);
         assert_eq!(history.by_kind(HistoryKind::ScriptRun).len(), 1);

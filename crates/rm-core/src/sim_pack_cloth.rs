@@ -154,10 +154,7 @@ impl PackCloth {
             let current = self.positions[i];
             let velocity = scale(sub(current, self.previous[i]), 1.0 - self.damping);
             self.previous[i] = current;
-            self.positions[i] = add(
-                add(current, velocity),
-                scale(accel, dt * dt),
-            );
+            self.positions[i] = add(add(current, velocity), scale(accel, dt * dt));
         }
     }
 
@@ -271,17 +268,11 @@ impl HairStrand {
             self.points[0] = new_root;
             for i in 1..self.points.len() {
                 // Shape memory: blend toward rest pose point.
-                let rest_point = add(
-                    new_root,
-                    scale(rest_dir, self.segment_length * i as f32),
-                );
+                let rest_point = add(new_root, scale(rest_dir, self.segment_length * i as f32));
                 self.points[i] = lerp3(self.points[i], rest_point, self.stiffness * 0.1);
                 let delta = sub(self.points[i], self.points[i - 1]);
                 let d = len(delta).max(1e-8);
-                self.points[i] = add(
-                    self.points[i - 1],
-                    scale(delta, self.segment_length / d),
-                );
+                self.points[i] = add(self.points[i - 1], scale(delta, self.segment_length / d));
             }
         }
     }
@@ -300,9 +291,7 @@ pub fn cloth_budget(cloth: &PackCloth, tier: ClothTier) -> ClothBudget {
     ClothBudget {
         particles: cloth.particle_count(),
         constraints: cloth.constraints.len(),
-        constraint_solves_per_frame: cloth.constraints.len()
-            * tier.iterations()
-            * tier.substeps(),
+        constraint_solves_per_frame: cloth.constraints.len() * tier.iterations() * tier.substeps(),
     }
 }
 
@@ -392,7 +381,13 @@ mod tests {
         let mut strand = HairStrand::new([0.0, 1.7, 0.0], 6, 0.08, [0.0, -1.0, -0.2]);
         for i in 0..120 {
             let root = [i as f32 * 0.002, 1.7, 0.0];
-            strand.step(root, [0.0, -1.0, -0.2], [0.0, -9.8, 0.0], [0.0; 3], 1.0 / 60.0);
+            strand.step(
+                root,
+                [0.0, -1.0, -0.2],
+                [0.0, -9.8, 0.0],
+                [0.0; 3],
+                1.0 / 60.0,
+            );
         }
         assert_eq!(strand.points[0][1], 1.7);
         for w in strand.points.windows(2) {

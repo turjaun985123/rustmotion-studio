@@ -71,9 +71,8 @@ impl Default for EmitterSpec {
 }
 
 fn hash01(seed: u64, index: u64, salt: u64) -> f32 {
-    let mut z = seed
-        ^ index.wrapping_mul(0x9e37_79b9_7f4a_7c15)
-        ^ salt.wrapping_mul(0xc2b2_ae3d_27d4_eb4f);
+    let mut z =
+        seed ^ index.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ salt.wrapping_mul(0xc2b2_ae3d_27d4_eb4f);
     z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
     z ^= z >> 31;
@@ -108,19 +107,19 @@ impl ParticleSystem {
         // Direction: cone around spec.direction via random offsets
         // in a deterministic tangent frame.
         let dir = normalize(self.spec.direction);
-        let tangent = normalize(cross(dir, if dir[1].abs() < 0.9 {
-            [0.0, 1.0, 0.0]
-        } else {
-            [1.0, 0.0, 0.0]
-        }));
+        let tangent = normalize(cross(
+            dir,
+            if dir[1].abs() < 0.9 {
+                [0.0, 1.0, 0.0]
+            } else {
+                [1.0, 0.0, 0.0]
+            },
+        ));
         let bitangent = cross(dir, tangent);
         let spread = self.spec.spread_deg.to_radians().tan();
         let ox = (r(1) * 2.0 - 1.0) * spread;
         let oy = (r(2) * 2.0 - 1.0) * spread;
-        let velocity_dir = normalize(add(
-            add(dir, scale(tangent, ox)),
-            scale(bitangent, oy),
-        ));
+        let velocity_dir = normalize(add(add(dir, scale(tangent, ox)), scale(bitangent, oy)));
         let speed = lerp(self.spec.speed_min, self.spec.speed_max, r(3));
         self.particles.push(Particle {
             position: self.spec.position,
@@ -271,7 +270,15 @@ pub fn fracture_box(
     let total = divisions[0] * divisions[1] * divisions[2];
     if total > max_chunks.max(1) {
         // Budget: caller must lower divisions; return coarse 2x2x2.
-        return fracture_box(centre, half_extents, [2, 2, 2], impact_point, impulse, seed, max_chunks);
+        return fracture_box(
+            centre,
+            half_extents,
+            [2, 2, 2],
+            impact_point,
+            impulse,
+            seed,
+            max_chunks,
+        );
     }
     let chunk_half = [
         half_extents[0] / divisions[0] as f32,

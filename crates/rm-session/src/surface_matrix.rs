@@ -96,8 +96,7 @@ impl SurfaceCell {
             if let Ok(index) = self.workstream[1..].parse::<u32>() {
                 if (1..=20).contains(&index) {
                     let expected =
-                        2001 + (bytes[0] - b'A') as u32 * 1000 + (index - 1) * 50
-                            + self.dimension
+                        2001 + (bytes[0] - b'A') as u32 * 1000 + (index - 1) * 50 + self.dimension
                             - 1;
                     if expected != self.rm {
                         problems.push(format!(
@@ -109,10 +108,16 @@ impl SurfaceCell {
                     problems.push(format!("workstream {} index out of range", self.workstream));
                 }
             } else {
-                problems.push(format!("workstream {:?} is not a code like C04", self.workstream));
+                problems.push(format!(
+                    "workstream {:?} is not a code like C04",
+                    self.workstream
+                ));
             }
         } else {
-            problems.push(format!("workstream {:?} is not a code like C04", self.workstream));
+            problems.push(format!(
+                "workstream {:?} is not a code like C04",
+                self.workstream
+            ));
         }
         if self.evidence.trim().is_empty() {
             problems.push(format!("RM-{} has no evidence for its status", self.rm));
@@ -227,7 +232,9 @@ pub fn coverage_report(cells: &[SurfaceCell]) -> CoverageReport {
             report.verified_or_above += 1;
         }
         if seen_rm.contains(&cell.rm) {
-            report.problems.push(format!("duplicate cell RM-{}", cell.rm));
+            report
+                .problems
+                .push(format!("duplicate cell RM-{}", cell.rm));
         }
         seen_rm.push(cell.rm);
         report.problems.extend(cell.validate());
@@ -298,7 +305,10 @@ mod tests {
         let mut out = Vec::new();
         for domain in 'A'..='H' {
             for index in 1..=20 {
-                out.push((format!("{domain}{index:02}"), format!("slug_{domain}{index}")));
+                out.push((
+                    format!("{domain}{index:02}"),
+                    format!("slug_{domain}{index}"),
+                ));
             }
         }
         out
@@ -330,9 +340,12 @@ mod tests {
         let cell = &mut cells[0];
         assert!(cell.promote(CellStatus::CiVerified, "ci run 1").is_err());
         assert!(cell.promote(CellStatus::Wired, "").is_err());
-        cell.promote(CellStatus::Wired, "registry cross-check").unwrap();
-        cell.promote(CellStatus::CiVerified, "CI run 123 green").unwrap();
-        cell.promote(CellStatus::Closed, "PROGRAM_STATUS ledger").unwrap();
+        cell.promote(CellStatus::Wired, "registry cross-check")
+            .unwrap();
+        cell.promote(CellStatus::CiVerified, "CI run 123 green")
+            .unwrap();
+        cell.promote(CellStatus::Closed, "PROGRAM_STATUS ledger")
+            .unwrap();
         assert!(cell.promote(CellStatus::Wired, "backwards").is_err());
     }
 

@@ -292,7 +292,11 @@ pub fn aria_snapshot(player: &Player, label: &str, live_caption: Option<String>)
         label: label.to_string(),
         value_now_percent: (player.fraction() * 100.0).round() as u32,
         pressed_play: player.state == PlayerState::Playing,
-        live_caption: if player.captions_enabled { live_caption } else { None },
+        live_caption: if player.captions_enabled {
+            live_caption
+        } else {
+            None
+        },
     }
 }
 
@@ -355,8 +359,16 @@ pub struct EditorSession {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum EditorEdit {
-    Rename { id: String, from: String, to: String },
-    SetVisible { id: String, from: bool, to: bool },
+    Rename {
+        id: String,
+        from: String,
+        to: String,
+    },
+    SetVisible {
+        id: String,
+        from: bool,
+        to: bool,
+    },
 }
 
 impl EditorSession {
@@ -377,7 +389,11 @@ impl EditorSession {
             return Err("EDITOR_NODE_LOCKED");
         }
         let from = std::mem::replace(&mut node.name, name.to_string());
-        self.undo.push(EditorEdit::Rename { id: id.into(), from, to: name.into() });
+        self.undo.push(EditorEdit::Rename {
+            id: id.into(),
+            from,
+            to: name.into(),
+        });
         self.redo.clear();
         Ok(())
     }
@@ -387,7 +403,11 @@ impl EditorSession {
             return Err("EDITOR_NODE_LOCKED");
         }
         let from = std::mem::replace(&mut node.visible, visible);
-        self.undo.push(EditorEdit::SetVisible { id: id.into(), from, to: visible });
+        self.undo.push(EditorEdit::SetVisible {
+            id: id.into(),
+            from,
+            to: visible,
+        });
         self.redo.clear();
         Ok(())
     }
@@ -658,8 +678,18 @@ mod tests {
         assert!(p.set_rate(10.0).is_err());
         assert!(p.set_rate(1.5).is_ok());
         let cues = vec![
-            CaptionCue { start_ms: 0, end_ms: 1000, text: "হ্যালো".into(), lang: "bn".into() },
-            CaptionCue { start_ms: 1000, end_ms: 2000, text: "world".into(), lang: "en".into() },
+            CaptionCue {
+                start_ms: 0,
+                end_ms: 1000,
+                text: "হ্যালো".into(),
+                lang: "bn".into(),
+            },
+            CaptionCue {
+                start_ms: 1000,
+                end_ms: 2000,
+                text: "world".into(),
+                lang: "en".into(),
+            },
         ];
         assert!(validate_cues(&cues).is_empty());
         assert_eq!(active_cue(&cues, 1500).unwrap().text, "world");
@@ -675,17 +705,37 @@ mod tests {
         assert_eq!(key_action("x"), None);
         assert!(meets_wcag_aa((255, 255, 255), (0, 0, 0), false));
         assert!(!meets_wcag_aa((200, 200, 200), (210, 210, 210), false));
-        let ok = AutoplayPolicy { requested: true, muted: true, prefers_reduced_motion: false, data_saver: false };
+        let ok = AutoplayPolicy {
+            requested: true,
+            muted: true,
+            prefers_reduced_motion: false,
+            data_saver: false,
+        };
         assert!(autoplay_allowed(&ok));
         assert!(!autoplay_allowed(&AutoplayPolicy { muted: false, ..ok }));
-        assert!(!autoplay_allowed(&AutoplayPolicy { prefers_reduced_motion: true, ..ok }));
+        assert!(!autoplay_allowed(&AutoplayPolicy {
+            prefers_reduced_motion: true,
+            ..ok
+        }));
     }
 
     #[test]
     fn editor_undo_redo_and_locks() {
         let mut e = EditorSession::default();
-        e.nodes.push(SceneNode { id: "a".into(), name: "Hero".into(), parent: None, visible: true, locked: false });
-        e.nodes.push(SceneNode { id: "b".into(), name: "Prop".into(), parent: Some("a".into()), visible: true, locked: true });
+        e.nodes.push(SceneNode {
+            id: "a".into(),
+            name: "Hero".into(),
+            parent: None,
+            visible: true,
+            locked: false,
+        });
+        e.nodes.push(SceneNode {
+            id: "b".into(),
+            name: "Prop".into(),
+            parent: Some("a".into()),
+            visible: true,
+            locked: true,
+        });
         assert!(e.select("a"));
         assert!(!e.select("nope"));
         assert_eq!(e.children(None).len(), 1);
@@ -717,22 +767,57 @@ mod tests {
 
     #[test]
     fn picking_nearest_visible() {
-        let ray = PickRay { origin: [0.0, 0.0, 0.0], direction: [0.0, 0.0, 1.0] };
+        let ray = PickRay {
+            origin: [0.0, 0.0, 0.0],
+            direction: [0.0, 0.0, 1.0],
+        };
         let items = vec![
-            Pickable { id: "far".into(), center: [0.0, 0.0, 10.0], radius: 1.0, visible: true },
-            Pickable { id: "near".into(), center: [0.0, 0.0, 5.0], radius: 1.0, visible: true },
-            Pickable { id: "hidden".into(), center: [0.0, 0.0, 2.0], radius: 1.0, visible: false },
-            Pickable { id: "miss".into(), center: [5.0, 0.0, 5.0], radius: 1.0, visible: true },
+            Pickable {
+                id: "far".into(),
+                center: [0.0, 0.0, 10.0],
+                radius: 1.0,
+                visible: true,
+            },
+            Pickable {
+                id: "near".into(),
+                center: [0.0, 0.0, 5.0],
+                radius: 1.0,
+                visible: true,
+            },
+            Pickable {
+                id: "hidden".into(),
+                center: [0.0, 0.0, 2.0],
+                radius: 1.0,
+                visible: false,
+            },
+            Pickable {
+                id: "miss".into(),
+                center: [5.0, 0.0, 5.0],
+                radius: 1.0,
+                visible: true,
+            },
         ];
         let (id, dist) = pick(&ray, &items).unwrap();
         assert_eq!(id, "near");
         assert!((dist - 4.0).abs() < 0.001);
-        assert!(pick(&PickRay { origin: [0.0; 3], direction: [0.0; 3] }, &items).is_none());
+        assert!(pick(
+            &PickRay {
+                origin: [0.0; 3],
+                direction: [0.0; 3]
+            },
+            &items
+        )
+        .is_none());
     }
 
     #[test]
     fn pointer_coalescing_keeps_down_up() {
-        let ev = |kind, x| PointerEvent { kind, x, y: 0.0, at_ms: 0 };
+        let ev = |kind, x| PointerEvent {
+            kind,
+            x,
+            y: 0.0,
+            at_ms: 0,
+        };
         let events = vec![
             ev(PointerKind::Down, 0.0),
             ev(PointerKind::Move, 1.0),

@@ -31,8 +31,8 @@ pub enum PathProblem {
 }
 
 const DEVICE_NAMES: &[&str] = &[
-    "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7",
-    "com8", "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+    "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
+    "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
 ];
 
 /// Lexically normalize a workspace-relative path to `/`
@@ -183,9 +183,7 @@ pub fn validate_archive(
                 }
                 seen.push(normalized);
             }
-            Err(problem) => {
-                problems.push(ArchiveProblem::BadName(entry.name.clone(), problem))
-            }
+            Err(problem) => problems.push(ArchiveProblem::BadName(entry.name.clone(), problem)),
         }
         if entry.is_symlink {
             problems.push(ArchiveProblem::Symlink(entry.name.clone()));
@@ -252,11 +250,26 @@ mod tests {
     fn normalization_collapses_and_rejects_escapes() {
         assert_eq!(normalize_relative("a/./b//c.png").unwrap(), "a/b/c.png");
         assert_eq!(normalize_relative("a/../b").unwrap(), "b");
-        assert_eq!(normalize_relative("../evil"), Err(PathProblem::ParentEscape));
-        assert_eq!(normalize_relative("a/../../evil"), Err(PathProblem::ParentEscape));
-        assert_eq!(normalize_relative("/etc/passwd"), Err(PathProblem::Absolute));
-        assert_eq!(normalize_relative("C:\\windows"), Err(PathProblem::WindowsDrive));
-        assert_eq!(normalize_relative("\\\\server\\share"), Err(PathProblem::UncPath));
+        assert_eq!(
+            normalize_relative("../evil"),
+            Err(PathProblem::ParentEscape)
+        );
+        assert_eq!(
+            normalize_relative("a/../../evil"),
+            Err(PathProblem::ParentEscape)
+        );
+        assert_eq!(
+            normalize_relative("/etc/passwd"),
+            Err(PathProblem::Absolute)
+        );
+        assert_eq!(
+            normalize_relative("C:\\windows"),
+            Err(PathProblem::WindowsDrive)
+        );
+        assert_eq!(
+            normalize_relative("\\\\server\\share"),
+            Err(PathProblem::UncPath)
+        );
         assert_eq!(normalize_relative("a\\b\\c"), Ok("a/b/c".to_string()));
         assert!(matches!(
             normalize_relative("assets/CON.png"),
@@ -290,7 +303,10 @@ mod tests {
     #[test]
     fn archive_validation_catches_traversal_bomb_and_links() {
         let limits = ArchiveLimits::default();
-        let good = vec![entry("scene/project.ron", 100), entry("assets/fox.glb", 200)];
+        let good = vec![
+            entry("scene/project.ron", 100),
+            entry("assets/fox.glb", 200),
+        ];
         assert!(validate_archive(&good, 300, &limits).is_empty());
 
         let mut link = entry("assets/link", 0);

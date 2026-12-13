@@ -181,11 +181,7 @@ impl BoneTransform {
 }
 
 /// Linear blend skinning of one point.
-pub fn skin_point_lbs(
-    point: Vec3,
-    weights: &VertexWeights,
-    bones: &[BoneTransform],
-) -> Vec3 {
+pub fn skin_point_lbs(point: Vec3, weights: &VertexWeights, bones: &[BoneTransform]) -> Vec3 {
     let mut out = [0.0f32; 3];
     for inf in &weights.influences {
         if let Some(bone) = bones.get(inf.bone as usize) {
@@ -198,11 +194,7 @@ pub fn skin_point_lbs(
     out
 }
 
-pub fn skin_normal_lbs(
-    normal: Vec3,
-    weights: &VertexWeights,
-    bones: &[BoneTransform],
-) -> Vec3 {
+pub fn skin_normal_lbs(normal: Vec3, weights: &VertexWeights, bones: &[BoneTransform]) -> Vec3 {
     let mut out = [0.0f32; 3];
     for inf in &weights.influences {
         if let Some(bone) = bones.get(inf.bone as usize) {
@@ -268,11 +260,7 @@ impl DualQuat {
 
 /// Dual-quaternion skinning: antipodality handled by flipping
 /// influences whose real part opposes the dominant influence.
-pub fn skin_point_dqs(
-    point: Vec3,
-    weights: &VertexWeights,
-    bones: &[BoneTransform],
-) -> Vec3 {
+pub fn skin_point_dqs(point: Vec3, weights: &VertexWeights, bones: &[BoneTransform]) -> Vec3 {
     let mut acc = DualQuat {
         real: [0.0; 4],
         dual: [0.0; 4],
@@ -522,10 +510,22 @@ mod tests {
     fn half_half() -> VertexWeights {
         let mut vw = VertexWeights {
             influences: vec![
-                Influence { bone: 0, weight: 2.0 },
-                Influence { bone: 1, weight: 2.0 },
-                Influence { bone: 1, weight: 0.0 },
-                Influence { bone: 2, weight: -1.0 },
+                Influence {
+                    bone: 0,
+                    weight: 2.0,
+                },
+                Influence {
+                    bone: 1,
+                    weight: 2.0,
+                },
+                Influence {
+                    bone: 1,
+                    weight: 0.0,
+                },
+                Influence {
+                    bone: 2,
+                    weight: -1.0,
+                },
             ],
         };
         assert!(vw.normalize(4));
@@ -608,7 +608,10 @@ mod tests {
             VertexWeights::single(0),
             VertexWeights::default(),
             VertexWeights {
-                influences: vec![Influence { bone: 9, weight: 0.5 }],
+                influences: vec![Influence {
+                    bone: 9,
+                    weight: 0.5,
+                }],
             },
         ];
         let codes: Vec<&str> = validate_weights(&weights, 4, 4)

@@ -60,12 +60,8 @@ pub struct GateStep {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GateVerdict {
-    Pass {
-        flaky_steps: Vec<String>,
-    },
-    Fail {
-        blocking: Vec<String>,
-    },
+    Pass { flaky_steps: Vec<String> },
+    Fail { blocking: Vec<String> },
 }
 
 /// The merge gate. Rules, in order of the failures they
@@ -117,13 +113,9 @@ pub fn judge_gate(steps: &[GateStep]) -> GateVerdict {
 /// judge from one table. Unknown paths require the core
 /// suites: silence never means "no gate".
 pub fn required_suites_for_paths(paths: &[&str]) -> BTreeSet<SuiteKind> {
-    let mut suites: BTreeSet<SuiteKind> = [
-        SuiteKind::Format,
-        SuiteKind::Lint,
-        SuiteKind::Unit,
-    ]
-    .into_iter()
-    .collect();
+    let mut suites: BTreeSet<SuiteKind> = [SuiteKind::Format, SuiteKind::Lint, SuiteKind::Unit]
+        .into_iter()
+        .collect();
     for path in paths {
         if path.starts_with("crates/rm-render") || path.starts_with("projects/examples") {
             suites.insert(SuiteKind::Golden);
@@ -164,10 +156,7 @@ pub fn required_suites_for_paths(paths: &[&str]) -> BTreeSet<SuiteKind> {
 /// Check the executed steps cover every required suite with
 /// at least one required, passing step. Returns missing or
 /// non-passing suites by name.
-pub fn judge_suite_coverage(
-    required: &BTreeSet<SuiteKind>,
-    steps: &[GateStep],
-) -> Vec<String> {
+pub fn judge_suite_coverage(required: &BTreeSet<SuiteKind>, steps: &[GateStep]) -> Vec<String> {
     let mut problems = Vec::new();
     for suite in required {
         let covered = steps.iter().any(|step| {
@@ -176,7 +165,9 @@ pub fn judge_suite_coverage(
                 && matches!(step.outcome, StepOutcome::Passed | StepOutcome::FlakyPassed)
         });
         if !covered {
-            problems.push(format!("required suite {suite:?} has no passing required step"));
+            problems.push(format!(
+                "required suite {suite:?} has no passing required step"
+            ));
         }
     }
     problems
@@ -238,10 +229,7 @@ pub fn shard_tests(test_ids: &[String], shards: usize) -> Vec<Vec<String>> {
     if shards == 0 {
         return Vec::new();
     }
-    let mut keyed: Vec<(u64, &String)> = test_ids
-        .iter()
-        .map(|id| (stable_hash(id), id))
-        .collect();
+    let mut keyed: Vec<(u64, &String)> = test_ids.iter().map(|id| (stable_hash(id), id)).collect();
     keyed.sort();
     let mut buckets: Vec<Vec<String>> = vec![Vec::new(); shards];
     for (index, (_, id)) in keyed.into_iter().enumerate() {
@@ -339,9 +327,16 @@ mod tests {
 
     #[test]
     fn skipped_or_missing_required_step_blocks() {
-        for outcome in [StepOutcome::Skipped, StepOutcome::Missing, StepOutcome::Failed] {
+        for outcome in [
+            StepOutcome::Skipped,
+            StepOutcome::Missing,
+            StepOutcome::Failed,
+        ] {
             let steps = vec![step("golden", SuiteKind::Golden, true, outcome)];
-            assert!(matches!(judge_gate(&steps), GateVerdict::Fail { .. }), "{outcome:?}");
+            assert!(
+                matches!(judge_gate(&steps), GateVerdict::Fail { .. }),
+                "{outcome:?}"
+            );
         }
         assert!(matches!(judge_gate(&[]), GateVerdict::Fail { .. }));
     }

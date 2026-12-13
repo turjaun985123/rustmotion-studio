@@ -224,7 +224,11 @@ pub struct SwLifecycle {
 impl SwLifecycle {
     pub fn new(active_version: u32) -> SwLifecycle {
         SwLifecycle {
-            state: if active_version > 0 { SwState::Active } else { SwState::None },
+            state: if active_version > 0 {
+                SwState::Active
+            } else {
+                SwState::None
+            },
             active_version,
             waiting_version: None,
             clients_open: 1,
@@ -384,7 +388,10 @@ mod tests {
     #[test]
     fn thermal_and_battery_ceilings() {
         let mut q = AdaptiveQuality::new(QualityTier::Ultra, 60);
-        assert_eq!(q.apply_thermal_ceiling(ThermalState::Fair), QualityChange::None);
+        assert_eq!(
+            q.apply_thermal_ceiling(ThermalState::Fair),
+            QualityChange::None
+        );
         assert_eq!(
             q.apply_thermal_ceiling(ThermalState::Serious),
             QualityChange::Downgraded(QualityTier::Medium)
@@ -400,10 +407,20 @@ mod tests {
 
     #[test]
     fn network_and_combined_ceiling() {
-        assert_eq!(network_start_quality(EffectiveConnection::G4, true), QualityTier::Low);
-        assert_eq!(network_start_quality(EffectiveConnection::G3, false), QualityTier::Medium);
         assert_eq!(
-            quality_ceiling(ThermalState::Serious, Some(QualityTier::Low), QualityTier::High),
+            network_start_quality(EffectiveConnection::G4, true),
+            QualityTier::Low
+        );
+        assert_eq!(
+            network_start_quality(EffectiveConnection::G3, false),
+            QualityTier::Medium
+        );
+        assert_eq!(
+            quality_ceiling(
+                ThermalState::Serious,
+                Some(QualityTier::Low),
+                QualityTier::High
+            ),
             QualityTier::Low
         );
     }
@@ -411,8 +428,14 @@ mod tests {
     #[test]
     fn cache_strategies_never_cache_auth() {
         assert_eq!(strategy_for(RequestClass::Auth), CacheStrategy::NetworkOnly);
-        assert_eq!(strategy_for(RequestClass::Telemetry), CacheStrategy::NetworkOnly);
-        assert_eq!(strategy_for(RequestClass::WasmCore), CacheStrategy::CacheFirst);
+        assert_eq!(
+            strategy_for(RequestClass::Telemetry),
+            CacheStrategy::NetworkOnly
+        );
+        assert_eq!(
+            strategy_for(RequestClass::WasmCore),
+            CacheStrategy::CacheFirst
+        );
         assert_eq!(
             strategy_for(RequestClass::SceneManifest),
             CacheStrategy::StaleWhileRevalidate
@@ -448,22 +471,37 @@ mod tests {
             has_service_worker: true,
         };
         assert!(pwa_installable(&full));
-        let partial = PwaCriteria { https: true, ..Default::default() };
+        let partial = PwaCriteria {
+            https: true,
+            ..Default::default()
+        };
         assert_eq!(pwa_missing(&partial).len(), 7);
-        assert_eq!(
-            offline_missing(&["a", "b", "c"], &["a", "c"]),
-            vec!["b"]
-        );
+        assert_eq!(offline_missing(&["a", "b", "c"], &["a", "c"]), vec!["b"]);
     }
 
     #[test]
     fn precache_essential_first_within_budget() {
         let items = vec![
-            PrecacheItem { path: "big.png".into(), bytes: 900, essential: false },
-            PrecacheItem { path: "core.wasm".into(), bytes: 500, essential: true },
-            PrecacheItem { path: "small.css".into(), bytes: 100, essential: false },
+            PrecacheItem {
+                path: "big.png".into(),
+                bytes: 900,
+                essential: false,
+            },
+            PrecacheItem {
+                path: "core.wasm".into(),
+                bytes: 500,
+                essential: true,
+            },
+            PrecacheItem {
+                path: "small.css".into(),
+                bytes: 100,
+                essential: false,
+            },
         ];
-        let plan: Vec<&str> = precache_plan(&items, 700).iter().map(|i| i.path.as_str()).collect();
+        let plan: Vec<&str> = precache_plan(&items, 700)
+            .iter()
+            .map(|i| i.path.as_str())
+            .collect();
         assert_eq!(plan, vec!["core.wasm", "small.css"]);
     }
 }

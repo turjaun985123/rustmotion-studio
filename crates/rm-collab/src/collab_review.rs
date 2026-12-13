@@ -45,12 +45,26 @@ pub fn fnv_hex(bytes: &[u8]) -> String {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "anchor", rename_all = "snake_case")]
 pub enum CommentAnchor {
-    Entity { entity_id: String },
-    Frame { frame: u64 },
-    Shot { shot_id: String },
-    Rig { rig_id: String, bone: Option<String> },
-    Script { script_id: String, line: u32 },
-    Scene { scene_id: String },
+    Entity {
+        entity_id: String,
+    },
+    Frame {
+        frame: u64,
+    },
+    Shot {
+        shot_id: String,
+    },
+    Rig {
+        rig_id: String,
+        bone: Option<String>,
+    },
+    Script {
+        script_id: String,
+        line: u32,
+    },
+    Scene {
+        scene_id: String,
+    },
 }
 impl CommentAnchor {
     pub fn validate(&self) -> RResult<()> {
@@ -141,7 +155,12 @@ impl CameraMeta {
         if !(1.0..=179.0).contains(&self.fov_degrees) {
             return Err(invalid("fov_degrees must be 1..=179"));
         }
-        if self.position.iter().chain(&self.target).any(|v| !v.is_finite()) {
+        if self
+            .position
+            .iter()
+            .chain(&self.target)
+            .any(|v| !v.is_finite())
+        {
             return Err(invalid("camera vectors must be finite"));
         }
         Ok(())
@@ -303,7 +322,12 @@ pub struct Approval {
     pub approvals: BTreeSet<String>,
 }
 impl Approval {
-    pub fn new(target_kind: ApprovalTarget, target_id: &str, revision_digest: &str, quorum: u32) -> RResult<Self> {
+    pub fn new(
+        target_kind: ApprovalTarget,
+        target_id: &str,
+        revision_digest: &str,
+        quorum: u32,
+    ) -> RResult<Self> {
         if target_id.is_empty() || revision_digest.is_empty() || quorum == 0 {
             return Err(invalid("target/digest required, quorum >= 1"));
         }
@@ -329,7 +353,9 @@ impl Approval {
             ));
         }
         if matches!(self.state, ApprovalState::Rejected) {
-            return Err(ReviewError::Conflict("rejected approval cannot be approved".into()));
+            return Err(ReviewError::Conflict(
+                "rejected approval cannot be approved".into(),
+            ));
         }
         self.approvals.insert(by.into());
         if self.approvals.len() as u32 >= self.quorum {
@@ -387,7 +413,10 @@ pub fn delivery_gate(
             ));
         }
     }
-    let open = comments.iter().filter(|c| c.state == CommentState::Open).count();
+    let open = comments
+        .iter()
+        .filter(|c| c.state == CommentState::Open)
+        .count();
     if open > 0 {
         blockers.push(format!("{open} open review comments"));
     }
@@ -450,9 +479,8 @@ impl ReviewPackage {
             .iter()
             .map(|e| format!("{}|{}|{}|{}", e.path, e.kind, e.digest, e.size_bytes))
             .collect();
-        let package_digest = fnv_hex(
-            format!("{project}|{revision_digest}|{}", manifest.join("\n")).as_bytes(),
-        );
+        let package_digest =
+            fnv_hex(format!("{project}|{revision_digest}|{}", manifest.join("\n")).as_bytes());
         Ok(Self {
             id: id.into(),
             project: project.into(),
@@ -672,7 +700,9 @@ mod tests {
             "c1",
             "tenant-a",
             "proj",
-            CommentAnchor::Shot { shot_id: "shot-3".into() },
+            CommentAnchor::Shot {
+                shot_id: "shot-3".into(),
+            },
             "alice",
             false,
             body,
@@ -685,10 +715,18 @@ mod tests {
         let c = comment("hey @bob and @carol-2, check @bob again");
         assert_eq!(c.mentions, vec!["bob", "carol-2"]);
         assert_eq!(c.anchor.key(), "shot:shot-3");
-        assert!(CommentAnchor::Script { script_id: "s".into(), line: 0 }.validate().is_err());
-        assert!(CommentAnchor::Rig { rig_id: "fox".into(), bone: Some("tail".into()) }
-            .validate()
-            .is_ok());
+        assert!(CommentAnchor::Script {
+            script_id: "s".into(),
+            line: 0
+        }
+        .validate()
+        .is_err());
+        assert!(CommentAnchor::Rig {
+            rig_id: "fox".into(),
+            bone: Some("tail".into())
+        }
+        .validate()
+        .is_ok());
     }
     #[test]
     fn timecode_frame_accurate() {
@@ -728,13 +766,20 @@ mod tests {
     #[test]
     fn approval_quorum_and_stale_revision() {
         let mut a = Approval::new(ApprovalTarget::Shot, "shot-3", "rev1", 2).unwrap();
-        assert_eq!(a.approve("alice", "rev1", 100).unwrap(), ApprovalState::Pending);
+        assert_eq!(
+            a.approve("alice", "rev1", 100).unwrap(),
+            ApprovalState::Pending
+        );
         assert!(a.approve("bob", "rev2", 101).is_err()); // stale revision
-        assert_eq!(a.approve("bob", "rev1", 102).unwrap(), ApprovalState::Approved);
+        assert_eq!(
+            a.approve("bob", "rev1", 102).unwrap(),
+            ApprovalState::Approved
+        );
         a.new_revision("rev2");
         assert_eq!(a.state, ApprovalState::Pending);
         assert!(a.approvals.is_empty());
-        a.request_changes("alice", "tail clips at f135", 103).unwrap();
+        a.request_changes("alice", "tail clips at f135", 103)
+            .unwrap();
         assert_eq!(a.state, ApprovalState::ChangesRequested);
     }
     #[test]
@@ -800,12 +845,22 @@ mod tests {
             1000,
         )
         .unwrap();
-        assert!(link.authorize("0123456789abcdef-token", ShareScope::View, 1500).is_ok());
-        assert!(link.authorize("0123456789abcdef-token", ShareScope::Download, 1500).is_err());
-        assert!(link.authorize("wrong-token-wrong-token", ShareScope::View, 1500).is_err());
-        assert!(link.authorize("0123456789abcdef-token", ShareScope::View, 2000).is_err());
+        assert!(link
+            .authorize("0123456789abcdef-token", ShareScope::View, 1500)
+            .is_ok());
+        assert!(link
+            .authorize("0123456789abcdef-token", ShareScope::Download, 1500)
+            .is_err());
+        assert!(link
+            .authorize("wrong-token-wrong-token", ShareScope::View, 1500)
+            .is_err());
+        assert!(link
+            .authorize("0123456789abcdef-token", ShareScope::View, 2000)
+            .is_err());
         link.revoke();
-        assert!(link.authorize("0123456789abcdef-token", ShareScope::View, 1500).is_err());
+        assert!(link
+            .authorize("0123456789abcdef-token", ShareScope::View, 1500)
+            .is_err());
         assert!(!link.token_hash.contains("0123"));
     }
     #[test]

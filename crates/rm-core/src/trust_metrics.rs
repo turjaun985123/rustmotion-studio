@@ -184,7 +184,10 @@ pub fn verify_claim(claim: &BenchmarkClaim, runs: &[BenchmarkRun]) -> ClaimVerdi
     if seeds.len() < MIN_CLAIM_RUNS {
         return ClaimVerdict::Unverified;
     }
-    let pooled: Vec<f64> = runs.iter().flat_map(|run| run.samples.iter().copied()).collect();
+    let pooled: Vec<f64> = runs
+        .iter()
+        .flat_map(|run| run.samples.iter().copied())
+        .collect();
     let Some(stats) = sample_stats(&pooled) else {
         return ClaimVerdict::Unverified;
     };
@@ -228,14 +231,22 @@ pub fn showcase_problems(claim: &ShowcaseClaim) -> Vec<String> {
     let lowered = claim.text.to_ascii_lowercase();
     for marker in SUPERLATIVE_MARKERS {
         if lowered.contains(marker)
-            && claim.evidence_ref.as_deref().is_none_or(|e| e.trim().is_empty())
+            && claim
+                .evidence_ref
+                .as_deref()
+                .is_none_or(|e| e.trim().is_empty())
         {
             problems.push(format!(
                 "superlative '{marker}' without an evidence reference"
             ));
         }
     }
-    if claim.measured && claim.evidence_ref.as_deref().is_none_or(|e| e.trim().is_empty()) {
+    if claim.measured
+        && claim
+            .evidence_ref
+            .as_deref()
+            .is_none_or(|e| e.trim().is_empty())
+    {
         problems.push("claim says 'measured' but cites no measurement".to_string());
     }
     problems
@@ -263,7 +274,11 @@ pub fn aggregate_rollup(buckets: &BTreeMap<String, u64>, k: u64) -> AggregateRol
             suppressed_buckets += 1;
         }
     }
-    AggregateRollup { published, suppressed_buckets, published_total }
+    AggregateRollup {
+        published,
+        suppressed_buckets,
+        published_total,
+    }
 }
 
 /// Migration comparison (H14): how a migrated project
@@ -288,7 +303,8 @@ impl MigrationReport {
         if self.properties_matched > self.properties_checked {
             problems.push("matched exceeds checked".to_string());
         }
-        let unmatched = self.properties_checked - self.properties_matched.min(self.properties_checked);
+        let unmatched =
+            self.properties_checked - self.properties_matched.min(self.properties_checked);
         if unmatched > 0 && self.losses.is_empty() {
             problems.push(format!(
                 "{unmatched} propert(ies) unmatched but no losses named"
@@ -334,9 +350,15 @@ mod tests {
             window_days: 28,
         };
         assert!(good.dashboard_headline_eligible());
-        let vanity = MetricDef { kind: MetricKind::Vanity, ..good.clone() };
+        let vanity = MetricDef {
+            kind: MetricKind::Vanity,
+            ..good.clone()
+        };
         assert!(!vanity.dashboard_headline_eligible());
-        let no_denominator = MetricDef { denominator: None, ..good };
+        let no_denominator = MetricDef {
+            denominator: None,
+            ..good
+        };
         assert_eq!(no_denominator.problems().len(), 1);
     }
 
@@ -422,7 +444,11 @@ mod tests {
         };
         assert!(report.problems().is_empty());
         assert_eq!(report.fidelity_percent(), Some(95.0));
-        let silent = MigrationReport { losses: vec![], reversible: false, ..report };
+        let silent = MigrationReport {
+            losses: vec![],
+            reversible: false,
+            ..report
+        };
         assert_eq!(silent.problems().len(), 2);
     }
 }

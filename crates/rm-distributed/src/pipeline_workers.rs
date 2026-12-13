@@ -148,7 +148,11 @@ impl Worker {
         (total > 0).then(|| ((self.failed_tasks * 1000) / total) as u32)
     }
     pub fn best_gpu_score(&self) -> u64 {
-        self.gpus.iter().map(|g| g.benchmark_score).max().unwrap_or(0)
+        self.gpus
+            .iter()
+            .map(|g| g.benchmark_score)
+            .max()
+            .unwrap_or(0)
     }
     pub fn has_hardware_gpu(&self) -> bool {
         self.gpus.iter().any(|g| !g.software_fallback)
@@ -174,13 +178,20 @@ pub struct ResourceRequest {
 pub fn version_at_least(have: &str, want: &str) -> bool {
     let parse = |s: &str| -> Vec<u64> {
         s.split(['.', '-'])
-            .map(|p| p.chars().take_while(|c| c.is_ascii_digit()).collect::<String>())
+            .map(|p| {
+                p.chars()
+                    .take_while(|c| c.is_ascii_digit())
+                    .collect::<String>()
+            })
             .map(|p| p.parse().unwrap_or(0))
             .collect()
     };
     let (h, w) = (parse(have), parse(want));
     for i in 0..h.len().max(w.len()) {
-        let (a, b) = (h.get(i).copied().unwrap_or(0), w.get(i).copied().unwrap_or(0));
+        let (a, b) = (
+            h.get(i).copied().unwrap_or(0),
+            w.get(i).copied().unwrap_or(0),
+        );
         if a != b {
             return a > b;
         }
@@ -199,7 +210,12 @@ pub struct MatchVerdict {
 
 /// Score one worker for one request. Ineligible verdicts carry
 /// every failing reason (operator-visible, RM-1776).
-pub fn match_worker(worker: &Worker, req: &ResourceRequest, tenant: &str, now: u64) -> MatchVerdict {
+pub fn match_worker(
+    worker: &Worker,
+    req: &ResourceRequest,
+    tenant: &str,
+    now: u64,
+) -> MatchVerdict {
     let mut reasons = Vec::new();
     let mut uses_fallback = false;
     if let Some(scope) = &worker.tenant_scope {
@@ -207,7 +223,10 @@ pub fn match_worker(worker: &Worker, req: &ResourceRequest, tenant: &str, now: u
             reasons.push(format!("worker scoped to tenant {scope}"));
         }
     }
-    if !worker.effective_health(now, DEFAULT_HEARTBEAT_STALE_SECS).accepts_work() {
+    if !worker
+        .effective_health(now, DEFAULT_HEARTBEAT_STALE_SECS)
+        .accepts_work()
+    {
         reasons.push("worker not accepting work".into());
     }
     if worker.free_slots() == 0 {
@@ -217,7 +236,10 @@ pub fn match_worker(worker: &Worker, req: &ResourceRequest, tenant: &str, now: u
         reasons.push(format!("cpu {} < {}", worker.cpu_cores, req.min_cpu_cores));
     }
     if worker.memory_mb < req.min_memory_mb {
-        reasons.push(format!("memory {}MB < {}MB", worker.memory_mb, req.min_memory_mb));
+        reasons.push(format!(
+            "memory {}MB < {}MB",
+            worker.memory_mb, req.min_memory_mb
+        ));
     }
     for cap in &req.required_capabilities {
         if !worker.capabilities.contains(cap) {
@@ -240,9 +262,7 @@ pub fn match_worker(worker: &Worker, req: &ResourceRequest, tenant: &str, now: u
             .iter()
             .any(|g| !g.software_fallback && g.vram_mb >= req.min_vram_mb);
         if !hw_ok {
-            if req.allow_software_fallback
-                && worker.gpus.iter().any(|g| g.software_fallback)
-            {
+            if req.allow_software_fallback && worker.gpus.iter().any(|g| g.software_fallback) {
                 uses_fallback = true;
             } else {
                 reasons.push("no gpu meeting vram requirement".into());
@@ -292,7 +312,12 @@ pub struct QuotaBook {
     pub units_today_by_project: BTreeMap<String, u64>,
 }
 impl QuotaBook {
-    fn check(map: &BTreeMap<String, Quota>, running: &BTreeMap<String, u32>, key: &str, scope: &str) -> WResult<()> {
+    fn check(
+        map: &BTreeMap<String, Quota>,
+        running: &BTreeMap<String, u32>,
+        key: &str,
+        scope: &str,
+    ) -> WResult<()> {
         if let Some(q) = map.get(key) {
             if q.max_concurrent_jobs > 0
                 && running.get(key).copied().unwrap_or(0) >= q.max_concurrent_jobs
@@ -306,12 +331,22 @@ impl QuotaBook {
         Ok(())
     }
     pub fn admit(&self, project: &str, user: &str, pool: &str, units: u64) -> WResult<()> {
-        Self::check(&self.by_project, &self.running_by_project, project, "project")?;
+        Self::check(
+            &self.by_project,
+            &self.running_by_project,
+            project,
+            "project",
+        )?;
         Self::check(&self.by_user, &self.running_by_user, user, "user")?;
         Self::check(&self.by_pool, &self.running_by_pool, pool, "pool")?;
         if let Some(q) = self.by_project.get(project) {
             if q.max_units_per_day > 0
-                && self.units_today_by_project.get(project).copied().unwrap_or(0) + units
+                && self
+                    .units_today_by_project
+                    .get(project)
+                    .copied()
+                    .unwrap_or(0)
+                    + units
                     > q.max_units_per_day
             {
                 return Err(WorkerError::Quota(format!(
@@ -326,7 +361,10 @@ impl QuotaBook {
         *self.running_by_project.entry(project.into()).or_default() += 1;
         *self.running_by_user.entry(user.into()).or_default() += 1;
         *self.running_by_pool.entry(pool.into()).or_default() += 1;
-        *self.units_today_by_project.entry(project.into()).or_default() += units;
+        *self
+            .units_today_by_project
+            .entry(project.into())
+            .or_default() += units;
         Ok(())
     }
     pub fn release(&mut self, project: &str, user: &str, pool: &str) {
@@ -367,7 +405,13 @@ impl WorkerRegistry {
         self.workers.insert(worker.id.clone(), worker);
         Ok(())
     }
-    pub fn heartbeat(&mut self, id: &str, running: u32, health: WorkerHealth, now: u64) -> WResult<()> {
+    pub fn heartbeat(
+        &mut self,
+        id: &str,
+        running: u32,
+        health: WorkerHealth,
+        now: u64,
+    ) -> WResult<()> {
         let w = self
             .workers
             .get_mut(id)
@@ -408,9 +452,7 @@ impl WorkerRegistry {
             .collect();
         verdicts.sort_by(|a, b| b.score.cmp(&a.score).then(a.worker_id.cmp(&b.worker_id)));
         verdicts.into_iter().next().ok_or_else(|| {
-            WorkerError::NoEligible(format!(
-                "no worker satisfies request for tenant {tenant}"
-            ))
+            WorkerError::NoEligible(format!("no worker satisfies request for tenant {tenant}"))
         })
     }
     pub fn pool_capacity(&self, pool: &str, now: u64) -> PoolCapacity {
@@ -426,7 +468,9 @@ impl WorkerRegistry {
                 WorkerHealth::Draining => cap.draining += 1,
                 WorkerHealth::Offline => cap.offline += 1,
             }
-            if w.effective_health(now, DEFAULT_HEARTBEAT_STALE_SECS).accepts_work() {
+            if w.effective_health(now, DEFAULT_HEARTBEAT_STALE_SECS)
+                .accepts_work()
+            {
                 cap.free_slots += u64::from(w.free_slots());
                 cap.total_slots += u64::from(w.max_concurrent);
             }

@@ -119,7 +119,9 @@ pub fn project_point(proj: &[f32; 16], view_point: [f32; 3]) -> Option<[f32; 3]>
 }
 
 pub fn focal_mm_to_fov_y_deg(focal_mm: f32, sensor_height_mm: f32) -> f32 {
-    2.0 * (sensor_height_mm / (2.0 * focal_mm.max(0.1))).atan().to_degrees()
+    2.0 * (sensor_height_mm / (2.0 * focal_mm.max(0.1)))
+        .atan()
+        .to_degrees()
 }
 pub fn fov_y_deg_to_focal_mm(fov_y_deg: f32, sensor_height_mm: f32) -> f32 {
     sensor_height_mm / (2.0 * (fov_y_deg.to_radians() * 0.5).tan())
@@ -127,7 +129,9 @@ pub fn fov_y_deg_to_focal_mm(fov_y_deg: f32, sensor_height_mm: f32) -> f32 {
 
 /// Horizontal FOV from vertical FOV and aspect.
 pub fn fov_x_deg(fov_y_deg: f32, aspect: f32) -> f32 {
-    2.0 * ((fov_y_deg.to_radians() * 0.5).tan() * aspect).atan().to_degrees()
+    2.0 * ((fov_y_deg.to_radians() * 0.5).tan() * aspect)
+        .atan()
+        .to_degrees()
 }
 
 /// Frustum corner offsets in view space at a given depth (camera
@@ -256,10 +260,7 @@ pub fn shake_offset(seed: u64, time_s: f32, amplitude: f32, frequency_hz: f32) -
         hash(cell) * (1.0 - smooth) + hash(cell + 1) * smooth
     };
     let t = time_s * frequency_hz.max(0.01);
-    [
-        sample(1, t) * amplitude,
-        sample(2, t) * amplitude,
-    ]
+    [sample(1, t) * amplitude, sample(2, t) * amplitude]
 }
 
 #[cfg(test)]

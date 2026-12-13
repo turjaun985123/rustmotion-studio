@@ -45,19 +45,14 @@ impl DataCategory {
     /// (Explicit user-initiated sharing is a different path,
     /// gated by approval, not by this consent model.)
     pub fn never_leaves_device(self) -> bool {
-        matches!(
-            self,
-            DataCategory::SceneContent | DataCategory::ProjectFile
-        )
+        matches!(self, DataCategory::SceneContent | DataCategory::ProjectFile)
     }
 
     /// Categories that must have a finite retention period.
     pub fn requires_finite_retention(self) -> bool {
         matches!(
             self,
-            DataCategory::TelemetryEvent
-                | DataCategory::CrashReport
-                | DataCategory::SupportBundle
+            DataCategory::TelemetryEvent | DataCategory::CrashReport | DataCategory::SupportBundle
         )
     }
 }
@@ -405,9 +400,18 @@ mod tests {
             legal_hold: false,
             anonymized: false,
         };
-        assert_eq!(disposition(&record, &policy, 89).unwrap(), Disposition::Retain);
-        assert_eq!(disposition(&record, &policy, 90).unwrap(), Disposition::DeleteDue);
-        let held = RecordMeta { legal_hold: true, ..record.clone() };
+        assert_eq!(
+            disposition(&record, &policy, 89).unwrap(),
+            Disposition::Retain
+        );
+        assert_eq!(
+            disposition(&record, &policy, 90).unwrap(),
+            Disposition::DeleteDue
+        );
+        let held = RecordMeta {
+            legal_hold: true,
+            ..record.clone()
+        };
         assert_eq!(
             disposition(&held, &policy, 500).unwrap(),
             Disposition::BlockedByLegalHold

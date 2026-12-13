@@ -104,7 +104,10 @@ pub fn summarize_eval(results: &[EvalResult]) -> EvalSummary {
     } else {
         results.iter().map(|r| r.tool_calls as f64).sum::<f64>() / total as f64
     };
-    let mut kinds: Vec<String> = results.iter().map(|r| r.kind.as_str().to_string()).collect();
+    let mut kinds: Vec<String> = results
+        .iter()
+        .map(|r| r.kind.as_str().to_string())
+        .collect();
     kinds.sort();
     kinds.dedup();
     let by_kind = kinds
@@ -149,7 +152,11 @@ pub struct EvalComparison {
     pub newly_passing: Vec<String>,
 }
 
-pub fn compare_eval(baseline: &[EvalResult], current: &[EvalResult], tolerance: f64) -> EvalComparison {
+pub fn compare_eval(
+    baseline: &[EvalResult],
+    current: &[EvalResult],
+    tolerance: f64,
+) -> EvalComparison {
     let base = summarize_eval(baseline);
     let cur = summarize_eval(current);
     let mut newly_failing: Vec<String> = current
@@ -226,7 +233,10 @@ pub struct TraceSummary {
 
 pub fn summarize_trace(spans: &[ToolSpan]) -> TraceSummary {
     let total = spans.len();
-    let errors = spans.iter().filter(|s| s.status == SpanStatus::Error).count();
+    let errors = spans
+        .iter()
+        .filter(|s| s.status == SpanStatus::Error)
+        .count();
     let mut malformed: Vec<String> = Vec::new();
     for span in spans {
         if span.end_tick < span.start_tick {
@@ -324,7 +334,10 @@ pub fn judge_asset(asset: &AssetCandidate, policy: DistributionPolicy) -> Licens
     match license_facts(&asset.license_spdx) {
         None => {
             allowed = false;
-            reasons.push(format!("unknown license '{}' fails closed", asset.license_spdx));
+            reasons.push(format!(
+                "unknown license '{}' fails closed",
+                asset.license_spdx
+            ));
         }
         Some((commercial_ok, attribution, share_alike)) => {
             attribution_required = attribution;
@@ -436,10 +449,7 @@ pub fn score_handoff(state: &HandoffState) -> HandoffScore {
             // Blockers section counts when explicitly filled;
             // empty is ambiguous, so it never earns the point
             // silently — write "none" to claim it.
-            state
-                .blockers
-                .iter()
-                .any(|b| !b.trim().is_empty()),
+            state.blockers.iter().any(|b| !b.trim().is_empty()),
         ),
     ];
     let earned = checks.iter().filter(|(_, ok)| *ok).count();

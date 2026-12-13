@@ -217,11 +217,7 @@ pub fn ik_snap_target(fk_end_world: [f32; 3]) -> [f32; 3] {
 /// Space switching: express a world transform in a parent space
 /// (translation + rotation only) and back. Used when a hand control
 /// switches between world / chest / head space without popping.
-pub fn world_to_space(
-    world_pos: [f32; 3],
-    space_pos: [f32; 3],
-    space_rot: [f32; 4],
-) -> [f32; 3] {
+pub fn world_to_space(world_pos: [f32; 3], space_pos: [f32; 3], space_rot: [f32; 4]) -> [f32; 3] {
     let d = [
         world_pos[0] - space_pos[0],
         world_pos[1] - space_pos[1],
@@ -230,11 +226,7 @@ pub fn world_to_space(
     quat_rotate(quat_conj(quat_normalize(space_rot)), d)
 }
 
-pub fn space_to_world(
-    local_pos: [f32; 3],
-    space_pos: [f32; 3],
-    space_rot: [f32; 4],
-) -> [f32; 3] {
+pub fn space_to_world(local_pos: [f32; 3], space_pos: [f32; 3], space_rot: [f32; 4]) -> [f32; 3] {
     let r = quat_rotate(quat_normalize(space_rot), local_pos);
     [
         r[0] + space_pos[0],
@@ -262,14 +254,37 @@ pub fn biped_control_rig() -> PackControlRig {
         name: "biped".to_string(),
         ..Default::default()
     };
-    rig.controls.push(control("root", ControlKind::Root, "hips", PickerShape::Cross));
-    rig.controls.push(control("cog", ControlKind::Cog, "hips", PickerShape::Circle));
+    rig.controls.push(control(
+        "root",
+        ControlKind::Root,
+        "hips",
+        PickerShape::Cross,
+    ));
+    rig.controls.push(control(
+        "cog",
+        ControlKind::Cog,
+        "hips",
+        PickerShape::Circle,
+    ));
     for role in ["spine", "chest", "neck", "head"] {
-        rig.controls
-            .push(control(&format!("fk_{role}"), ControlKind::Fk, role, PickerShape::Circle));
+        rig.controls.push(control(
+            &format!("fk_{role}"),
+            ControlKind::Fk,
+            role,
+            PickerShape::Circle,
+        ));
     }
     for side in ["l", "r"] {
-        for part in ["clavicle", "upper_arm", "forearm", "hand", "thigh", "shin", "foot", "toe"] {
+        for part in [
+            "clavicle",
+            "upper_arm",
+            "forearm",
+            "hand",
+            "thigh",
+            "shin",
+            "foot",
+            "toe",
+        ] {
             let role = format!("{part}_{side}");
             rig.controls.push(control(
                 &format!("fk_{role}"),
@@ -334,10 +349,19 @@ pub fn quadruped_control_rig() -> PackControlRig {
         name: "quadruped".to_string(),
         ..Default::default()
     };
-    rig.controls.push(control("root", ControlKind::Root, "hips", PickerShape::Cross));
+    rig.controls.push(control(
+        "root",
+        ControlKind::Root,
+        "hips",
+        PickerShape::Cross,
+    ));
     for role in ["spine", "chest", "neck", "head"] {
-        rig.controls
-            .push(control(&format!("fk_{role}"), ControlKind::Fk, role, PickerShape::Circle));
+        rig.controls.push(control(
+            &format!("fk_{role}"),
+            ControlKind::Fk,
+            role,
+            PickerShape::Circle,
+        ));
     }
     for leg in ["front_l", "front_r", "back_l", "back_r"] {
         rig.controls.push(control(
@@ -485,7 +509,12 @@ mod tests {
     #[test]
     fn space_switch_round_trip_no_pop() {
         let space_pos = [1.0, 2.0, 0.0];
-        let space_rot = [0.0, 0.0, std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2];
+        let space_rot = [
+            0.0,
+            0.0,
+            std::f32::consts::FRAC_1_SQRT_2,
+            std::f32::consts::FRAC_1_SQRT_2,
+        ];
         let world = [3.0, 2.0, 0.5];
         let local = world_to_space(world, space_pos, space_rot);
         let back = space_to_world(local, space_pos, space_rot);

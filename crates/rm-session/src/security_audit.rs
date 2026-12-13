@@ -17,8 +17,7 @@ use sha2::{Digest, Sha256};
 
 pub const AUDIT_SCHEMA: u32 = 1;
 /// Hash committed by the first entry (no predecessor).
-pub const GENESIS_HASH: &str =
-    "0000000000000000000000000000000000000000000000000000000000000000";
+pub const GENESIS_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -47,12 +46,32 @@ pub enum Sensitivity {
 pub fn classify(action: &str) -> Sensitivity {
     let action = action.to_ascii_lowercase();
     const CRITICAL: &[&str] = &[
-        "publish", "paid", "payment", "delete", "destroy", "revoke", "grant", "approve",
-        "final_delivery", "upload",
+        "publish",
+        "paid",
+        "payment",
+        "delete",
+        "destroy",
+        "revoke",
+        "grant",
+        "approve",
+        "final_delivery",
+        "upload",
     ];
     const SENSITIVE: &[&str] = &[
-        "export", "render", "write", "save", "overwrite", "network", "fetch", "plugin",
-        "script", "process", "exec", "open", "import", "extract",
+        "export",
+        "render",
+        "write",
+        "save",
+        "overwrite",
+        "network",
+        "fetch",
+        "plugin",
+        "script",
+        "process",
+        "exec",
+        "open",
+        "import",
+        "extract",
     ];
     if CRITICAL.iter().any(|needle| action.contains(needle)) {
         Sensitivity::Critical
@@ -118,19 +137,34 @@ pub struct AuditTrail {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AuditProblem {
     /// Sequence gap or duplicate at this index.
-    Sequence { index: usize, expected: u64, found: u64 },
+    Sequence {
+        index: usize,
+        expected: u64,
+        found: u64,
+    },
     /// `prev_hash` does not commit to the previous entry.
-    BrokenLink { index: usize },
+    BrokenLink {
+        index: usize,
+    },
     /// Stored hash does not match recomputed digest (edit).
-    HashMismatch { index: usize },
+    HashMismatch {
+        index: usize,
+    },
     /// Timestamps went backwards (clock or tamper signal).
-    TimeRegression { index: usize },
-    UnsupportedSchema { index: usize, schema: u32 },
+    TimeRegression {
+        index: usize,
+    },
+    UnsupportedSchema {
+        index: usize,
+        schema: u32,
+    },
 }
 
 impl AuditTrail {
     pub fn new() -> AuditTrail {
-        AuditTrail { entries: Vec::new() }
+        AuditTrail {
+            entries: Vec::new(),
+        }
     }
 
     pub fn from_entries(entries: Vec<AuditEntry>) -> AuditTrail {
@@ -230,9 +264,30 @@ mod tests {
 
     fn trail() -> AuditTrail {
         let mut trail = AuditTrail::new();
-        trail.append(10, "agent", "project_open", AuditOutcome::Completed, b"{}", "opened");
-        trail.append(11, "agent", "export_mp4", AuditOutcome::Denied, b"{}", "no export cap");
-        trail.append(12, "human", "approve_final_delivery", AuditOutcome::Approved, b"{}", "ok");
+        trail.append(
+            10,
+            "agent",
+            "project_open",
+            AuditOutcome::Completed,
+            b"{}",
+            "opened",
+        );
+        trail.append(
+            11,
+            "agent",
+            "export_mp4",
+            AuditOutcome::Denied,
+            b"{}",
+            "no export cap",
+        );
+        trail.append(
+            12,
+            "human",
+            "approve_final_delivery",
+            AuditOutcome::Approved,
+            b"{}",
+            "ok",
+        );
         trail
     }
 

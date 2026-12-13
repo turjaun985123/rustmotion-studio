@@ -104,7 +104,13 @@ pub fn tally_votes(votes: &[Vote], quorum: u32) -> Result<Tally, String> {
     } else {
         VoteOutcome::Failed
     };
-    Ok(Tally { outcome, approve, reject, abstain, recused })
+    Ok(Tally {
+        outcome,
+        approve,
+        reject,
+        abstain,
+        recused,
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -245,7 +251,11 @@ pub fn grade_attempt(
     let mut earned = 0u32;
     let mut failed_required = Vec::new();
     for item in rubric {
-        let score = scores.get(&item.id).copied().unwrap_or(0).min(item.max_points);
+        let score = scores
+            .get(&item.id)
+            .copied()
+            .unwrap_or(0)
+            .min(item.max_points);
         earned += score;
         if item.required && score * 2 < item.max_points {
             failed_required.push(item.id.clone());
@@ -288,7 +298,10 @@ impl ResearchExperiment {
             return Err(format!("{}: no metric named", self.id));
         }
         if self.exit_criteria.trim().is_empty() {
-            return Err(format!("{}: no exit criteria — unbounded research", self.id));
+            return Err(format!(
+                "{}: no exit criteria — unbounded research",
+                self.id
+            ));
         }
         if self.budget_days == 0 {
             return Err(format!("{}: zero budget is not an experiment", self.id));
@@ -297,7 +310,10 @@ impl ResearchExperiment {
             return Err(format!("{}: baseline/target must be finite", self.id));
         }
         if self.baseline == self.target {
-            return Err(format!("{}: target equals baseline; nothing to prove", self.id));
+            return Err(format!(
+                "{}: target equals baseline; nothing to prove",
+                self.id
+            ));
         }
         Ok(())
     }
@@ -328,12 +344,19 @@ mod tests {
     use super::*;
 
     fn vote(voter: &str, choice: VoteChoice, conflicted: bool) -> Vote {
-        Vote { voter: voter.into(), choice, conflicted }
+        Vote {
+            voter: voter.into(),
+            choice,
+            conflicted,
+        }
     }
 
     #[test]
     fn proposal_lifecycle() {
-        assert!(proposal_transition_allowed(ProposalState::Draft, ProposalState::InReview));
+        assert!(proposal_transition_allowed(
+            ProposalState::Draft,
+            ProposalState::InReview
+        ));
         assert!(proposal_transition_allowed(
             ProposalState::Accepted,
             ProposalState::Implemented
@@ -355,8 +378,14 @@ mod tests {
         let tally = tally_votes(&votes, 3).unwrap();
         assert_eq!(tally.outcome, VoteOutcome::Passed);
         assert_eq!(tally.recused, 1);
-        assert_eq!(tally_votes(&votes, 4).unwrap().outcome, VoteOutcome::NoQuorum);
-        let dup = vec![vote("a", VoteChoice::Approve, false), vote("a", VoteChoice::Reject, false)];
+        assert_eq!(
+            tally_votes(&votes, 4).unwrap().outcome,
+            VoteOutcome::NoQuorum
+        );
+        let dup = vec![
+            vote("a", VoteChoice::Approve, false),
+            vote("a", VoteChoice::Reject, false),
+        ];
         assert!(tally_votes(&dup, 1).is_err());
     }
 
@@ -369,7 +398,10 @@ mod tests {
         }];
         let paths = vec!["crates/rm-core/src/lib.rs".to_string()];
         let self_only = BTreeSet::from(["author".to_string()]);
-        assert_eq!(approval_problems(&paths, "author", &self_only, &rules).len(), 1);
+        assert_eq!(
+            approval_problems(&paths, "author", &self_only, &rules).len(),
+            1
+        );
         let with_owner = BTreeSet::from(["author".to_string(), "maintainer".to_string()]);
         assert!(approval_problems(&paths, "author", &with_owner, &rules).is_empty());
         let untouched = vec!["docs/readme.md".to_string()];
@@ -405,8 +437,16 @@ mod tests {
     #[test]
     fn rubric_grading_required_items() {
         let rubric = vec![
-            RubricItem { id: "rigging".into(), max_points: 50, required: true },
-            RubricItem { id: "polish".into(), max_points: 50, required: false },
+            RubricItem {
+                id: "rigging".into(),
+                max_points: 50,
+                required: true,
+            },
+            RubricItem {
+                id: "polish".into(),
+                max_points: 50,
+                required: false,
+            },
         ];
         let strong = BTreeMap::from([("rigging".to_string(), 40), ("polish".to_string(), 40)]);
         let grade = grade_attempt(&rubric, &strong).unwrap();
@@ -435,9 +475,15 @@ mod tests {
         assert!(experiment.validate().is_ok());
         assert_eq!(experiment.decide(0.005), ExperimentDecision::Ship);
         assert_eq!(experiment.decide(0.5), ExperimentDecision::Continue);
-        let spent = ResearchExperiment { spent_days: 30, ..experiment.clone() };
+        let spent = ResearchExperiment {
+            spent_days: 30,
+            ..experiment.clone()
+        };
         assert_eq!(spent.decide(0.5), ExperimentDecision::Kill);
-        let unbounded = ResearchExperiment { exit_criteria: String::new(), ..experiment };
+        let unbounded = ResearchExperiment {
+            exit_criteria: String::new(),
+            ..experiment
+        };
         assert!(unbounded.validate().is_err());
     }
 }

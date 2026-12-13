@@ -810,6 +810,9 @@ mod tests {
 
     #[test]
     fn editor_budgets_ordered() {
-        assert!(editor_frame_budget_ms(EditorMode::Playback) < editor_frame_budget_ms(EditorMode::Scrubbing));
+        assert!(
+            editor_frame_budget_ms(EditorMode::Playback)
+                < editor_frame_budget_ms(EditorMode::Scrubbing)
+        );
     }
 }

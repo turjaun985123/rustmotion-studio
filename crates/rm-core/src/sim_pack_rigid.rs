@@ -23,7 +23,10 @@ impl PackCollider {
         match self {
             PackCollider::Sphere { radius } => *radius,
             PackCollider::Aabb { half_extents } => len(*half_extents),
-            PackCollider::Capsule { radius, half_height } => radius + half_height,
+            PackCollider::Capsule {
+                radius,
+                half_height,
+            } => radius + half_height,
             PackCollider::Plane { .. } => f32::INFINITY,
         }
     }
@@ -83,7 +86,11 @@ pub fn narrowphase(a: &PackBody, b: &PackBody, ai: usize, bi: usize) -> Option<C
             if d >= sum {
                 return None;
             }
-            let normal = if d < 1e-8 { [0.0, 1.0, 0.0] } else { scale(delta, 1.0 / d) };
+            let normal = if d < 1e-8 {
+                [0.0, 1.0, 0.0]
+            } else {
+                scale(delta, 1.0 / d)
+            };
             Some(Contact {
                 a: ai,
                 b: bi,
@@ -117,9 +124,18 @@ pub fn narrowphase(a: &PackBody, b: &PackBody, ai: usize, bi: usize) -> Option<C
         }
         (PackCollider::Sphere { radius }, PackCollider::Aabb { half_extents }) => {
             let closest = [
-                a.position[0].clamp(b.position[0] - half_extents[0], b.position[0] + half_extents[0]),
-                a.position[1].clamp(b.position[1] - half_extents[1], b.position[1] + half_extents[1]),
-                a.position[2].clamp(b.position[2] - half_extents[2], b.position[2] + half_extents[2]),
+                a.position[0].clamp(
+                    b.position[0] - half_extents[0],
+                    b.position[0] + half_extents[0],
+                ),
+                a.position[1].clamp(
+                    b.position[1] - half_extents[1],
+                    b.position[1] + half_extents[1],
+                ),
+                a.position[2].clamp(
+                    b.position[2] - half_extents[2],
+                    b.position[2] + half_extents[2],
+                ),
             ];
             let delta = sub(a.position, closest);
             let d = len(delta);
@@ -227,7 +243,10 @@ pub fn step_bodies(bodies: &mut [PackBody], config: &StepConfig) -> StepReport {
             contacts.push(contact);
         }
     }
-    let max_penetration = contacts.iter().map(|c| c.penetration).fold(0.0f32, f32::max);
+    let max_penetration = contacts
+        .iter()
+        .map(|c| c.penetration)
+        .fold(0.0f32, f32::max);
     let iterations = config.iterations.clamp(1, 16);
     for _ in 0..iterations {
         for contact in &contacts {
@@ -266,7 +285,10 @@ pub fn step_bodies(bodies: &mut [PackBody], config: &StepConfig) -> StepReport {
 }
 
 fn resolve_contact(bodies: &mut [PackBody], contact: &Contact, correction_fraction: f32) {
-    let (a_inv, b_inv) = (bodies[contact.a].inverse_mass, bodies[contact.b].inverse_mass);
+    let (a_inv, b_inv) = (
+        bodies[contact.a].inverse_mass,
+        bodies[contact.b].inverse_mass,
+    );
     let total_inv = a_inv + b_inv;
     if total_inv <= 0.0 {
         return;
@@ -285,14 +307,19 @@ fn resolve_contact(bodies: &mut [PackBody], contact: &Contact, correction_fracti
     let relative = sub(bodies[contact.b].velocity, bodies[contact.a].velocity);
     let vel_along_normal = dot(relative, contact.normal);
     if vel_along_normal < 0.0 {
-        let restitution = bodies[contact.a].restitution.min(bodies[contact.b].restitution);
+        let restitution = bodies[contact.a]
+            .restitution
+            .min(bodies[contact.b].restitution);
         let j = -(1.0 + restitution) * vel_along_normal / total_inv;
         let impulse = scale(contact.normal, j);
         bodies[contact.a].velocity = sub(bodies[contact.a].velocity, scale(impulse, a_inv));
         bodies[contact.b].velocity = add(bodies[contact.b].velocity, scale(impulse, b_inv));
         // Friction: tangential impulse clamped by mu * j.
         let relative = sub(bodies[contact.b].velocity, bodies[contact.a].velocity);
-        let tangent_vel = sub(relative, scale(contact.normal, dot(relative, contact.normal)));
+        let tangent_vel = sub(
+            relative,
+            scale(contact.normal, dot(relative, contact.normal)),
+        );
         let tangent_speed = len(tangent_vel);
         if tangent_speed > 1e-6 {
             let mu = (bodies[contact.a].friction + bodies[contact.b].friction) / 2.0;
@@ -306,7 +333,10 @@ fn resolve_contact(bodies: &mut [PackBody], contact: &Contact, correction_fracti
         }
     }
     // Positional correction (split by inverse mass, 80% per pass).
-    let correction = scale(contact.normal, contact.penetration * correction_fraction / total_inv);
+    let correction = scale(
+        contact.normal,
+        contact.penetration * correction_fraction / total_inv,
+    );
     bodies[contact.a].position = sub(bodies[contact.a].position, scale(correction, a_inv));
     bodies[contact.b].position = add(bodies[contact.b].position, scale(correction, b_inv));
 }
@@ -315,16 +345,32 @@ fn resolve_contact(bodies: &mut [PackBody], contact: &Contact, correction_fracti
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum PackJoint {
-    Distance { a: usize, b: usize, rest: f32, stiffness: f32 },
+    Distance {
+        a: usize,
+        b: usize,
+        rest: f32,
+        stiffness: f32,
+    },
     /// Hinge angle limit check data (solver in ragdoll pack).
-    HingeLimit { a: usize, b: usize, min_deg: f32, max_deg: f32 },
+    HingeLimit {
+        a: usize,
+        b: usize,
+        min_deg: f32,
+        max_deg: f32,
+    },
 }
 
 /// Satisfy distance joints positionally (PBD style).
 pub fn satisfy_distance_joints(bodies: &mut [PackBody], joints: &[PackJoint], iterations: usize) {
     for _ in 0..iterations.clamp(1, 16) {
         for joint in joints {
-            if let PackJoint::Distance { a, b, rest, stiffness } = *joint {
+            if let PackJoint::Distance {
+                a,
+                b,
+                rest,
+                stiffness,
+            } = *joint
+            {
                 if a >= bodies.len() || b >= bodies.len() || a == b {
                     continue;
                 }
@@ -440,7 +486,10 @@ mod tests {
             id: 99,
             position: [0.0; 3],
             velocity: [0.0; 3],
-            collider: PackCollider::Plane { normal: [0.0, 1.0, 0.0], offset: 0.0 },
+            collider: PackCollider::Plane {
+                normal: [0.0, 1.0, 0.0],
+                offset: 0.0,
+            },
             inverse_mass: 0.0,
             restitution: 0.0,
             friction: 0.8,
@@ -452,7 +501,12 @@ mod tests {
     #[test]
     fn ball_falls_and_rests_on_plane() {
         let mut bodies = vec![
-            PackBody::dynamic(0, [0.0, 2.0, 0.0], PackCollider::Sphere { radius: 0.5 }, 1.0),
+            PackBody::dynamic(
+                0,
+                [0.0, 2.0, 0.0],
+                PackCollider::Sphere { radius: 0.5 },
+                1.0,
+            ),
             ground(),
         ];
         bodies[0].restitution = 0.0;
@@ -471,8 +525,18 @@ mod tests {
     #[test]
     fn sphere_sphere_impulse_conserves_momentum() {
         let mut bodies = vec![
-            PackBody::dynamic(0, [-0.4, 0.0, 0.0], PackCollider::Sphere { radius: 0.5 }, 1.0),
-            PackBody::dynamic(1, [0.4, 0.0, 0.0], PackCollider::Sphere { radius: 0.5 }, 1.0),
+            PackBody::dynamic(
+                0,
+                [-0.4, 0.0, 0.0],
+                PackCollider::Sphere { radius: 0.5 },
+                1.0,
+            ),
+            PackBody::dynamic(
+                1,
+                [0.4, 0.0, 0.0],
+                PackCollider::Sphere { radius: 0.5 },
+                1.0,
+            ),
         ];
         bodies[0].velocity = [1.0, 0.0, 0.0];
         bodies[1].velocity = [-1.0, 0.0, 0.0];
@@ -480,7 +544,11 @@ mod tests {
         bodies[1].restitution = 1.0;
         bodies[0].friction = 0.0;
         bodies[1].friction = 0.0;
-        let config = StepConfig { gravity: [0.0; 3], linear_damping: 0.0, ..Default::default() };
+        let config = StepConfig {
+            gravity: [0.0; 3],
+            linear_damping: 0.0,
+            ..Default::default()
+        };
         step_bodies(&mut bodies, &config);
         // Elastic equal-mass head-on: velocities swap.
         assert!(bodies[0].velocity[0] < -0.9, "{:?}", bodies[0].velocity);
@@ -490,10 +558,25 @@ mod tests {
     #[test]
     fn distance_joint_holds() {
         let mut bodies = vec![
-            PackBody::dynamic(0, [0.0, 0.0, 0.0], PackCollider::Sphere { radius: 0.1 }, 1.0),
-            PackBody::dynamic(1, [2.0, 0.0, 0.0], PackCollider::Sphere { radius: 0.1 }, 1.0),
+            PackBody::dynamic(
+                0,
+                [0.0, 0.0, 0.0],
+                PackCollider::Sphere { radius: 0.1 },
+                1.0,
+            ),
+            PackBody::dynamic(
+                1,
+                [2.0, 0.0, 0.0],
+                PackCollider::Sphere { radius: 0.1 },
+                1.0,
+            ),
         ];
-        let joints = vec![PackJoint::Distance { a: 0, b: 1, rest: 1.0, stiffness: 1.0 }];
+        let joints = vec![PackJoint::Distance {
+            a: 0,
+            b: 1,
+            rest: 1.0,
+            stiffness: 1.0,
+        }];
         satisfy_distance_joints(&mut bodies, &joints, 4);
         assert!((len(sub(bodies[1].position, bodies[0].position)) - 1.0).abs() < 1e-4);
     }
@@ -510,7 +593,15 @@ mod tests {
         );
         assert!(toi.is_some());
         assert!((toi.unwrap() - 0.5).abs() < 1e-5);
-        assert!(sphere_plane_toi([0.0, 5.0, 0.0], [0.0, -1.0, 0.0], 0.5, [0.0, 1.0, 0.0], 0.0, 1.0 / 60.0).is_none());
+        assert!(sphere_plane_toi(
+            [0.0, 5.0, 0.0],
+            [0.0, -1.0, 0.0],
+            0.5,
+            [0.0, 1.0, 0.0],
+            0.0,
+            1.0 / 60.0
+        )
+        .is_none());
         let groups = islands(5, &[(0, 1), (1, 2), (3, 4)]);
         assert_eq!(groups, vec![vec![0, 1, 2], vec![3, 4]]);
     }

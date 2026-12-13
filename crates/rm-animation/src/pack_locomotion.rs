@@ -75,18 +75,34 @@ pub struct LocoBlend {
 pub fn blend_weights(speed: f32, walk_speed: f32, run_speed: f32) -> LocoBlend {
     let speed = speed.max(0.0);
     if speed <= 0.05 {
-        return LocoBlend { idle: 1.0, walk: 0.0, run: 0.0 };
+        return LocoBlend {
+            idle: 1.0,
+            walk: 0.0,
+            run: 0.0,
+        };
     }
     if speed < walk_speed {
         let t = (speed - 0.05) / (walk_speed - 0.05).max(1e-6);
         let t = t.clamp(0.0, 1.0);
-        return LocoBlend { idle: 1.0 - t, walk: t, run: 0.0 };
+        return LocoBlend {
+            idle: 1.0 - t,
+            walk: t,
+            run: 0.0,
+        };
     }
     if speed < run_speed {
         let t = ((speed - walk_speed) / (run_speed - walk_speed).max(1e-6)).clamp(0.0, 1.0);
-        return LocoBlend { idle: 0.0, walk: 1.0 - t, run: t };
+        return LocoBlend {
+            idle: 0.0,
+            walk: 1.0 - t,
+            run: t,
+        };
     }
-    LocoBlend { idle: 0.0, walk: 0.0, run: 1.0 }
+    LocoBlend {
+        idle: 0.0,
+        walk: 0.0,
+        run: 1.0,
+    }
 }
 
 /// Gait phase advance: phase is distance-driven (not time) so
@@ -188,10 +204,7 @@ pub fn apply_velocity(
 /// Strip horizontal root motion (make in-place), keeping Y bob.
 pub fn make_in_place(track: &[[f32; 3]]) -> Vec<[f32; 3]> {
     let origin = track.first().copied().unwrap_or([0.0; 3]);
-    track
-        .iter()
-        .map(|p| [origin[0], p[1], origin[2]])
-        .collect()
+    track.iter().map(|p| [origin[0], p[1], origin[2]]).collect()
 }
 
 /// Slope adjustment: pitch the character into the slope by a

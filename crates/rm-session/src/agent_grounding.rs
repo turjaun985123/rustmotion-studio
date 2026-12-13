@@ -295,9 +295,7 @@ pub fn descendants(nodes: &[SceneNodeInfo], uid: &str) -> Vec<String> {
     let mut frontier: Vec<String> = vec![uid.to_string()];
     while let Some(parent) = frontier.pop() {
         for node in nodes {
-            if node.parent_uid.as_deref() == Some(parent.as_str())
-                && !found.contains(&node.uid)
-            {
+            if node.parent_uid.as_deref() == Some(parent.as_str()) && !found.contains(&node.uid) {
                 found.push(node.uid.clone());
                 frontier.push(node.uid.clone());
             }
@@ -317,9 +315,7 @@ pub fn blast_radius(nodes: &[SceneNodeInfo], uid: &str) -> Vec<String> {
     frontier.extend(affected.iter().cloned());
     while let Some(target) = frontier.pop() {
         for node in nodes {
-            if node.depends_on.contains(&target)
-                && node.uid != uid
-                && !affected.contains(&node.uid)
+            if node.depends_on.contains(&target) && node.uid != uid && !affected.contains(&node.uid)
             {
                 affected.push(node.uid.clone());
                 frontier.push(node.uid.clone());
@@ -480,7 +476,10 @@ pub fn validate_weights(weights: &[(String, f64)], max_influences: usize) -> Vec
         message,
     };
     if weights.is_empty() {
-        issues.push(issue("agent.no_weights", "vertex has no bone weights".to_string()));
+        issues.push(issue(
+            "agent.no_weights",
+            "vertex has no bone weights".to_string(),
+        ));
         return issues;
     }
     if weights.len() > max_influences.max(1) {

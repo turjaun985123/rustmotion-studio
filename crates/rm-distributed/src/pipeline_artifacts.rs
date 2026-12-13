@@ -35,7 +35,11 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 pub fn check_digest(d: &str) -> AResult<()> {
-    if d.len() != 64 || !d.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()) {
+    if d.len() != 64
+        || !d
+            .chars()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+    {
         return Err(invalid(format!("digest must be 64 lowercase hex: '{d}'")));
     }
     Ok(())
@@ -76,11 +80,7 @@ impl ArtifactKind {
     pub fn cacheable(self) -> bool {
         matches!(
             self,
-            Self::Frame
-                | Self::Rig
-                | Self::AnimationCache
-                | Self::SimulationCache
-                | Self::Preview
+            Self::Frame | Self::Rig | Self::AnimationCache | Self::SimulationCache | Self::Preview
         )
     }
 }
@@ -132,9 +132,14 @@ impl ArtifactBackend {
         }
         let shard = &digest[..2];
         Ok(match self {
-            Self::Local { root } => format!("{}/{tenant}/{shard}/{digest}", root.trim_end_matches('/')),
+            Self::Local { root } => {
+                format!("{}/{tenant}/{shard}/{digest}", root.trim_end_matches('/'))
+            }
             Self::NetworkShare { host, share } => {
-                format!("//{host}/{}/{tenant}/{shard}/{digest}", share.trim_matches('/'))
+                format!(
+                    "//{host}/{}/{tenant}/{shard}/{digest}",
+                    share.trim_matches('/')
+                )
             }
             Self::ObjectStorage { bucket, prefix } => {
                 let p = prefix.trim_matches('/');
@@ -405,7 +410,12 @@ pub struct CacheEntry {
     pub last_hit_at: u64,
     pub hits: u64,
 }
-pub fn cache_key(kind: ArtifactKind, input_digest: &str, params_digest: &str, engine: &str) -> String {
+pub fn cache_key(
+    kind: ArtifactKind,
+    input_digest: &str,
+    params_digest: &str,
+    engine: &str,
+) -> String {
     sha256_hex(format!("{}|{input_digest}|{params_digest}|{engine}", kind.as_str()).as_bytes())
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -451,7 +461,10 @@ impl ContentCache {
     /// refused (returned as evicted-immediately, not stored).
     pub fn insert(&mut self, entry: CacheEntry) -> AResult<Vec<String>> {
         if !entry.kind.cacheable() {
-            return Err(invalid(format!("kind {} is not cacheable", entry.kind.as_str())));
+            return Err(invalid(format!(
+                "kind {} is not cacheable",
+                entry.kind.as_str()
+            )));
         }
         check_digest(&entry.artifact_digest)?;
         if entry.size_bytes > self.budget_bytes {
@@ -600,7 +613,13 @@ impl Checkpoint {
             .map(|(u, d)| format!("{u}:{d}"))
             .collect();
         sha256_hex(
-            format!("{}|{}|{}", self.job_id, self.definition_digest, units.join(",")).as_bytes(),
+            format!(
+                "{}|{}|{}",
+                self.job_id,
+                self.definition_digest,
+                units.join(",")
+            )
+            .as_bytes(),
         )
     }
     pub fn verify_self(&self) -> bool {
@@ -664,8 +683,15 @@ mod tests {
     fn store_with(bytes: &[u8]) -> (ArtifactStore, String) {
         let digest = sha256_hex(bytes);
         let mut s = ArtifactStore::new();
-        s.begin_upload("tenant-a", ArtifactKind::Frame, &digest, bytes.len() as u64, backend(), 100)
-            .unwrap();
+        s.begin_upload(
+            "tenant-a",
+            ArtifactKind::Frame,
+            &digest,
+            bytes.len() as u64,
+            backend(),
+            100,
+        )
+        .unwrap();
         (s, digest)
     }
     #[test]
@@ -675,9 +701,18 @@ mod tests {
             backend().locate("tenant-a", &d).unwrap(),
             format!("s3://rm-artifacts/prod/tenant-a/aa/{d}")
         );
-        let local = ArtifactBackend::Local { root: "/srv/rm".into() };
-        assert!(local.locate("tenant-a", &d).unwrap().starts_with("/srv/rm/"));
-        assert!(ArtifactBackend::Local { root: "../escape".into() }.validate().is_err());
+        let local = ArtifactBackend::Local {
+            root: "/srv/rm".into(),
+        };
+        assert!(local
+            .locate("tenant-a", &d)
+            .unwrap()
+            .starts_with("/srv/rm/"));
+        assert!(ArtifactBackend::Local {
+            root: "../escape".into()
+        }
+        .validate()
+        .is_err());
         assert!(ArtifactBackend::ObjectStorage {
             bucket: "Bad_Bucket".into(),
             prefix: String::new()
@@ -711,14 +746,26 @@ mod tests {
             CommitOutcome::AlreadyCommitted
         );
         let (other_bytes, other) = (b"other".as_slice(), sha256_hex(b"other"));
-        s.begin_upload("tenant-a", ArtifactKind::Frame, &other, other_bytes.len() as u64, backend(), 104)
-            .unwrap();
+        s.begin_upload(
+            "tenant-a",
+            ArtifactKind::Frame,
+            &other,
+            other_bytes.len() as u64,
+            backend(),
+            104,
+        )
+        .unwrap();
         s.verify_upload(&other, other_bytes, 105).unwrap();
         assert!(s.commit("job", "task", &other, "w2", 2, 106).is_err());
     }
     #[test]
     fn cache_lru_eviction_and_keys() {
-        let key = cache_key(ArtifactKind::Frame, &"a".repeat(64), &"b".repeat(64), "0.20");
+        let key = cache_key(
+            ArtifactKind::Frame,
+            &"a".repeat(64),
+            &"b".repeat(64),
+            "0.20",
+        );
         assert_eq!(key.len(), 64);
         let mut cache = ContentCache::new(100).unwrap();
         let entry = |k: &str, size: u64, at: u64| CacheEntry {
@@ -739,7 +786,10 @@ mod tests {
         assert_eq!(cache.used_bytes(), 50);
         assert_eq!(cache.hit_rate_permille(), Some(500));
         // Oversize entry refused, non-cacheable rejected.
-        assert_eq!(cache.insert(entry("big", 10_000, 12)).unwrap(), vec!["big".to_string()]);
+        assert_eq!(
+            cache.insert(entry("big", 10_000, 12)).unwrap(),
+            vec!["big".to_string()]
+        );
         let mut bad = entry("k4", 1, 12);
         bad.kind = ArtifactKind::FinalVideo;
         assert!(cache.insert(bad).is_err());
@@ -795,7 +845,14 @@ mod tests {
             .begin_upload("tenant-b", ArtifactKind::Frame, &digest, 4, backend(), 101)
             .is_err());
         assert!(s
-            .begin_upload("tenant-a", ArtifactKind::Frame, &digest, 999, backend(), 101)
+            .begin_upload(
+                "tenant-a",
+                ArtifactKind::Frame,
+                &digest,
+                999,
+                backend(),
+                101
+            )
             .is_err());
     }
 }

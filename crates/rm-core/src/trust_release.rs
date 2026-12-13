@@ -254,11 +254,7 @@ pub fn compat_matrix(
 
 /// Surfaces that break between two versions, for release
 /// notes and migration guides.
-pub fn breaking_surfaces(
-    entries: &[CompatEntry],
-    from: &SemVer,
-    to: &SemVer,
-) -> Vec<String> {
+pub fn breaking_surfaces(entries: &[CompatEntry], from: &SemVer, to: &SemVer) -> Vec<String> {
     let mut breaking = Vec::new();
     for entry in entries {
         if &entry.version > from
@@ -306,7 +302,11 @@ pub fn evaluate_checklist(items: &[ChecklistItem], now_day: i64) -> ChecklistVer
         if !item.required {
             continue;
         }
-        if item.evidence.as_deref().is_some_and(|e| !e.trim().is_empty()) {
+        if item
+            .evidence
+            .as_deref()
+            .is_some_and(|e| !e.trim().is_empty())
+        {
             continue;
         }
         match &item.waiver {
@@ -364,9 +364,7 @@ impl RollbackPlan {
             problems.push("rollback plan has no usable steps".to_string());
         }
         if !self.migration_reversible && !self.backup_restore_step {
-            problems.push(
-                "irreversible migration without a backup-restore step".to_string(),
-            );
+            problems.push("irreversible migration without a backup-restore step".to_string());
         }
         match self.last_drill_day {
             None => problems.push("rollback has never been drilled".to_string()),
@@ -402,9 +400,27 @@ mod tests {
     fn channel_support_windows() {
         let latest = v("2.1.0");
         assert!(is_supported(&v("1.4.0"), Channel::Stable, 0, 9999, &latest));
-        assert!(!is_supported(&v("0.9.0"), Channel::Stable, 0, 9999, &latest));
-        assert!(is_supported(&v("2.2.0-beta.1"), Channel::Beta, 100, 150, &latest));
-        assert!(!is_supported(&v("2.2.0-beta.1"), Channel::Beta, 100, 500, &latest));
+        assert!(!is_supported(
+            &v("0.9.0"),
+            Channel::Stable,
+            0,
+            9999,
+            &latest
+        ));
+        assert!(is_supported(
+            &v("2.2.0-beta.1"),
+            Channel::Beta,
+            100,
+            150,
+            &latest
+        ));
+        assert!(!is_supported(
+            &v("2.2.0-beta.1"),
+            Channel::Beta,
+            100,
+            500,
+            &latest
+        ));
         assert!(!channel_policy(Channel::Nightly).recommended_for_production);
     }
 

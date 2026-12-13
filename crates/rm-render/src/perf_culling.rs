@@ -19,16 +19,8 @@ pub struct Aabb {
 impl Aabb {
     pub fn new(min: Vec3, max: Vec3) -> Self {
         Aabb {
-            min: [
-                min[0].min(max[0]),
-                min[1].min(max[1]),
-                min[2].min(max[2]),
-            ],
-            max: [
-                min[0].max(max[0]),
-                min[1].max(max[1]),
-                min[2].max(max[2]),
-            ],
+            min: [min[0].min(max[0]), min[1].min(max[1]), min[2].min(max[2])],
+            max: [min[0].max(max[0]), min[1].max(max[1]), min[2].max(max[2])],
         }
     }
     pub fn center(&self) -> Vec3 {
@@ -633,10 +625,7 @@ mod tests {
         assert_eq!(f.classify_aabb(&outside), Visibility::Outside);
         let straddle = Aabb::new([0.9, 0.0, 0.5], [1.5, 0.5, 0.6]);
         assert_eq!(f.classify_aabb(&straddle), Visibility::Intersecting);
-        assert_eq!(
-            f.classify_sphere([0.0, 0.0, 0.5], 0.1),
-            Visibility::Inside
-        );
+        assert_eq!(f.classify_sphere([0.0, 0.0, 0.5], 0.1), Visibility::Inside);
     }
 
     #[test]

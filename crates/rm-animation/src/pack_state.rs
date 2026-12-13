@@ -136,11 +136,7 @@ pub struct TraceEvent {
     pub reason: String,
 }
 
-fn condition_met(
-    cond: &PackCondition,
-    machine: &PackStateMachine,
-    values: &ParamValues,
-) -> bool {
+fn condition_met(cond: &PackCondition, machine: &PackStateMachine, values: &ParamValues) -> bool {
     let kind = machine
         .parameters
         .iter()
@@ -314,12 +310,25 @@ pub fn blend_2d(nodes: &[BlendNode2D], x: f32, y: f32) -> Vec<(String, f32)> {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MachineIssue {
     UnknownEntry,
-    DuplicateState { id: String },
-    UnknownFromState { transition: usize },
-    UnknownToState { transition: usize },
-    UnknownParameter { transition: usize, parameter: String },
-    UnreachableState { id: String },
-    BadCrossfade { transition: usize },
+    DuplicateState {
+        id: String,
+    },
+    UnknownFromState {
+        transition: usize,
+    },
+    UnknownToState {
+        transition: usize,
+    },
+    UnknownParameter {
+        transition: usize,
+        parameter: String,
+    },
+    UnreachableState {
+        id: String,
+    },
+    BadCrossfade {
+        transition: usize,
+    },
 }
 
 impl MachineIssue {
@@ -345,7 +354,9 @@ pub fn validate_machine(machine: &PackStateMachine) -> Vec<MachineIssue> {
     let mut seen: Vec<&str> = Vec::new();
     for state in &machine.states {
         if seen.contains(&state.id.as_str()) {
-            issues.push(MachineIssue::DuplicateState { id: state.id.clone() });
+            issues.push(MachineIssue::DuplicateState {
+                id: state.id.clone(),
+            });
         }
         seen.push(state.id.as_str());
     }
@@ -385,7 +396,9 @@ pub fn validate_machine(machine: &PackStateMachine) -> Vec<MachineIssue> {
     }
     for state in &machine.states {
         if !reachable.contains(&state.id) {
-            issues.push(MachineIssue::UnreachableState { id: state.id.clone() });
+            issues.push(MachineIssue::UnreachableState {
+                id: state.id.clone(),
+            });
         }
     }
     issues
@@ -408,18 +421,80 @@ pub fn locomotion_machine() -> PackStateMachine {
     PackStateMachine {
         entry: "idle".to_string(),
         parameters: vec![
-            PackParameter { id: "speed".into(), kind: ParamKind::Float, default_float: 0.0, default_bool: false },
-            PackParameter { id: "grounded".into(), kind: ParamKind::Bool, default_float: 0.0, default_bool: true },
-            PackParameter { id: "jump".into(), kind: ParamKind::Trigger, default_float: 0.0, default_bool: false },
+            PackParameter {
+                id: "speed".into(),
+                kind: ParamKind::Float,
+                default_float: 0.0,
+                default_bool: false,
+            },
+            PackParameter {
+                id: "grounded".into(),
+                kind: ParamKind::Bool,
+                default_float: 0.0,
+                default_bool: true,
+            },
+            PackParameter {
+                id: "jump".into(),
+                kind: ParamKind::Trigger,
+                default_float: 0.0,
+                default_bool: false,
+            },
         ],
-        states: vec![state("idle", true), state("walk", true), state("run", true), state("air", false)],
+        states: vec![
+            state("idle", true),
+            state("walk", true),
+            state("run", true),
+            state("air", false),
+        ],
         transitions: vec![
-            PackTransition { from: "*".into(), to: "air".into(), conditions: vec![cond("jump", ConditionOp::IsTrue, 0.0)], exit_time: None, crossfade_s: 0.1, priority: 10 },
-            PackTransition { from: "air".into(), to: "idle".into(), conditions: vec![cond("grounded", ConditionOp::IsTrue, 0.0)], exit_time: Some(0.5), crossfade_s: 0.15, priority: 5 },
-            PackTransition { from: "idle".into(), to: "walk".into(), conditions: vec![cond("speed", ConditionOp::Greater, 0.1)], exit_time: None, crossfade_s: 0.2, priority: 0 },
-            PackTransition { from: "walk".into(), to: "idle".into(), conditions: vec![cond("speed", ConditionOp::Less, 0.1)], exit_time: None, crossfade_s: 0.2, priority: 0 },
-            PackTransition { from: "walk".into(), to: "run".into(), conditions: vec![cond("speed", ConditionOp::Greater, 2.5)], exit_time: None, crossfade_s: 0.25, priority: 0 },
-            PackTransition { from: "run".into(), to: "walk".into(), conditions: vec![cond("speed", ConditionOp::Less, 2.5)], exit_time: None, crossfade_s: 0.25, priority: 0 },
+            PackTransition {
+                from: "*".into(),
+                to: "air".into(),
+                conditions: vec![cond("jump", ConditionOp::IsTrue, 0.0)],
+                exit_time: None,
+                crossfade_s: 0.1,
+                priority: 10,
+            },
+            PackTransition {
+                from: "air".into(),
+                to: "idle".into(),
+                conditions: vec![cond("grounded", ConditionOp::IsTrue, 0.0)],
+                exit_time: Some(0.5),
+                crossfade_s: 0.15,
+                priority: 5,
+            },
+            PackTransition {
+                from: "idle".into(),
+                to: "walk".into(),
+                conditions: vec![cond("speed", ConditionOp::Greater, 0.1)],
+                exit_time: None,
+                crossfade_s: 0.2,
+                priority: 0,
+            },
+            PackTransition {
+                from: "walk".into(),
+                to: "idle".into(),
+                conditions: vec![cond("speed", ConditionOp::Less, 0.1)],
+                exit_time: None,
+                crossfade_s: 0.2,
+                priority: 0,
+            },
+            PackTransition {
+                from: "walk".into(),
+                to: "run".into(),
+                conditions: vec![cond("speed", ConditionOp::Greater, 2.5)],
+                exit_time: None,
+                crossfade_s: 0.25,
+                priority: 0,
+            },
+            PackTransition {
+                from: "run".into(),
+                to: "walk".into(),
+                conditions: vec![cond("speed", ConditionOp::Less, 2.5)],
+                exit_time: None,
+                crossfade_s: 0.25,
+                priority: 0,
+            },
         ],
     }
 }
@@ -466,18 +541,39 @@ mod tests {
     #[test]
     fn blend_trees() {
         let nodes = vec![
-            BlendNode1D { clip: "idle".into(), threshold: 0.0 },
-            BlendNode1D { clip: "walk".into(), threshold: 1.4 },
-            BlendNode1D { clip: "run".into(), threshold: 4.0 },
+            BlendNode1D {
+                clip: "idle".into(),
+                threshold: 0.0,
+            },
+            BlendNode1D {
+                clip: "walk".into(),
+                threshold: 1.4,
+            },
+            BlendNode1D {
+                clip: "run".into(),
+                threshold: 4.0,
+            },
         ];
         let w = blend_1d(&nodes, 0.7);
         assert_eq!(w.len(), 2);
         assert!((w[0].1 - 0.5).abs() < 1e-6);
         assert_eq!(blend_1d(&nodes, 99.0), vec![("run".to_string(), 1.0)]);
         let nodes2 = vec![
-            BlendNode2D { clip: "fwd".into(), x: 0.0, y: 1.0 },
-            BlendNode2D { clip: "back".into(), x: 0.0, y: -1.0 },
-            BlendNode2D { clip: "left".into(), x: -1.0, y: 0.0 },
+            BlendNode2D {
+                clip: "fwd".into(),
+                x: 0.0,
+                y: 1.0,
+            },
+            BlendNode2D {
+                clip: "back".into(),
+                x: 0.0,
+                y: -1.0,
+            },
+            BlendNode2D {
+                clip: "left".into(),
+                x: -1.0,
+                y: 0.0,
+            },
         ];
         let w2 = blend_2d(&nodes2, 0.0, 1.0);
         assert_eq!(w2, vec![("fwd".to_string(), 1.0)]);
@@ -495,7 +591,10 @@ mod tests {
             speed: 1.0,
             looping: true,
         });
-        let codes: Vec<&str> = validate_machine(&machine).iter().map(|i| i.code()).collect();
+        let codes: Vec<&str> = validate_machine(&machine)
+            .iter()
+            .map(|i| i.code())
+            .collect();
         assert!(codes.contains(&"SM_UNREACHABLE_STATE"));
     }
 }

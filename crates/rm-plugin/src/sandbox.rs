@@ -189,9 +189,7 @@ impl SandboxPolicy {
             }
             SandboxAction::NetworkConnect { host, port } => {
                 if *port != 443 && *port != 80 {
-                    return deny(format!(
-                        "port {port} is not allowed (http/https only)"
-                    ));
+                    return deny(format!("port {port} is not allowed (http/https only)"));
                 }
                 if self.network_hosts.iter().any(|g| host_covers(g, host)) {
                     allow("host is on the network allowlist")
@@ -293,22 +291,30 @@ mod tests {
     #[test]
     fn file_actions_follow_mounts_and_path_safety() {
         let p = policy();
-        assert!(p
-            .evaluate(&SandboxAction::ReadFile {
+        assert!(
+            p.evaluate(&SandboxAction::ReadFile {
                 path: "assets/tex/a.png".into()
             })
-            .allowed);
-        assert!(!p
-            .evaluate(&SandboxAction::WriteFile {
+            .allowed
+        );
+        assert!(
+            !p.evaluate(&SandboxAction::WriteFile {
                 path: "assets/tex/a.png".into()
             })
-            .allowed);
-        assert!(p
-            .evaluate(&SandboxAction::WriteFile {
+            .allowed
+        );
+        assert!(
+            p.evaluate(&SandboxAction::WriteFile {
                 path: "exports/out.mp4".into()
             })
-            .allowed);
-        for escape in ["../secret", "assets/../../secret", "/etc/passwd", "assets\\..\\x"] {
+            .allowed
+        );
+        for escape in [
+            "../secret",
+            "assets/../../secret",
+            "/etc/passwd",
+            "assets\\..\\x",
+        ] {
             assert!(
                 !p.evaluate(&SandboxAction::ReadFile {
                     path: escape.into()
@@ -322,37 +328,45 @@ mod tests {
     #[test]
     fn network_spawn_and_env_are_deny_by_default() {
         let p = policy();
-        assert!(p
-            .evaluate(&SandboxAction::NetworkConnect {
+        assert!(
+            p.evaluate(&SandboxAction::NetworkConnect {
                 host: "api.example.com".into(),
                 port: 443
             })
-            .allowed);
-        assert!(!p
-            .evaluate(&SandboxAction::NetworkConnect {
+            .allowed
+        );
+        assert!(
+            !p.evaluate(&SandboxAction::NetworkConnect {
                 host: "api.example.com".into(),
                 port: 22
             })
-            .allowed);
-        assert!(!p
-            .evaluate(&SandboxAction::NetworkConnect {
+            .allowed
+        );
+        assert!(
+            !p.evaluate(&SandboxAction::NetworkConnect {
                 host: "evil.test".into(),
                 port: 443
             })
-            .allowed);
-        assert!(!p
-            .evaluate(&SandboxAction::SpawnProcess {
+            .allowed
+        );
+        assert!(
+            !p.evaluate(&SandboxAction::SpawnProcess {
                 program: "sh".into()
             })
-            .allowed);
-        assert!(p
-            .evaluate(&SandboxAction::ReadEnv { name: "LANG".into() })
-            .allowed);
-        assert!(!p
-            .evaluate(&SandboxAction::ReadEnv {
+            .allowed
+        );
+        assert!(
+            p.evaluate(&SandboxAction::ReadEnv {
+                name: "LANG".into()
+            })
+            .allowed
+        );
+        assert!(
+            !p.evaluate(&SandboxAction::ReadEnv {
                 name: "AWS_SECRET_ACCESS_KEY".into()
             })
-            .allowed);
+            .allowed
+        );
     }
 
     #[test]

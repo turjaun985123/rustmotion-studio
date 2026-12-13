@@ -12,15 +12,31 @@ pub struct Vec3 {
 }
 
 impl Vec3 {
-    pub const ZERO: Vec3 = Vec3 { x: 0.0, y: 0.0, z: 0.0 };
+    pub const ZERO: Vec3 = Vec3 {
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+    };
     pub fn add(self, o: Vec3) -> Vec3 {
-        Vec3 { x: self.x + o.x, y: self.y + o.y, z: self.z + o.z }
+        Vec3 {
+            x: self.x + o.x,
+            y: self.y + o.y,
+            z: self.z + o.z,
+        }
     }
     pub fn sub(self, o: Vec3) -> Vec3 {
-        Vec3 { x: self.x - o.x, y: self.y - o.y, z: self.z - o.z }
+        Vec3 {
+            x: self.x - o.x,
+            y: self.y - o.y,
+            z: self.z - o.z,
+        }
     }
     pub fn scale(self, s: f32) -> Vec3 {
-        Vec3 { x: self.x * s, y: self.y * s, z: self.z * s }
+        Vec3 {
+            x: self.x * s,
+            y: self.y * s,
+            z: self.z * s,
+        }
     }
     pub fn dot(self, o: Vec3) -> f32 {
         self.x * o.x + self.y * o.y + self.z * o.z
@@ -50,13 +66,23 @@ pub struct Quat {
 }
 
 impl Quat {
-    pub const IDENTITY: Quat = Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 };
+    pub const IDENTITY: Quat = Quat {
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+        w: 1.0,
+    };
     pub fn normalized(self) -> Quat {
         let l = (self.x * self.x + self.y * self.y + self.z * self.z + self.w * self.w).sqrt();
         if l == 0.0 {
             Quat::IDENTITY
         } else {
-            Quat { x: self.x / l, y: self.y / l, z: self.z / l, w: self.w / l }
+            Quat {
+                x: self.x / l,
+                y: self.y / l,
+                z: self.z / l,
+                w: self.w / l,
+            }
         }
     }
     pub fn dot(self, o: Quat) -> f32 {
@@ -68,7 +94,12 @@ impl Quat {
         let mut b = o.normalized();
         let mut dot = a.dot(b);
         if dot < 0.0 {
-            b = Quat { x: -b.x, y: -b.y, z: -b.z, w: -b.w };
+            b = Quat {
+                x: -b.x,
+                y: -b.y,
+                z: -b.z,
+                w: -b.w,
+            };
             dot = -dot;
         }
         let t = t.clamp(0.0, 1.0);
@@ -95,7 +126,11 @@ impl Quat {
     /// Rotate a vector by this quaternion.
     pub fn rotate(self, v: Vec3) -> Vec3 {
         let q = self.normalized();
-        let u = Vec3 { x: q.x, y: q.y, z: q.z };
+        let u = Vec3 {
+            x: q.x,
+            y: q.y,
+            z: q.z,
+        };
         // v' = v + 2 * cross(u, cross(u, v) + w*v)
         let cross = |a: Vec3, b: Vec3| Vec3 {
             x: a.y * b.z - a.z * b.y,
@@ -135,7 +170,11 @@ impl Pose {
     }
     /// Forward direction (-Z convention) in world space.
     pub fn forward(&self) -> Vec3 {
-        self.orientation.rotate(Vec3 { x: 0.0, y: 0.0, z: -1.0 })
+        self.orientation.rotate(Vec3 {
+            x: 0.0,
+            y: 0.0,
+            z: -1.0,
+        })
     }
 }
 
@@ -195,7 +234,11 @@ pub fn decide_xr_session(caps: &XrCapabilities, prefer_ar: bool) -> XrDecision {
     let mut reasons = Vec::new();
     if !caps.webxr_present {
         reasons.push("navigator.xr not present".into());
-        return XrDecision { mode: None, reference_space: ReferenceSpace::Viewer, reasons };
+        return XrDecision {
+            mode: None,
+            reference_space: ReferenceSpace::Viewer,
+            reasons,
+        };
     }
     let mode = if prefer_ar && caps.immersive_ar {
         Some(XrSessionMode::ImmersiveAr)
@@ -214,7 +257,11 @@ pub fn decide_xr_session(caps: &XrCapabilities, prefer_ar: bool) -> XrDecision {
     } else {
         ReferenceSpace::Local
     };
-    XrDecision { mode, reference_space, reasons }
+    XrDecision {
+        mode,
+        reference_space,
+        reasons,
+    }
 }
 
 /// Per-eye projection parameters (F16): symmetric-frustum model
@@ -245,7 +292,15 @@ impl EyeParams {
         Ok(())
     }
     pub fn eye_offset(&self, left: bool) -> Vec3 {
-        Vec3 { x: if left { -self.ipd_m / 2.0 } else { self.ipd_m / 2.0 }, y: 0.0, z: 0.0 }
+        Vec3 {
+            x: if left {
+                -self.ipd_m / 2.0
+            } else {
+                self.ipd_m / 2.0
+            },
+            y: 0.0,
+            z: 0.0,
+        }
     }
     /// Vertical frustum half-extent at the near plane.
     pub fn frustum_half_height(&self) -> f32 {
@@ -413,7 +468,12 @@ pub enum StreamHealth {
     OverBudget,
 }
 
-pub fn stream_health(budget: &StreamBudget, observed_latency_ms: u64, dropped_frames: u32, total_frames: u32) -> StreamHealth {
+pub fn stream_health(
+    budget: &StreamBudget,
+    observed_latency_ms: u64,
+    dropped_frames: u32,
+    total_frames: u32,
+) -> StreamHealth {
     if observed_latency_ms > budget.max_latency_ms {
         return StreamHealth::OverBudget;
     }
@@ -451,7 +511,11 @@ pub struct StreamAccess {
     pub revoked: bool,
 }
 
-pub fn stream_access_allowed(access: &StreamAccess, now_ms: u64, need_comment: bool) -> Result<(), &'static str> {
+pub fn stream_access_allowed(
+    access: &StreamAccess,
+    now_ms: u64,
+    need_comment: bool,
+) -> Result<(), &'static str> {
     if access.revoked {
         return Err("STREAM_REVOKED");
     }
@@ -482,11 +546,28 @@ mod tests {
 
     #[test]
     fn vec_and_quat_math() {
-        assert_eq!(Vec3 { x: 3.0, y: 4.0, z: 0.0 }.length(), 5.0);
+        assert_eq!(
+            Vec3 {
+                x: 3.0,
+                y: 4.0,
+                z: 0.0
+            }
+            .length(),
+            5.0
+        );
         assert_eq!(Vec3::ZERO.normalized(), Vec3::ZERO);
         // 90 degrees about Y: forward -Z rotates to -X.
-        let q = Quat { x: 0.0, y: (0.5f32).sqrt(), z: 0.0, w: (0.5f32).sqrt() };
-        let f = q.rotate(Vec3 { x: 0.0, y: 0.0, z: -1.0 });
+        let q = Quat {
+            x: 0.0,
+            y: (0.5f32).sqrt(),
+            z: 0.0,
+            w: (0.5f32).sqrt(),
+        };
+        let f = q.rotate(Vec3 {
+            x: 0.0,
+            y: 0.0,
+            z: -1.0,
+        });
         assert!((f.x + 1.0).abs() < 0.001 && f.z.abs() < 0.001);
         let mid = Quat::IDENTITY.slerp(q, 0.5);
         assert!((mid.dot(mid) - 1.0).abs() < 0.001);
@@ -502,7 +583,14 @@ mod tests {
         // Glitch: 100 m in 100 ms clamps to max speed.
         let glitch = predict_pose(&a, &pose(100.0, 100), 100, 3.0);
         assert!(glitch.position.x <= 100.3);
-        assert_eq!(pose(0.0, 0).forward(), Vec3 { x: 0.0, y: 0.0, z: -1.0 });
+        assert_eq!(
+            pose(0.0, 0).forward(),
+            Vec3 {
+                x: 0.0,
+                y: 0.0,
+                z: -1.0
+            }
+        );
     }
 
     #[test]
@@ -519,7 +607,10 @@ mod tests {
         assert_eq!(d.mode, Some(XrSessionMode::ImmersiveVr));
         assert_eq!(d.reference_space, ReferenceSpace::LocalFloor);
         let inline = decide_xr_session(
-            &XrCapabilities { webxr_present: true, ..Default::default() },
+            &XrCapabilities {
+                webxr_present: true,
+                ..Default::default()
+            },
             true,
         );
         assert_eq!(inline.mode, Some(XrSessionMode::Inline));
@@ -527,13 +618,35 @@ mod tests {
 
     #[test]
     fn eye_params_and_bounds() {
-        let eye = EyeParams { ipd_m: 0.064, fov_y_deg: 90.0, aspect: 1.0, near_m: 0.1, far_m: 100.0 };
+        let eye = EyeParams {
+            ipd_m: 0.064,
+            fov_y_deg: 90.0,
+            aspect: 1.0,
+            near_m: 0.1,
+            far_m: 100.0,
+        };
         assert!(eye.validate().is_ok());
         assert!((eye.frustum_half_height() - 0.1).abs() < 0.001);
         assert_eq!(eye.eye_offset(true).x, -0.032);
         assert!(EyeParams { ipd_m: 0.2, ..eye }.validate().is_err());
-        assert!(inside_bounds(Vec3 { x: 0.5, y: 0.0, z: 0.5 }, (1.0, 1.0), 0.2));
-        assert!(!inside_bounds(Vec3 { x: 0.9, y: 0.0, z: 0.0 }, (1.0, 1.0), 0.2));
+        assert!(inside_bounds(
+            Vec3 {
+                x: 0.5,
+                y: 0.0,
+                z: 0.5
+            },
+            (1.0, 1.0),
+            0.2
+        ));
+        assert!(!inside_bounds(
+            Vec3 {
+                x: 0.9,
+                y: 0.0,
+                z: 0.0
+            },
+            (1.0, 1.0),
+            0.2
+        ));
     }
 
     #[test]
@@ -549,7 +662,10 @@ mod tests {
         assert!(input.pressed(BUTTON_A_OR_X));
         assert!(input.selecting());
         assert_eq!(input.stick_with_deadzone(0.1), (0.0, 0.0));
-        let pushed = XrInput { thumbstick: (1.0, 0.0), ..input };
+        let pushed = XrInput {
+            thumbstick: (1.0, 0.0),
+            ..input
+        };
         let (x, _) = pushed.stick_with_deadzone(0.1);
         assert!((x - 1.0).abs() < 0.001);
         assert_eq!(button_edges(0b001, 0b110), (0b110, 0b001));
@@ -582,16 +698,37 @@ mod tests {
 
     #[test]
     fn stream_health_bitrate_access() {
-        let budget = StreamBudget { target_latency_ms: 500, max_latency_ms: 2000, bitrate_kbps: 4000 };
+        let budget = StreamBudget {
+            target_latency_ms: 500,
+            max_latency_ms: 2000,
+            bitrate_kbps: 4000,
+        };
         assert_eq!(stream_health(&budget, 300, 0, 100), StreamHealth::Healthy);
         assert_eq!(stream_health(&budget, 900, 0, 100), StreamHealth::Degraded);
         assert_eq!(stream_health(&budget, 300, 10, 100), StreamHealth::Degraded);
-        assert_eq!(stream_health(&budget, 3000, 0, 100), StreamHealth::OverBudget);
-        assert_eq!(adapt_bitrate(4000, StreamHealth::OverBudget, 500, 8000), 2000);
+        assert_eq!(
+            stream_health(&budget, 3000, 0, 100),
+            StreamHealth::OverBudget
+        );
+        assert_eq!(
+            adapt_bitrate(4000, StreamHealth::OverBudget, 500, 8000),
+            2000
+        );
         assert_eq!(adapt_bitrate(7900, StreamHealth::Healthy, 500, 8000), 8000);
-        let access = StreamAccess { expires_at_ms: 1000, can_view: true, can_comment: false, revoked: false };
+        let access = StreamAccess {
+            expires_at_ms: 1000,
+            can_view: true,
+            can_comment: false,
+            revoked: false,
+        };
         assert!(stream_access_allowed(&access, 500, false).is_ok());
-        assert_eq!(stream_access_allowed(&access, 500, true), Err("STREAM_COMMENT_DENIED"));
-        assert_eq!(stream_access_allowed(&access, 1000, false), Err("STREAM_TOKEN_EXPIRED"));
+        assert_eq!(
+            stream_access_allowed(&access, 500, true),
+            Err("STREAM_COMMENT_DENIED")
+        );
+        assert_eq!(
+            stream_access_allowed(&access, 1000, false),
+            Err("STREAM_TOKEN_EXPIRED")
+        );
     }
 }

@@ -174,7 +174,10 @@ pub fn validate_provenance(
         if claim.artifact_sha256 != provenance.artifact_sha256 {
             problems.push(AttestationProblem::SignatureForOtherArtifact);
         }
-        if !matches!(claim.algorithm.as_str(), "ed25519" | "ecdsa-p256" | "rsa-pss-sha256") {
+        if !matches!(
+            claim.algorithm.as_str(),
+            "ed25519" | "ecdsa-p256" | "rsa-pss-sha256"
+        ) {
             problems.push(AttestationProblem::UnsupportedAlgorithm(
                 claim.algorithm.clone(),
             ));

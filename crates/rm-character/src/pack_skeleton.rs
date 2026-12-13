@@ -123,9 +123,7 @@ impl PackSkeleton {
         let mut seen_ids: BTreeMap<&str, usize> = BTreeMap::new();
         let mut seen_roles: BTreeMap<&str, usize> = BTreeMap::new();
         for (i, bone) in self.bones.iter().enumerate() {
-            if bone.id.is_empty()
-                || bone.id.chars().any(|c| c.is_whitespace() || c == '/')
-            {
+            if bone.id.is_empty() || bone.id.chars().any(|c| c.is_whitespace() || c == '/') {
                 issues.push(SkeletonIssue::BadId { index: i });
             }
             if seen_ids.insert(bone.id.as_str(), i).is_some() {
@@ -133,9 +131,7 @@ impl PackSkeleton {
                     id: bone.id.clone(),
                 });
             }
-            if !bone.role.is_empty()
-                && seen_roles.insert(bone.role.as_str(), i).is_some()
-            {
+            if !bone.role.is_empty() && seen_roles.insert(bone.role.as_str(), i).is_some() {
                 issues.push(SkeletonIssue::DuplicateRole {
                     role: bone.role.clone(),
                 });
@@ -350,7 +346,12 @@ impl PackSkeleton {
         for bone in &self.bones {
             mix(bone.id.as_bytes());
             mix(bone.role.as_bytes());
-            mix(bone.parent.map(|p| p as u64).unwrap_or(u64::MAX).to_le_bytes().as_slice());
+            mix(bone
+                .parent
+                .map(|p| p as u64)
+                .unwrap_or(u64::MAX)
+                .to_le_bytes()
+                .as_slice());
             for c in bone.bind_translation {
                 mix(c.to_bits().to_le_bytes().as_slice());
             }
@@ -392,12 +393,7 @@ pub fn quat_from_axis_angle(axis: Vec3, radians: f32) -> Quat {
         return QUAT_IDENTITY;
     }
     let s = (radians / 2.0).sin() / len;
-    [
-        axis[0] * s,
-        axis[1] * s,
-        axis[2] * s,
-        (radians / 2.0).cos(),
-    ]
+    [axis[0] * s, axis[1] * s, axis[2] * s, (radians / 2.0).cos()]
 }
 
 /// Minimal humanoid template (template/preset dimension): hips,
@@ -415,20 +411,36 @@ pub fn humanoid_template() -> PackSkeleton {
     for (side, sign) in [("l", 1.0f32), ("r", -1.0f32)] {
         let base = bones.len();
         bones.push(
-            PackBone::new(&format!("clavicle_{side}"), Some(2), [0.08 * sign, 0.18, 0.0])
-                .with_role(&format!("clavicle_{side}")),
+            PackBone::new(
+                &format!("clavicle_{side}"),
+                Some(2),
+                [0.08 * sign, 0.18, 0.0],
+            )
+            .with_role(&format!("clavicle_{side}")),
         );
         bones.push(
-            PackBone::new(&format!("upper_arm_{side}"), Some(base), [0.14 * sign, 0.0, 0.0])
-                .with_role(&format!("upper_arm_{side}")),
+            PackBone::new(
+                &format!("upper_arm_{side}"),
+                Some(base),
+                [0.14 * sign, 0.0, 0.0],
+            )
+            .with_role(&format!("upper_arm_{side}")),
         );
         bones.push(
-            PackBone::new(&format!("forearm_{side}"), Some(base + 1), [0.28 * sign, 0.0, 0.0])
-                .with_role(&format!("forearm_{side}")),
+            PackBone::new(
+                &format!("forearm_{side}"),
+                Some(base + 1),
+                [0.28 * sign, 0.0, 0.0],
+            )
+            .with_role(&format!("forearm_{side}")),
         );
         bones.push(
-            PackBone::new(&format!("hand_{side}"), Some(base + 2), [0.26 * sign, 0.0, 0.0])
-                .with_role(&format!("hand_{side}")),
+            PackBone::new(
+                &format!("hand_{side}"),
+                Some(base + 2),
+                [0.26 * sign, 0.0, 0.0],
+            )
+            .with_role(&format!("hand_{side}")),
         );
     }
     // Legs: thigh, shin, foot, toe per side.

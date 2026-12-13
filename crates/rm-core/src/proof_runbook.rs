@@ -168,7 +168,10 @@ pub fn judge_ownership(records: &[Ownership], expected_workstreams: &[&str]) -> 
     let mut seen = BTreeSet::new();
     for record in records {
         if !seen.insert(record.workstream.clone()) {
-            problems.push(format!("duplicate ownership record for {}", record.workstream));
+            problems.push(format!(
+                "duplicate ownership record for {}",
+                record.workstream
+            ));
         }
         if record.owner.trim().is_empty() {
             problems.push(format!("{}: no named owner", record.workstream));
@@ -328,14 +331,23 @@ mod tests {
             workstream.remaining(),
             vec!["D22", "D23", "D24", "D25", "D47", "D48", "D49", "D50"]
         );
-        assert_eq!(workstream.state(ProofDimension::D50OwnershipRunbook), EvidenceState::Missing);
+        assert_eq!(
+            workstream.state(ProofDimension::D50OwnershipRunbook),
+            EvidenceState::Missing
+        );
     }
 
     #[test]
     fn coverage_summary_never_counts_model_only_as_proven() {
         let workstreams = vec![
-            proof(vec![(ProofDimension::D23GoldenFixtures, EvidenceState::ModelOnly)]),
-            proof(vec![(ProofDimension::D23GoldenFixtures, EvidenceState::Proven)]),
+            proof(vec![(
+                ProofDimension::D23GoldenFixtures,
+                EvidenceState::ModelOnly,
+            )]),
+            proof(vec![(
+                ProofDimension::D23GoldenFixtures,
+                EvidenceState::Proven,
+            )]),
         ];
         let rows = coverage_summary(&workstreams);
         let golden = rows

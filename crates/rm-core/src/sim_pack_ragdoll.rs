@@ -69,10 +69,7 @@ fn hinge_range(role: &str) -> Option<(f32, f32)> {
 }
 
 /// Build a ragdoll from (role, parent, length) bone data.
-pub fn build_ragdoll(
-    bones: &[(String, Option<usize>, f32)],
-    total_mass_kg: f32,
-) -> PackRagdoll {
+pub fn build_ragdoll(bones: &[(String, Option<usize>, f32)], total_mass_kg: f32) -> PackRagdoll {
     let fraction_sum: f32 = bones.iter().map(|(role, _, _)| mass_fraction(role)).sum();
     let ragdoll_bones: Vec<RagdollBone> = bones
         .iter()
@@ -114,7 +111,11 @@ pub fn hinge_angle(a: Vec3, joint: Vec3, b: Vec3, axis: Vec3) -> f32 {
     let angle = angle_between(v1, v2).to_degrees();
     let bend = 180.0 - angle;
     let cross = cross(v1, v2);
-    let sign = if dot(cross, normalize(axis)) >= 0.0 { 1.0 } else { -1.0 };
+    let sign = if dot(cross, normalize(axis)) >= 0.0 {
+        1.0
+    } else {
+        -1.0
+    };
     bend * sign
 }
 
@@ -312,9 +313,19 @@ mod tests {
         assert!(angle <= 30.5, "{angle}");
         assert_eq!(clamp_hinge(-20.0, (0.0, 140.0)), 0.0);
         // Straight leg: bend 0. Bent 90: bend 90.
-        let straight = hinge_angle([0.0, 1.0, 0.0], [0.0, 0.5, 0.0], [0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+        let straight = hinge_angle(
+            [0.0, 1.0, 0.0],
+            [0.0, 0.5, 0.0],
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+        );
         assert!(straight.abs() < 0.01);
-        let bent = hinge_angle([0.0, 1.0, 0.0], [0.0, 0.5, 0.0], [0.5, 0.5, 0.0], [0.0, 0.0, 1.0]);
+        let bent = hinge_angle(
+            [0.0, 1.0, 0.0],
+            [0.0, 0.5, 0.0],
+            [0.5, 0.5, 0.0],
+            [0.0, 0.0, 1.0],
+        );
         assert!((bent.abs() - 90.0).abs() < 0.01);
     }
 

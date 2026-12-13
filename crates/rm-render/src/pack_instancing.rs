@@ -23,10 +23,7 @@ pub struct DrawItemPlan {
 /// Group identical (mesh, material) opaque items into instanced
 /// batches; transparent items stay individual (painter order).
 /// Returns (batches as entity lists, individual entities).
-pub fn plan_instancing(
-    items: &[DrawItemPlan],
-    min_batch: usize,
-) -> (Vec<Vec<u64>>, Vec<u64>) {
+pub fn plan_instancing(items: &[DrawItemPlan], min_batch: usize) -> (Vec<Vec<u64>>, Vec<u64>) {
     let mut groups: BTreeMap<(u64, u64), Vec<u64>> = BTreeMap::new();
     let mut individual: Vec<u64> = Vec::new();
     for item in items {
@@ -69,9 +66,7 @@ pub fn draw_sort_key(item: &DrawItemPlan) -> u64 {
         (1u64 << 63) | ((0x00ff_ffff - depth_q) << 32) | (item.material & 0xffff_ffff)
     } else {
         // Opaque first, grouped by material then front-to-back.
-        ((item.material & 0x0000_ffff) << 48)
-            | ((item.mesh & 0x0000_ffff) << 32)
-            | (depth_q << 8)
+        ((item.material & 0x0000_ffff) << 48) | ((item.mesh & 0x0000_ffff) << 32) | (depth_q << 8)
     }
 }
 
@@ -149,11 +144,7 @@ impl LodChainPlan {
                 current
             }
         } else {
-            let threshold = self
-                .thresholds
-                .get(target)
-                .copied()
-                .unwrap_or(f32::MAX);
+            let threshold = self.thresholds.get(target).copied().unwrap_or(f32::MAX);
             if screen_fraction > threshold * (1.0 + hysteresis.clamp(0.0, 0.9)) {
                 target
             } else {
@@ -162,11 +153,7 @@ impl LodChainPlan {
         }
     }
     /// Screen height fraction of a bounding sphere.
-    pub fn screen_fraction(
-        radius: f32,
-        distance: f32,
-        fov_y_deg: f32,
-    ) -> f32 {
+    pub fn screen_fraction(radius: f32, distance: f32, fov_y_deg: f32) -> f32 {
         if distance <= 0.0 {
             return 1.0;
         }

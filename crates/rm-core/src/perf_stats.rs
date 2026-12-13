@@ -302,11 +302,20 @@ impl Default for RegressionGate {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum RegressionVerdict {
-    Pass { delta_ms: f64 },
-    Improved { delta_ms: f64 },
-    Regressed { delta_ms: f64, relative: f64 },
+    Pass {
+        delta_ms: f64,
+    },
+    Improved {
+        delta_ms: f64,
+    },
+    Regressed {
+        delta_ms: f64,
+        relative: f64,
+    },
     /// Different machine/software-renderer class: comparison refused.
-    Incomparable { reason: String },
+    Incomparable {
+        reason: String,
+    },
 }
 
 fn gated_value(s: &PercentileSummary, percentile: f64) -> f64 {

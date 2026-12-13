@@ -170,11 +170,7 @@ impl SizeLimits {
     }
 
     pub fn check_render_graph(&self, passes: u64) -> Result<(), LimitBreach> {
-        self.check(
-            "render_graph_passes",
-            passes,
-            self.max_render_graph_passes,
-        )
+        self.check("render_graph_passes", passes, self.max_render_graph_passes)
     }
 }
 
@@ -264,8 +260,7 @@ impl BudgetMeter {
     /// Fraction of the tightest budget consumed, 0.0..=1.0+, for
     /// progress reporting before the hard stop.
     pub fn pressure(&self) -> f64 {
-        let by_instructions =
-            self.instructions as f64 / self.budget.max_instructions.max(1) as f64;
+        let by_instructions = self.instructions as f64 / self.budget.max_instructions.max(1) as f64;
         let by_alloc = self.alloc_bytes as f64 / self.budget.max_alloc_bytes.max(1) as f64;
         by_instructions.max(by_alloc)
     }
@@ -362,7 +357,10 @@ mod tests {
             Err(BudgetExhausted::Instructions)
         );
         assert_eq!(meter.charge_alloc(1001), Err(BudgetExhausted::Allocation));
-        assert_eq!(meter.check_wall_clock(1051), Err(BudgetExhausted::WallClock));
+        assert_eq!(
+            meter.check_wall_clock(1051),
+            Err(BudgetExhausted::WallClock)
+        );
         assert_eq!(meter.check_call_depth(5), Err(BudgetExhausted::CallDepth));
         assert!(meter.pressure() > 1.0);
     }

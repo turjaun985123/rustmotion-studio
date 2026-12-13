@@ -278,10 +278,22 @@ impl WasmMemoryBudget {
     pub const PAGE_BYTES: u64 = 65_536;
     pub fn for_quality(q: QualityTier) -> WasmMemoryBudget {
         match q {
-            QualityTier::Low => WasmMemoryBudget { initial_pages: 256, max_pages: 2_048 },
-            QualityTier::Medium => WasmMemoryBudget { initial_pages: 512, max_pages: 4_096 },
-            QualityTier::High => WasmMemoryBudget { initial_pages: 1_024, max_pages: 8_192 },
-            QualityTier::Ultra => WasmMemoryBudget { initial_pages: 2_048, max_pages: 16_384 },
+            QualityTier::Low => WasmMemoryBudget {
+                initial_pages: 256,
+                max_pages: 2_048,
+            },
+            QualityTier::Medium => WasmMemoryBudget {
+                initial_pages: 512,
+                max_pages: 4_096,
+            },
+            QualityTier::High => WasmMemoryBudget {
+                initial_pages: 1_024,
+                max_pages: 8_192,
+            },
+            QualityTier::Ultra => WasmMemoryBudget {
+                initial_pages: 2_048,
+                max_pages: 16_384,
+            },
         }
     }
     pub fn max_bytes(&self) -> u64 {
@@ -431,7 +443,10 @@ mod tests {
         p.webgl2_context = true;
         let d = select_tier(&p);
         assert_eq!(d.tier, BackendTier::WebGpu);
-        assert_eq!(d.fallback_chain, vec![BackendTier::WebGl2, BackendTier::Canvas2d]);
+        assert_eq!(
+            d.fallback_chain,
+            vec![BackendTier::WebGl2, BackendTier::Canvas2d]
+        );
         p.webgpu_adapter = false;
         assert_eq!(select_tier(&p).tier, BackendTier::WebGl2);
         p.webgl2_context = false;
@@ -451,7 +466,10 @@ mod tests {
     #[test]
     fn downgrade_never_upgrades() {
         let chain = vec![BackendTier::WebGl2, BackendTier::Canvas2d];
-        assert_eq!(downgrade(BackendTier::WebGpu, &chain), Some(BackendTier::WebGl2));
+        assert_eq!(
+            downgrade(BackendTier::WebGpu, &chain),
+            Some(BackendTier::WebGl2)
+        );
         assert_eq!(downgrade(BackendTier::Canvas2d, &chain), None);
     }
 
@@ -461,7 +479,10 @@ mod tests {
         assert_eq!(initial_quality(&p, BackendTier::WebGpu), QualityTier::Ultra);
         p.coarse_pointer = true;
         p.device_memory_gib = Some(4.0);
-        assert_eq!(initial_quality(&p, BackendTier::WebGl2), QualityTier::Medium);
+        assert_eq!(
+            initial_quality(&p, BackendTier::WebGl2),
+            QualityTier::Medium
+        );
         p.device_memory_gib = Some(1.0);
         assert_eq!(initial_quality(&p, BackendTier::WebGl2), QualityTier::Low);
         assert_eq!(initial_quality(&p, BackendTier::Canvas2d), QualityTier::Low);
@@ -474,7 +495,10 @@ mod tests {
         assert_eq!(b.max_bytes(), 2_048 * 65_536);
         assert!(b.pressure(b.max_bytes(), 0.9));
         assert!(!b.pressure(1024, 0.9));
-        let bad = WasmMemoryBudget { initial_pages: 10, max_pages: 70_000 };
+        let bad = WasmMemoryBudget {
+            initial_pages: 10,
+            max_pages: 70_000,
+        };
         assert!(bad.validate().is_err());
     }
 
@@ -484,9 +508,18 @@ mod tests {
             drawing_buffer(1920, 1080, 2.0, QualityTier::High, BackendTier::WebGpu),
             (3840, 2160)
         );
-        let (w, h) = drawing_buffer(100_000, 100_000, 4.0, QualityTier::Low, BackendTier::Canvas2d);
+        let (w, h) = drawing_buffer(
+            100_000,
+            100_000,
+            4.0,
+            QualityTier::Low,
+            BackendTier::Canvas2d,
+        );
         assert!(w <= 1024 && h <= 1024 && w >= 1);
-        assert_eq!(drawing_buffer(0, 0, 1.0, QualityTier::High, BackendTier::WebGl2), (1, 1));
+        assert_eq!(
+            drawing_buffer(0, 0, 1.0, QualityTier::High, BackendTier::WebGl2),
+            (1, 1)
+        );
     }
 
     #[test]
@@ -507,8 +540,18 @@ mod tests {
     #[test]
     fn matrix_summary_and_gaps_honest() {
         let cells = vec![
-            MatrixCell { browser: "chrome".into(), os: "linux".into(), tier: BackendTier::WebGl2, status: MatrixStatus::Pass },
-            MatrixCell { browser: "chrome".into(), os: "linux".into(), tier: BackendTier::WebGpu, status: MatrixStatus::Untested },
+            MatrixCell {
+                browser: "chrome".into(),
+                os: "linux".into(),
+                tier: BackendTier::WebGl2,
+                status: MatrixStatus::Pass,
+            },
+            MatrixCell {
+                browser: "chrome".into(),
+                os: "linux".into(),
+                tier: BackendTier::WebGpu,
+                status: MatrixStatus::Untested,
+            },
         ];
         let s = summarize_matrix(&cells);
         assert_eq!((s.total, s.pass, s.untested), (2, 1, 1));

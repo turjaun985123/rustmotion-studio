@@ -49,9 +49,7 @@ pub enum LicenseClass {
 pub fn classify(spdx_id: &str) -> LicenseClass {
     match spdx_id {
         "MIT" | "Apache-2.0" | "BSD-2-Clause" | "BSD-3-Clause" | "ISC" | "Zlib"
-        | "Unicode-DFS-2016" | "CC0-1.0" | "Unlicense" | "BSL-1.0" => {
-            LicenseClass::Permissive
-        }
+        | "Unicode-DFS-2016" | "CC0-1.0" | "Unlicense" | "BSL-1.0" => LicenseClass::Permissive,
         "MPL-2.0" | "LGPL-2.1-only" | "LGPL-3.0-only" | "EPL-2.0" | "OFL-1.1" => {
             LicenseClass::WeakCopyleft
         }
@@ -336,11 +334,7 @@ impl Entitlement {
 /// features are allowed with no entitlement, an expired
 /// entitlement, anything — the MIT core cannot be switched
 /// off by a licensing state.
-pub fn feature_allowed(
-    entitlement: Option<&Entitlement>,
-    feature: &str,
-    now_day: i64,
-) -> bool {
+pub fn feature_allowed(entitlement: Option<&Entitlement>, feature: &str, now_day: i64) -> bool {
     if is_core_feature(feature) {
         return true;
     }
@@ -418,10 +412,7 @@ mod tests {
         assert!(expr.satisfied_by(&BTreeSet::from(["MIT".to_string()])));
         let grouped = parse_license_expr("(MIT OR Apache-2.0) AND OFL-1.1").unwrap();
         assert!(!grouped.satisfied_by(&BTreeSet::from(["MIT".to_string()])));
-        assert!(grouped.satisfied_by(&BTreeSet::from([
-            "MIT".to_string(),
-            "OFL-1.1".to_string()
-        ])));
+        assert!(grouped.satisfied_by(&BTreeSet::from(["MIT".to_string(), "OFL-1.1".to_string()])));
     }
 
     #[test]

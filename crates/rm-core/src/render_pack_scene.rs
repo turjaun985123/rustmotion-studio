@@ -550,8 +550,7 @@ mod tests {
                 value: "true".into(),
             },
         ];
-        let (applied, lost) =
-            resolve_prefab_overrides(&["wheel"], &["visible"], &overrides);
+        let (applied, lost) = resolve_prefab_overrides(&["wheel"], &["visible"], &overrides);
         assert_eq!(applied, vec![("wheel".to_string(), "visible".to_string())]);
         assert_eq!(lost.len(), 1);
     }

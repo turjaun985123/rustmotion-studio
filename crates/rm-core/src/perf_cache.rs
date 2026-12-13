@@ -569,17 +569,10 @@ mod tests {
         let chain = TextureFormatClass::Rgba8.mip_chain_bytes(1024, 1024);
         assert!(chain > base && chain < base * 4 / 3 + 1024);
         // BC7 is 1 byte/texel: quarter of RGBA8.
-        assert_eq!(
-            TextureFormatClass::Bc7.level_bytes(1024, 1024),
-            1024 * 1024
-        );
+        assert_eq!(TextureFormatClass::Bc7.level_bytes(1024, 1024), 1024 * 1024);
         assert_eq!(TextureFormatClass::mip_levels(1024, 512), 11);
-        let (w, h, skip) = fit_texture_budget(
-            TextureFormatClass::Rgba8,
-            4096,
-            4096,
-            4 * 1024 * 1024,
-        );
+        let (w, h, skip) =
+            fit_texture_budget(TextureFormatClass::Rgba8, 4096, 4096, 4 * 1024 * 1024);
         assert!(skip >= 1 && w <= 2048 && h <= 2048);
     }
 

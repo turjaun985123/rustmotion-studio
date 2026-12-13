@@ -104,8 +104,8 @@ pub fn viseme_for_bangla_letter(c: char) -> Option<Viseme> {
         'ট' | 'ঠ' | 'ড' | 'ঢ' | 'ণ' => Viseme::Alveolar,
         'ত' | 'থ' | 'দ' | 'ধ' | 'ন' => Viseme::Dental,
         'প' | 'ফ' | 'ব' | 'ভ' | 'ম' => Viseme::Bilabial,
-        'য' | 'য়' => Viseme::GlideY,
-        'র' | 'ড়' | 'ঢ়' => Viseme::Rhotic,
+        'য' => Viseme::GlideY, // য় = য+় nukta, base char matches
+        'র' => Viseme::Rhotic, // ড়/ঢ় = ড/ঢ+় nukta, base chars are Alveolar above
         'ল' => Viseme::Alveolar,
         'শ' | 'ষ' | 'স' => Viseme::Sibilant,
         'হ' => Viseme::Rest,
@@ -238,21 +238,13 @@ pub struct VisemeKey {
 /// Distribute a cue's visemes across its time span. Vowels get
 /// more time than consonants (weight by jaw openness), Rest keys
 /// bracket the cue so the mouth settles between lines.
-pub fn cue_to_viseme_track(
-    text: &str,
-    start_s: f64,
-    end_s: f64,
-    bangla: bool,
-) -> Vec<VisemeKey> {
+pub fn cue_to_viseme_track(text: &str, start_s: f64, end_s: f64, bangla: bool) -> Vec<VisemeKey> {
     let visemes = if bangla {
         visemes_for_bangla(text)
     } else {
         visemes_for_english(text)
     };
-    let spoken: Vec<Viseme> = visemes
-        .into_iter()
-        .filter(|v| *v != Viseme::Rest)
-        .collect();
+    let spoken: Vec<Viseme> = visemes.into_iter().filter(|v| *v != Viseme::Rest).collect();
     let span = (end_s - start_s).max(0.0);
     if spoken.is_empty() || span <= 0.0 {
         return vec![VisemeKey {
@@ -386,8 +378,16 @@ mod tests {
     #[test]
     fn sample_mouth_coarticulates() {
         let keys = vec![
-            VisemeKey { time_s: 0.0, viseme: Viseme::Bilabial, hold_s: 0.5 },
-            VisemeKey { time_s: 0.5, viseme: Viseme::Open, hold_s: 0.5 },
+            VisemeKey {
+                time_s: 0.0,
+                viseme: Viseme::Bilabial,
+                hold_s: 0.5,
+            },
+            VisemeKey {
+                time_s: 0.5,
+                viseme: Viseme::Open,
+                hold_s: 0.5,
+            },
         ];
         let (jaw_closed, _, _) = sample_mouth(&keys, 0.1, 0.12);
         assert!(jaw_closed < 0.05);

@@ -124,7 +124,10 @@ impl ScriptSurfaceDescriptor {
     pub fn validate(&self) -> Vec<String> {
         let mut problems = Vec::new();
         if self.schema_version != SCRIPT_EDITOR_SCHEMA_VERSION {
-            problems.push(format!("schema_version {} unsupported", self.schema_version));
+            problems.push(format!(
+                "schema_version {} unsupported",
+                self.schema_version
+            ));
         }
         if !is_snake_case(&self.workstream) {
             problems.push(format!("workstream {:?} is not a slug", self.workstream));
@@ -151,9 +154,7 @@ impl ScriptSurfaceDescriptor {
                 problems.push(format!("duplicate function {}", function.name));
             }
             seen.push(&function.name);
-            if !function.signature.contains(&function.name)
-                || !function.signature.contains("->")
-            {
+            if !function.signature.contains(&function.name) || !function.signature.contains("->") {
                 problems.push(format!(
                     "signature for {} must name the function and its return type",
                     function.name
@@ -297,7 +298,10 @@ impl EditorSurfaceDescriptor {
     pub fn validate(&self) -> Vec<String> {
         let mut problems = Vec::new();
         if self.schema_version != SCRIPT_EDITOR_SCHEMA_VERSION {
-            problems.push(format!("schema_version {} unsupported", self.schema_version));
+            problems.push(format!(
+                "schema_version {} unsupported",
+                self.schema_version
+            ));
         }
         if !is_snake_case(&self.workstream) {
             problems.push(format!("workstream {:?} is not a slug", self.workstream));

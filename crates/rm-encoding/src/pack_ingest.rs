@@ -254,21 +254,19 @@ pub fn validate_asset(asset: &AssetRef, probe: &ProbeFacts, max_bytes: u64) -> V
         ));
     }
     match asset.kind {
-        AssetKind::Texture | AssetKind::Video => {
-            match (probe.width, probe.height) {
-                (Some(w), Some(h)) => {
-                    if w == 0 || h == 0 {
-                        errors.push("zero dimension".to_string());
-                    }
-                    if asset.kind == AssetKind::Texture
-                        && (!w.is_power_of_two() || !h.is_power_of_two())
-                    {
-                        warnings.push("texture is not power-of-two".to_string());
-                    }
+        AssetKind::Texture | AssetKind::Video => match (probe.width, probe.height) {
+            (Some(w), Some(h)) => {
+                if w == 0 || h == 0 {
+                    errors.push("zero dimension".to_string());
                 }
-                _ => warnings.push("dimensions unknown".to_string()),
+                if asset.kind == AssetKind::Texture
+                    && (!w.is_power_of_two() || !h.is_power_of_two())
+                {
+                    warnings.push("texture is not power-of-two".to_string());
+                }
             }
-        }
+            _ => warnings.push("dimensions unknown".to_string()),
+        },
         AssetKind::Audio => {
             if probe.duration_ms == Some(0) {
                 errors.push("audio has zero duration".to_string());
@@ -304,7 +302,10 @@ impl DedupeIndex {
         dup
     }
     pub fn canonical_id(&self, sha256: &str) -> Option<&str> {
-        self.by_hash.get(sha256).and_then(|v| v.first()).map(|s| s.as_str())
+        self.by_hash
+            .get(sha256)
+            .and_then(|v| v.first())
+            .map(|s| s.as_str())
     }
     pub fn unique_contents(&self) -> usize {
         self.by_hash.len()
@@ -406,7 +407,11 @@ pub fn derivative_plan(kind: AssetKind, width: u32, height: u32) -> Vec<Derivati
         return out;
     }
     let longest = width.max(height);
-    for (label, cap) in [("proxy-1024", 1024u32), ("thumb-256", 256), ("thumb-64", 64)] {
+    for (label, cap) in [
+        ("proxy-1024", 1024u32),
+        ("thumb-256", 256),
+        ("thumb-64", 64),
+    ] {
         if longest > cap {
             // Rough RGBA estimate scaled by area ratio; a planning
             // number, never a promise about encoded size.
@@ -422,7 +427,10 @@ pub fn derivative_plan(kind: AssetKind, width: u32, height: u32) -> Vec<Derivati
     out
 }
 
-pub fn derivatives_within_budget(plan: &[DerivativeSpec], budget_bytes: u64) -> Vec<DerivativeSpec> {
+pub fn derivatives_within_budget(
+    plan: &[DerivativeSpec],
+    budget_bytes: u64,
+) -> Vec<DerivativeSpec> {
     // Keep smallest first when budget is tight: thumbnails are the
     // most useful per byte in browsers/review.
     let mut sorted: Vec<DerivativeSpec> = plan.to_vec();
@@ -506,24 +514,38 @@ pub struct FormatCapabilities {
 
 pub fn format_capabilities(format: DccFormat) -> FormatCapabilities {
     use Support::*;
-    let (meshes, skins, animation, morphs, materials_pbr, cameras, lights, imp, exp) =
-        match format {
-            DccFormat::Gltf | DccFormat::Glb => {
-                (Full, Full, Full, Full, Full, Full, Partial, Full, Full)
-            }
-            DccFormat::Usd | DccFormat::Usda => {
-                (Full, Partial, Partial, Partial, Partial, Full, Partial, Partial, Partial)
-            }
-            DccFormat::Obj => (
-                Partial, Unsupported, Unsupported, Unsupported, Partial, Unsupported,
-                Unsupported, Partial, Partial,
-            ),
-            // Honest typed-unsupported, matching Wave 18 behaviour.
-            DccFormat::Fbx | DccFormat::Alembic | DccFormat::Blend => (
-                Unsupported, Unsupported, Unsupported, Unsupported, Unsupported, Unsupported,
-                Unsupported, Unsupported, Unsupported,
-            ),
-        };
+    let (meshes, skins, animation, morphs, materials_pbr, cameras, lights, imp, exp) = match format
+    {
+        DccFormat::Gltf | DccFormat::Glb => {
+            (Full, Full, Full, Full, Full, Full, Partial, Full, Full)
+        }
+        DccFormat::Usd | DccFormat::Usda => (
+            Full, Partial, Partial, Partial, Partial, Full, Partial, Partial, Partial,
+        ),
+        DccFormat::Obj => (
+            Partial,
+            Unsupported,
+            Unsupported,
+            Unsupported,
+            Partial,
+            Unsupported,
+            Unsupported,
+            Partial,
+            Partial,
+        ),
+        // Honest typed-unsupported, matching Wave 18 behaviour.
+        DccFormat::Fbx | DccFormat::Alembic | DccFormat::Blend => (
+            Unsupported,
+            Unsupported,
+            Unsupported,
+            Unsupported,
+            Unsupported,
+            Unsupported,
+            Unsupported,
+            Unsupported,
+            Unsupported,
+        ),
+    };
     FormatCapabilities {
         format,
         meshes,
@@ -602,7 +624,11 @@ pub fn round_trip_verdict(source: &SceneFeatures, back: &SceneFeatures) -> Round
     let rows: [(&str, u32, u32); 7] = [
         ("meshes", source.meshes, back.meshes),
         ("skinned_meshes", source.skinned_meshes, back.skinned_meshes),
-        ("animation_clips", source.animation_clips, back.animation_clips),
+        (
+            "animation_clips",
+            source.animation_clips,
+            back.animation_clips,
+        ),
         ("morph_targets", source.morph_targets, back.morph_targets),
         ("pbr_materials", source.pbr_materials, back.pbr_materials),
         ("cameras", source.cameras, back.cameras),
@@ -828,12 +854,21 @@ mod tests {
         let r = validate_asset(&a, &good, 1000);
         assert!(r.errors.is_empty() && r.warnings.is_empty());
         assert_eq!(r.verdict(true), ImportStage::Validated);
-        let npot = ProbeFacts { width: Some(500), ..good.clone() };
+        let npot = ProbeFacts {
+            width: Some(500),
+            ..good.clone()
+        };
         let r = validate_asset(&a, &npot, 1000);
         assert_eq!(r.verdict(true), ImportStage::Quarantined);
         assert_eq!(r.verdict(false), ImportStage::Validated);
-        let bad = ProbeFacts { decodable: false, ..good };
-        assert_eq!(validate_asset(&a, &bad, 1000).verdict(false), ImportStage::Rejected);
+        let bad = ProbeFacts {
+            decodable: false,
+            ..good
+        };
+        assert_eq!(
+            validate_asset(&a, &bad, 1000).verdict(false),
+            ImportStage::Rejected
+        );
         assert_eq!(validate_asset(&a, &bad, 5).errors.len(), 2);
     }
 
@@ -847,7 +882,9 @@ mod tests {
         assert_eq!(idx.total_references(), 3);
         assert_eq!(idx.canonical_id(&hash('a')), Some("a1"));
         let sizes: BTreeMap<String, u64> =
-            [("a1".into(), 100), ("a2".into(), 100), ("a3".into(), 50)].into_iter().collect();
+            [("a1".into(), 100), ("a2".into(), 100), ("a3".into(), 50)]
+                .into_iter()
+                .collect();
         assert_eq!(idx.saved_bytes(&sizes), 100);
     }
 
@@ -913,16 +950,25 @@ mod tests {
         assert_eq!(glb_loss.len(), 1); // lights partial only
         assert_eq!(glb_loss[0].feature, "lights");
         let obj_loss = loss_report(&feats, DccFormat::Obj);
-        assert!(obj_loss.iter().any(|l| l.feature == "animation_clips"
-            && l.support == Support::Unsupported));
+        assert!(obj_loss
+            .iter()
+            .any(|l| l.feature == "animation_clips" && l.support == Support::Unsupported));
         assert!(loss_report(&SceneFeatures::default(), DccFormat::Obj).is_empty());
     }
 
     #[test]
     fn round_trip_verdict_reports_diffs() {
-        let src = SceneFeatures { meshes: 3, cameras: 1, ..Default::default() };
+        let src = SceneFeatures {
+            meshes: 3,
+            cameras: 1,
+            ..Default::default()
+        };
         assert!(round_trip_verdict(&src, &src.clone()).equal);
-        let back = SceneFeatures { meshes: 2, cameras: 1, ..Default::default() };
+        let back = SceneFeatures {
+            meshes: 2,
+            cameras: 1,
+            ..Default::default()
+        };
         let v = round_trip_verdict(&src, &back);
         assert!(!v.equal);
         assert_eq!(v.differences, vec!["meshes: source 3, round-trip 2"]);
@@ -937,7 +983,10 @@ mod tests {
         assert_eq!(steps[2].to_version, CURRENT_FORMAT_VERSION);
         assert!(migration_is_one_way(&steps));
         assert!(!migration_is_one_way(&migration_plan(2).unwrap()[..1]));
-        assert_eq!(migration_plan(99).unwrap_err().code(), "format.version_too_new");
+        assert_eq!(
+            migration_plan(99).unwrap_err().code(),
+            "format.version_too_new"
+        );
         assert!(migration_plan(0).is_err());
     }
 
@@ -951,7 +1000,10 @@ mod tests {
         assert_eq!(g.roots(), vec!["scene"]);
         let mut bad = g.clone();
         bad.references.insert("scene".into(), vec!["ghost".into()]);
-        assert_eq!(bad.validate().unwrap_err().code(), "format.dangling_reference");
+        assert_eq!(
+            bad.validate().unwrap_err().code(),
+            "format.dangling_reference"
+        );
         let mut cyc = ReferenceGraph::default();
         cyc.references.insert("a".into(), vec![]);
         cyc.references.insert("b".into(), vec![]);
@@ -970,7 +1022,12 @@ mod tests {
             asset_count: 5,
         };
         assert!(validate_header(&ok).is_empty());
-        let bad = FormatHeader { version: 0, project_id: " ".into(), scene_count: 0, ..ok };
+        let bad = FormatHeader {
+            version: 0,
+            project_id: " ".into(),
+            scene_count: 0,
+            ..ok
+        };
         assert_eq!(validate_header(&bad).len(), 3);
     }
 }

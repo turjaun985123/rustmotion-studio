@@ -26,17 +26,49 @@ pub struct LoudnessTarget {
 /// allow caller override via `LoudnessTarget` construction.
 pub fn loudness_targets() -> Vec<LoudnessTarget> {
     vec![
-        LoudnessTarget { platform: "youtube", integrated_lufs: -14.0, tolerance_lu: 1.0, true_peak_dbtp: -1.0 },
-        LoudnessTarget { platform: "spotify", integrated_lufs: -14.0, tolerance_lu: 1.0, true_peak_dbtp: -1.0 },
-        LoudnessTarget { platform: "apple-podcasts", integrated_lufs: -16.0, tolerance_lu: 1.0, true_peak_dbtp: -1.0 },
-        LoudnessTarget { platform: "broadcast-ebu-r128", integrated_lufs: -23.0, tolerance_lu: 0.5, true_peak_dbtp: -1.0 },
-        LoudnessTarget { platform: "broadcast-atsc-a85", integrated_lufs: -24.0, tolerance_lu: 2.0, true_peak_dbtp: -2.0 },
-        LoudnessTarget { platform: "tiktok", integrated_lufs: -14.0, tolerance_lu: 1.0, true_peak_dbtp: -1.0 },
+        LoudnessTarget {
+            platform: "youtube",
+            integrated_lufs: -14.0,
+            tolerance_lu: 1.0,
+            true_peak_dbtp: -1.0,
+        },
+        LoudnessTarget {
+            platform: "spotify",
+            integrated_lufs: -14.0,
+            tolerance_lu: 1.0,
+            true_peak_dbtp: -1.0,
+        },
+        LoudnessTarget {
+            platform: "apple-podcasts",
+            integrated_lufs: -16.0,
+            tolerance_lu: 1.0,
+            true_peak_dbtp: -1.0,
+        },
+        LoudnessTarget {
+            platform: "broadcast-ebu-r128",
+            integrated_lufs: -23.0,
+            tolerance_lu: 0.5,
+            true_peak_dbtp: -1.0,
+        },
+        LoudnessTarget {
+            platform: "broadcast-atsc-a85",
+            integrated_lufs: -24.0,
+            tolerance_lu: 2.0,
+            true_peak_dbtp: -2.0,
+        },
+        LoudnessTarget {
+            platform: "tiktok",
+            integrated_lufs: -14.0,
+            tolerance_lu: 1.0,
+            true_peak_dbtp: -1.0,
+        },
     ]
 }
 
 pub fn loudness_target(platform: &str) -> Option<LoudnessTarget> {
-    loudness_targets().into_iter().find(|t| t.platform == platform)
+    loudness_targets()
+        .into_iter()
+        .find(|t| t.platform == platform)
 }
 
 // ---------------------------------------------------------------- QA verdict
@@ -116,11 +148,18 @@ pub fn audio_qa_verdict(m: &AudioMeasurements, target: &LoudnessTarget) -> Audio
         } else {
             QaSeverity::Fail
         },
-        format!("{:.2} dBTP vs ceiling {:.1}", m.true_peak_dbtp, target.true_peak_dbtp),
+        format!(
+            "{:.2} dBTP vs ceiling {:.1}",
+            m.true_peak_dbtp, target.true_peak_dbtp
+        ),
     ));
     findings.push(finding(
         "clipping",
-        if m.clipped_samples == 0 { QaSeverity::Pass } else { QaSeverity::Fail },
+        if m.clipped_samples == 0 {
+            QaSeverity::Pass
+        } else {
+            QaSeverity::Fail
+        },
         format!("{} clipped sample(s)", m.clipped_samples),
     ));
     findings.push(finding(
@@ -136,7 +175,11 @@ pub fn audio_qa_verdict(m: &AudioMeasurements, target: &LoudnessTarget) -> Audio
     ));
     findings.push(finding(
         "dc_offset",
-        if m.dc_offset.abs() <= 0.001 { QaSeverity::Pass } else { QaSeverity::Warn },
+        if m.dc_offset.abs() <= 0.001 {
+            QaSeverity::Pass
+        } else {
+            QaSeverity::Warn
+        },
         format!("DC offset {:.5}", m.dc_offset),
     ));
     findings.push(finding(
@@ -152,7 +195,11 @@ pub fn audio_qa_verdict(m: &AudioMeasurements, target: &LoudnessTarget) -> Audio
     ));
     findings.push(finding(
         "loudness_range",
-        if m.loudness_range_lu <= 20.0 { QaSeverity::Pass } else { QaSeverity::Warn },
+        if m.loudness_range_lu <= 20.0 {
+            QaSeverity::Pass
+        } else {
+            QaSeverity::Warn
+        },
         format!("LRA {:.1} LU", m.loudness_range_lu),
     ));
     let overall = if findings.iter().any(|f| f.severity == QaSeverity::Fail) {
@@ -199,7 +246,11 @@ pub fn sample_stats(samples: &[f32], channels: usize) -> SampleStats {
     let rms = (sum_sq / n).sqrt();
     SampleStats {
         peak,
-        rms_dbfs: if rms > 0.0 { 20.0 * rms.log10() } else { f64::NEG_INFINITY },
+        rms_dbfs: if rms > 0.0 {
+            20.0 * rms.log10()
+        } else {
+            f64::NEG_INFINITY
+        },
         dc_offset: sum / n,
         clipped,
         frames: samples.len() / channels,
@@ -365,7 +416,10 @@ pub struct DuckingPlan {
 pub fn validate_ducking(plan: &DuckingPlan) -> Vec<String> {
     let mut problems = Vec::new();
     if !(0.0..=24.0).contains(&plan.depth_db) {
-        problems.push(format!("ducking depth {:.1} dB outside 0..=24", plan.depth_db));
+        problems.push(format!(
+            "ducking depth {:.1} dB outside 0..=24",
+            plan.depth_db
+        ));
     }
     if plan.attack_ms <= 0.0 || plan.attack_ms > 500.0 {
         problems.push(format!("attack {:.0} ms outside (0, 500]", plan.attack_ms));
@@ -377,7 +431,10 @@ pub fn validate_ducking(plan: &DuckingPlan) -> Vec<String> {
         problems.push(format!("release {:.0} ms over 5000", plan.release_ms));
     }
     if !(-60.0..=0.0).contains(&plan.threshold_dbfs) {
-        problems.push(format!("threshold {:.1} dBFS outside -60..=0", plan.threshold_dbfs));
+        problems.push(format!(
+            "threshold {:.1} dBFS outside -60..=0",
+            plan.threshold_dbfs
+        ));
     }
     problems
 }
@@ -395,11 +452,7 @@ pub struct SyncReport {
 }
 
 /// A/V sync from two measured anchor points (start/end offsets).
-pub fn sync_report(
-    start_offset_ms: f64,
-    end_offset_ms: f64,
-    duration_secs: f64,
-) -> SyncReport {
+pub fn sync_report(start_offset_ms: f64, end_offset_ms: f64, duration_secs: f64) -> SyncReport {
     let minutes = (duration_secs / 60.0).max(f64::EPSILON);
     let drift = (end_offset_ms - start_offset_ms) / minutes;
     SyncReport {
@@ -471,13 +524,25 @@ mod tests {
         assert_eq!(v.overall, QaSeverity::Pass);
         assert!(v.passed());
         assert_eq!(v.findings.len(), 7);
-        let quiet = AudioMeasurements { integrated_lufs: -17.5, ..good() };
+        let quiet = AudioMeasurements {
+            integrated_lufs: -17.5,
+            ..good()
+        };
         assert_eq!(audio_qa_verdict(&quiet, &yt).overall, QaSeverity::Fail);
-        let hot = AudioMeasurements { true_peak_dbtp: -0.2, ..good() };
+        let hot = AudioMeasurements {
+            true_peak_dbtp: -0.2,
+            ..good()
+        };
         assert_eq!(audio_qa_verdict(&hot, &yt).overall, QaSeverity::Fail);
-        let phasey = AudioMeasurements { phase_correlation: -0.9, ..good() };
+        let phasey = AudioMeasurements {
+            phase_correlation: -0.9,
+            ..good()
+        };
         assert_eq!(audio_qa_verdict(&phasey, &yt).overall, QaSeverity::Fail);
-        let gappy = AudioMeasurements { longest_silence_secs: 3.0, ..good() };
+        let gappy = AudioMeasurements {
+            longest_silence_secs: 3.0,
+            ..good()
+        };
         assert_eq!(audio_qa_verdict(&gappy, &yt).overall, QaSeverity::Warn);
     }
 
@@ -537,7 +602,11 @@ mod tests {
         let present = vec![StemKind::Dialogue, StemKind::FullMix];
         assert_eq!(
             missing_stems(&present, true),
-            vec![StemKind::Music, StemKind::Effects, StemKind::MusicAndEffects]
+            vec![
+                StemKind::Music,
+                StemKind::Effects,
+                StemKind::MusicAndEffects
+            ]
         );
         assert!(stem_durations_consistent(&[60.0, 60.0005, 59.9995]));
         assert!(!stem_durations_consistent(&[60.0, 61.0]));
@@ -548,7 +617,12 @@ mod tests {
             threshold_dbfs: -30.0,
         };
         assert!(validate_ducking(&ok).is_empty());
-        let bad = DuckingPlan { depth_db: 40.0, attack_ms: 0.0, release_ms: 6000.0, threshold_dbfs: 5.0 };
+        let bad = DuckingPlan {
+            depth_db: 40.0,
+            attack_ms: 0.0,
+            release_ms: 6000.0,
+            threshold_dbfs: 5.0,
+        };
         assert_eq!(validate_ducking(&bad).len(), 4);
     }
 

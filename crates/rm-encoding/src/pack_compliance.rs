@@ -131,7 +131,10 @@ pub fn check_rights(asset: &LicensedAsset, ctx: &UsageContext) -> RightsVerdict 
     }
     if let Some(expiry) = asset.expires_day {
         if ctx.today_day > expiry {
-            problems.push(format!("{}: license expired on day {}", asset.asset_id, expiry));
+            problems.push(format!(
+                "{}: license expired on day {}",
+                asset.asset_id, expiry
+            ));
         } else if expiry - ctx.today_day <= 30 {
             obligations.push(format!(
                 "{}: license expires within 30 days (day {})",
@@ -142,8 +145,7 @@ pub fn check_rights(asset: &LicensedAsset, ctx: &UsageContext) -> RightsVerdict 
     if asset.license.requires_attribution() {
         obligations.push(format!(
             "{}: attribution required for {}",
-            asset.asset_id,
-            asset.author
+            asset.asset_id, asset.author
         ));
         if asset.attribution_text.is_none() && asset.author.trim().is_empty() {
             problems.push(format!(
@@ -364,7 +366,10 @@ mod tests {
         expiring.expires_day = Some(120);
         let soon = check_rights(&expiring, &ctx());
         assert!(soon.allowed);
-        assert!(soon.obligations.iter().any(|o| o.contains("expires within")));
+        assert!(soon
+            .obligations
+            .iter()
+            .any(|o| o.contains("expires within")));
         assert!(!check_rights(&asset("a5", LicenseKind::Unknown), &ctx()).allowed);
     }
 
@@ -378,7 +383,10 @@ mod tests {
         assert!(!check_rights(&anon, &ctx()).allowed);
         let sa = check_rights(&asset("a3", LicenseKind::CcBySa), &ctx());
         assert!(sa.obligations.iter().any(|o| o.contains("share-alike")));
-        let copyleft_ctx = UsageContext { output_copyleft: true, ..ctx() };
+        let copyleft_ctx = UsageContext {
+            output_copyleft: true,
+            ..ctx()
+        };
         let sa2 = check_rights(&asset("a3", LicenseKind::CcBySa), &copyleft_ctx);
         assert!(!sa2.obligations.iter().any(|o| o.contains("share-alike")));
     }

@@ -148,9 +148,8 @@ pub fn tone_map(mapper: ToneMapperPlan, rgb: [f32; 3], exposure: f32) -> [f32; 3
             exposed[2].clamp(0.0, 1.0),
         ],
         ToneMapperPlan::Reinhard => exposed.map(|c| c / (1.0 + c)),
-        ToneMapperPlan::AcesFilmic => exposed.map(|c| {
-            ((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14)).clamp(0.0, 1.0)
-        }),
+        ToneMapperPlan::AcesFilmic => exposed
+            .map(|c| ((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14)).clamp(0.0, 1.0)),
         ToneMapperPlan::AgxApprox => {
             // Simplified AgX: inset matrix, sigmoid, outset matrix.
             let inset = [
@@ -182,7 +181,11 @@ pub fn tone_map(mapper: ToneMapperPlan, rgb: [f32; 3], exposure: f32) -> [f32; 3
             let desat = 0.15f32;
             let x = exposed[0].min(exposed[1]).min(exposed[2]);
             let offset = if x < 0.08 { x - 6.25 * x * x } else { 0.04 };
-            let shifted = [exposed[0] - offset, exposed[1] - offset, exposed[2] - offset];
+            let shifted = [
+                exposed[0] - offset,
+                exposed[1] - offset,
+                exposed[2] - offset,
+            ];
             let peak = shifted[0].max(shifted[1]).max(shifted[2]);
             if peak < start {
                 return shifted.map(|c| c.clamp(0.0, 1.0));
@@ -273,8 +276,7 @@ pub fn lut_sample(lut: &[[f32; 3]], size: usize, rgb: [f32; 3]) -> Option<[f32; 
         let c10 = at(x0, y1, z0)[i] * (1.0 - fx) + at(x1, y1, z0)[i] * fx;
         let c01 = at(x0, y0, z1)[i] * (1.0 - fx) + at(x1, y0, z1)[i] * fx;
         let c11 = at(x0, y1, z1)[i] * (1.0 - fx) + at(x1, y1, z1)[i] * fx;
-        out[i] = (c00 * (1.0 - fy) + c10 * fy) * (1.0 - fz)
-            + (c01 * (1.0 - fy) + c11 * fy) * fz;
+        out[i] = (c00 * (1.0 - fy) + c10 * fy) * (1.0 - fz) + (c01 * (1.0 - fy) + c11 * fy) * fz;
     }
     Some(out)
 }
@@ -295,12 +297,7 @@ pub fn identity_lut(size: usize) -> Vec<[f32; 3]> {
 // ---- Histogram / auto exposure ----
 
 /// Log-luminance histogram over [min_ev, max_ev].
-pub fn luminance_histogram(
-    luminances: &[f32],
-    bins: usize,
-    min_ev: f32,
-    max_ev: f32,
-) -> Vec<u32> {
+pub fn luminance_histogram(luminances: &[f32], bins: usize, min_ev: f32, max_ev: f32) -> Vec<u32> {
     let mut hist = vec![0u32; bins.max(1)];
     let range = (max_ev - min_ev).max(1e-6);
     for lum in luminances {
@@ -317,11 +314,7 @@ pub fn luminance_histogram(
 
 /// Exposure multiplier placing the `percentile` luminance at
 /// `target` (middle grey 0.18 by default in callers).
-pub fn auto_exposure_multiplier(
-    luminances: &[f32],
-    percentile: f32,
-    target: f32,
-) -> f32 {
+pub fn auto_exposure_multiplier(luminances: &[f32], percentile: f32, target: f32) -> f32 {
     let mut sorted: Vec<f32> = luminances
         .iter()
         .copied()

@@ -53,8 +53,8 @@ impl BenchSpec {
 /// web runtime (RM-1802). Fixtures name existing examples where
 /// they exist; stress fixtures are generated from seeds below.
 pub fn standard_suite() -> Vec<BenchSpec> {
-    let spec = |id: &str, domain: BenchDomain, desc: &str, fixture: &str, budget: Option<f64>| {
-        BenchSpec {
+    let spec =
+        |id: &str, domain: BenchDomain, desc: &str, fixture: &str, budget: Option<f64>| BenchSpec {
             id: id.to_string(),
             domain,
             description: desc.to_string(),
@@ -62,8 +62,7 @@ pub fn standard_suite() -> Vec<BenchSpec> {
             warmup_frames: 30,
             sample_frames: 300,
             p95_budget_ms: budget,
-        }
-    };
+        };
     vec![
         spec(
             "scene-small",
@@ -131,7 +130,11 @@ pub struct FixtureRng(pub u64);
 
 impl FixtureRng {
     pub fn new(seed: u64) -> Self {
-        FixtureRng(if seed == 0 { 0x9E37_79B9_7F4A_7C15 } else { seed })
+        FixtureRng(if seed == 0 {
+            0x9E37_79B9_7F4A_7C15
+        } else {
+            seed
+        })
     }
     pub fn next_u64(&mut self) -> u64 {
         let mut x = self.0;
@@ -293,10 +296,14 @@ pub struct AcceptanceEvidence {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AcceptanceVerdict {
     Pass,
-    Fail { reasons: Vec<String> },
+    Fail {
+        reasons: Vec<String>,
+    },
     /// Evidence class cannot decide this criterion (e.g. llvmpipe
     /// numbers against a hardware criterion) — honest non-verdict.
-    Undecidable { reason: String },
+    Undecidable {
+        reason: String,
+    },
 }
 
 pub fn judge_acceptance(

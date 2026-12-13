@@ -336,8 +336,14 @@ mod tests {
     fn origins_are_exact_match_only() {
         let allow = ["https://review.example.com"];
         assert!(origin_allowed(Some("https://review.example.com"), &allow));
-        assert!(!origin_allowed(Some("https://review.example.com.evil.com"), &allow));
-        assert!(!origin_allowed(Some("https://evil-review.example.com"), &allow));
+        assert!(!origin_allowed(
+            Some("https://review.example.com.evil.com"),
+            &allow
+        ));
+        assert!(!origin_allowed(
+            Some("https://evil-review.example.com"),
+            &allow
+        ));
         assert!(!origin_allowed(Some("null"), &allow));
         assert!(!origin_allowed(None, &allow));
     }

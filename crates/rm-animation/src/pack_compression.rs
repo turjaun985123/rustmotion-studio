@@ -73,7 +73,10 @@ pub struct QuantizedTrack {
 
 pub fn quantize(keys: &[ScalarKey], fps: u32) -> QuantizedTrack {
     let min = keys.iter().map(|k| k.value).fold(f32::INFINITY, f32::min);
-    let max = keys.iter().map(|k| k.value).fold(f32::NEG_INFINITY, f32::max);
+    let max = keys
+        .iter()
+        .map(|k| k.value)
+        .fold(f32::NEG_INFINITY, f32::max);
     let (min, max) = if keys.is_empty() {
         (0.0, 1.0)
     } else if (max - min).abs() < 1e-9 {
@@ -186,10 +189,7 @@ pub fn fidelity(
 /// Quaternion track reduction: drop keys whose removal keeps
 /// angular error (at the dropped key) within tolerance degrees.
 /// Rotations are [x,y,z,w]; interpolation is slerp.
-pub fn reduce_quat_keys(
-    keys: &[(f64, [f32; 4])],
-    tolerance_deg: f32,
-) -> Vec<(f64, [f32; 4])> {
+pub fn reduce_quat_keys(keys: &[(f64, [f32; 4])], tolerance_deg: f32) -> Vec<(f64, [f32; 4])> {
     if keys.len() <= 2 {
         return keys.to_vec();
     }

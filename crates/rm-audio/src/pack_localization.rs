@@ -86,11 +86,7 @@ pub fn resolve_locale<'a>(
 /// Whether a locale is written right-to-left (common RTL languages;
 /// a planning table, not a full CLDR database).
 pub fn locale_is_rtl(locale: &str) -> bool {
-    let lang = locale
-        .split('-')
-        .next()
-        .unwrap_or("")
-        .to_ascii_lowercase();
+    let lang = locale.split('-').next().unwrap_or("").to_ascii_lowercase();
     matches!(
         lang.as_str(),
         "ar" | "fa" | "ur" | "he" | "ps" | "sd" | "ug" | "yi" | "dv" | "ckb"
@@ -258,10 +254,7 @@ pub fn locale_delivery_blockers(mixes: &[LocaleMix]) -> BTreeMap<String, Vec<Str
         let missing = mix.missing();
         if !missing.is_empty() {
             let key = normalize_locale(&mix.locale).unwrap_or_else(|| mix.locale.clone());
-            out.insert(
-                key,
-                missing.iter().map(|m| m.to_string()).collect(),
-            );
+            out.insert(key, missing.iter().map(|m| m.to_string()).collect());
         }
     }
     out
@@ -290,7 +283,10 @@ mod tests {
     fn locale_normalization_and_fallback() {
         assert_eq!(normalize_locale("bn-bd").as_deref(), Some("bn-BD"));
         assert_eq!(normalize_locale("EN").as_deref(), Some("en"));
-        assert_eq!(normalize_locale("zh-hans-cn").as_deref(), Some("zh-Hans-CN"));
+        assert_eq!(
+            normalize_locale("zh-hans-cn").as_deref(),
+            Some("zh-Hans-CN")
+        );
         assert_eq!(normalize_locale(""), None);
         assert_eq!(normalize_locale("english"), None);
         assert_eq!(normalize_locale("bn--BD"), None);
@@ -342,24 +338,12 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        let plan = dub_plan(
-            "bn-bd",
-            &lines,
-            &translations,
-            &["l1".to_string()],
-            15.0,
-        );
+        let plan = dub_plan("bn-bd", &lines, &translations, &["l1".to_string()], 15.0);
         assert_eq!(plan.locale, "bn-BD");
         assert_eq!(plan.coverage_fraction(), 0.5);
         assert_eq!(plan.too_long, 1);
         assert!(!plan.ready_to_mix());
-        let done = dub_plan(
-            "bn",
-            &lines[..1],
-            &translations,
-            &["l1".to_string()],
-            15.0,
-        );
+        let done = dub_plan("bn", &lines[..1], &translations, &["l1".to_string()], 15.0);
         assert!(done.ready_to_mix());
     }
 

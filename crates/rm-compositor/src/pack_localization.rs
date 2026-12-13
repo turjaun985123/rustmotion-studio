@@ -63,11 +63,7 @@ pub struct LocalizedString {
 }
 
 impl LocalizedString {
-    pub fn set_state(
-        &mut self,
-        locale: &str,
-        to: TranslationState,
-    ) -> Result<(), String> {
+    pub fn set_state(&mut self, locale: &str, to: TranslationState) -> Result<(), String> {
         let entry = self
             .translations
             .get_mut(locale)
@@ -241,9 +237,7 @@ pub fn placeholders(text: &str) -> Vec<String> {
         match after.find('}') {
             Some(end) => {
                 let name = &after[..end];
-                if !name.is_empty()
-                    && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-                {
+                if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
                     out.push(name.to_string());
                 }
                 rest = &after[end + 1..];

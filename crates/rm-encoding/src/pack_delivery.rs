@@ -134,8 +134,8 @@ impl Rendition {
             QualityTier::Final => 1.0,
             QualityTier::Archival => 2.5,
         };
-        let bps = self.pixels() as f64 * self.fps as f64 * 0.10 * tier_factor
-            * self.codec.efficiency();
+        let bps =
+            self.pixels() as f64 * self.fps as f64 * 0.10 * tier_factor * self.codec.efficiency();
         bps.max(50_000.0) as u64
     }
     pub fn estimated_bytes(&self, duration_secs: f64) -> u64 {
@@ -177,7 +177,10 @@ pub fn rendition_ladder(
             tier,
             target_bitrate_bps: 0,
         };
-        if out.iter().any(|x: &Rendition| x.width == r.width && x.height == r.height) {
+        if out
+            .iter()
+            .any(|x: &Rendition| x.width == r.width && x.height == r.height)
+        {
             continue;
         }
         r.validate()?;
@@ -215,21 +218,19 @@ pub struct SocialRendition {
 }
 
 pub fn social_renditions(fps: u32) -> Vec<SocialRendition> {
-    let mk = |platform: &str, w: u32, h: u32, aw: u32, ah: u32, max: Option<u32>| {
-        SocialRendition {
-            platform: platform.to_string(),
-            rendition: Rendition {
-                label: format!("{platform}-{w}x{h}"),
-                width: w,
-                height: h,
-                fps,
-                codec: VideoCodec::H264,
-                tier: QualityTier::Final,
-                target_bitrate_bps: 0,
-            },
-            crop_aspect: (aw, ah),
-            max_duration_secs: max,
-        }
+    let mk = |platform: &str, w: u32, h: u32, aw: u32, ah: u32, max: Option<u32>| SocialRendition {
+        platform: platform.to_string(),
+        rendition: Rendition {
+            label: format!("{platform}-{w}x{h}"),
+            width: w,
+            height: h,
+            fps,
+            codec: VideoCodec::H264,
+            tier: QualityTier::Final,
+            target_bitrate_bps: 0,
+        },
+        crop_aspect: (aw, ah),
+        max_duration_secs: max,
     };
     vec![
         mk("youtube", 1920, 1080, 16, 9, None),
@@ -293,18 +294,12 @@ pub fn delivery_file_name(
         }
     }
     if let Some(loc) = locale {
-        if loc.is_empty()
-            || !loc
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-')
-        {
+        if loc.is_empty() || !loc.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
             return Err(DeliveryError::UnsafeName(loc.to_string()));
         }
     }
     Ok(match locale {
-        Some(loc) => format!(
-            "{project_slug}_{rendition_label}_{loc}_v{version}.{extension}"
-        ),
+        Some(loc) => format!("{project_slug}_{rendition_label}_{loc}_v{version}.{extension}"),
         None => format!("{project_slug}_{rendition_label}_v{version}.{extension}"),
     })
 }
@@ -453,11 +448,7 @@ pub struct ArchivePlan {
 
 /// Retention decision at `today_day` (injected clock, D39).
 /// Ephemeral items are deletable only after delivery verification.
-pub fn archive_plan(
-    items: &[ArchiveItem],
-    today_day: u64,
-    delivery_verified: bool,
-) -> ArchivePlan {
+pub fn archive_plan(items: &[ArchiveItem], today_day: u64, delivery_verified: bool) -> ArchivePlan {
     let mut plan = ArchivePlan {
         keep: Vec::new(),
         review_due: Vec::new(),
@@ -590,14 +581,15 @@ mod tests {
         let labels: Vec<&str> = ladder.iter().map(|r| r.label.as_str()).collect();
         assert_eq!(labels, vec!["1080p", "720p", "480p", "360p"]);
         assert_eq!(ladder[1].width, 1280);
-        let small = rendition_ladder(320, 240, 30, VideoCodec::H264, QualityTier::Preview)
-            .unwrap();
+        let small = rendition_ladder(320, 240, 30, VideoCodec::H264, QualityTier::Preview).unwrap();
         assert_eq!(small.len(), 1);
         assert_eq!(small[0].label, "master");
         assert!(rendition_ladder(0, 1080, 30, VideoCodec::H264, QualityTier::Final).is_err());
         let vertical =
             rendition_ladder(1080, 1920, 30, VideoCodec::H264, QualityTier::Final).unwrap();
-        assert!(vertical.iter().all(|r| r.height <= 1920 && r.width % 2 == 0));
+        assert!(vertical
+            .iter()
+            .all(|r| r.height <= 1920 && r.width % 2 == 0));
     }
 
     #[test]
@@ -611,15 +603,29 @@ mod tests {
             tier: QualityTier::Final,
             target_bitrate_bps: 0,
         };
-        let av1 = Rendition { codec: VideoCodec::Av1, ..base.clone() };
+        let av1 = Rendition {
+            codec: VideoCodec::Av1,
+            ..base.clone()
+        };
         assert!(av1.estimated_bitrate_bps() < base.estimated_bitrate_bps());
-        let preview = Rendition { tier: QualityTier::Preview, ..base.clone() };
+        let preview = Rendition {
+            tier: QualityTier::Preview,
+            ..base.clone()
+        };
         assert!(preview.estimated_bitrate_bps() < base.estimated_bitrate_bps());
-        let targeted = Rendition { target_bitrate_bps: 5_000_000, ..base.clone() };
+        let targeted = Rendition {
+            target_bitrate_bps: 5_000_000,
+            ..base.clone()
+        };
         assert_eq!(targeted.estimated_bitrate_bps(), 5_000_000);
         assert_eq!(base.estimated_bytes(0.0), 0);
         assert!(base.estimated_bytes(60.0) > 0);
-        assert!(Rendition { width: 1919, ..base.clone() }.validate().is_err());
+        assert!(Rendition {
+            width: 1919,
+            ..base.clone()
+        }
+        .validate()
+        .is_err());
         assert!(Rendition { fps: 0, ..base }.validate().is_err());
     }
 
@@ -627,12 +633,13 @@ mod tests {
     fn platform_validation_warns() {
         let shorts = &social_renditions(30)[1];
         assert_eq!(shorts.platform, "youtube-shorts");
-        let warnings =
-            validate_for_platform(&shorts.rendition, "youtube-shorts", 200.0).unwrap();
+        let warnings = validate_for_platform(&shorts.rendition, "youtube-shorts", 200.0).unwrap();
         assert_eq!(warnings.len(), 1);
-        assert!(validate_for_platform(&shorts.rendition, "youtube-shorts", 60.0)
-            .unwrap()
-            .is_empty());
+        assert!(
+            validate_for_platform(&shorts.rendition, "youtube-shorts", 60.0)
+                .unwrap()
+                .is_empty()
+        );
         assert_eq!(
             validate_for_platform(&shorts.rendition, "myspace", 60.0)
                 .unwrap_err()
@@ -671,8 +678,7 @@ mod tests {
                 role: "video".into(),
             },
         ];
-        let m = DeliveryManifest::new("p1", 1, 7, files.clone(), vec!["Fox — CC0".into()])
-            .unwrap();
+        let m = DeliveryManifest::new("p1", 1, 7, files.clone(), vec!["Fox — CC0".into()]).unwrap();
         assert_eq!(m.files[0].name, "a.mp4");
         assert_eq!(m.total_bytes(), 30);
         let observed: BTreeMap<String, String> =
@@ -771,7 +777,13 @@ mod tests {
         sorted.sort();
         assert_eq!(files, sorted);
         assert!(plan.total_estimated_bytes() > 0);
-        let empty = DeliveryPlan { renditions: vec![], ..plan };
-        assert_eq!(empty.validate().unwrap_err().code(), "delivery.empty_ladder");
+        let empty = DeliveryPlan {
+            renditions: vec![],
+            ..plan
+        };
+        assert_eq!(
+            empty.validate().unwrap_err().code(),
+            "delivery.empty_ladder"
+        );
     }
 }

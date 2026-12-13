@@ -108,10 +108,11 @@ pub fn judge_admission(
             candidate.size_bytes, caps.max_entry_bytes
         ));
     }
-    let same_target = existing.iter().filter(|e| e.target == candidate.target).count();
-    if same_target >= caps.max_entries_per_target
-        && candidate.origin != CorpusOrigin::Regression
-    {
+    let same_target = existing
+        .iter()
+        .filter(|e| e.target == candidate.target)
+        .count();
+    if same_target >= caps.max_entries_per_target && candidate.origin != CorpusOrigin::Regression {
         reject.push(format!(
             "target '{}' corpus full at {same_target} entries: prune before admitting",
             candidate.target
@@ -126,7 +127,10 @@ pub fn judge_admission(
     {
         return Admission::Duplicate;
     }
-    if matches!(candidate.origin, CorpusOrigin::Crash | CorpusOrigin::Regression) {
+    if matches!(
+        candidate.origin,
+        CorpusOrigin::Crash | CorpusOrigin::Regression
+    ) {
         return Admission::Admit;
     }
     let known: BTreeSet<u32> = existing
@@ -134,7 +138,11 @@ pub fn judge_admission(
         .filter(|e| e.target == candidate.target)
         .flat_map(|e| e.coverage_buckets.iter().copied())
         .collect();
-    if candidate.coverage_buckets.iter().any(|b| !known.contains(b)) {
+    if candidate
+        .coverage_buckets
+        .iter()
+        .any(|b| !known.contains(b))
+    {
         Admission::Admit
     } else if candidate.origin == CorpusOrigin::Seed && same_target == 0 {
         // First seed for a target bootstraps the corpus even
@@ -271,7 +279,10 @@ pub fn validate_invariant(invariant: &PropertyInvariant) -> Vec<String> {
         ));
     }
     if invariant.max_cases_per_run == 0 {
-        problems.push(format!("{}: zero cases per run proves nothing", invariant.id));
+        problems.push(format!(
+            "{}: zero cases per run proves nothing",
+            invariant.id
+        ));
     }
     problems
 }
@@ -417,19 +428,41 @@ mod tests {
     #[test]
     fn first_seed_bootstraps_empty_corpus() {
         assert_eq!(
-            judge_admission(&[], &entry(CorpusOrigin::Seed, 1, &[]), &CorpusCaps::default()),
+            judge_admission(
+                &[],
+                &entry(CorpusOrigin::Seed, 1, &[]),
+                &CorpusCaps::default()
+            ),
             Admission::Admit
         );
     }
 
     #[test]
     fn triage_blocks_safety_and_reproducible_failures() {
-        assert_eq!(triage_crash(CrashKind::SanitizerReport, false, false), Triage::Blocking);
-        assert_eq!(triage_crash(CrashKind::InvariantBroken, false, false), Triage::Blocking);
-        assert_eq!(triage_crash(CrashKind::Panic, true, false), Triage::Blocking);
-        assert_eq!(triage_crash(CrashKind::Panic, false, false), Triage::Scheduled);
-        assert_eq!(triage_crash(CrashKind::Timeout, false, false), Triage::EnvironmentFault);
-        assert_eq!(triage_crash(CrashKind::Timeout, true, false), Triage::Blocking);
+        assert_eq!(
+            triage_crash(CrashKind::SanitizerReport, false, false),
+            Triage::Blocking
+        );
+        assert_eq!(
+            triage_crash(CrashKind::InvariantBroken, false, false),
+            Triage::Blocking
+        );
+        assert_eq!(
+            triage_crash(CrashKind::Panic, true, false),
+            Triage::Blocking
+        );
+        assert_eq!(
+            triage_crash(CrashKind::Panic, false, false),
+            Triage::Scheduled
+        );
+        assert_eq!(
+            triage_crash(CrashKind::Timeout, false, false),
+            Triage::EnvironmentFault
+        );
+        assert_eq!(
+            triage_crash(CrashKind::Timeout, true, false),
+            Triage::Blocking
+        );
     }
 
     #[test]

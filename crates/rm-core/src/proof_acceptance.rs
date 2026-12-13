@@ -210,9 +210,7 @@ pub fn judge_release_gate(
     now_unix: i64,
 ) -> ReleaseVerdict {
     if inputs.is_empty() {
-        return ReleaseVerdict::Blocked(vec![
-            "release gate has no domain inputs".to_string(),
-        ]);
+        return ReleaseVerdict::Blocked(vec!["release gate has no domain inputs".to_string()]);
     }
     let mut blocked = Vec::new();
     for input in inputs {
@@ -338,7 +336,10 @@ mod tests {
             result("looks-right", CriterionOutcome::Passed),
             result("nice-to-have", CriterionOutcome::Failed),
         ];
-        assert_eq!(judge_acceptance(&criteria, &results), AcceptanceVerdict::Accepted);
+        assert_eq!(
+            judge_acceptance(&criteria, &results),
+            AcceptanceVerdict::Accepted
+        );
     }
 
     #[test]
@@ -397,7 +398,11 @@ mod tests {
             CriterionOutcome::Pending
         );
         assert_eq!(
-            outcome_in_environment(CriterionKind::Machine, JudgeEnvironment::CiSoftwareRender, false),
+            outcome_in_environment(
+                CriterionKind::Machine,
+                JudgeEnvironment::CiSoftwareRender,
+                false
+            ),
             CriterionOutcome::Failed
         );
     }
@@ -481,7 +486,10 @@ mod tests {
     fn rollback_plan_must_be_named_bounded_and_drilled() {
         let good = RollbackPlan {
             previous_version: "0.1.0".to_string(),
-            steps: vec!["reinstall previous tag".to_string(), "restore project backup".to_string()],
+            steps: vec![
+                "reinstall previous tag".to_string(),
+                "restore project backup".to_string(),
+            ],
             data_boundary_stated: true,
             drilled: true,
         };

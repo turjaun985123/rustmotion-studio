@@ -238,10 +238,10 @@ pub fn resolve_dependencies(
         for id in ids {
             let reqs = &requirements[&id];
             let all_optional = reqs.iter().all(|(_, _, optional)| *optional);
-            let candidate = index
-                .versions_of(&id)
-                .into_iter()
-                .find(|e| reqs.iter().all(|(_, req, _)| req.matches(&e.manifest.version)));
+            let candidate = index.versions_of(&id).into_iter().find(|e| {
+                reqs.iter()
+                    .all(|(_, req, _)| req.matches(&e.manifest.version))
+            });
             match candidate {
                 None => {
                     if all_optional {
@@ -292,10 +292,7 @@ pub fn resolve_dependencies(
     ))
 }
 
-fn topo_order(
-    index: &PluginIndex,
-    chosen: &BTreeMap<String, SemVer>,
-) -> PluginResult<Vec<String>> {
+fn topo_order(index: &PluginIndex, chosen: &BTreeMap<String, SemVer>) -> PluginResult<Vec<String>> {
     #[derive(Clone, Copy, PartialEq)]
     enum Mark {
         Visiting,
@@ -380,8 +377,7 @@ impl Lockfile {
 
     /// Deterministic JSON: sorted plugins, pretty-printed.
     pub fn to_json(&self) -> PluginResult<String> {
-        serde_json::to_string_pretty(self)
-            .map_err(|e| PluginError::InvalidManifest(e.to_string()))
+        serde_json::to_string_pretty(self).map_err(|e| PluginError::InvalidManifest(e.to_string()))
     }
 
     pub fn from_json(text: &str) -> PluginResult<Lockfile> {
@@ -405,10 +401,7 @@ impl Lockfile {
         }
         for record in installed {
             if !self.plugins.iter().any(|p| p.id == record.id) {
-                drift.push(format!(
-                    "'{}' installed but not in lockfile",
-                    record.id
-                ));
+                drift.push(format!("'{}' installed but not in lockfile", record.id));
             }
         }
         drift
@@ -441,10 +434,7 @@ pub fn plan_updates(
                     id: record.id.clone(),
                     current: record.version.clone(),
                     available: latest.manifest.version.clone(),
-                    capability_escalation: latest
-                        .manifest
-                        .capabilities
-                        .excess_over(current_grants),
+                    capability_escalation: latest.manifest.capabilities.excess_over(current_grants),
                 });
             }
         }
@@ -552,7 +542,13 @@ mod tests {
         // ^1.0 and >=1.1,<2.0 intersect at 1.2.0, not 2.0.0.
         assert_eq!(resolution.chosen["acme.lib"], SemVer::new(1, 2, 0));
         // Dependencies install before dependents.
-        let pos = |id: &str| resolution.install_order.iter().position(|x| x == id).unwrap();
+        let pos = |id: &str| {
+            resolution
+                .install_order
+                .iter()
+                .position(|x| x == id)
+                .unwrap()
+        };
         assert!(pos("acme.lib") < pos("acme.app"));
         assert!(pos("acme.lib") < pos("acme.tool"));
     }

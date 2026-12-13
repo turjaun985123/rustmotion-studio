@@ -49,11 +49,7 @@ impl BreakpointSet {
     pub fn new() -> BreakpointSet {
         Self::default()
     }
-    pub fn add(
-        &mut self,
-        kind: BreakpointKind,
-        condition: Option<String>,
-    ) -> u64 {
+    pub fn add(&mut self, kind: BreakpointKind, condition: Option<String>) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
         self.breakpoints.push(Breakpoint {
@@ -93,11 +89,7 @@ impl BreakpointSet {
     /// ids that should actually pause (enabled, ignore-count
     /// exhausted). Condition evaluation stays with the engine:
     /// callers pass `condition_met` per breakpoint id.
-    pub fn hit_line(
-        &mut self,
-        line: u32,
-        condition_met: &dyn Fn(u64) -> bool,
-    ) -> Vec<u64> {
+    pub fn hit_line(&mut self, line: u32, condition_met: &dyn Fn(u64) -> bool) -> Vec<u64> {
         let mut pause = Vec::new();
         for bp in &mut self.breakpoints {
             if !bp.enabled || bp.kind != BreakpointKind::Line(line) {
@@ -193,10 +185,7 @@ impl WatchList {
     }
     /// Record fresh values; returns expressions whose value
     /// changed since the last pause (for highlight).
-    pub fn update(
-        &mut self,
-        values: &BTreeMap<String, String>,
-    ) -> Vec<String> {
+    pub fn update(&mut self, values: &BTreeMap<String, String>) -> Vec<String> {
         let mut changed = Vec::new();
         for (expr, last) in &mut self.watches {
             if let Some(value) = values.get(expr) {
@@ -321,8 +310,7 @@ impl Profiler {
     /// every frame on the stack (total), plus the source line.
     pub fn charge(&mut self, file: &str, line: u32, instructions: u64) {
         self.total_instructions += instructions;
-        *self.lines.entry((file.to_string(), line)).or_insert(0) +=
-            instructions;
+        *self.lines.entry((file.to_string(), line)).or_insert(0) += instructions;
         if let Some(top) = self.stack.last().cloned() {
             if let Some(entry) = self.functions.get_mut(&top) {
                 entry.self_instructions += instructions;
@@ -356,8 +344,7 @@ impl Profiler {
     }
     /// Hottest functions by self cost (tie-break by name).
     pub fn hot_functions(&self, limit: usize) -> Vec<FunctionProfile> {
-        let mut rows: Vec<FunctionProfile> =
-            self.functions.values().cloned().collect();
+        let mut rows: Vec<FunctionProfile> = self.functions.values().cloned().collect();
         rows.sort_by(|a, b| {
             b.self_instructions
                 .cmp(&a.self_instructions)
@@ -388,15 +375,11 @@ impl Profiler {
     }
     /// Text report for CLI/agent consumption (D16).
     pub fn report(&self) -> String {
-        let mut out = format!(
-            "total instructions: {}\n",
-            self.total_instructions
-        );
+        let mut out = format!("total instructions: {}\n", self.total_instructions);
         for f in self.hot_functions(usize::MAX) {
             out.push_str(&format!(
                 "{} calls={} self={} total={} max_depth={}\n",
-                f.name, f.calls, f.self_instructions, f.total_instructions,
-                f.max_depth
+                f.name, f.calls, f.self_instructions, f.total_instructions, f.max_depth
             ));
         }
         out
@@ -405,12 +388,12 @@ impl Profiler {
     pub fn merge(&mut self, other: &Profiler) {
         self.total_instructions += other.total_instructions;
         for (name, f) in &other.functions {
-            let entry =
-                self.functions.entry(name.clone()).or_insert_with(|| {
-                    FunctionProfile {
-                        name: name.clone(),
-                        ..FunctionProfile::default()
-                    }
+            let entry = self
+                .functions
+                .entry(name.clone())
+                .or_insert_with(|| FunctionProfile {
+                    name: name.clone(),
+                    ..FunctionProfile::default()
                 });
             entry.calls += f.calls;
             entry.self_instructions += f.self_instructions;
@@ -493,18 +476,11 @@ pub fn assert_eq<T: PartialEq + std::fmt::Debug>(
     }
 }
 
-pub fn assert_approx(
-    actual: f64,
-    expected: f64,
-    eps: f64,
-    what: &str,
-) -> Result<(), String> {
+pub fn assert_approx(actual: f64, expected: f64, eps: f64, what: &str) -> Result<(), String> {
     if (actual - expected).abs() <= eps.abs() {
         Ok(())
     } else {
-        Err(format!(
-            "{what}: expected {expected} ± {eps}, got {actual}"
-        ))
+        Err(format!("{what}: expected {expected} ± {eps}, got {actual}"))
     }
 }
 
@@ -568,10 +544,7 @@ pub fn select_cases<'a>(
 /// Run cases through a closure; a panic-free model — the
 /// closure returns the outcome, the runner only aggregates
 /// in declaration order (deterministic report).
-pub fn run_cases(
-    cases: &[TestCase],
-    mut run: impl FnMut(&TestCase) -> TestOutcome,
-) -> TestReport {
+pub fn run_cases(cases: &[TestCase], mut run: impl FnMut(&TestCase) -> TestOutcome) -> TestReport {
     let mut report = TestReport::default();
     for case in cases {
         let outcome = run(case);
@@ -596,10 +569,7 @@ mod tests {
         assert!(set.hit_line(11, &always).is_empty());
         set.set_enabled(id, false);
         assert!(set.hit_line(10, &always).is_empty());
-        let cond = set.add(
-            BreakpointKind::Line(20),
-            Some("x > 3".into()),
-        );
+        let cond = set.add(BreakpointKind::Line(20), Some("x > 3".into()));
         assert!(set.hit_line(20, &|_| false).is_empty());
         assert_eq!(set.hit_line(20, &|_| true), vec![cond]);
         assert!(set.remove(id));

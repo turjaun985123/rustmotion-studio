@@ -429,8 +429,22 @@ pub struct ScriptDiagnostic {
 /// scene surface at the name level only; full compilation
 /// stays in `rm-script` (this layer never executes code, D14).
 pub const KNOWN_BUILTINS: [&str; 16] = [
-    "scene", "node", "camera", "light", "material", "animate", "keyframe", "track", "subtitle",
-    "audio", "render", "preview", "group", "character", "prop", "transition",
+    "scene",
+    "node",
+    "camera",
+    "light",
+    "material",
+    "animate",
+    "keyframe",
+    "track",
+    "subtitle",
+    "audio",
+    "render",
+    "preview",
+    "group",
+    "character",
+    "prop",
+    "transition",
 ];
 
 /// Lint an RMScript draft: unbalanced delimiters (outside
@@ -561,10 +575,7 @@ pub enum RepairDecision {
     EscalateExhausted,
 }
 
-pub fn repair_decision(
-    history: &[Vec<ScriptDiagnostic>],
-    max_attempts: usize,
-) -> RepairDecision {
+pub fn repair_decision(history: &[Vec<ScriptDiagnostic>], max_attempts: usize) -> RepairDecision {
     let Some(last) = history.last() else {
         return RepairDecision::Retry;
     };
@@ -745,7 +756,14 @@ mod tests {
 
     #[test]
     fn lint_never_panics_on_garbage() {
-        for source in ["", "\"unterminated", "((((", "))))", "\u{1f600}(", "a".repeat(500).as_str()] {
+        for source in [
+            "",
+            "\"unterminated",
+            "((((",
+            "))))",
+            "\u{1f600}(",
+            "a".repeat(500).as_str(),
+        ] {
             let _ = lint_rmscript(source);
         }
         let diags = lint_rmscript("\"unterminated");

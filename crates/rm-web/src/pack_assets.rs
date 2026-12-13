@@ -72,7 +72,11 @@ impl AssetManifest {
         self.assets.iter().map(|a| a.bytes).sum()
     }
     pub fn required_bytes(&self) -> u64 {
-        self.assets.iter().filter(|a| a.required).map(|a| a.bytes).sum()
+        self.assets
+            .iter()
+            .filter(|a| a.required)
+            .map(|a| a.bytes)
+            .sum()
     }
     /// Structural validation: duplicate/unsafe paths, bad hashes.
     pub fn validate(&self) -> Vec<String> {
@@ -148,7 +152,10 @@ pub fn stream_plan(total: u64, chunk_bytes: u64, already_have: u64) -> Vec<ByteR
     let mut start = already_have;
     while start < total {
         let end = (start + chunk - 1).min(total - 1);
-        ranges.push(ByteRange { start, end_inclusive: end });
+        ranges.push(ByteRange {
+            start,
+            end_inclusive: end,
+        });
         start = end + 1;
     }
     ranges
@@ -266,7 +273,11 @@ pub struct CacheIndex {
 
 impl CacheIndex {
     pub fn new(cap_bytes: u64, current_version: u32) -> CacheIndex {
-        CacheIndex { cap_bytes, current_version, entries: BTreeMap::new() }
+        CacheIndex {
+            cap_bytes,
+            current_version,
+            entries: BTreeMap::new(),
+        }
     }
     pub fn used_bytes(&self) -> u64 {
         self.entries.values().map(|e| e.bytes).sum()
@@ -414,9 +425,27 @@ mod tests {
         AssetManifest {
             version: 1,
             assets: vec![
-                AssetEntry { path: "tex/hero.png".into(), kind: AssetKind::Texture, bytes: 500, sha256_hex: Some("a".repeat(64)), required: false },
-                AssetEntry { path: "scene.ron".into(), kind: AssetKind::Scene, bytes: 100, sha256_hex: Some("b".repeat(64)), required: true },
-                AssetEntry { path: "cap/en.vtt".into(), kind: AssetKind::Caption, bytes: 10, sha256_hex: None, required: true },
+                AssetEntry {
+                    path: "tex/hero.png".into(),
+                    kind: AssetKind::Texture,
+                    bytes: 500,
+                    sha256_hex: Some("a".repeat(64)),
+                    required: false,
+                },
+                AssetEntry {
+                    path: "scene.ron".into(),
+                    kind: AssetKind::Scene,
+                    bytes: 100,
+                    sha256_hex: Some("b".repeat(64)),
+                    required: true,
+                },
+                AssetEntry {
+                    path: "cap/en.vtt".into(),
+                    kind: AssetKind::Caption,
+                    bytes: 10,
+                    sha256_hex: None,
+                    required: true,
+                },
             ],
         }
     }
@@ -448,7 +477,10 @@ mod tests {
     #[test]
     fn kind_from_extension() {
         assert_eq!(AssetKind::from_extension("a/b.GLb"), AssetKind::Mesh);
-        assert_eq!(AssetKind::from_extension("manifest.json"), AssetKind::Manifest);
+        assert_eq!(
+            AssetKind::from_extension("manifest.json"),
+            AssetKind::Manifest
+        );
         assert_eq!(AssetKind::from_extension("x.woff2"), AssetKind::Font);
         assert_eq!(AssetKind::from_extension("x.bin"), AssetKind::Other);
     }
@@ -457,7 +489,13 @@ mod tests {
     fn stream_plan_chunks_and_resume() {
         let plan = stream_plan(1000, 256, 0);
         assert_eq!(plan.len(), 4);
-        assert_eq!(plan[3], ByteRange { start: 768, end_inclusive: 999 });
+        assert_eq!(
+            plan[3],
+            ByteRange {
+                start: 768,
+                end_inclusive: 999
+            }
+        );
         assert_eq!(plan[0].header(), "bytes=0-255");
         assert_eq!(stream_plan(1000, 256, 1000).len(), 0);
         assert_eq!(stream_plan(1000, 256, 900)[0].start, 900);
@@ -479,7 +517,10 @@ mod tests {
         assert!(should_retry(FetchFailure::Network, 0, 3));
         assert!(!should_retry(FetchFailure::Http4xx, 0, 3));
         assert!(!should_retry(FetchFailure::Network, 2, 3));
-        assert_eq!(retry_delay_ms(1, 100, 1000, 42), retry_delay_ms(1, 100, 1000, 42));
+        assert_eq!(
+            retry_delay_ms(1, 100, 1000, 42),
+            retry_delay_ms(1, 100, 1000, 42)
+        );
         assert!(retry_delay_ms(30, 100, 1000, 1) <= 1250);
         assert_eq!(FetchFailure::HashMismatch.code(), "ASSET_HASH_MISMATCH");
     }
@@ -517,7 +558,10 @@ mod tests {
     fn storage_and_quota_choice() {
         assert_eq!(choose_storage(true, true, 5_000_000), StorageBackend::Opfs);
         assert_eq!(choose_storage(true, true, 100), StorageBackend::IndexedDb);
-        assert_eq!(choose_storage(false, false, 100), StorageBackend::MemoryOnly);
+        assert_eq!(
+            choose_storage(false, false, 100),
+            StorageBackend::MemoryOnly
+        );
         assert!(quota_admits(100, 1000, 100, 0.1));
         assert!(!quota_admits(900, 1000, 100, 0.1));
         assert!(!quota_admits(0, 0, 1, 0.0));

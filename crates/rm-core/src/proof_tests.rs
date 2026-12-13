@@ -65,7 +65,14 @@ pub fn judge_test_spec(spec: &TestSpec) -> Vec<String> {
             spec.id, spec.level
         ));
     }
-    if spec.ignored && spec.ignore_reason.as_deref().unwrap_or("").trim().is_empty() {
+    if spec.ignored
+        && spec
+            .ignore_reason
+            .as_deref()
+            .unwrap_or("")
+            .trim()
+            .is_empty()
+    {
         problems.push(format!(
             "{}: ignored without a reason is silent coverage loss",
             spec.id
@@ -79,11 +86,17 @@ pub fn judge_test_spec(spec: &TestSpec) -> Vec<String> {
 /// spec violations. Returns every problem.
 pub fn judge_workstream_tests(workstream: &str, specs: &[TestSpec]) -> Vec<String> {
     let mut problems = Vec::new();
-    let mine: Vec<&TestSpec> = specs.iter().filter(|s| s.workstream == workstream).collect();
+    let mine: Vec<&TestSpec> = specs
+        .iter()
+        .filter(|s| s.workstream == workstream)
+        .collect();
     if mine.is_empty() {
         return vec![format!("{workstream}: no tests registered")];
     }
-    if !mine.iter().any(|s| s.level == TestLevel::Unit && !s.ignored) {
+    if !mine
+        .iter()
+        .any(|s| s.level == TestLevel::Unit && !s.ignored)
+    {
         problems.push(format!("{workstream}: no runnable unit tests (D21)"));
     }
     if !mine
@@ -197,11 +210,7 @@ pub fn judge_determinism(
 /// surface (D09) is only proven when malformed inputs are
 /// refused, not merely when valid inputs pass. Judges the
 /// ratio of refusal cases in a suite.
-pub fn judge_negative_coverage(
-    label: &str,
-    accept_cases: u32,
-    refusal_cases: u32,
-) -> Vec<String> {
+pub fn judge_negative_coverage(label: &str, accept_cases: u32, refusal_cases: u32) -> Vec<String> {
     if accept_cases == 0 && refusal_cases == 0 {
         return vec![format!("{label}: no cases at all")];
     }
@@ -261,7 +270,10 @@ mod tests {
             spec("u1", TestLevel::Integration),
         ];
         let problems = judge_workstream_tests("B01", &specs);
-        assert!(problems.iter().any(|p| p.contains("duplicate")), "{problems:?}");
+        assert!(
+            problems.iter().any(|p| p.contains("duplicate")),
+            "{problems:?}"
+        );
     }
 
     #[test]
@@ -272,7 +284,10 @@ mod tests {
             failures,
             same_commit_contradictions: contradictions,
         };
-        assert_eq!(classify_flakiness(&history(3, 0, 0)), Flakiness::InsufficientData);
+        assert_eq!(
+            classify_flakiness(&history(3, 0, 0)),
+            Flakiness::InsufficientData
+        );
         assert_eq!(classify_flakiness(&history(50, 0, 0)), Flakiness::Stable);
         assert_eq!(classify_flakiness(&history(48, 2, 1)), Flakiness::Flaky);
         assert_eq!(classify_flakiness(&history(1, 49, 0)), Flakiness::Broken);
@@ -292,7 +307,10 @@ mod tests {
     fn determinism_needs_repeats_and_parallel_equality() {
         assert!(judge_determinism("pose-hash", &["abc", "abc"], Some("abc")).is_empty());
         assert_eq!(judge_determinism("pose-hash", &["abc"], None).len(), 1);
-        assert_eq!(judge_determinism("pose-hash", &["abc", "abd"], None).len(), 1);
+        assert_eq!(
+            judge_determinism("pose-hash", &["abc", "abd"], None).len(),
+            1
+        );
         assert_eq!(
             judge_determinism("frame-stats", &["abc", "abc"], Some("xyz")).len(),
             1
