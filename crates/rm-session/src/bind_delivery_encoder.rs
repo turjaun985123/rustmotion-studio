@@ -144,7 +144,7 @@ fn validate_receipt(receipt: &ChunkReceipt, chunk: &DeliveryChunk) -> Result<(),
         ));
     }
     let digest = &receipt.digest_hex;
-    if digest.is_empty() || digest.len() % 2 != 0 || !digest.chars().all(|c| c.is_ascii_hexdigit())
+    if digest.is_empty() || !digest.len().is_multiple_of(2) || !digest.chars().all(|c| c.is_ascii_hexdigit())
     {
         return Err(format!(
             "encoder receipt for chunk {} has a malformed digest",
@@ -311,7 +311,7 @@ mod tests {
     use std::cell::Cell;
     use std::rc::Rc;
 
-    fn delivery(total_frames: u64, chunk_frames: u64) -> DeliveryState {
+    fn make_delivery(total_frames: u64, chunk_frames: u64) -> DeliveryState {
         let mut chunks = Vec::new();
         let mut start = 0u64;
         let mut index = 0u32;
@@ -349,7 +349,7 @@ mod tests {
 
     #[test]
     fn executes_plan_in_order_and_flips_status_encoded() {
-        let mut delivery = delivery(300, 100);
+        let mut delivery = make_delivery(300, 100);
         let calls = Rc::new(Cell::new(0usize));
         let seen = calls.clone();
         let mut encoder = move |_: &DeliveryState, chunk: &DeliveryChunk| {
@@ -375,7 +375,7 @@ mod tests {
 
     #[test]
     fn resume_skips_verified_chunks() {
-        let mut delivery = delivery(300, 100);
+        let mut delivery = make_delivery(300, 100);
         let resume = ResumeSet::from_receipts([receipt_for(&delivery.chunks[0])]);
         let mut encoded_indexes = Vec::new();
         let mut encoder = |_: &DeliveryState, chunk: &DeliveryChunk| {
@@ -391,7 +391,7 @@ mod tests {
 
     #[test]
     fn encoder_failure_stops_and_returns_resume_receipts() {
-        let mut delivery = delivery(300, 100);
+        let mut delivery = make_delivery(300, 100);
         let mut encoder = |_: &DeliveryState, chunk: &DeliveryChunk| {
             if chunk.index == 1 {
                 Err("ffmpeg exited 1 (injected)".to_string())
@@ -430,7 +430,7 @@ mod tests {
             Ok(receipt_for(chunk))
         };
         // Gap in coverage.
-        let mut broken = delivery(300, 100);
+        let mut broken = make_delivery(300, 100);
         broken.chunks[1].start_frame = 150;
         assert!(execute_delivery(
             &mut broken,
@@ -441,7 +441,7 @@ mod tests {
         .is_err());
         assert_eq!(broken.status, "scheduled");
         // Resume receipt from a different plan shape.
-        let mut delivery = delivery(300, 100);
+        let mut delivery = make_delivery(300, 100);
         let mut stale = receipt_for(&delivery.chunks[0]);
         stale.frame_count = 50;
         let resume = ResumeSet::from_receipts([stale]);
@@ -452,7 +452,7 @@ mod tests {
 
     #[test]
     fn wrong_or_malformed_receipt_is_failure_not_success() {
-        let mut delivery = delivery(200, 100);
+        let mut delivery = make_delivery(200, 100);
         let mut encoder = |_: &DeliveryState, chunk: &DeliveryChunk| {
             let mut receipt = receipt_for(chunk);
             receipt.digest_hex = "not-hex!".to_string();
@@ -468,7 +468,7 @@ mod tests {
         assert_eq!(receipt.status, "encode_failed");
         assert!(receipt.chunks.is_empty());
 
-        let mut delivery = delivery(200, 100);
+        let mut delivery = make_delivery(200, 100);
         let mut encoder = |_: &DeliveryState, chunk: &DeliveryChunk| {
             let mut receipt = receipt_for(chunk);
             receipt.index = chunk.index + 9;

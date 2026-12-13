@@ -408,7 +408,7 @@ mod tests {
         }
     }
 
-    fn state() -> PackState {
+    fn make_state() -> PackState {
         let mut plugins = BTreeMap::new();
         plugins.insert(
             "acme.lint".to_string(),
@@ -445,7 +445,7 @@ mod tests {
 
     #[test]
     fn pending_grants_allow_nothing_until_enforced() {
-        let mut state = state();
+        let mut state = make_state();
         assert!(!security_allows(&state, "read", "projects/a/scene.ron"));
         let mut enforcer = FakeEnforcer::default();
         let report = enforce_pending(&mut state, &mut enforcer);
@@ -470,7 +470,7 @@ mod tests {
 
     #[test]
     fn failed_grant_stays_pending_and_pass_continues() {
-        let mut state = state();
+        let mut state = make_state();
         let mut enforcer = FakeEnforcer::default();
         enforcer
             .fail_subjects
@@ -490,7 +490,7 @@ mod tests {
 
     #[test]
     fn unknown_enforcement_state_and_empty_receipt_fail_closed() {
-        let mut state = state();
+        let mut state = make_state();
         state.security_grants[0].enforcement = "maybe".to_string();
         let mut enforcer = FakeEnforcer::default();
         let report = enforce_pending(&mut state, &mut enforcer);
@@ -504,7 +504,7 @@ mod tests {
             .contains(&"security:read:projects/a".to_string()));
         assert!(!security_allows(&state, "read", "projects/a/x"));
 
-        let mut state = state();
+        let mut state = make_state();
         let mut enforcer = FakeEnforcer {
             empty_receipt: true,
             ..FakeEnforcer::default()
@@ -516,7 +516,7 @@ mod tests {
 
     #[test]
     fn plugin_and_script_checks_gate_on_lifecycle_and_flag() {
-        let mut state = state();
+        let mut state = make_state();
         assert!(plugin_allows(&state, "acme.lint", "fs_read"));
         assert!(!plugin_allows(&state, "acme.lint", "network"));
         assert!(!plugin_allows(&state, "acme.bad", "network"));
