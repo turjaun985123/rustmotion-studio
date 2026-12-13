@@ -51,20 +51,35 @@ impl SessionManager {
         global: bool,
         reason: &str,
     ) -> SessionResult<Value> {
+        self.apply_wave11_batch(session_id, args, vec![edit], global, reason)
+    }
+
+    fn apply_wave11_batch(
+        &mut self,
+        session_id: &str,
+        args: &Value,
+        edits: Vec<Edit>,
+        global: bool,
+        reason: &str,
+    ) -> SessionResult<Value> {
         self.require("write")?;
         let session = self.session_mut(session_id);
         let multi = session.editor()?.project().is_multi_scene();
-        let edit = if multi && !global {
-            Edit::InScene {
-                scene: arg_u64_opt(args, "scene").unwrap_or(0) as usize,
-                edit: Box::new(edit),
-            }
+        let edits: Vec<Edit> = if multi && !global {
+            let scene = arg_u64_opt(args, "scene").unwrap_or(0) as usize;
+            edits
+                .into_iter()
+                .map(|edit| Edit::InScene {
+                    scene,
+                    edit: Box::new(edit),
+                })
+                .collect()
         } else {
-            edit
+            edits
         };
         session
             .editor_mut()?
-            .apply_batch(&[edit])
+            .apply_batch(&edits)
             .map_err(StructuredError::from)?;
         let value = self.state_json_for(session_id, false)?;
         self.emit(session_id, "state_changed", json!({"reason": reason}));
@@ -218,17 +233,29 @@ impl SessionManager {
             instance_ref = None;
         }
         validate_material(&material, &format!("object '{object_id}'")).map_err(material_error)?;
-        self.apply_wave11(
-            session_id,
-            args,
-            Edit::SetObjectMaterialFull {
-                id: object_id,
-                material,
-                material_instance: instance_ref,
-            },
-            false,
-            "material_set",
+        // Transmission/iridescence require the PBR path; enable
+        // it in the same batch instead of failing validation.
+        let resolved = resolve_material(
+            &material,
+            instance_ref.as_deref(),
+            &project.materials,
+            &project.material_instances,
+            &format!("object '{object_id}'"),
         )
+        .map_err(material_error)?;
+        let mut edits = Vec::new();
+        if (resolved.transmission > 0.0 || resolved.iridescence > 0.0) && !project.look.pbr_enabled
+        {
+            let mut look = project.look.clone();
+            look.pbr_enabled = true;
+            edits.push(Edit::SetLook { look });
+        }
+        edits.push(Edit::SetObjectMaterialFull {
+            id: object_id,
+            material,
+            material_instance: instance_ref,
+        });
+        self.apply_wave11_batch(session_id, args, edits, false, "material_set")
     }
 
     /// Replace/extend the project material library (textures,
