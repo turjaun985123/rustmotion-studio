@@ -1332,6 +1332,7 @@ fn node_kind_json(map: &BTreeMap<String, Value>, span: Span) -> ScriptResult<Jso
         "cast_shadow": opt_bool(map, "cast_shadow", true, span)?,
         "receive_shadow": opt_bool(map, "receive_shadow", true, span)?,
         "premultiplied": opt_bool(map, "premultiplied", false, span)?,
+        "emissive": opt_color(map, "emissive", [0.0, 0.0, 0.0, 1.0], span)?,
     });
     let geometry = capitalized(&opt_str(map, "geometry", "cube", span)?.to_lowercase());
     Ok(match kind.as_str() {

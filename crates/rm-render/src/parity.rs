@@ -1014,8 +1014,8 @@ pub fn fox_parity_project(asset_path: &str) -> Project {
     )
     .expect("fox project");
     project.camera = Camera {
-        position: Vec3::new(2.6, 1.6, 3.6),
-        look_at: Vec3::new(0.0, 0.7, 0.0),
+        position: Vec3::new(2.2, 1.3, 3.2),
+        look_at: Vec3::new(0.0, 0.45, 0.0),
         ..Camera::default()
     };
     project.lights.directional = Some(DirectionalLight {
@@ -1044,13 +1044,16 @@ pub fn fox_parity_project(asset_path: &str) -> Project {
     );
     ground.transform.scale = Vec3::new(14.0, 1.0, 14.0);
     project.nodes.push(ground);
-    project.nodes.push(SceneNode::new(
+    let mut fox = SceneNode::new(
         "fox",
         NodeKind::Character {
             asset: asset_path.to_string(),
             clip: Some("Survey".to_string()),
         },
-    ));
+    );
+    // Fox.glb is authored in centimeters.
+    fox.transform.scale = Vec3::new(0.01, 0.01, 0.01);
+    project.nodes.push(fox);
     project
 }
 

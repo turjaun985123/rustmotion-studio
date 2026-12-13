@@ -14,7 +14,7 @@ set_object_transform({id: "ground", position: vec3(0, -50, 0)});
 set_look({pbr: true, tone_mapping: "aces", exposure: 1.1, profile: "standard", msaa_samples: 4, shadow_cascades: 2, bloom: true, bloom_threshold: 0.85, bloom_intensity: 0.35, vignette: 0.25});
 add_node({name: "floor", kind: "mesh", geometry: "plane", position: vec3(0, -0.02, 0), scale: vec3(9, 1, 9), color: "#232833", roughness: 0.9, cast_shadow: false});
 add_node({name: "pedestal", kind: "mesh", geometry: "cube", position: vec3(0, 0.25, 0), scale: vec3(1.5, 0.5, 1.5), color: "#39415a", metallic: 0.2, roughness: 0.45});
-add_node({name: "hero", kind: "mesh", geometry: "sphere", position: vec3(0, 1.28, 0), scale: vec3(1.56, 1.56, 1.56), color: "#d9a441", metallic: 1.0, roughness: 0.28});
+add_node({name: "hero", kind: "mesh", geometry: "sphere", position: vec3(0, 1.28, 0), scale: vec3(1.56, 1.56, 1.56), color: "#d9a441", metallic: 0.8, roughness: 0.32, emissive: "#2a1a04"});
 add_node({name: "glass-shell", kind: "mesh", geometry: "sphere", position: vec3(0, 1.28, 0), scale: vec3(2.04, 2.04, 2.04), color: [0.45, 0.75, 1.0, 0.22], roughness: 0.08, alpha_mode: "blend", cast_shadow: false});
 add_node({name: "accents", kind: "instanced_mesh", geometry: "cube", color: "#ffffff", metallic: 0.6, roughness: 0.35, instances: [
   {position: vec3(-2.2, 0.35, -0.6), scale: vec3(0.28, 0.7, 0.28), color: "#e4572e"},
