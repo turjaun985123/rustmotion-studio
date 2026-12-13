@@ -516,6 +516,9 @@ pub fn builtin_doc(name: &str) -> Option<&'static str> {
         "scene_nodes" => "scene_nodes({scene, frame}) — host query: evaluated scene graph",
         "node_query" => "node_query({tag, kind, name, layer, scene}) — host query: matching nodes",
         "scene_stats" => "scene_stats({scene, frame}) — host query: scene-graph statistics",
+        "visual_validate" => "visual_validate() — host query: material/look/light validation report",
+        "material_presets" => "material_presets() — built-in material presets with definitions",
+        "kelvin_rgb" => "kelvin_rgb(k) — color temperature Kelvin to linear RGB list",
         // Scene construction (collect typed edits)
         "set_project" => "set_project({name, width, height, fps, duration_frames}) — project settings edit",
         "add_scene" => "add_scene({id, duration_frames}) — add a scene",
@@ -556,6 +559,12 @@ pub fn builtin_doc(name: &str) -> Option<&'static str> {
         "instantiate_prefab" => "instantiate_prefab({prefab, name, parent, position, overrides, scene}) — prefab instance",
         "add_scene_ref" => "add_scene_ref({name, target_scene, parent, time_offset_frames, scene}) — scene reference node",
         "add_prefab" => "add_prefab({id, nodes, dependencies}) — prefab definition",
+        "set_material_preset" => "set_material_preset({id, preset, scene}) — apply a material preset to an object",
+        "set_material_instance" => "set_material_instance({id, instance, scene}) — assign a material instance",
+        "set_material_library" => "set_material_library({textures, materials, instances}) — project material library edit",
+        "apply_lighting_preset" => "apply_lighting_preset({preset, scene}) — apply a lighting preset",
+        "set_environment" => "set_environment({preset, intensity, rotation_degrees, show_background, scene}) — IBL environment edit",
+        "set_post" => "set_post({temperature, tint, white_point, debug_view, post_stack, scene}) — post/grade edit",
         // Timeline helpers
         "at" => "at(value) — timeline placement helper (identity)",
         "over" => "over(start_frame, duration_frames) — timing record",
