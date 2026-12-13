@@ -723,8 +723,13 @@ impl SessionManager {
             let graph = parse::<rm_core::materials::MaterialGraph>(raw, "graph")?;
             let compiled = graph.compile().map_err(material_error)?;
             out["graph"] = to_json(compiled)?;
-            out["wgsl_diagnostics"] =
-                to_json(validate_wgsl(out["graph"]["wgsl"].as_str().unwrap_or("")))?;
+            // Graph WGSL is a library function: no entry point
+            // is expected.
+            let diagnostics: Vec<_> = validate_wgsl(out["graph"]["wgsl"].as_str().unwrap_or(""))
+                .into_iter()
+                .filter(|d| d.code != "shader_missing_entry_point")
+                .collect();
+            out["wgsl_diagnostics"] = to_json(diagnostics)?;
         }
         if let Some(source) = arg_str_opt(args, "wgsl") {
             out["wgsl_diagnostics"] = to_json(validate_wgsl(source))?;

@@ -350,7 +350,13 @@ pub fn cmd_material(command: MaterialCommand) -> Result<(), CliError> {
             let graph: MaterialGraph = serde_json::from_str(&text)
                 .map_err(|e| CliError::validation(format!("invalid material graph: {e}")))?;
             let compiled = graph.compile().map_err(material_error)?;
-            let diagnostics = validate_wgsl(&compiled.wgsl);
+            // Generated graph WGSL is a library function, not a
+            // shader module: the missing-entry-point diagnostic
+            // does not apply.
+            let diagnostics: Vec<_> = validate_wgsl(&compiled.wgsl)
+                .into_iter()
+                .filter(|d| d.code != "shader_missing_entry_point")
+                .collect();
             log_event(serde_json::json!({
                 "event": "material.graph_compile",
                 "file": file.display().to_string(),
