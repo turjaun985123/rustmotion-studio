@@ -2559,10 +2559,16 @@ pub fn render_advanced(
     });
     let mut used_buffers: Vec<wgpu::Buffer> = Vec::new();
     let mut post_draws = 0u32;
+    // bind_bloom/bind_dof are separate from the fixed bloom/dof
+    // views: a pass may not bind its own render target as a
+    // resource (wgpu usage conflict), so blur/copy passes pass
+    // a dummy view for the slots they do not sample.
     let encode_pass = |encoder: &mut wgpu::CommandEncoder,
                        pipeline: &wgpu::RenderPipeline,
                        target: &wgpu::TextureView,
                        source: &wgpu::TextureView,
+                       bind_bloom: &wgpu::TextureView,
+                       bind_dof: &wgpu::TextureView,
                        uniforms: Vec<u8>,
                        used: &mut Vec<wgpu::Buffer>| {
         let uniform = renderer.pooled_buffer(
@@ -2587,7 +2593,7 @@ pub fn render_advanced(
                 },
                 wgpu::BindGroupEntry {
                     binding: 3,
-                    resource: wgpu::BindingResource::TextureView(&bloom_a_view),
+                    resource: wgpu::BindingResource::TextureView(bind_bloom),
                 },
                 wgpu::BindGroupEntry {
                     binding: 4,
@@ -2603,7 +2609,7 @@ pub fn render_advanced(
                 },
                 wgpu::BindGroupEntry {
                     binding: 7,
-                    resource: wgpu::BindingResource::TextureView(&dof_view),
+                    resource: wgpu::BindingResource::TextureView(bind_dof),
                 },
                 wgpu::BindGroupEntry {
                     binding: 8,
@@ -2660,6 +2666,8 @@ pub fn render_advanced(
             &pipelines.bright_pipeline,
             &bloom_a_view,
             &hdr_view,
+            &velocity_view,
+            &velocity_view,
             post_uniforms([1.0 / bloom_w as f32, 0.0]),
             &mut used_buffers,
         );
@@ -2670,6 +2678,8 @@ pub fn render_advanced(
                 &pipelines.blur_pipeline,
                 &bloom_b_view,
                 &bloom_a_view,
+                &velocity_view,
+                &velocity_view,
                 post_uniforms([look.bloom.radius / bloom_w as f32, 0.0]),
                 &mut used_buffers,
             );
@@ -2678,6 +2688,8 @@ pub fn render_advanced(
                 &pipelines.blur_pipeline,
                 &bloom_a_view,
                 &bloom_b_view,
+                &velocity_view,
+                &velocity_view,
                 post_uniforms([0.0, look.bloom.radius / bloom_h as f32]),
                 &mut used_buffers,
             );
@@ -2690,6 +2702,8 @@ pub fn render_advanced(
             &pipelines.copy_pipeline,
             &dof_view,
             &hdr_view,
+            &velocity_view,
+            &velocity_view,
             post_uniforms([1.0 / inner_w as f32, 0.0]),
             &mut used_buffers,
         );
@@ -2700,6 +2714,8 @@ pub fn render_advanced(
                 &pipelines.blur_pipeline,
                 &dof_b_view,
                 &dof_view,
+                &velocity_view,
+                &velocity_view,
                 post_uniforms([look.dof.max_blur / inner_w as f32, 0.0]),
                 &mut used_buffers,
             );
@@ -2708,6 +2724,8 @@ pub fn render_advanced(
                 &pipelines.blur_pipeline,
                 &dof_view,
                 &dof_b_view,
+                &velocity_view,
+                &velocity_view,
                 post_uniforms([0.0, look.dof.max_blur / inner_h as f32]),
                 &mut used_buffers,
             );
@@ -2719,6 +2737,8 @@ pub fn render_advanced(
         &pipelines.post_pipeline,
         &output_view,
         &hdr_view,
+        &bloom_a_view,
+        &dof_view,
         post_uniforms([0.0, 0.0]),
         &mut used_buffers,
     );
