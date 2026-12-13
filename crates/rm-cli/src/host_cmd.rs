@@ -424,7 +424,7 @@ fn bindings_check_inner(
     }
 
     state.security_grants.push(SecurityGrantState {
-        capability: "read.project".to_string(),
+        capability: "read".to_string(),
         path_prefix: "projects".to_string(),
         enforcement: ENFORCEMENT_PENDING.to_string(),
     });
@@ -459,7 +459,7 @@ fn bindings_check_inner(
         }
     }
     let report = enforce_pending(&mut state, &mut RecordingEnforcer);
-    if !report.fully_enforced || !security_allows(&state, "read.project", "projects/demo") {
+    if !report.fully_enforced || !security_allows(&state, "read", "projects/demo") {
         return Err(CliError::verify("grant enforcement did not enforce"));
     }
 
