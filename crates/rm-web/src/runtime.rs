@@ -237,18 +237,18 @@ fn view_matrix(position: Vec3, look_at: Vec3) -> [f32; 16] {
     let forward = normalize(sub(look_at, position));
     let right = normalize(cross(forward, Vec3::new(0.0, 1.0, 0.0)));
     let up = cross(right, forward);
-    // Column-major: columns are right, up, -forward, translation.
+    // Column-major storage of rows right / up / -forward.
     [
         right.x,
-        right.y,
-        right.z,
-        0.0,
         up.x,
-        up.y,
-        up.z,
-        0.0,
         -forward.x,
+        0.0,
+        right.y,
+        up.y,
         -forward.y,
+        0.0,
+        right.z,
+        up.z,
         -forward.z,
         0.0,
         -dot(right, position),

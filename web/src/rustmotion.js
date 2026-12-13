@@ -570,7 +570,13 @@ class WebGl2Renderer {
   }
 
   init() {
-    const gl = this.canvas.getContext("webgl2", { antialias: true, alpha: false });
+    const gl = this.canvas.getContext("webgl2", {
+      antialias: true,
+      alpha: false,
+      // Snapshot/screenshot correctness: without this the
+      // drawing buffer may composite as black between frames.
+      preserveDrawingBuffer: true,
+    });
     if (!gl) throw new RustMotionError("WEBGL2_NO_CONTEXT", "canvas has no webgl2 context");
     this.gl = gl;
     const compile = (type, source) => {

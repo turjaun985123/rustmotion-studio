@@ -103,7 +103,13 @@ async function main() {
   console.log(selftest);
   writeFileSync(selftestPath, selftest + "\n");
 
-  // Let the compositor present the restored frame.
+  // Redraw the restored frame, then let the compositor present it.
+  await call("Runtime.evaluate", {
+    expression:
+      "document.fonts.ready.then(() => { window.__player && window.__player.seek(30); })",
+    awaitPromise: true,
+    returnByValue: true,
+  });
   await sleep(1000);
   const shot = await call("Page.captureScreenshot", { format: "png" });
   writeFileSync(screenshotPath, Buffer.from(shot.data, "base64"));
