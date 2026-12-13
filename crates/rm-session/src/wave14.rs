@@ -159,7 +159,9 @@ impl SessionManager {
         self.apply_acting_edit(
             session_id,
             args,
-            Edit::SetActing { acting: system },
+            Edit::SetActing {
+                acting: Box::new(system),
+            },
             "character_set",
         )
     }
@@ -192,7 +194,9 @@ impl SessionManager {
         self.apply_acting_edit(
             session_id,
             args,
-            Edit::UpsertCharacterProfile { profile },
+            Edit::UpsertCharacterProfile {
+                profile: Box::new(profile),
+            },
             "character_profile_set",
         )
     }
@@ -242,7 +246,9 @@ impl SessionManager {
         self.apply_acting_edit(
             session_id,
             args,
-            Edit::UpsertCharacterProfile { profile },
+            Edit::UpsertCharacterProfile {
+                profile: Box::new(profile),
+            },
             "character_gesture_set",
         )
     }
@@ -295,7 +301,9 @@ impl SessionManager {
         self.apply_acting_edit(
             session_id,
             args,
-            Edit::SetActing { acting: system },
+            Edit::SetActing {
+                acting: Box::new(system),
+            },
             "character_dialogue_block",
         )
     }
@@ -437,7 +445,9 @@ impl SessionManager {
         self.apply_acting_edit(
             session_id,
             args,
-            Edit::SetActing { acting: system },
+            Edit::SetActing {
+                acting: Box::new(system),
+            },
             "character_import",
         )
     }
@@ -463,7 +473,9 @@ impl SessionManager {
         self.apply_acting_edit(
             session_id,
             args,
-            Edit::SetActing { acting: system },
+            Edit::SetActing {
+                acting: Box::new(system),
+            },
             "character_template",
         )
     }

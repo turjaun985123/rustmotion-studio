@@ -670,11 +670,11 @@ pub enum Edit {
     },
     /// Wave 14: replace the character acting system.
     SetActing {
-        acting: rm_core::acting::CharacterActingSystem,
+        acting: Box<rm_core::acting::CharacterActingSystem>,
     },
     /// Wave 14: upsert one character profile by id.
     UpsertCharacterProfile {
-        profile: rm_core::acting::CharacterProfile,
+        profile: Box<rm_core::acting::CharacterProfile>,
     },
     /// Wave 14: delete a character profile by id.
     DeleteCharacterProfile {
@@ -3022,7 +3022,7 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
             }
         }
         Edit::SetActing { acting } => {
-            project.acting = acting.clone();
+            project.acting = (**acting).clone();
         }
         Edit::UpsertCharacterProfile { profile } => {
             match project
@@ -3031,8 +3031,8 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
                 .iter_mut()
                 .find(|p| p.id == profile.id)
             {
-                Some(existing) => *existing = profile.clone(),
-                None => project.acting.profiles.push(profile.clone()),
+                Some(existing) => *existing = (**profile).clone(),
+                None => project.acting.profiles.push((**profile).clone()),
             }
         }
         Edit::DeleteCharacterProfile { id } => {
