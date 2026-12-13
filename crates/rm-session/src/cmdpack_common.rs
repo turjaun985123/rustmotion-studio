@@ -506,11 +506,9 @@ mod tests {
         assert!(DEMO.check_args(&json!({"count": 1, "bogus": 1})).is_err());
         // Confirm gate: absent/false refuse, true + dry_run pass.
         assert!(DEMO.check_apply(&json!({"count": 1})).is_err());
-        assert_eq!(
-            DEMO.check_apply(&json!({"count": 1, "confirm_demo": true, "dry_run": true}))
-                .unwrap(),
-            true
-        );
+        assert!(DEMO
+            .check_apply(&json!({"count": 1, "confirm_demo": true, "dry_run": true}))
+            .unwrap());
     }
 
     #[test]
