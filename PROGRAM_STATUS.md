@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 312 / 10,000 items closed.**
+**Total: 352 / 10,000 items closed.**
 
 ## Wave log
 
@@ -26,6 +26,7 @@ tested in CI — this ledger never inflates.
 | 11 | Plan 2 materials, lighting & post: material schema v2 + instances/presets, texture slots/sampler/UV validation, clearcoat/sheen/transmission/subsurface/iridescence, graph IR, physical units/Kelvin/area lights/mixer, IBL/SH/probes, shadow quality, auto-exposure/grading/LUT, bloom tiers/DOF/velocity motion blur/SSAO/SSR/lens, compositor stack, debug views/pass outputs/A-B/thumbnails/metrics, session/MCP/RMScript/CLI/editor surfaces, material-studio showcase | CI green all three jobs + showcase stills/MP4/pass outputs/thumbnails inspected + golden unchanged | **GREEN** — CI run 49059052891 on `f472fcd`, all three jobs; 316 Rust tests passed across workspace suites + 121 vitest; material-studio MP4 3.00s 960x540 h264 (ffprobe), metrics variants=18 overdraw=0.012 shadow_draws=20 triangles=6182 (llvmpipe software rendering), bench medium-100-advanced 50.48ms, instanced-2000 48.35ms/12 draws; stills/thumbnails/normals pass/editor screenshot inspected (gold metallic no longer pale; glass reads transparent; Bangla conjuncts correct; flaws: dotted artifact on gold sphere, emissive cube near-black, ceramic occluded, glass thumbnail pale). Seventeen fix rounds preceded it |
 | 12 | Plan 2 animation, curves, timeline & state machines: unified typed tracks/tangents/infinity, layers/clips/NLA strips, blend trees, state machines, constraints/drivers/procedural, shots, session/MCP/RMScript/CLI/editor surfaces, animation-showcase | CI green all three jobs + showcase stills/MP4 inspected + pose-hash determinism + golden unchanged | **GREEN** — CI run 49063880431 on `15fbc81`, all three jobs; 305 Rust tests in core unit-test step (28 bridge incl. ignored in editor job) + 154 vitest; animation-showcase MP4 12.00s 960x540 h264 (ffprobe, 4 streams), states Survey/Walk/Run/Walk/Survey verified at frames 30/75/120/165/210/255/330, state-change events exact, pose-hash byte-identical across repeated runs; stills + editor screenshot inspected (Survey standing, Run gallop, transition poses continuous no pops, Bangla conjuncts correct, Animation tab default with layers/curves). Six fix rounds preceded it |
 | 13 | Plan 2 rigging engine & skinning: versioned rig model, roles/profiles, LBS+DQ skinning, weights, limits, constraints, IK (two-bone/FABRIK/CCD/foot-plant/hand), retargeting, builder/auto-rig, health, pose library, sockets, facial/correctives, spring bones, LODs, session/MCP/RMScript/CLI/editor surfaces, rig-showcase | CI green all three jobs + showcase stills/MP4 inspected + golden unchanged | **GREEN** — CI run 49075815305 on `48aa085`, all three jobs; 332 Rust tests in core unit-test step (was 305) + 159 vitest (was 154); rig-showcase MP4 10.00s 960x540 h264+aac+mov_text (ffprobe, 4 streams), foot-plant errors 1.22/~0 model units, paw-reach error ~0, DQ vs LBS max delta 0.091 mean 0.011 (llvmpipe software rendering), retarget Walk 30 frames mapped >=14 roles height_ratio 0.008 (template metres vs fox model units); stills + editor screenshot inspected (hind feet on uneven rocks, Bangla conjuncts correct, Rig tab default with bone tree; flaws: reaching paw/lantern visually merge at chest, orb sits at ear height not paw, body slope from Survey+plants, weight view mostly blue). Fourteen fix rounds + one visual fix round preceded it |
+| 14 | Plan 2 character animation & facial: acting layer (locomotion/blend spaces/root motion, character state, gestures, anchors, prop attachment, facial/viseme lip-sync Bangla+English, eye/head tracking, emotion/dialogue blocking, crowd variation, LODs, compression, clip library, retarget profiles, beats/notes, variants/localization), renderer integration, session/MCP/RMScript/CLI/editor surfaces, character-showcase | CI green all three jobs + showcase stills/MP4 inspected + golden unchanged | **GREEN** — CI run 49085209314 on `6510b74`, all three jobs (first green 49083989876 on `221633e`, then one visual fix round); 339 Rust tests in core job (was 332) + 184 vitest (was 159); character-showcase MP4 12.00s 960x540 h264 (ffprobe, 4 streams), root offset walk-in 1.51 -> walk-out 3.10, speaking 126 frames, visemes aa/mbp/s/l/ee/ch/kg/r/td seen, eye-contact 126/126, jaw max 0.85, compression 180->55 keys max error 0.0196, evaluate determinism cmp-verified; stills + editor screenshot inspected (walk-in, speaking explain gesture with mouth/eye overlay, lantern held at paw walking out, crowd background, Bangla conjuncts + karaoke correct, Character tab default populated; flaws: scarf reads as teal tag on flank, crowd row merges behind hero, face overlay follows root not head bob). Ten fix rounds preceded it |
 | 2 | Phase 2 project format v4 + multi-scene: scene/sequence container, stable UIDs, groups, hashed assets, migration, cross-scene transitions, editor scene UI | CI green both jobs + 3-scene MP4 + migration golden proof + MCP conformance | **GREEN** — CI run 49007101654 on `88116d3`, both jobs; 107 Rust tests + 38 vitest; three-scene-story MP4 11.00s h264+aac+mov_text, distributed multi-scene MP4 11.00s, fox-dialogue v3→v4 migration frame hamming 0 vs golden. Five fix rounds preceded it (Copy/uid, sha2 hex, slide slice, clippy, conformance discard) |
 
 ## Wave 1 — items closed (41)
@@ -984,38 +985,177 @@ orb sits at ear height rather than at the paw, main fox body
 slopes from Survey pose plus planted hind feet, rocks read
 pale under orb light. Golden statistics unchanged.
 
+## Wave 14 — items closed (40)
+
+Workstream 09 (character animation, IK, retargeting &
+facial, RM-1401..1450), evidence:
+`crates/rm-core/src/acting.rs` (model, evaluation, visemes,
+crowd, compression, health/export + unit tests), renderer
+acting integration in `crates/rm-render/src/lib.rs`
+(transform, facial injection, prop grip blend, face objects,
+crowd instances, contact shadow), bridge typed edits,
+session/MCP/RMScript/CLI/editor surfaces, CI Wave 14
+character showcase proof step +
+`wave14-character-showcase-proof` artifact (stills, MP4 +
+ffprobe, inspect/health/lipsync/evaluate/compress/export
+JSON), showcase `projects/examples/character-showcase`,
+`docs/CHARACTER.md`, `examples/scripts/character-fox.rms`.
+Cumulative 352 / 10,000.
+
+- RM-1401 locomotion clip set (idle/walk/run/turn/stop,
+  state from speed + turn rate)
+- RM-1402 character state machine (movement/gesture/
+  dialogue/interaction dimensions, live state reported)
+- RM-1403 blend spaces by speed/direction/emotion/intensity
+  (1D/2D inverse-distance, weights sum to 1)
+- RM-1404 root motion in-place/world/extracted modes
+  (integrated root offset, CI 1.51 -> 3.10)
+- RM-1406 arm/hand IK gesture targets (rig hand chains +
+  additive gesture bones, paw-reach in showcase)
+- RM-1407 reusable gesture clips (point/explain/wave/think/
+  pickup, clip or procedural, envelopes)
+- RM-1409 prop attachment (socket, grip pose, attach/detach
+  events, parent-switch blend, grip offset/rotation)
+- RM-1410 facial blend-shape channels (validated ranges,
+  defaults, morph + bone fallback, expression presets)
+- RM-1411 viseme mapping from phonemes/subtitle timing
+  (Bangla conjunct-aware + English, word timings)
+- RM-1412 lip-sync from explicit timing (viseme keys) and
+  text; audio-energy keys as authored fallback
+- RM-1413 eye tracking + look-at coordination (target or
+  camera, head/eye weights, gaze reported)
+- RM-1414 blink + saccade procedural layers (seeded,
+  deterministic, unit-tested)
+- RM-1415 micro-expression/emotion layers (timed blends,
+  seeded micro intensity, dialogue emotion presets)
+- RM-1416 dialogue timing tracks (cue -> viseme/expression/
+  gesture automatically, editable, dialogue_block command)
+- RM-1417 crowd animation (per-instance phase/speed/color/
+  heading/LOD variation, phase-shifted pose rendering)
+- RM-1420 retarget profiles (locomotion/upper-body/gesture/
+  facial categories, role weights; transfer is Wave 13)
+- RM-1423 pose libraries + acting beats (Wave 13 pose
+  library consumed; beats authored/reported)
+- RM-1424 story-beat markers (entrance/exit/turn/emphasis/
+  pickup/look, events at exact frames)
+- RM-1425 camera-aware acting targets (look-at-camera,
+  camera-mark anchor, eye-contact diagnostics)
+- RM-1428 subtitle-driven gesture/viseme timing hooks
+- RM-1429 agent inspection (state/pose/clips/visemes/IK/
+  props/crowd: session/MCP/CLI/RMScript/editor)
+- RM-1430 agent commands (profile/gesture/dialogue blocking
+  via typed journaled edits)
+- RM-1431 validation (missing bones/objects/sockets/grips,
+  facial ranges, blend/locomotion ranges, stable codes)
+- RM-1432 tests (locomotion, blend, Bangla/English visemes,
+  blink/saccade determinism, gestures, props, crowd,
+  compression bound, validation, export round-trip)
+- RM-1433 golden character scene (character-showcase:
+  dialogue + locomotion + prop interaction, CI stills)
+- RM-1435 `docs/CHARACTER.md` (model, evaluation order,
+  lip-sync, crowd, compression, surfaces, limits)
+- RM-1436 speaking-explainer tutorial (docs + social preset
+  + script example, CI-run)
+- RM-1437 acceptance scene (walks in, speaks Bangla with
+  lip-sync + gesture + eye look-at-camera, picks up lantern,
+  walks out; crowd background; MP4 + stills inspected)
+- RM-1438 facial/viseme health checks in preflight
+  (`character health`: coverage, jaw max, eye-contact ratio)
+- RM-1439 jaw/mouth sync diagnostics (`character lipsync`
+  sequence + per-frame jaw/blink/eye-contact)
+- RM-1440 eye-contact/head-aim validation (126/126 speaking
+  frames in showcase health)
+- RM-1441 social-media character preset (eye-to-lens,
+  auto gesture/viseme, contact shadow)
+- RM-1442 character variants (shared rig/clips, tint +
+  proportion + accessories)
+- RM-1443 accessory/hair secondary-motion hooks (object
+  sway + spring bones)
+- RM-1444 contact-shadow/ground-contact controls (radius/
+  opacity/height, rendered disc following root)
+- RM-1446 localized dialogue/gesture variants (per-language
+  emotion/gesture/subtitle style, one rig)
+- RM-1447 character regression fixtures (CI showcase proof
+  step + artifact in the release gate)
+- RM-1448 two-character dialogue template (mutual look-at,
+  alternating beats, auto viseme/gesture)
+- RM-1449 agent-readable acting notes/scene intent metadata
+- RM-1450 `ACTING_INVARIANTS` documented + validation-tested
+
+Partially advanced, **not** counted: RM-1405 (foot-plant
+chains + slope ground keys proven at stop; retargeted-motion
+foot correction not proven), RM-1408 (anchors authored +
+interaction state; no anchor solver/nearest reporting),
+RM-1418 (LOD levels/distances + crowd low scale/no-rig +
+facial toggle; no mesh LOD), RM-1419 (scalar-track key
+reduction + quantization with measured error 0.0196; not
+clip-level compression), RM-1421/RM-1422 (acting import/
+export + clip-library metadata; compatibility/sampling
+reports are health/validate, not pack reports), RM-1426
+(performance-capture cleanup data path; no mocap hardware),
+RM-1427 (audio-energy authored keys + confidence; no audio
+analysis), RM-1434 (crowd 2000-instance smoke; no
+bones/morphs/facial perf suite), RM-1445 (acting export
+validation; skinning/morph pack validation is Wave 13
+weights, not a pack gate).
+
+Limits: the fox asset has no morph targets — showcase mouth/
+eye motion is bone jaw/head + procedural face-overlay
+objects; morph driving is unit-tested, not showcase-proven.
+Face overlays follow root offset, not head bob. Gestures are
+procedural approximations. Crowd shares hero asset/materials
+(tint/scale/phase/LOD variation only). Root-offset
+integration and health scans are O(frame). Editor facial
+sliders are local preview, not saved edits. CI rendering is
+llvmpipe software Vulkan; real-GPU Vega 7 and real-display
+verdicts remain the user's.
+Visual inspection: walk-in gait on path, speaking frame with
+raised explain paw + red mouth overlay + eye dot + head
+turned to camera, lantern held at paw walking out, crowd
+foxes smaller behind, contact shadow under hero, Bangla
+conjuncts (স্কুলে/বিশ্বাস/লণ্ঠনটা) correct with karaoke
+highlight, editor Character tab default with profile/
+locomotion/blend-space populated, no overflow. Flaws: scarf
+reads as a teal tag on the flank, crowd row merges behind
+the hero, sign board occludes mid-frame, face overlay is
+small at this camera distance. Golden statistics unchanged.
+
 ## Next wave
 
-**Wave 14 — Character Animation, IK, Retargeting & Facial**
-(Plan 2 workstream 09, RM-1401..1450): locomotion clip set
-and character state machine, blend spaces, root motion,
-foot-planting correction, arm/hand IK gestures, gesture clips,
-interaction anchors, prop attachment, facial blend-shape
-channels, viseme/lip-sync workflows, eye tracking, blink/
-saccade, emotion layers, dialogue timing, crowd variation,
-character LODs, animation compression, retarget profiles,
-import/export with compatibility reports, acting beats,
-camera-aware targets, performance-capture import, audio/
-subtitle-driven layers, agent tools/commands, validation,
-tests, golden scenes, performance, docs, tutorial, acceptance
-scene (walk + speak + gesture + look at camera), preflight
-health checks, sync/eye-contact diagnostics, presets/variants,
-secondary motion, contact shadows, export validation,
-localized variants, regression fixtures, dialogue template,
-acting notes, invariants. Exact scope is the 50 items
-RM-1401..1450 in
-`analysis/plan-2/roadmap/09-character-animation-facial.md`
-(read it first; close only fully implemented + CI-tested
-items, approximations partial). Justification: Wave 12 gave
-deterministic timeline/state machines and Wave 13 gave the
-inspectable rig (IK, retargeting, facial channels, pose
-library) those clips deform; workstream 09 is the acting
-layer that consumes both — locomotion, gestures, lip-sync and
-eye contact cannot be authored credibly until rigs, IK
-targets and facial channels exist as data. Physics
-(workstream 10) then simulates bodies the character layer
-already knows how to pose and recover.
+**Wave 15 — Physics, Cloth, Hair, Particles & Simulation**
+(Plan 2 workstream 10, RM-1451..1500): simulation model
+(bodies/colliders/joints/forces/cache ownership), rigid
+bodies (dynamic/kinematic/static), colliders
+(sphere/box/capsule/convex/mesh + approximation reports),
+broadphase/narrowphase + iterative solver budgets,
+fixed-timestep deterministic simulation + interpolation,
+gravity/damping/friction/restitution/sleeping, CCD, joints
+(fixed/hinged/ball/breakable) + constraints, ragdoll +
+blend-to-animation recovery, cloth (pinned/collision/cache),
+hair strands, soft-body approximations, particles
+(emitters/lifetime/forces/curves/collision, seeded order),
+destruction hooks, wind/turbulence/force fields, terrain
+queries, trigger volumes + RMScript events, collision
+layers/masks, islands/sleeping, deterministic multithreading,
+simulation caching + bake/replay, debug overlays, metrics,
+tests/fixtures/stress, agent tools/commands, timeline +
+manifest integration, export/bake metadata, docs, quality +
+low-resource presets, hard limits, validation, native/web
+compatibility report, acceptance scenes (falling prop,
+cloth-and-character, particle title), editor/session
+debugging, preflight budgets, migration, invariants. Exact
+scope is the 50 items RM-1451..1500 in
+`analysis/plan-2/roadmap/10-physics-simulation.md` (read it
+first; close only fully implemented + CI-tested items,
+approximations partial). Justification: Wave 14 gave
+characters acting intent (locomotion, gestures, props,
+crowd); workstream 10 is the physical layer those bodies
+now need — ragdoll recovery, cloth/hair secondary motion
+beyond spring bones, prop dynamics and particles — and it
+must land before editor viewport/workflow waves (11/12)
+build interaction on top of simulated state.
 Gate: CI green all three jobs (core + editor + wasm) +
-showcase stills/MP4 inspected + existing golden statistics
+showcase stills/MP4 inspected + determinism fixtures
+(byte-identical replay) + existing golden statistics
 unchanged (golden changes only after visual inspection, with
 reason recorded here).
