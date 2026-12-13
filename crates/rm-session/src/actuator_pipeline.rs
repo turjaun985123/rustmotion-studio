@@ -169,8 +169,8 @@ pub fn cancel_job(effect: &Value, state: &mut PackState) -> SessionResult<Effect
             "preserve_verified_artifacts": preserve,
         }),
         Inverse::RestoreJob {
-                        job: Box::new(prior),
-                    },
+            job: Box::new(prior),
+        },
     ))
 }
 
