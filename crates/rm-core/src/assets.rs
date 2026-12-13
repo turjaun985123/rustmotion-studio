@@ -1621,32 +1621,71 @@ pub fn write_obj(scene: &InterchangeScene) -> (String, String) {
             mtl.push_str(&format!("map_Kd {tex}\n"));
         }
     }
-    let mut offset = 1usize;
+    // Separate v/vt/vn offsets: meshes may lack UVs or
+    // normals, so the three index spaces advance independently.
+    // Node local TRS is baked into positions (OBJ has no
+    // hierarchy); parent transforms are not composed.
+    let (mut v_offset, mut vt_offset, mut vn_offset) = (1usize, 1usize, 1usize);
+    let rotate = |q: [f32; 4], p: [f32; 3]| -> [f32; 3] {
+        let [x, y, z, w] = q;
+        let uv = [
+            y * p[2] - z * p[1],
+            z * p[0] - x * p[2],
+            x * p[1] - y * p[0],
+        ];
+        let uuv = [
+            y * uv[2] - z * uv[1],
+            z * uv[0] - x * uv[2],
+            x * uv[1] - y * uv[0],
+        ];
+        [
+            p[0] + 2.0 * (w * uv[0] + uuv[0]),
+            p[1] + 2.0 * (w * uv[1] + uuv[1]),
+            p[2] + 2.0 * (w * uv[2] + uuv[2]),
+        ]
+    };
     for node in &scene.nodes {
         let Some(mesh_idx) = node.mesh else { continue };
         let mesh = &scene.meshes[mesh_idx];
         obj.push_str(&format!("o {}\n", node.name.replace(' ', "_")));
         for p in &mesh.positions {
-            obj.push_str(&format!("v {:.6} {:.6} {:.6}\n", p[0], p[1], p[2]));
+            let scaled = [
+                p[0] * node.scale[0],
+                p[1] * node.scale[1],
+                p[2] * node.scale[2],
+            ];
+            let rotated = rotate(node.rotation, scaled);
+            obj.push_str(&format!(
+                "v {:.6} {:.6} {:.6}\n",
+                rotated[0] + node.translation[0],
+                rotated[1] + node.translation[1],
+                rotated[2] + node.translation[2]
+            ));
         }
         for uv in &mesh.uvs {
             obj.push_str(&format!("vt {:.6} {:.6}\n", uv[0], uv[1]));
         }
         for n in &mesh.normals {
-            obj.push_str(&format!("vn {:.6} {:.6} {:.6}\n", n[0], n[1], n[2]));
+            let rotated = rotate(node.rotation, *n);
+            obj.push_str(&format!(
+                "vn {:.6} {:.6} {:.6}\n",
+                rotated[0], rotated[1], rotated[2]
+            ));
         }
         if let Some(mat) = mesh.material.and_then(|i| scene.materials.get(i)) {
             obj.push_str(&format!("usemtl {}\n", mat.name));
         }
-        let has_uv = mesh.uvs.len() == mesh.positions.len();
-        let has_n = mesh.normals.len() == mesh.positions.len();
+        let has_uv = mesh.uvs.len() == mesh.positions.len() && !mesh.uvs.is_empty();
+        let has_n = mesh.normals.len() == mesh.positions.len() && !mesh.normals.is_empty();
         for tri in mesh.indices.chunks_exact(3) {
             let corner = |i: u32| -> String {
-                let v = offset + i as usize;
+                let v = v_offset + i as usize;
+                let vt = vt_offset + i as usize;
+                let vn = vn_offset + i as usize;
                 match (has_uv, has_n) {
-                    (true, true) => format!("{v}/{v}/{v}"),
-                    (true, false) => format!("{v}/{v}"),
-                    (false, true) => format!("{v}//{v}"),
+                    (true, true) => format!("{v}/{vt}/{vn}"),
+                    (true, false) => format!("{v}/{vt}"),
+                    (false, true) => format!("{v}//{vn}"),
                     (false, false) => format!("{v}"),
                 }
             };
@@ -1657,7 +1696,9 @@ pub fn write_obj(scene: &InterchangeScene) -> (String, String) {
                 corner(tri[2])
             ));
         }
-        offset += mesh.positions.len();
+        v_offset += mesh.positions.len();
+        vt_offset += mesh.uvs.len();
+        vn_offset += mesh.normals.len();
     }
     (obj, mtl)
 }
