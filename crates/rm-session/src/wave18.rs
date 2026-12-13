@@ -253,7 +253,7 @@ impl SessionManager {
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_default();
         let verification = match parse_scene_bytes(&name, &bytes) {
-            Ok(back) => verify_round_trip_format(&scene, &back, &format),
+            Ok(back) => verify_round_trip_format(&scene, &back, format),
             Err(e) => json!({ "verified": false, "error": e.to_string() }),
         };
         Ok(json!({
