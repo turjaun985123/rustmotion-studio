@@ -448,10 +448,10 @@ mod tests {
             .unwrap()
             .push("missing-node".into());
         assert!(!check_identity(ws, &graph).ok);
-        // Cycle: child -> root.
+        // Cycle: child -> root (BTreeMap order is child, root).
         let mut graph = canonical_graph(ws);
         let keys: Vec<String> = graph.edges.keys().cloned().collect();
-        graph.edges.get_mut(&keys[1]).unwrap().push(keys[0].clone());
+        graph.edges.get_mut(&keys[0]).unwrap().push(keys[1].clone());
         assert!(check_identity(ws, &graph)
             .issues
             .iter()
