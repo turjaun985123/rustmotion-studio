@@ -707,7 +707,7 @@ impl AdvancedPipelines {
                                 vertex: wgpu::VertexState {
                                     module: &scene_shader,
                                     entry_point: Some("vs_main"),
-                                    buffers: &[Some(vertex_layout())],
+                                    buffers: &[Some(vertex_layout()), Some(instance_layout())],
                                     compilation_options: Default::default(),
                                 },
                                 fragment: Some(wgpu::FragmentState {
