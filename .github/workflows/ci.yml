@@ -2573,7 +2573,7 @@ jobs:
       - name: Build rm-web + rm-core for wasm32
         run: |
           set -euo pipefail
-          cargo build --locked -p rm-web --target wasm32-unknown-unknown --release
+          RUSTFLAGS="-C strip=symbols" cargo build --locked -p rm-web --target wasm32-unknown-unknown --release
           cargo check --locked -p rm-core --target wasm32-unknown-unknown
           ls -la target/wasm32-unknown-unknown/release/*.wasm
           SIZE=$(stat -c%s target/wasm32-unknown-unknown/release/rm_web.wasm)

@@ -688,7 +688,8 @@ impl WebRuntime {
                 } => overlays.push(json!({
                     "kind": "text", "text": text,
                     "x": layer.position.x, "y": layer.position.y,
-                    "size": font_size_px,
+                    // Fraction of canvas height for the JS host.
+                    "size": font_size_px / scene.height.max(1) as f32,
                     "color": [color.r as f32 / 255.0, color.g as f32 / 255.0,
                               color.b as f32 / 255.0,
                               color.a as f32 / 255.0 * layer.opacity],
@@ -699,7 +700,8 @@ impl WebRuntime {
                     overlays.push(json!({
                         "kind": "rect",
                         "x": layer.position.x, "y": layer.position.y,
-                        "w": size.x, "h": size.y,
+                        "w": size.x / scene.width.max(1) as f32,
+                        "h": size.y / scene.height.max(1) as f32,
                         "color": [color.r as f32 / 255.0, color.g as f32 / 255.0,
                                   color.b as f32 / 255.0,
                                   color.a as f32 / 255.0 * layer.opacity]
@@ -710,9 +712,13 @@ impl WebRuntime {
         }
 
         let vertex_count = draw.vertices.len() / 7;
-        // Deterministic draw-list hash over quantized vertices.
-        let mut hash_input = String::with_capacity(draw.vertices.len() * 6);
-        for value in &draw.vertices {
+        let view = view_matrix(camera.position, camera.look_at);
+        let proj = proj_matrix(camera.fov_degrees, aspect, camera.near, camera.far);
+        // Deterministic frame hash over quantized vertices plus
+        // camera matrices, so parameter changes (fov, orbit
+        // targets) change the hash even when geometry does not.
+        let mut hash_input = String::with_capacity(draw.vertices.len() * 6 + 256);
+        for value in draw.vertices.iter().chain(view.iter()).chain(proj.iter()) {
             hash_input.push_str(&format!("{:.4},", value));
         }
         let hash = rm_core::sha256_hex(hash_input.as_bytes());
@@ -723,8 +729,8 @@ impl WebRuntime {
             "scene_index": location.scene_index,
             "local_frame": local,
             "background": present_color(scene.background, 1.0),
-            "view": view_matrix(camera.position, camera.look_at),
-            "proj": proj_matrix(camera.fov_degrees, aspect, camera.near, camera.far),
+            "view": view,
+            "proj": proj,
             "vertices": draw.vertices,
             "vertex_count": vertex_count,
             "triangle_count": vertex_count / 3,
