@@ -462,7 +462,7 @@ mod tests {
         let order: Vec<&str> = m.load_order().iter().map(|a| a.path.as_str()).collect();
         assert_eq!(order, vec!["scene.ron", "cap/en.vtt", "tex/hero.png"]);
         let mut bad = manifest();
-        bad.assets.push(bad.assets[0].clone());
+        bad.assets.push(bad.assets[1].clone());
         bad.assets[0].path = "../evil.png".into();
         assert_eq!(bad.validate().len(), 2);
     }
