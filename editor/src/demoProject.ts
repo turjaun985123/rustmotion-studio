@@ -329,7 +329,7 @@ function demoBone(
     length: 0.25,
     role,
     limits: limited
-      ? { min_deg: [-150, -90, -90], max_deg: [60, 90, 90], stiffness: 0.9, enabled: true }
+      ? { min_deg: [-170, -120, -120], max_deg: [120, 120, 120], stiffness: 0.9, enabled: true }
       : null,
     rotation_order: "Xyz",
     tags: [],
