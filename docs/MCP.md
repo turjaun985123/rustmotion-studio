@@ -157,6 +157,8 @@ session-scoped, not persisted project truth). Scene-graph
 semantics and honest limits are in
 [WORLD_MODEL.md](WORLD_MODEL.md).
 | `script_run` | Run RMScript source (deterministic, capability-scoped, no filesystem access); scene builtins collect typed edits applied atomically as one undo step; `dry_run` collects only; read-only servers may run query-only scripts. See [RMSCRIPT.md](RMSCRIPT.md) |
+| `script_reload` | Hot-reload RMScript: atomically replace the last script batch (undo + re-run + apply as one undo step); a failing script restores the previous batch; a project touched since the batch returns a `conflict` unless `reset: true`. Journaled |
+| `command_registry` | The shared 180-command registry: name, category, mutating, journaled, capability, approval class (destructive / expensive / final-delivery), confirm argument. Optional `category` / `mutating_only` filters |
 | `undo` / `redo` | History navigation |
 | `selection_set` / `playhead_set` | Shared human/agent context |
 | `preview_frame` | Render one exact frame (image block + adapter metadata) |

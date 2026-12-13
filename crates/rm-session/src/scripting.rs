@@ -81,6 +81,33 @@ pub(crate) fn script_options(args: &Value) -> SessionResult<rm_script::Options> 
     Ok(options)
 }
 
+/// Tracking for `script_reload` (RM-1564): the last script
+/// batch applied in a session, identified by the undo depth
+/// and project fingerprint right after it landed. Reload is
+/// only clean while both still match — any intervening edit,
+/// undo/redo, or project switch changes one of them and the
+/// reload refuses instead of undoing somebody else's work.
+#[derive(Debug, Clone)]
+pub(crate) struct ScriptReloadState {
+    /// SHA-256 of the script source that produced the batch.
+    pub source_sha256: String,
+    /// Edits the batch applied (0 = script collected none; the
+    /// batch is then not an undo step).
+    pub edits_applied: usize,
+    /// Editor undo depth immediately after the batch.
+    pub undo_depth_after: usize,
+    /// Project fingerprint immediately after the batch.
+    pub project_fingerprint: String,
+}
+
+/// Deterministic fingerprint of the in-memory project model.
+fn project_fingerprint(session: &Session) -> SessionResult<String> {
+    let project = session.editor()?.project();
+    let text = serde_json::to_string(project)
+        .map_err(|e| StructuredError::new("serialize_failed", e.to_string()))?;
+    Ok(sha256_hex(text.as_bytes()))
+}
+
 fn outcome_json(outcome: &rm_editor_bridge::ScriptOutcome, dry_run: bool) -> Value {
     json!({
         "output": outcome.output,
@@ -118,12 +145,158 @@ impl SessionManager {
         let outcome = session
             .editor_mut()?
             .run_script_with_options(&source, false, &options)?;
+        self.record_script_batch(session_id, &source, outcome.edits_applied)?;
         let mut value = outcome_json(&outcome, false);
         value["state"] = self.state_json_for(session_id, false)?;
         self.emit(
             session_id,
             "state_changed",
             json!({"reason": "script_run", "edits": outcome.edits_applied}),
+        );
+        Ok(value)
+    }
+
+    /// Remember the batch a script just applied so a later
+    /// `script_reload` can replace exactly that batch.
+    fn record_script_batch(
+        &mut self,
+        session_id: &str,
+        source: &str,
+        edits_applied: usize,
+    ) -> SessionResult<()> {
+        let session = self.session_mut(session_id);
+        let fingerprint = project_fingerprint(session)?;
+        let undo_depth_after = session.editor()?.undo_depth();
+        session.script_reload = Some(ScriptReloadState {
+            source_sha256: sha256_hex(source.as_bytes()),
+            edits_applied,
+            undo_depth_after,
+            project_fingerprint: fingerprint,
+        });
+        Ok(())
+    }
+
+    /// Hot reload (RM-1564): re-run a script replacing the
+    /// previous script-applied batch, preserving session state
+    /// (playhead, selection, jobs) untouched.
+    ///
+    /// Semantics: with no tracked batch this is `script_run`
+    /// plus tracking (`mode: "initial"`). With a tracked batch
+    /// whose undo depth + project fingerprint still match, the
+    /// batch is undone, the new script runs against the
+    /// pre-script project (so re-adding the same scene id
+    /// works), and its edits land as one new atomic batch
+    /// (`mode: "reloaded"`). If the new script fails after the
+    /// undo, the previous batch is redone before the error
+    /// returns — state is preserved, never half-reloaded. If
+    /// anything else touched the project since the batch
+    /// (edit, undo, redo, reopen), reload refuses with
+    /// `conflict`; pass `reset: true` for the clear
+    /// reset behavior: forget the tracked batch and run as a
+    /// fresh `script_run` on the current project.
+    pub(crate) fn cmd_script_reload(
+        &mut self,
+        session_id: &str,
+        args: &Value,
+    ) -> SessionResult<Value> {
+        self.require("read")?;
+        let source = arg_str(args, "source")?.to_string();
+        if arg_bool(args, "dry_run", false) {
+            return Err(invalid(
+                "script_reload does not support dry_run; use script_run with dry_run=true to preview",
+            ));
+        }
+        let reset = arg_bool(args, "reset", false);
+        let options = script_options(args)?;
+        let tracked = {
+            let session = self.session_mut(session_id);
+            session.editor()?;
+            session.script_reload.clone()
+        };
+        let Some(previous) = tracked.filter(|_| !reset) else {
+            // Initial load or explicit reset: fresh run + track.
+            // Reset forgets the old batch first, so a zero-edit
+            // reset script does not leave stale tracking behind.
+            if reset {
+                self.session_mut(session_id).script_reload = None;
+            }
+            let mut value = self.cmd_script_run_v2(session_id, args)?;
+            value["reload"] = json!({
+                "mode": if reset { "reset" } else { "initial" },
+                "previous_edits": 0,
+                "state_preserved": true,
+            });
+            return Ok(value);
+        };
+        // Staleness gate: the tracked batch must still be the
+        // top undo step on an untouched project.
+        {
+            let session = self.session_mut(session_id);
+            let editor = session.editor()?;
+            if editor.undo_depth() != previous.undo_depth_after
+                || project_fingerprint(session)? != previous.project_fingerprint
+            {
+                return Err(StructuredError::new(
+                    "conflict",
+                    "the project changed since the tracked script batch; reload would undo unrelated work",
+                )
+                .hint("pass reset=true to forget the tracked batch and run on the current project, or undo back to the script batch first")
+                .details(json!({
+                    "reason": "script_reload_stale",
+                    "tracked_edits": previous.edits_applied,
+                    "tracked_undo_depth": previous.undo_depth_after,
+                    "undo_depth": editor.undo_depth(),
+                })));
+            }
+        }
+        if previous.edits_applied > 0 {
+            // Undoing the previous batch is a write even when
+            // the new script collects no edits.
+            self.require("write")?;
+            let session = self.session_mut(session_id);
+            session.editor_mut()?.undo()?;
+        }
+        // Run against the pre-script project; on any failure
+        // redo the previous batch so state is preserved.
+        let run = (|| -> SessionResult<rm_editor_bridge::ScriptOutcome> {
+            let session = self.session_mut(session_id);
+            let probe = session
+                .editor_mut()?
+                .run_script_with_options(&source, true, &options)?;
+            if probe.edits_applied == 0 {
+                return Ok(probe);
+            }
+            self.require("write")?;
+            let session = self.session_mut(session_id);
+            Ok(session
+                .editor_mut()?
+                .run_script_with_options(&source, false, &options)?)
+        })();
+        let outcome = match run {
+            Ok(outcome) => outcome,
+            Err(error) => {
+                if previous.edits_applied > 0 {
+                    let session = self.session_mut(session_id);
+                    if let Ok(editor) = session.editor_mut() {
+                        let _ = editor.redo();
+                    }
+                }
+                return Err(error);
+            }
+        };
+        self.record_script_batch(session_id, &source, outcome.edits_applied)?;
+        let mut value = outcome_json(&outcome, false);
+        value["state"] = self.state_json_for(session_id, false)?;
+        value["reload"] = json!({
+            "mode": "reloaded",
+            "previous_edits": previous.edits_applied,
+            "previous_source_sha256": previous.source_sha256,
+            "state_preserved": true,
+        });
+        self.emit(
+            session_id,
+            "state_changed",
+            json!({"reason": "script_reload", "edits": outcome.edits_applied}),
         );
         Ok(value)
     }
@@ -285,6 +458,15 @@ impl SessionManager {
                     self.require("write")?;
                     let session = self.session_mut(&owner_session);
                     edits_applied = session.editor_mut()?.apply_script_edits(&run.edits)?;
+                    // The debug session itself is not journaled
+                    // (not replayable), but its applied edits
+                    // are, as the equivalent edit batch, so
+                    // crash recovery keeps them.
+                    self.append_journal(
+                        &owner_session,
+                        "edit_apply_batch",
+                        &json!({"session_id": owner_session, "edits": run.edits}),
+                    )?;
                     self.emit(
                         &owner_session,
                         "state_changed",
@@ -424,5 +606,123 @@ mod tests {
         assert_eq!(stopped["edits_applied"], 1);
         let state = mgr.dispatch("project_state", &json!({})).expect("state");
         assert_eq!(state["undo_depth"], 1);
+    }
+
+    fn project_text(mgr: &mut SessionManager) -> String {
+        mgr.dispatch("project_state", &json!({"mode": "full"}))
+            .expect("state")
+            .to_string()
+    }
+
+    #[test]
+    fn script_reload_replaces_previous_batch_preserving_session() {
+        let mut mgr = manager();
+        open_cube(&mut mgr);
+        // Initial load via script_run is tracked.
+        let first = mgr
+            .dispatch(
+                "script_run",
+                &json!({"source": "add_scene({id: \"forest\", duration_frames: 90});"}),
+            )
+            .expect("initial script");
+        assert_eq!(first["edits_applied"], 1);
+        assert!(project_text(&mut mgr).contains("forest"));
+        mgr.dispatch("playhead_set", &json!({"frame": 5}))
+            .expect("playhead");
+
+        // Reload replaces the batch: same scene id re-added with
+        // new parameters, still exactly one undo step, playhead
+        // untouched.
+        let reloaded = mgr
+            .dispatch(
+                "script_reload",
+                &json!({"source": "add_scene({id: \"forest\", duration_frames: 120});"}),
+            )
+            .expect("reload");
+        assert_eq!(reloaded["reload"]["mode"], "reloaded");
+        assert_eq!(reloaded["reload"]["previous_edits"], 1);
+        assert_eq!(reloaded["edits_applied"], 1);
+        assert_eq!(reloaded["state"]["undo_depth"], 1);
+        assert_eq!(reloaded["state"]["playhead_frame"], 5);
+
+        // Zero-edit reload removes the previous batch cleanly.
+        let cleared = mgr
+            .dispatch("script_reload", &json!({"source": "1 + 1;"}))
+            .expect("zero-edit reload");
+        assert_eq!(cleared["reload"]["mode"], "reloaded");
+        assert_eq!(cleared["edits_applied"], 0);
+        assert_eq!(cleared["state"]["undo_depth"], 0);
+        assert!(!project_text(&mut mgr).contains("forest"));
+
+        // Reload with nothing tracked is an initial load.
+        let mut fresh = manager();
+        open_cube(&mut fresh);
+        let initial = fresh
+            .dispatch(
+                "script_reload",
+                &json!({"source": "add_scene({id: \"lake\", duration_frames: 60});"}),
+            )
+            .expect("initial reload");
+        assert_eq!(initial["reload"]["mode"], "initial");
+        assert!(project_text(&mut fresh).contains("lake"));
+    }
+
+    #[test]
+    fn script_reload_stale_refuses_and_reset_recovers() {
+        let mut mgr = manager();
+        open_cube(&mut mgr);
+        mgr.dispatch(
+            "script_reload",
+            &json!({"source": "add_scene({id: \"forest\", duration_frames: 90});"}),
+        )
+        .expect("initial");
+        // Intervening undo makes the tracked batch stale.
+        mgr.dispatch("undo", &json!({})).expect("undo");
+        let err = mgr
+            .dispatch(
+                "script_reload",
+                &json!({"source": "add_scene({id: \"lake\", duration_frames: 60});"}),
+            )
+            .expect_err("stale reload refused");
+        assert_eq!(err.code, "conflict");
+        assert_eq!(err.details["reason"], "script_reload_stale");
+        // Clear reset behavior: forget tracking, run fresh.
+        let reset = mgr
+            .dispatch(
+                "script_reload",
+                &json!({"source": "add_scene({id: \"lake\", duration_frames: 60});", "reset": true}),
+            )
+            .expect("reset reload");
+        assert_eq!(reset["reload"]["mode"], "reset");
+        assert!(project_text(&mut mgr).contains("lake"));
+    }
+
+    #[test]
+    fn script_reload_failure_restores_previous_batch() {
+        let mut mgr = manager();
+        open_cube(&mut mgr);
+        mgr.dispatch(
+            "script_reload",
+            &json!({"source": "add_scene({id: \"forest\", duration_frames: 90});"}),
+        )
+        .expect("initial");
+        let err = mgr
+            .dispatch("script_reload", &json!({"source": "no_such_fn();"}))
+            .expect_err("bad script");
+        assert_eq!(err.code, "script_error");
+        // Previous batch redone: forest is back, one undo step,
+        // and a corrected reload still works afterwards.
+        assert!(project_text(&mut mgr).contains("forest"));
+        let state = mgr.dispatch("project_state", &json!({})).expect("state");
+        assert_eq!(state["undo_depth"], 1);
+        let reloaded = mgr
+            .dispatch(
+                "script_reload",
+                &json!({"source": "add_scene({id: \"lake\", duration_frames: 60});"}),
+            )
+            .expect("reload after failure");
+        assert_eq!(reloaded["reload"]["mode"], "reloaded");
+        let text = project_text(&mut mgr);
+        assert!(text.contains("lake") && !text.contains("forest"));
     }
 }

@@ -67,6 +67,14 @@ rustmotion script doc  examples/scripts/fox-story.rms
   A validation failure anywhere leaves the project untouched.
 - `script_run` is audit-logged and journaled; crash recovery
   replays the same source and collects the same edits.
+- `script_reload` (Wave 17) hot-reloads: it undoes the last
+  tracked script batch, runs the new source against the
+  pre-script project, and applies it as one atomic batch,
+  preserving playhead/selection. If the new script fails, the
+  previous batch is redone before the error returns — never
+  half-reloaded. If the project changed since the batch,
+  reload refuses with a `conflict`; `reset: true` is the
+  clear reset behavior (run fresh, track the new batch).
 
 ## Syntax
 

@@ -31,7 +31,21 @@
 //!   it would re-run the plugin). Mutating session commands a
 //!   plugin makes through its callback *are* journaled
 //!   individually, because journaling happens in
-//!   `dispatch_inner`, below both entry points.
+//!   `dispatch_inner`, below both entry points. Likewise
+//!   `script_debug_stop` itself is not journaled (debugger
+//!   sessions are not replayable), but edits it applies are
+//!   appended as the equivalent `edit_apply_batch`.
+//! - Viewport sidecar mutations (`viewport_state` set/reset,
+//!   `viewport_bookmark` add/apply/delete, `viewport_frame`
+//!   apply) and `viewport_transform` are journaled (Wave 17):
+//!   they are editor working state, like selection/playhead,
+//!   and replay deterministically against the recovered
+//!   project. `viewport_snapshot` records are excluded as
+//!   review artifacts (wall-clock ids would duplicate on
+//!   replay); `viewport_agent_presence` is a read.
+//! - Multi-action commands are journaled only for their
+//!   mutating actions (see [`should_journal`]): read actions
+//!   and dry runs of journaled commands are not recorded.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -41,102 +55,101 @@ use serde_json::{json, Value};
 
 use crate::{unix_now, SessionConfig, SessionManager, SessionResult, StructuredError};
 
-/// Mutating commands recorded in the crash-recovery journal, in
-/// documented (grouped) order. Everything else — reads,
-/// preview/render/export jobs, `subtitles_export`, `audio_mix`,
-/// job control, `plugin_run` — is excluded: those either do not
-/// change session/project state or produce artifacts that must
-/// not be silently regenerated during recovery.
+/// Mutating commands recorded in the crash-recovery journal,
+/// derived at compile time from the shared command registry
+/// (`registry::COMMAND_REGISTRY`, the single source of truth —
+/// RM-1552/1600). Everything else is in [`EXCLUDED_COMMANDS`]
+/// with its exclusion reason: reads, preview/render/export
+/// jobs and artifacts, job control, `plugin_run`, debugger
+/// sessions — those either do not change session/project state
+/// or must not be silently regenerated during recovery.
 ///
 /// `project_close` is included even though it only changes
 /// session state: without it, replay would leave a project open
 /// that the original session had closed, and a later journaled
 /// edit could land on the wrong project.
-pub const JOURNAL_COMMANDS: &[&str] = &[
-    // Project lifecycle.
-    "project_open",
-    "project_create",
-    "project_close",
-    "project_save",
-    "project_save_as",
-    // Edits and history.
-    "edit_apply",
-    "edit_apply_batch",
-    "undo",
-    "redo",
-    // Session state.
-    "selection_set",
-    "playhead_set",
-    // Collaboration mutations (Wave 5, collab.rs).
-    "comment_add",
-    "comment_reply",
-    "comment_resolve",
-    "comment_reopen",
-    "comment_assign",
-    "approval_set",
-    "template_instantiate",
-    "plugin_enable",
-    "plugin_disable",
-    // RMScript (Wave 7): deterministic, so replay re-runs the
-    // same source and collects the same edits.
-    "script_run",
-    // Scene-graph mutations (Wave 9, world.rs).
-    "node_create",
-    "node_delete",
-    "node_duplicate",
-    "node_move",
-    "node_reparent",
-    "node_group",
-    "node_ungroup",
-    "node_tag",
-    "node_set_flags",
-    "node_set_layers",
-    "node_set_metadata",
-    "node_rename",
-    "node_component_set",
-    "node_component_remove",
-    "prefab_create",
-    "prefab_delete",
-    "prefab_instantiate",
-    "scene_ref_create",
-    "active_layers_set",
-    // Materials/lighting/post mutations (Wave 11, wave11.rs).
-    "material_set",
-    "animation_set",
-    "animation_track_set",
-    "animation_clip_set",
-    "animation_state_machine_set",
-    "animation_parameter_set",
-    "animation_event_add",
-    "animation_timeline_op",
-    "animation_import",
-    "material_library_set",
-    "light_mixer_set",
-    "lighting_preset_apply",
-    "post_stack_set",
-    // Rigging mutations (Wave 13, wave13.rs).
-    "rig_set",
-    "rig_delete",
-    "rig_template",
-    "rig_pose_set",
-    "rig_ik_set",
-    "rig_build",
-    "rig_auto",
-    "rig_import",
-    // Character acting mutations (Wave 14, wave14.rs).
-    "character_set",
-    "character_profile_set",
-    "character_profile_delete",
-    "character_gesture_set",
-    "character_dialogue_block",
-    "character_crowd_set",
-    "character_import",
-    "character_template",
-];
+///
+/// The array lengths are literal so adding a registry row
+/// without updating them is a compile error (overflow) or a
+/// registry-test failure (shortfall), never silent drift.
+pub const JOURNAL_COMMANDS: &[&str] = &journaled_names();
 
-/// Whether a successful `command` is recorded in the journal.
+/// Commands excluded from the journal, with the reason
+/// category (`read_only`, `job_control`, `artifact`,
+/// `code_exec`, `debug_session`), derived from the registry.
+/// `JOURNAL_COMMANDS` and `EXCLUDED_COMMANDS` partition the
+/// full dispatch command set; a registry test asserts it.
+pub const EXCLUDED_COMMANDS: &[(&str, &str)] = &excluded_names();
+
+const fn journaled_names() -> [&'static str; 80] {
+    let mut names = [""; 80];
+    let mut index = 0;
+    let mut i = 0;
+    while i < crate::registry::COMMAND_REGISTRY.len() {
+        let info = &crate::registry::COMMAND_REGISTRY[i];
+        if info.journaled {
+            names[index] = info.name;
+            index += 1;
+        }
+        i += 1;
+    }
+    names
+}
+
+const fn excluded_names() -> [(&'static str, &'static str); 100] {
+    let mut names = [("", ""); 100];
+    let mut index = 0;
+    let mut i = 0;
+    while i < crate::registry::COMMAND_REGISTRY.len() {
+        let info = &crate::registry::COMMAND_REGISTRY[i];
+        if let Some(reason) = info.journal_exclusion {
+            names[index] = (info.name, reason.as_str());
+            index += 1;
+        }
+        i += 1;
+    }
+    names
+}
+
+/// Whether `command` is on the journal allowlist at all. This
+/// is the replay gate: journal files may only ever execute
+/// allowlisted commands.
 pub fn is_journaled_command(command: &str) -> bool {
     JOURNAL_COMMANDS.contains(&command)
+}
+
+/// Whether this successful call should be appended to the
+/// journal. Allowlist membership plus argument refinement for
+/// multi-action commands, so read actions and dry runs are not
+/// recorded (replaying them would be a no-op, but they would
+/// bloat the journal and, for `viewport_bookmark` apply-style
+/// actions, risk side effects out of context):
+/// - `viewport_state`: only `set`/`reset`
+/// - `viewport_bookmark`: only `add`/`apply`/`delete`
+/// - `viewport_frame`: only `apply=true`
+/// - `viewport_transform`, `script_run`: only non-dry-run
+/// - `rig_auto`: only `apply=true`; `rig_build`: unless
+///   `apply=false`
+pub(crate) fn should_journal(command: &str, args: &Value) -> bool {
+    if !is_journaled_command(command) {
+        return false;
+    }
+    let action = args
+        .get("action")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match command {
+        "viewport_state" => matches!(action.as_str(), "set" | "reset"),
+        "viewport_bookmark" => matches!(action.as_str(), "add" | "apply" | "delete"),
+        "viewport_frame" => args.get("apply").and_then(Value::as_bool) == Some(true),
+        "viewport_transform" | "script_run" => {
+            args.get("dry_run").and_then(Value::as_bool) != Some(true)
+        }
+        "rig_auto" => args.get("apply").and_then(Value::as_bool) == Some(true),
+        "rig_build" => args.get("apply").and_then(Value::as_bool) != Some(false),
+        _ => true,
+    }
 }
 
 /// One journal line. `seq` is strictly increasing across the

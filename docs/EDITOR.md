@@ -163,15 +163,72 @@ editor tree. Demo mode mirrors the Rust node/prefab edits
 in-memory; Tauri mode sends the same typed edits to Rust for
 validation. See [WORLD_MODEL.md](WORLD_MODEL.md).
 
+## Wave 17: production cockpit
+
+The **Cockpit** bottom tab (default) gathers the workflow
+layer over the same typed command store — no UI-only mutation
+path: every action dispatches a command or a validated edit.
+
+- **Command registry everywhere.** Palette (Ctrl/Cmd+K) ranks
+  favorites, then recents, then context suggestions for the
+  current selection/tab; stars toggle favorites; recents are
+  recorded on run and persisted. Context menus (hierarchy,
+  timeline, cockpit) are generated from the same registry.
+  The session exposes the full 180-command registry as the
+  `command_registry` MCP tool (category, mutating, journaled,
+  capability, approval class), so agents and humans share one
+  command vocabulary.
+- **Dockable layout model.** 18 panels across
+  left/right/bottom/center zones with Edit / Animate / Review /
+  Render presets, panel move controls, persistence, and
+  workspace reset. Honest limit: presets switch the bottom tab
+  and the zone model; side panels do not yet physically
+  re-dock in the shell.
+- **Undo history** list with jump-to-state (repeated
+  undo/redo dispatch), **render queue** (export enqueues a
+  job; Tauri progress events feed log/percent; demo jobs are
+  honestly `blocked`, never fake progress), **agent activity
+  feed** from store session events, and **approval prompts**:
+  destructive actions request approval first; approve executes,
+  reject/expire does nothing, the decision is logged.
+- **Project-wide search** across scenes, objects, characters,
+  nodes, dialogue, cues, actions, markers, and comments with
+  ranked results (click switches scene, selects, seeks), kind
+  filters, and saved smart collections. **Batch dry-run**
+  summaries over the current selection (apply descriptor is
+  pure; UI apply is not wired yet).
+- **Health view** aggregating validation, asset status,
+  simulation validation, and rig diagnostics; **structured
+  error panel** with codes, hints, and copyable diagnostics.
+- **Themes** dark / light / high-contrast with validated
+  contrast tokens, font scaling, reduced-motion kill switch,
+  and RTL layout toggle; English / বাংলা cockpit strings.
+- **Shortcut cheat sheet** with rebind UI and conflict
+  rejection. Honest limit: rebinds update labels and persist,
+  but the built-in keyboard handler still follows its
+  hardcoded map.
+- **Plugin panels** are declarative descriptors validated
+  against capabilities — no plugin code executes in the
+  editor; the example panel is labeled as such.
+- **Crash recovery completed:** the session journal now
+  records viewport transforms/bookmarks and simulation
+  mutations (80 journaled commands; every one of the 180
+  dispatch commands is classified journaled or
+  excluded-with-reason, test-enforced). RMScript hot reload
+  (`script_reload`) replaces the last script batch atomically
+  and restores it if the new script fails.
+
 ## Planned (marked in the UI)
 
 - Live embedded 3D viewport — rendered-frame preview first, by
   design (see ROADMAP).
 - Camera preset (orbit/dolly/follow) drag editing; static camera
   fields edit today.
-- Dialogue split; physics/particles; gizmos in the viewport.
+- Dialogue split.
 - Drag-reparent in the scene-graph tree (parent selector ships
   in Wave 9); expanded prefab-template editing in the hierarchy.
+- Physical re-docking of side panels; shortcut rebinds remapping
+  the live keyboard handler; batch-apply from the cockpit.
 
 ## Layout
 

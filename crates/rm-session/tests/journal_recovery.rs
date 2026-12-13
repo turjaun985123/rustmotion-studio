@@ -222,3 +222,69 @@ fn journal_startup_fails_closed_and_missing_journal_is_unreadable() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn journal_covers_sim_and_viewport_mutations_not_read_actions() {
+    // Wave 17 journal completeness (RM-1566/1600): sim mutating
+    // commands and viewport sidecar mutations are journaled;
+    // read actions of the same multi-action commands are not.
+    let root = temp_workspace("wave17");
+    {
+        let mut mgr = SessionManager::new(journal_config(&root)).expect("manager");
+        mgr.dispatch("project_open", &json!({"path": "fox"}))
+            .expect("open");
+        let exported = mgr.dispatch("sim_export", &json!({})).expect("sim export");
+        mgr.dispatch("sim_import", &json!({"simulation": exported["simulation"]}))
+            .expect("sim import");
+        // Read actions: not journaled.
+        mgr.dispatch("viewport_state", &json!({"action": "get"}))
+            .expect("viewport get");
+        mgr.dispatch("viewport_bookmark", &json!({"action": "list"}))
+            .expect("bookmark list");
+        mgr.dispatch("viewport_agent_presence", &json!({}))
+            .expect("presence");
+        // Mutating actions: journaled.
+        mgr.dispatch(
+            "viewport_state",
+            &json!({"action": "set", "state": {"camera": {"yaw_deg": 30.0}}}),
+        )
+        .expect("viewport set");
+        mgr.dispatch(
+            "viewport_bookmark",
+            &json!({"action": "add", "name": "hero", "shot": "SH010"}),
+        )
+        .expect("bookmark add");
+        mgr.dispatch("script_run", &json!({"source": "1 + 1;", "dry_run": true}))
+            .expect("dry-run script not journaled");
+    }
+    let entries = journal_lines(&root);
+    let commands: Vec<&str> = entries
+        .iter()
+        .map(|e| e["command"].as_str().expect("command"))
+        .collect();
+    assert_eq!(
+        commands,
+        [
+            "project_open",
+            "sim_import",
+            "viewport_state",
+            "viewport_bookmark"
+        ]
+    );
+
+    let journal_path = root.join("journal.jsonl");
+    let (mut recovered, report) =
+        recover_from_journal(journal_config(&root), &journal_path).expect("recover");
+    assert!(report.is_clean(), "report: {report:?}");
+    assert_eq!(report.replayed, 4);
+    let list = recovered
+        .dispatch("viewport_bookmark", &json!({"action": "list"}))
+        .expect("recovered bookmarks");
+    assert_eq!(list["bookmarks"][0]["name"], "hero");
+    let state = recovered
+        .dispatch("viewport_state", &json!({"action": "get"}))
+        .expect("recovered viewport state");
+    assert_eq!(state["state"]["camera"]["yaw_deg"], 30.0);
+
+    let _ = std::fs::remove_dir_all(&root);
+}

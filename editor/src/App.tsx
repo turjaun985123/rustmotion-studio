@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent, type CSSProperties, type ReactNode } from "react";
 import {
   deriveDemoAssets,
   dropEditForAsset,
@@ -26,6 +26,8 @@ import {
   ASSET_DRAG_TYPE,
   AnimationPanel,
   CharacterPanel,
+  CockpitPanel,
+  ContextMenu,
   RigPanel,
   SimulationPanel,
   AssetBrowser,
@@ -41,8 +43,52 @@ import {
   ScriptPanel,
   ShortcutsOverlay,
   TemplatesPanel,
+  type ContextMenuItem,
   type PaletteItem,
 } from "./panels";
+import { simulationForProject, validateSimulation } from "./simulation";
+import {
+  TEST_IDS,
+  aggregateHealth,
+  applyLayoutPreset,
+  buildSearchIndex,
+  contextSuggestions,
+  decideApproval,
+  diagnosticsText,
+  directionFor,
+  emptyRenderQueue,
+  enqueueRenderJob,
+  historyFromEvents,
+  jumpPlan,
+  makeStructuredError,
+  parseAppearance,
+  parseBindings,
+  parseLayout,
+  parseUsage,
+  rankCommands,
+  rebindShortcut,
+  recordCommandUse,
+  requestApproval,
+  resetWorkspace,
+  serializeAppearance,
+  serializeBindings,
+  serializeLayout,
+  serializeUsage,
+  themeCssVars,
+  toggleFavorite,
+  transitionRenderJob,
+  type AgentEvent,
+  type ApprovalRequest,
+  type Appearance,
+  type CommandUsage,
+  type Diagnostic,
+  type LayoutPresetName,
+  type LayoutState,
+  type RenderAction,
+  type RenderQueue,
+  type SearchEntity,
+  type ShortcutBindings,
+} from "./workflows";
 import {
   FpsMeter,
   PreviewCache,
@@ -257,6 +303,24 @@ function sameSelection(a: Selection, b: Selection): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+/** Load a persisted cockpit preference with parse validation;
+ * storage failures (private mode, demo iframe) fall back clean. */
+function loadPref<T>(key: string, parse: (text: string | null) => T): T {
+  try {
+    return parse(localStorage.getItem(key));
+  } catch {
+    return parse(null);
+  }
+}
+
+function savePref(key: string, text: string): void {
+  try {
+    localStorage.setItem(key, text);
+  } catch {
+    // Preference simply will not persist.
+  }
+}
+
 export default function App() {
   const tauri = isTauri();
   const historyRef = useRef(new History());
@@ -366,10 +430,12 @@ export default function App() {
   const [leftWidth, setLeftWidth] = useState(248);
   const [rightWidth, setRightWidth] = useState(304);
   const [bottomHeight, setBottomHeight] = useState(332);
-  // Wave 16: viewport manipulation is the default bottom tab so
-  // the gizmo/selection surface is visible on load; comments keep
-  // their open-count badge in the tab bar.
+  // Wave 17: the workflow cockpit is the default bottom tab so
+  // layout/palette-recents/undo/render-queue/agent-feed are
+  // visible on load (CI screenshot gate asserts size only);
+  // comments keep their open-count badge in the tab bar.
   const [bottomTab, setBottomTab] = useState<
+    | "cockpit"
     | "comments"
     | "character"
     | "simulation"
@@ -383,7 +449,7 @@ export default function App() {
     | "plugins"
     | "script"
     | "viewport"
-  >("viewport");
+  >("cockpit");
   const [vpState, setVpState] = useState<ViewportState>(() => {
     const base = defaultViewportState();
     base.camera = { ...base.camera, target: { x: 0, y: 0.7, z: 0 }, yaw: 0.55, pitch: 0.32, distance: 7.5 };
@@ -405,6 +471,38 @@ export default function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [tauriAssets, setTauriAssets] = useState<AssetInfo[] | null>(null);
   const [recent, setRecent] = useState<RecentProject[]>([]);
+  // Wave 17 cockpit state. Persisted prefs load through the pure
+  // parse validators in workflows.ts; queue/approvals are session
+  // state (honest local models, not backend jobs).
+  const [usage, setUsage] = useState<CommandUsage>(() =>
+    loadPref("rustmotion-cockpit-usage", parseUsage),
+  );
+  const [layout, setLayout] = useState<LayoutState>(() =>
+    loadPref("rustmotion-cockpit-layout", parseLayout),
+  );
+  const [appearance, setAppearance] = useState<Appearance>(() =>
+    loadPref("rustmotion-cockpit-appearance", parseAppearance),
+  );
+  const [bindings, setBindings] = useState<ShortcutBindings>(() =>
+    loadPref("rustmotion-cockpit-bindings", parseBindings),
+  );
+  const [renderQueue, setRenderQueue] = useState<RenderQueue>(() => emptyRenderQueue());
+  const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    items: ContextMenuItem[];
+  } | null>(null);
+  useEffect(() => savePref("rustmotion-cockpit-usage", serializeUsage(usage)), [usage]);
+  useEffect(() => savePref("rustmotion-cockpit-layout", serializeLayout(layout)), [layout]);
+  useEffect(
+    () => savePref("rustmotion-cockpit-appearance", serializeAppearance(appearance)),
+    [appearance],
+  );
+  useEffect(
+    () => savePref("rustmotion-cockpit-bindings", serializeBindings(bindings)),
+    [bindings],
+  );
   const previewCacheRef = useRef(new PreviewCache<string>(48));
   const previewSchedulerRef = useRef(new PreviewScheduler<{ img: string; adapter: string }>());
   const fpsMeterRef = useRef(new FpsMeter(30));
@@ -770,28 +868,70 @@ export default function App() {
     }
   };
 
-  const exportMp4 = async () => {
+  // Wave 17: every export enqueues a render-queue job first. In
+  // demo mode the job is honestly blocked (no renderer here); in
+  // Tauri mode bridge progress events feed the job log/progress.
+  const runExportJob = async (jobId: string) => {
     if (!tauri) {
+      setRenderQueue((queue) =>
+        transitionRenderJob(queue, jobId, {
+          type: "block",
+          message: "Demo mode: MP4 export needs the Tauri app (FFmpeg + renderer).",
+        }),
+      );
       setStatus("Demo mode: MP4 export needs the Tauri app (FFmpeg + renderer).");
       return;
     }
+    setRenderQueue((queue) => transitionRenderJob(queue, jobId, { type: "start" }));
     let unlisten: (() => void) | undefined;
     try {
-      unlisten = await bridge.onExportProgress((p) =>
-        setExportProgress(`${p.stage}: ${p.message}`),
-      );
+      unlisten = await bridge.onExportProgress((p) => {
+        setExportProgress(`${p.stage}: ${p.message}`);
+        const percent = /(\d+(?:\.\d+)?)%/.exec(p.message);
+        setRenderQueue((queue) =>
+          transitionRenderJob(queue, jobId, {
+            type: "progress",
+            progress: percent ? Number(percent[1]) / 100 : 0,
+            message: `${p.stage}: ${p.message}`,
+          }),
+        );
+      });
       const outcome = await bridge.exportMp4(exportOutput, exportQuality);
       setExportProgress("");
+      setRenderQueue((queue) =>
+        transitionRenderJob(queue, jobId, {
+          type: "complete",
+          message: `Exported ${outcome.output}`,
+        }),
+      );
       setStatus(
         outcome.validation_failures.length === 0
           ? `Exported ${outcome.output} (${outcome.probe.duration_seconds.toFixed(2)}s, adapter ${outcome.adapter.name}).`
           : `Exported with validation failures: ${outcome.validation_failures.join("; ")}`,
       );
     } catch (e) {
-      fail(e);
+      setRenderQueue((queue) =>
+        transitionRenderJob(queue, jobId, {
+          type: "fail",
+          message: e instanceof Error ? e.message : String(e),
+        }),
+      );
+      fail(e, "E_EXPORT");
     } finally {
       unlisten?.();
     }
+  };
+
+  const exportMp4 = async () => {
+    const jobId = `export-${Date.now()}`;
+    setRenderQueue((queue) =>
+      enqueueRenderJob(
+        queue,
+        { id: jobId, label: `Export MP4 (${exportQuality})`, output: exportOutput },
+        Date.now(),
+      ),
+    );
+    await runExportJob(jobId);
   };
 
   const inspectAsset = async (asset: string) => {
@@ -1511,6 +1651,10 @@ export default function App() {
       setBottomOpen(true);
       setBottomTab("script");
     },
+    showCockpit: () => {
+      setBottomOpen(true);
+      setBottomTab("cockpit");
+    },
     toggleReview: toggleReviewMode,
     reviewReport: () => {
       showCollabTab("comments");
@@ -1560,14 +1704,280 @@ export default function App() {
     { id: "show-templates", title: "New project from template", keywords: "template create scaffold", run: (c) => c.showTemplates() },
     { id: "show-plugins", title: "Show plugins panel", keywords: "plugin extension run", run: (c) => c.showPlugins() },
     { id: "show-script", title: "Show RMScript panel", keywords: "script rmscript run dry-run স্ক্রিপ্ট", run: (c) => c.showScript() },
+    { id: "show-cockpit", title: "Show workflow cockpit", keywords: "cockpit layout theme undo history render queue search health approvals ককপিট", run: (c) => c.showCockpit() },
   ];
+  // ---- Wave 17 cockpit wiring ------------------------------------
+  const runCommandById = useCallback(
+    (id: string) => {
+      const command = commands.find((c) => c.id === id);
+      if (!command) return;
+      setUsage((prev) => recordCommandUse(prev, id, Date.now()));
+      command.run(commandCtx);
+    },
+    // commandCtx/commands are rebuilt each render; id lookup is
+    // the stable part.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [commands],
+  );
+
+  const cockpitHistory = useMemo(() => historyFromEvents(state.events), [state.events]);
+  const jumpHistory = async (index: number) => {
+    const plan = jumpPlan(cockpitHistory, index);
+    for (let step = 0; step < plan.steps; step += 1) {
+      if (plan.direction === "undo") await undo();
+      else if (plan.direction === "redo") await redo();
+    }
+    if (plan.steps > 0) {
+      setStatus(
+        `History jump: ${plan.steps} ${plan.direction} step(s) (${plan.labels.join(", ")}).`,
+      );
+    }
+  };
+
+  const searchIndex = useMemo(
+    () => buildSearchIndex(project, comments),
+    [project, comments],
+  );
+  const pickSearchEntity = (entity: SearchEntity) => {
+    setSelectedScene(entity.sceneIndex);
+    if (entity.selection) setSelection(entity.selection);
+    if (entity.frame !== undefined) setPlayhead(entity.frame);
+    setStatus(`Search: ${entity.kind} "${entity.title}" (${entity.detail}).`);
+  };
+
+  const batchEntities = useMemo(
+    () => [
+      ...(viewProject.nodes ?? []).map((node) => ({
+        id: node.uid ?? node.name,
+        kind: "node",
+        locked: node.locked ?? false,
+        visible: node.visible ?? true,
+      })),
+      ...viewProject.objects.map((object) => ({
+        id: object.uid ?? object.id,
+        kind: "object",
+        locked: object.locked ?? false,
+        visible: object.visible ?? true,
+      })),
+      ...viewProject.characters.map((character) => ({
+        id: character.uid ?? character.id,
+        kind: "character",
+        locked: character.locked ?? false,
+        visible: character.visible ?? true,
+      })),
+    ],
+    [viewProject],
+  );
+  const batchSelectedIds = useMemo(() => {
+    const ids = [...vpSelectedUids];
+    const selectedUid = selectedEntityUid();
+    if (selectedUid && !ids.includes(selectedUid)) ids.push(selectedUid);
+    return ids;
+  }, [vpSelectedUids, selectedEntityUid]);
+
+  const health = useMemo(() => {
+    const diagnostics: Diagnostic[] = [];
+    for (const message of validation?.errors ?? []) {
+      diagnostics.push({ source: "validation", severity: "error", message });
+    }
+    for (const message of validation?.warnings ?? []) {
+      diagnostics.push({ source: "validation", severity: "warning", message });
+    }
+    for (const asset of assets) {
+      if (asset.status === "missing") {
+        diagnostics.push({
+          source: "asset", severity: "error",
+          message: `Missing asset ${asset.path}`, entityId: asset.id,
+        });
+      } else if (asset.status === "modified") {
+        diagnostics.push({
+          source: "asset", severity: "warning",
+          message: `Modified asset ${asset.path} (sha mismatch)`, entityId: asset.id,
+        });
+      }
+    }
+    const unhashed = assets.filter((a) => a.status === "unhashed").length;
+    if (unhashed > 0) {
+      diagnostics.push({
+        source: "asset", severity: "info",
+        message: `${unhashed} asset reference(s) unchecked in demo mode.`,
+      });
+    }
+    for (const message of validateSimulation(simulationForProject(viewProject))) {
+      diagnostics.push({ source: "simulation", severity: "warning", message });
+    }
+    const rigCount = viewProject.rigs?.length ?? 0;
+    if (rigCount > 0) {
+      diagnostics.push({
+        source: "rig", severity: "info",
+        message: `${rigCount} rig(s) in selected scene; see Rig tab for bone detail.`,
+      });
+    }
+    return aggregateHealth(diagnostics);
+  }, [validation, assets, viewProject]);
+
+  const structuredErrors = useMemo(
+    () => state.errors.map((e) => makeStructuredError(e.code, e.message, e.at)),
+    [state.errors],
+  );
+  const agentEvents: AgentEvent[] = useMemo(
+    () =>
+      state.events.map((event) => ({
+        id: `event-${event.seq}`,
+        at: event.at,
+        actor: "editor",
+        kind: event.kind,
+        summary: event.summary,
+      })),
+    [state.events],
+  );
+
+  const applyLayoutPresetAndTab = (preset: LayoutPresetName) => {
+    const next = applyLayoutPreset(preset);
+    setLayout(next);
+    setBottomOpen(true);
+    setBottomTab(next.bottomTab as typeof bottomTab);
+    setStatus(`Layout preset ${preset} (bottom tab ${next.bottomTab}).`);
+  };
+
+  const resetCockpitWorkspace = () => {
+    const prefs = resetWorkspace();
+    setUsage(prefs.usage);
+    setLayout(prefs.layout);
+    setAppearance(prefs.appearance);
+    setBindings(prefs.bindings);
+    setBottomTab("cockpit");
+    setStatus("Workspace reset: layout, theme, recents/favorites and shortcuts back to defaults.");
+  };
+
+  const rebindCommand = (commandId: string, binding: string): string => {
+    if (!binding.trim()) return "Type a binding like Ctrl+Shift+P first.";
+    const result = rebindShortcut(bindings, commandId, binding);
+    if (!result.ok) {
+      return result.reason === "conflict"
+        ? `Conflict: ${binding} already bound to ${result.conflictWith}.`
+        : `Invalid binding "${binding}".`;
+    }
+    setBindings(result.bindings);
+    return `Bound ${commandId} to ${result.bindings[commandId]} (cheat sheet updated; core keys still follow the built-in map).`;
+  };
+
+  const requestDeleteApproval = () => {
+    const summary = `Delete current selection (${selection?.kind ?? "none"})`;
+    setApprovals((queue) =>
+      requestApproval(
+        queue,
+        {
+          id: `approval-delete-${Date.now()}`,
+          action: "delete-selection",
+          summary,
+          destructive: true,
+        },
+        Date.now(),
+      ),
+    );
+    setStatus("Approval requested in the cockpit — approve there to delete, reject to keep.");
+  };
+
+  const decideCockpitApproval = (id: string, decision: "approved" | "rejected") => {
+    const { queue, decided } = decideApproval(approvals, id, decision, Date.now());
+    setApprovals(queue);
+    if (!decided) {
+      setStatus("Approval already decided or expired — nothing done.");
+      return;
+    }
+    void store.dispatch({
+      type: "log",
+      kind: "info",
+      summary: `Approval ${decision}: ${decided.summary}`,
+    });
+    if (decision === "approved" && decided.action === "delete-selection") {
+      deleteSelection();
+      setStatus(`Approved and executed: ${decided.summary}.`);
+    } else {
+      setStatus(`Approval ${decision}: ${decided.summary}.`);
+    }
+  };
+
+  const renderAction = (id: string, action: RenderAction) => {
+    setRenderQueue((queue) => transitionRenderJob(queue, id, action));
+    if (action.type === "retry") {
+      // Retry re-runs the export for the same job (demo re-blocks
+      // honestly instead of pretending to render).
+      void runExportJob(id);
+    }
+  };
+
+  const copyDiagnostics = () => {
+    const text = diagnosticsText(structuredErrors, {
+      project: project.name,
+      mode: tauri ? "tauri" : "demo",
+      frame: String(playhead),
+      scene: `${sceneIndex + 1}/${count}`,
+    });
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard
+        .writeText(text)
+        .then(() => setStatus("Diagnostics copied to clipboard."))
+        .catch(() => setStatus(`Copy failed. Diagnostics: ${text.split("\n")[0]}…`));
+    } else {
+      setStatus("Clipboard unavailable in this browser context.");
+    }
+  };
+
+  const openContextMenu = (e: { clientX: number; clientY: number }) => {
+    setContextMenu({
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        { id: "duplicate", label: "Duplicate selection", run: duplicateSelection },
+        { id: "split", label: "Split at playhead", run: splitAtPlayhead },
+        {
+          id: "delete",
+          label: "Delete selection (asks approval)",
+          danger: true,
+          run: () => {
+            setBottomOpen(true);
+            setBottomTab("cockpit");
+            requestDeleteApproval();
+          },
+        },
+        {
+          id: "cockpit",
+          label: "Show workflow cockpit",
+          run: () => {
+            setBottomOpen(true);
+            setBottomTab("cockpit");
+          },
+        },
+        { id: "palette", label: "Command palette", shortcut: "Ctrl+K", run: () => setPaletteOpen(true) },
+        { id: "shortcuts", label: "Keyboard shortcuts", shortcut: "?", run: () => setShortcutsOpen(true) },
+      ],
+    });
+  };
+
+  // Palette order for an empty query: favorites, recents, context
+  // suggestions, then registry order (rankCommands). Running a
+  // command records it as a recent.
+  const suggestionIds = contextSuggestions(selection?.kind ?? null, bottomTab);
   const paletteItems: PaletteItem[] = [
-    ...commands.map((command) => ({
+    ...rankCommands(commands, usage, {
+      selectionKind: selection?.kind ?? null,
+      tab: bottomTab,
+    }).map((command) => ({
       id: command.id,
       title: command.title,
       keywords: command.keywords,
-      shortcut: command.shortcut,
-      run: () => command.run(commandCtx),
+      shortcut: bindings[command.id] ?? command.shortcut,
+      favorite: usage.favorites.includes(command.id),
+      badge: usage.favorites.includes(command.id)
+        ? "favorite"
+        : usage.recents.some((r) => r.id === command.id)
+          ? "recent"
+          : suggestionIds.includes(command.id)
+            ? "suggested"
+            : undefined,
+      run: () => runCommandById(command.id),
     })),
     ...markers.map((marker, index) => ({
       id: `jump-marker-${index}`,
@@ -1601,6 +2011,13 @@ export default function App() {
   return (
     <div
       className={reviewMode ? "app review-mode" : "app"}
+      data-theme={appearance.theme}
+      data-reduced-motion={appearance.reducedMotion ? "true" : "false"}
+      dir={directionFor(appearance)}
+      style={{
+        ...(themeCssVars(appearance) as CSSProperties),
+        fontSize: `${13 * appearance.fontScale}px`,
+      }}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => void onWindowDrop(e)}
     >
@@ -1629,7 +2046,7 @@ export default function App() {
           onChange={(e) => setPathInput(e.target.value)}
           aria-label="Project path"
         />
-        <button onClick={() => void openProject()} aria-label={t("open")}>{t("open")}</button>
+        <button onClick={() => void openProject()} aria-label={t("open")} data-testid={TEST_IDS.toolbarOpen}>{t("open")}</button>
         <select
           className="recent-select"
           aria-label={t("recent")}
@@ -1665,7 +2082,7 @@ export default function App() {
           )}
         </select>
         <button onClick={() => void newProject()} disabled={reviewMode} aria-label={t("new")}>{t("new")}</button>
-        <button onClick={() => void save()} disabled={reviewMode} aria-label={t("save")}>{t("save")}</button>
+        <button onClick={() => void save()} disabled={reviewMode} aria-label={t("save")} data-testid={TEST_IDS.toolbarSave}>{t("save")}</button>
         <button
           onClick={() => void saveAs()}
           disabled={reviewMode}
@@ -1702,6 +2119,7 @@ export default function App() {
         </button>
         <button
           onClick={() => setPaletteOpen(true)}
+          data-testid={TEST_IDS.toolbarPalette}
           aria-label={`${t("palette")} (Ctrl+K)`}
           title="Command palette (Ctrl/Cmd+K)"
         >
@@ -1793,6 +2211,12 @@ export default function App() {
             onMove={moveScene}
             t={t}
           />
+          <div
+            onContextMenu={(e) => {
+              e.preventDefault();
+              openContextMenu(e);
+            }}
+          >
           <Hierarchy
             project={viewProject}
             sceneName={sceneRows[sceneIndex]?.name ?? "Scene 1"}
@@ -1802,6 +2226,7 @@ export default function App() {
             apply={applyInScene}
             t={t}
           />
+          </div>
           <AssetBrowser
             assets={assets}
             tauri={tauri}
@@ -1904,7 +2329,7 @@ export default function App() {
               <option value="standard">standard</option>
               <option value="high">high</option>
             </select>
-            <button onClick={() => void exportMp4()} aria-label={t("exportMp4")}>
+            <button onClick={() => void exportMp4()} aria-label={t("exportMp4")} data-testid={TEST_IDS.toolbarExport}>
               {tauri ? "Export" : "Export (Tauri only)"}
             </button>
             {exportProgress && <span className="muted">{exportProgress}</span>}
@@ -1945,7 +2370,13 @@ export default function App() {
         }}
       />
       <section className="bottom" style={{ height: bottomOpen ? bottomHeight : 34 }}>
-        <div className="timeline-column">
+        <div
+          className="timeline-column"
+          onContextMenu={(e) => {
+            e.preventDefault();
+            openContextMenu(e);
+          }}
+        >
           <Timeline
             project={viewProject}
             totalFrames={totalFrames}
@@ -1992,6 +2423,7 @@ export default function App() {
           <div className="bottom-tabs" role="tablist" aria-label="Bottom panels">
             {(
               [
+                ["cockpit", t("cockpit")],
                 ["viewport", t("viewport")],
                 ["comments", t("comments")],
                 ["character", t("characterActing")],
@@ -2010,6 +2442,7 @@ export default function App() {
               <button
                 key={id}
                 role="tab"
+                data-testid={`bottom-tab-${id}`}
                 aria-selected={bottomOpen && bottomTab === id}
                 aria-label={
                   id === "comments"
@@ -2038,6 +2471,54 @@ export default function App() {
               {bottomOpen ? "▾" : "▴"}
             </button>
           </div>
+          {bottomOpen && bottomTab === "cockpit" && (
+            <CockpitPanel
+              t={t}
+              demo={!tauri}
+              layout={layout}
+              onLayoutPreset={applyLayoutPresetAndTab}
+              onLayoutChange={setLayout}
+              appearance={appearance}
+              onAppearance={setAppearance}
+              usage={usage}
+              commands={commands}
+              suggestions={suggestionIds
+                .map((id) => commands.find((c) => c.id === id))
+                .filter((c): c is (typeof commands)[number] => c !== undefined)}
+              onRunCommand={runCommandById}
+              onToggleFavorite={(id) => setUsage((prev) => toggleFavorite(prev, id))}
+              history={cockpitHistory}
+              onJumpHistory={(index) => void jumpHistory(index)}
+              renderQueue={renderQueue}
+              onRenderAction={renderAction}
+              onEnqueueExport={() => void exportMp4()}
+              agentEvents={agentEvents}
+              approvals={approvals}
+              onRequestApproval={requestDeleteApproval}
+              onDecideApproval={decideCockpitApproval}
+              searchIndex={searchIndex}
+              onSearchPick={pickSearchEntity}
+              batchEntities={batchEntities}
+              batchSelectedIds={batchSelectedIds}
+              health={health}
+              errors={structuredErrors}
+              onCopyDiagnostics={copyDiagnostics}
+              bindings={bindings}
+              onRebind={rebindCommand}
+              onResetWorkspace={resetCockpitWorkspace}
+              onPluginAction={(label) => {
+                void store.dispatch({
+                  type: "log",
+                  kind: "info",
+                  summary: `Declarative plugin action "${label}" (example panel; no code executed)`,
+                });
+                setStatus(
+                  `Plugin action "${label}": declarative example only — no plugin code runs in the editor.`,
+                );
+              }}
+              onContextMenu={openContextMenu}
+            />
+          )}
           {bottomOpen && bottomTab === "viewport" && (
             <ViewportPanel
               project={viewProject}
@@ -2203,10 +2684,19 @@ export default function App() {
           items={paletteItems}
           placeholder={t("palettePlaceholder")}
           onClose={() => setPaletteOpen(false)}
+          onToggleFavorite={(id) => setUsage((prev) => toggleFavorite(prev, id))}
         />
       )}
       {shortcutsOpen && (
         <ShortcutsOverlay t={t} onClose={() => setShortcutsOpen(false)} />
+      )}
+      {contextMenu && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          items={contextMenu.items}
+          onClose={() => setContextMenu(null)}
+        />
       )}
     </div>
   );

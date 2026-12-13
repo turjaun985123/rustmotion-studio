@@ -670,3 +670,151 @@ textarea:focus-visible, [tabindex]:focus-visible {
   padding: 1px 8px; font-size: 11px; color: #dbe7f5;
 }
 .vp-chip.active { background: #274268; border-color: #ffd240; color: #fff; }
+
+/* Wave 17: workflow cockpit, themes, context menu, palette stars.
+   Theme tokens arrive as --wf-* CSS variables + data-theme on the
+   app root (workflows.ts themeCssVars); dark matches the historic
+   palette so the demo screenshot stays familiar. */
+.app { background: var(--wf-bg, #0b0f16); color: var(--wf-text, #e6edf7); }
+.app[data-reduced-motion="true"] *,
+.app[data-reduced-motion="true"] *::before,
+.app[data-reduced-motion="true"] *::after {
+  transition: none !important;
+  animation: none !important;
+}
+.bottom-tabs { overflow-x: auto; scrollbar-width: thin; }
+.bottom-tabs .tab { flex: none; white-space: nowrap; }
+
+.cockpit-panel {
+  padding: 7px 10px; overflow-y: auto; min-height: 0; flex: 1;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+  align-content: start; text-align: start;
+}
+.cockpit-card {
+  border: 1px solid #22314a; border-radius: 8px; padding: 6px 8px;
+  background: rgba(255, 255, 255, 0.02); min-width: 0;
+}
+.cockpit-card.cockpit-wide { grid-column: 1 / -1; }
+.cockpit-card h4 {
+  margin: 2px 0 5px; font-size: 11px; text-transform: uppercase;
+  letter-spacing: 0.07em; color: #9db4d2;
+}
+.cockpit-card p { margin: 3px 0; }
+.cockpit-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin: 3px 0; }
+.cockpit-row input[type="text"], .cockpit-row > input:not([type="checkbox"]) {
+  flex: 1; min-width: 90px; padding: 3px 7px;
+}
+.cockpit-row select { padding: 3px 4px; max-width: 100%; }
+.cockpit-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 2px 0; min-width: 0; }
+.cockpit-line.current { font-weight: 700; }
+.cockpit-scroll { max-height: 132px; overflow-y: auto; }
+.cockpit-zones li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.cockpit-zone-name {
+  flex: none; font-size: 10px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.04em; color: #ffb35c;
+}
+.mini.active-chip { background: #274268; border-color: #ffd240; color: #fff; }
+.cockpit-job { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; }
+.cockpit-progress {
+  display: block; height: 5px; border-radius: 3px; background: #16233a; overflow: hidden;
+}
+.cockpit-progress > span { display: block; height: 100%; background: #ffb35c; }
+.cockpit-job-log { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cockpit-approval {
+  display: flex; flex-direction: column; gap: 3px; margin: 4px 0;
+  border: 1px solid #a33; border-radius: 7px; padding: 5px 7px;
+  background: rgba(163, 51, 51, 0.12);
+}
+.cockpit-cheat .shortcut-row kbd { min-width: 110px; }
+
+.palette-title { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.palette-star {
+  background: transparent; border: none; padding: 0 2px; font-size: 14px;
+  color: #8fa3bd; line-height: 1;
+}
+.palette-star.active { color: #ffd240; }
+.palette-badge {
+  font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+  color: #ffb35c; border: 1px solid #5a3a12; border-radius: 999px; padding: 0 6px;
+}
+
+.context-menu-backdrop { position: fixed; inset: 0; z-index: 60; }
+.context-menu {
+  position: fixed; min-width: 220px; max-width: 280px; padding: 5px;
+  background: #101a2a; border: 1px solid #33445e; border-radius: 9px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.context-menu-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: transparent; border: none; text-align: start; padding: 6px 8px;
+  border-radius: 6px;
+}
+.context-menu-item:hover:not(:disabled), .context-menu-item:focus-visible { background: #274268; }
+.context-menu-item.danger { color: #ff9d9d; }
+.context-menu-item kbd {
+  background: #0e1622; border: 1px solid #33445e; border-radius: 5px;
+  padding: 0 5px; font-size: 11px; font-family: inherit; color: #c9d8ee;
+}
+
+/* Light + high-contrast chrome. The viewport schematic and curve
+   canvases keep their dark stage in every theme (they depict a
+   render, not chrome). */
+.app[data-theme="light"] .toolbar,
+.app[data-theme="light"] .sidebar,
+.app[data-theme="light"] .inspector,
+.app[data-theme="light"] .bottom,
+.app[data-theme="light"] .statusbar { background: var(--wf-surface); color: var(--wf-text); }
+.app[data-theme="light"] button {
+  background: #e8eef7; color: var(--wf-text); border-color: var(--wf-border);
+}
+.app[data-theme="light"] button:hover:not(:disabled) { background: #d7e2f2; }
+.app[data-theme="light"] input,
+.app[data-theme="light"] select,
+.app[data-theme="light"] textarea {
+  background: #ffffff; color: var(--wf-text); border-color: var(--wf-border);
+}
+.app[data-theme="light"] .muted { color: var(--wf-muted); }
+.app[data-theme="light"] .panel h3,
+.app[data-theme="light"] .cockpit-card h4,
+.app[data-theme="light"] .bottom-tabs .tab { color: var(--wf-muted); }
+.app[data-theme="light"] .bottom-tabs .tab.active,
+.app[data-theme="light"] .tree.selected,
+.app[data-theme="light"] .node-row.selected { background: #c9dbf5; color: var(--wf-text); }
+.app[data-theme="light"] .tree:hover,
+.app[data-theme="light"] .node-row:hover { background: #e2eaf6; }
+.app[data-theme="light"] .cockpit-card { border-color: var(--wf-border); background: #ffffff; }
+.app[data-theme="light"] .cockpit-zone-name { color: var(--wf-accent); }
+.app[data-theme="light"] .palette,
+.app[data-theme="light"] .context-menu { background: #ffffff; color: var(--wf-text); border-color: var(--wf-border); }
+.app[data-theme="light"] .palette-item.active,
+.app[data-theme="light"] .context-menu-item:hover:not(:disabled) { background: #c9dbf5; }
+.app[data-theme="light"] .mini.active-chip { background: #c9dbf5; color: var(--wf-text); border-color: var(--wf-accent); }
+
+.app[data-theme="high-contrast"] .toolbar,
+.app[data-theme="high-contrast"] .sidebar,
+.app[data-theme="high-contrast"] .inspector,
+.app[data-theme="high-contrast"] .bottom,
+.app[data-theme="high-contrast"] .statusbar,
+.app[data-theme="high-contrast"] .center { background: #000; color: #fff; }
+.app[data-theme="high-contrast"] button,
+.app[data-theme="high-contrast"] input,
+.app[data-theme="high-contrast"] select,
+.app[data-theme="high-contrast"] textarea {
+  background: #000; color: #fff; border-color: #fff;
+}
+.app[data-theme="high-contrast"] .muted,
+.app[data-theme="high-contrast"] .panel h3,
+.app[data-theme="high-contrast"] .cockpit-card h4,
+.app[data-theme="high-contrast"] .bottom-tabs .tab { color: #e8e8e8; }
+.app[data-theme="high-contrast"] .cockpit-card { border-color: #fff; background: #000; }
+.app[data-theme="high-contrast"] .cockpit-zone-name,
+.app[data-theme="high-contrast"] .brand span { color: #ffd400; }
+.app[data-theme="high-contrast"] .bottom-tabs .tab.active,
+.app[data-theme="high-contrast"] .tree.selected,
+.app[data-theme="high-contrast"] .palette-item.active,
+.app[data-theme="high-contrast"] .mini.active-chip {
+  background: #ffd400; color: #000; border-color: #ffd400;
+}
+.app[data-theme="high-contrast"] .palette,
+.app[data-theme="high-contrast"] .context-menu { background: #000; color: #fff; border-color: #fff; }

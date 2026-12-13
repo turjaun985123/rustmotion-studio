@@ -108,6 +108,49 @@ import {
   type ScriptResult,
 } from "./script";
 import type { LoopRegion, StoreError, StoreEvent } from "./store";
+import {
+  DOCK_ZONES,
+  FONT_SCALES,
+  LAYOUT_PRESETS,
+  PLUGIN_PANEL_EXAMPLE,
+  TEST_IDS,
+  THEME_NAMES,
+  TOUR_STEPS,
+  applySavedFilter,
+  cheatSheetRows,
+  movePanel,
+  parseSavedFilters,
+  pendingApprovals,
+  planBatchEdit,
+  renderQueueSummary,
+  searchEntities,
+  serializeSavedFilters,
+  tourProgress,
+  upsertSavedFilter,
+  validatePluginPanel,
+  validateThemeTokens,
+  THEMES,
+  type AgentEvent,
+  type Appearance,
+  type ApprovalRequest,
+  type BatchEntity,
+  type BatchOperation,
+  type CommandUsage,
+  type DockZone,
+  type HealthSummary,
+  type LayoutPresetName,
+  type LayoutState,
+  type PanelId,
+  type RenderAction,
+  type RenderQueue,
+  type SavedFilter,
+  type SearchEntity,
+  type SearchKind,
+  type ShortcutBindings,
+  type StructuredError,
+  type ThemeName,
+  type UndoHistory,
+} from "./workflows";
 import { frameToTimecode } from "./timeline";
 import {
   defaultLightColor,
@@ -742,6 +785,9 @@ export interface PaletteItem {
   title: string;
   keywords?: string;
   shortcut?: string;
+  /** Wave 17: starred favorite + ranking badge (favorite/recent/suggested). */
+  favorite?: boolean;
+  badge?: string;
   run: () => void;
 }
 
@@ -749,6 +795,7 @@ export function CommandPalette(props: {
   items: PaletteItem[];
   placeholder: string;
   onClose: () => void;
+  onToggleFavorite?: (id: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -821,7 +868,25 @@ export function CommandPalette(props: {
               onMouseEnter={() => setActive(index)}
               onClick={() => choose(index)}
             >
-              <span>{item.title}</span>
+              <span className="palette-title">
+                {props.onToggleFavorite && (
+                  <button
+                    type="button"
+                    className={item.favorite ? "palette-star active" : "palette-star"}
+                    aria-label={`${item.favorite ? "Unfavorite" : "Favorite"} ${item.title}`}
+                    aria-pressed={Boolean(item.favorite)}
+                    data-testid={`palette-favorite-${item.id}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      props.onToggleFavorite?.(item.id);
+                    }}
+                  >
+                    {item.favorite ? "★" : "☆"}
+                  </button>
+                )}
+                {item.title}
+                {item.badge && <span className="palette-badge">{item.badge}</span>}
+              </span>
               {item.shortcut && <kbd>{item.shortcut}</kbd>}
             </li>
           ))}
@@ -3262,6 +3327,755 @@ export function SimulationPanel(props: {
           </ul>
         </>
       )}
+    </div>
+  );
+}
+
+// ---- Wave 17: context menu + workflow cockpit ------------------------
+
+export interface ContextMenuItem {
+  id: string;
+  label: string;
+  shortcut?: string;
+  danger?: boolean;
+  disabled?: boolean;
+  run: () => void;
+}
+
+/** Registry-generated context menu: right-click surface, keyboard
+ * dismiss (Escape), click-outside dismiss, role=menu semantics. */
+export function ContextMenu(props: {
+  x: number;
+  y: number;
+  items: ContextMenuItem[];
+  onClose: () => void;
+}) {
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    menuRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        props.onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const left = Math.max(4, Math.min(props.x, window.innerWidth - 240));
+  const top = Math.max(4, Math.min(props.y, window.innerHeight - 40 - props.items.length * 30));
+  return (
+    <div className="context-menu-backdrop" onClick={props.onClose} onContextMenu={(e) => { e.preventDefault(); props.onClose(); }}>
+      <div
+        ref={menuRef}
+        className="context-menu"
+        role="menu"
+        aria-label="Context menu"
+        data-testid={TEST_IDS.contextMenu}
+        style={{ left, top }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {props.items.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="menuitem"
+            disabled={item.disabled}
+            className={item.danger ? "context-menu-item danger" : "context-menu-item"}
+            aria-label={item.label}
+            onClick={() => {
+              props.onClose();
+              item.run();
+            }}
+          >
+            <span>{item.label}</span>
+            {item.shortcut && <kbd>{item.shortcut}</kbd>}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export interface CockpitCommandRef {
+  id: string;
+  title: string;
+  shortcut?: string;
+}
+
+const SEARCH_KINDS: (SearchKind | "all")[] = [
+  "all", "scene", "object", "character", "node", "dialogue", "cue", "marker", "comment", "action",
+];
+
+function loadLocalList<T>(key: string, parse: (text: string | null) => T): T {
+  try {
+    return parse(localStorage.getItem(key));
+  } catch {
+    return parse(null);
+  }
+}
+
+/**
+ * Wave 17 workflow cockpit: layout presets + dock zones, theme /
+ * font / RTL / reduced-motion, palette recents+favorites, undo
+ * history with jump, render queue, agent feed + approvals,
+ * project search with saved filters, batch dry-run, health,
+ * structured errors, declarative plugin panel example, shortcut
+ * cheat sheet + rebind, onboarding. Pure models live in
+ * workflows.ts; this component only renders + dispatches props.
+ */
+export function CockpitPanel(props: {
+  t: Translate;
+  demo: boolean;
+  layout: LayoutState;
+  onLayoutPreset: (preset: LayoutPresetName) => void;
+  onLayoutChange: (layout: LayoutState) => void;
+  appearance: Appearance;
+  onAppearance: (appearance: Appearance) => void;
+  usage: CommandUsage;
+  commands: CockpitCommandRef[];
+  suggestions: CockpitCommandRef[];
+  onRunCommand: (id: string) => void;
+  onToggleFavorite: (id: string) => void;
+  history: UndoHistory;
+  onJumpHistory: (index: number) => void;
+  renderQueue: RenderQueue;
+  onRenderAction: (id: string, action: RenderAction) => void;
+  onEnqueueExport: () => void;
+  agentEvents: AgentEvent[];
+  approvals: ApprovalRequest[];
+  onRequestApproval: () => void;
+  onDecideApproval: (id: string, decision: "approved" | "rejected") => void;
+  searchIndex: SearchEntity[];
+  onSearchPick: (entity: SearchEntity) => void;
+  batchEntities: BatchEntity[];
+  batchSelectedIds: string[];
+  health: HealthSummary;
+  errors: StructuredError[];
+  onCopyDiagnostics: () => void;
+  bindings: ShortcutBindings;
+  onRebind: (commandId: string, binding: string) => string;
+  onResetWorkspace: () => void;
+  onPluginAction: (label: string) => void;
+  onContextMenu: (e: { clientX: number; clientY: number }) => void;
+}) {
+  const { t } = props;
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState<SearchKind | "all">("all");
+  const [savedFilters, setSavedFilters] = useState<SavedFilter[]>(() =>
+    loadLocalList("rustmotion-cockpit-filters", parseSavedFilters),
+  );
+  const [batchOp, setBatchOp] = useState<BatchOperation>({ kind: "set-visible", value: false });
+  const [rebindId, setRebindId] = useState(props.commands[0]?.id ?? "");
+  const [rebindText, setRebindText] = useState("");
+  const [rebindMessage, setRebindMessage] = useState("");
+  const [dockPanel, setDockPanel] = useState<PanelId>("cockpit");
+  const [tourDone, setTourDone] = useState<string[]>(() =>
+    loadLocalList("rustmotion-cockpit-tour", (text) => {
+      try {
+        const parsed: unknown = text ? JSON.parse(text) : [];
+        return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+      } catch {
+        return [];
+      }
+    }),
+  );
+
+  const titleOf = (id: string) =>
+    props.commands.find((c) => c.id === id)?.title ?? id;
+  const hits = useMemo(
+    () => searchEntities(props.searchIndex, query, { kind, limit: 12 }),
+    [props.searchIndex, query, kind],
+  );
+  const batchPlan = useMemo(
+    () => planBatchEdit(props.batchSelectedIds, props.batchEntities, batchOp),
+    [props.batchSelectedIds, props.batchEntities, batchOp],
+  );
+  const cheatRows = useMemo(
+    () => cheatSheetRows(props.commands, props.bindings),
+    [props.commands, props.bindings],
+  );
+  const queueSummary = renderQueueSummary(props.renderQueue);
+  const pending = pendingApprovals(props.approvals, Date.now());
+  const themeIssues = validateThemeTokens(THEMES[props.appearance.theme]);
+  const pluginIssues = validatePluginPanel(PLUGIN_PANEL_EXAMPLE, ["read-project"]);
+  const tour = tourProgress(tourDone);
+
+  const persistFilters = (filters: SavedFilter[]) => {
+    setSavedFilters(filters);
+    try {
+      localStorage.setItem("rustmotion-cockpit-filters", serializeSavedFilters(filters));
+    } catch {
+      // storage unavailable: filters stay session-local
+    }
+  };
+  const toggleTourStep = (id: string) => {
+    const next = tourDone.includes(id)
+      ? tourDone.filter((s) => s !== id)
+      : [...tourDone, id];
+    setTourDone(next);
+    try {
+      localStorage.setItem("rustmotion-cockpit-tour", JSON.stringify(next));
+    } catch {
+      // session-local only
+    }
+  };
+
+  return (
+    <div
+      className="cockpit-panel"
+      data-testid={TEST_IDS.cockpitPanel}
+      aria-label={t("cockpit")}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        props.onContextMenu(e);
+      }}
+    >
+      <section className="cockpit-card" aria-label={t("cockpitLayout")}>
+        <h4>{t("cockpitLayout")}</h4>
+        <div className="cockpit-row" role="group" aria-label={t("cockpitLayout")} data-testid={TEST_IDS.cockpitLayout}>
+          {LAYOUT_PRESETS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              className={props.layout.preset === preset ? "mini active-chip" : "mini"}
+              aria-pressed={props.layout.preset === preset}
+              aria-label={`Layout preset ${preset}`}
+              data-testid={`cockpit-layout-${preset.toLowerCase()}`}
+              onClick={() => props.onLayoutPreset(preset)}
+            >
+              {preset}
+            </button>
+          ))}
+          <span className="muted">{props.layout.preset}</span>
+        </div>
+        <ul className="plain cockpit-zones">
+          {DOCK_ZONES.map((zone) => (
+            <li key={zone}>
+              <span className="cockpit-zone-name">{zone}</span>{" "}
+              <span className="muted">{props.layout.zones[zone].join(", ") || "—"}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="cockpit-row">
+          <select
+            aria-label="Panel to dock"
+            value={dockPanel}
+            onChange={(e) => setDockPanel(e.target.value as PanelId)}
+          >
+            {(Object.values(props.layout.zones).flat() as PanelId[]).map((panel) => (
+              <option key={panel} value={panel}>{panel}</option>
+            ))}
+          </select>
+          {DOCK_ZONES.map((zone: DockZone) => (
+            <button
+              key={zone}
+              type="button"
+              className="mini"
+              aria-label={`Dock ${dockPanel} to ${zone}`}
+              onClick={() => props.onLayoutChange(movePanel(props.layout, dockPanel, zone))}
+            >
+              →{zone}
+            </button>
+          ))}
+        </div>
+        <div className="cockpit-row">
+          <button
+            type="button"
+            className="mini"
+            aria-label={t("cockpitReset")}
+            data-testid="cockpit-reset-workspace"
+            onClick={props.onResetWorkspace}
+          >
+            {t("cockpitReset")}
+          </button>
+        </div>
+      </section>
+
+      <section className="cockpit-card" aria-label={t("cockpitTheme")}>
+        <h4>{t("cockpitTheme")}</h4>
+        <div className="cockpit-row" role="group" aria-label={t("cockpitTheme")} data-testid={TEST_IDS.cockpitTheme}>
+          {THEME_NAMES.map((theme: ThemeName) => (
+            <button
+              key={theme}
+              type="button"
+              className={props.appearance.theme === theme ? "mini active-chip" : "mini"}
+              aria-pressed={props.appearance.theme === theme}
+              aria-label={`Theme ${theme}`}
+              data-testid={`cockpit-theme-${theme}`}
+              onClick={() => props.onAppearance({ ...props.appearance, theme })}
+            >
+              {theme}
+            </button>
+          ))}
+        </div>
+        <div className="cockpit-row">
+          <label>
+            {t("cockpitFontScale")}
+            <select
+              aria-label={t("cockpitFontScale")}
+              value={props.appearance.fontScale}
+              onChange={(e) =>
+                props.onAppearance({ ...props.appearance, fontScale: Number(e.target.value) })
+              }
+            >
+              {FONT_SCALES.map((scale) => (
+                <option key={scale} value={scale}>{Math.round(scale * 100)}%</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={props.appearance.rtl}
+              aria-label={t("cockpitRtl")}
+              data-testid="cockpit-rtl"
+              onChange={(e) => props.onAppearance({ ...props.appearance, rtl: e.target.checked })}
+            />{" "}
+            {t("cockpitRtl")}
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={props.appearance.reducedMotion}
+              aria-label={t("cockpitReducedMotion")}
+              data-testid="cockpit-reduced-motion"
+              onChange={(e) =>
+                props.onAppearance({ ...props.appearance, reducedMotion: e.target.checked })
+              }
+            />{" "}
+            {t("cockpitReducedMotion")}
+          </label>
+        </div>
+        <p className="muted">
+          {themeIssues.length === 0
+            ? "Contrast checks pass for this theme."
+            : `Contrast issues: ${themeIssues.map((i) => i.pair).join(", ")}`}
+        </p>
+      </section>
+
+      <section className="cockpit-card" aria-label={t("cockpitRecents")}>
+        <h4>{t("cockpitRecents")}</h4>
+        {props.usage.favorites.length > 0 && (
+          <p className="cockpit-line">
+            <span className="cockpit-zone-name">★ {t("cockpitFavorites")}</span>{" "}
+            {props.usage.favorites.map((id) => (
+              <button key={id} type="button" className="mini" aria-label={`Run ${titleOf(id)}`} onClick={() => props.onRunCommand(id)}>
+                {titleOf(id)}
+              </button>
+            ))}
+          </p>
+        )}
+        {props.usage.recents.length === 0 ? (
+          <p className="muted">{t("cockpitNoRecents")}</p>
+        ) : (
+          <ul className="plain">
+            {props.usage.recents.slice(0, 6).map((recent) => (
+              <li key={recent.id} className="cockpit-line">
+                <button type="button" className="mini" aria-label={`Run ${titleOf(recent.id)}`} onClick={() => props.onRunCommand(recent.id)}>
+                  {titleOf(recent.id)}
+                </button>
+                <span className="muted">×{recent.count}</span>
+                <button
+                  type="button"
+                  className="mini"
+                  aria-label={`${props.usage.favorites.includes(recent.id) ? "Unfavorite" : "Favorite"} ${titleOf(recent.id)}`}
+                  aria-pressed={props.usage.favorites.includes(recent.id)}
+                  onClick={() => props.onToggleFavorite(recent.id)}
+                >
+                  {props.usage.favorites.includes(recent.id) ? "★" : "☆"}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {props.suggestions.length > 0 && (
+          <p className="cockpit-line muted">
+            Suggested:{" "}
+            {props.suggestions.slice(0, 4).map((command) => (
+              <button key={command.id} type="button" className="mini" aria-label={`Run ${command.title}`} onClick={() => props.onRunCommand(command.id)}>
+                {command.title}
+              </button>
+            ))}
+          </p>
+        )}
+      </section>
+
+      <section className="cockpit-card" aria-label={t("cockpitUndoHistory")} data-testid={TEST_IDS.cockpitUndoHistory}>
+        <h4>{t("cockpitUndoHistory")}</h4>
+        {props.history.entries.length === 0 ? (
+          <p className="muted">No edits yet this session — history entries appear here.</p>
+        ) : (
+          <ul className="plain cockpit-scroll">
+            {props.history.entries.map((entry, index) => (
+              <li key={entry.id} className={index === props.history.cursor ? "cockpit-line current" : "cockpit-line"}>
+                <button
+                  type="button"
+                  className="mini"
+                  disabled={index === props.history.cursor}
+                  aria-label={`Jump to ${entry.label}`}
+                  data-testid={`cockpit-history-${index}`}
+                  onClick={() => props.onJumpHistory(index)}
+                >
+                  {index === props.history.cursor ? "●" : "○"} {entry.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {props.history.branchingNote && <p className="muted">{props.history.branchingNote}</p>}
+      </section>
+
+      <section className="cockpit-card" aria-label={t("cockpitRenderQueue")} data-testid={TEST_IDS.cockpitRenderQueue}>
+        <h4>{t("cockpitRenderQueue")}</h4>
+        <p className="muted cockpit-line">
+          {queueSummary.queued} queued · {queueSummary.running} running ·{" "}
+          {queueSummary.blocked} blocked · {queueSummary.done} done ·{" "}
+          {queueSummary.failed} failed · {queueSummary.cancelled} cancelled
+        </p>
+        <div className="cockpit-row">
+          <button
+            type="button"
+            className="mini"
+            aria-label={t("exportMp4")}
+            data-testid="cockpit-enqueue-export"
+            onClick={props.onEnqueueExport}
+          >
+            {t("exportMp4")}{props.demo ? " (Tauri only)" : ""}
+          </button>
+        </div>
+        {props.renderQueue.jobs.length === 0 ? (
+          <p className="muted">No render jobs yet — export enqueues one here.</p>
+        ) : (
+          <ul className="plain cockpit-scroll">
+            {[...props.renderQueue.jobs].reverse().slice(0, 6).map((job) => (
+              <li key={job.id} className="cockpit-job">
+                <span className="cockpit-line">
+                  <strong>{job.label}</strong>
+                  <span className="muted">{job.status} · {Math.round(job.progress * 100)}% · try {job.attempts}</span>
+                  {(job.status === "queued" || job.status === "running" || job.status === "blocked") && (
+                    <button type="button" className="mini" aria-label={`${t("cockpitCancel")} ${job.label}`} onClick={() => props.onRenderAction(job.id, { type: "cancel" })}>
+                      {t("cockpitCancel")}
+                    </button>
+                  )}
+                  {(job.status === "failed" || job.status === "cancelled" || job.status === "blocked") && (
+                    <button type="button" className="mini" aria-label={`${t("cockpitRetry")} ${job.label}`} onClick={() => props.onRenderAction(job.id, { type: "retry" })}>
+                      {t("cockpitRetry")}
+                    </button>
+                  )}
+                </span>
+                <span className="cockpit-progress" aria-hidden="true">
+                  <span style={{ width: `${Math.round(job.progress * 100)}%` }} />
+                </span>
+                <span className="muted cockpit-job-log">{job.log.at(-1) ?? ""}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="cockpit-card" aria-label={t("cockpitAgentFeed")} data-testid={TEST_IDS.cockpitAgentFeed}>
+        <h4>{t("cockpitAgentFeed")} · {t("cockpitApprovals")}</h4>
+        {pending.length > 0 ? (
+          <ul className="plain">
+            {pending.map((request) => (
+              <li key={request.id} className="cockpit-approval">
+                <span>
+                  {request.destructive ? "⚠ " : ""}{request.summary}
+                  <span className="muted"> (expires {new Date(request.expiresAt).toLocaleTimeString()})</span>
+                </span>
+                <span className="cockpit-row">
+                  <button type="button" className="mini" aria-label={`${t("cockpitApprove")} ${request.summary}`} data-testid="cockpit-approve" onClick={() => props.onDecideApproval(request.id, "approved")}>
+                    {t("cockpitApprove")}
+                  </button>
+                  <button type="button" className="mini" aria-label={`${t("cockpitReject")} ${request.summary}`} data-testid="cockpit-reject" onClick={() => props.onDecideApproval(request.id, "rejected")}>
+                    {t("cockpitReject")}
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">No pending approvals. Destructive actions ask here first.</p>
+        )}
+        <div className="cockpit-row">
+          <button
+            type="button"
+            className="mini"
+            aria-label="Request approval to delete the current selection"
+            data-testid="cockpit-request-approval"
+            onClick={props.onRequestApproval}
+          >
+            Request approval: delete selection
+          </button>
+        </div>
+        {props.agentEvents.length === 0 ? (
+          <p className="muted">No agent activity yet this session.</p>
+        ) : (
+          <ul className="plain cockpit-scroll">
+            {[...props.agentEvents].reverse().slice(0, 8).map((event) => (
+              <li key={event.id} className="event-row">
+                <span className="event-kind">{event.kind}</span>
+                <span className="event-summary" title={event.summary}>{event.summary}</span>
+                <span className="muted event-time">{new Date(event.at).toLocaleTimeString()}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="cockpit-card cockpit-wide" aria-label={t("cockpitSearch")}>
+        <h4>{t("cockpitSearch")}</h4>
+        <div className="cockpit-row">
+          <input
+            value={query}
+            placeholder={t("cockpitSearchPlaceholder")}
+            aria-label={t("cockpitSearch")}
+            data-testid={TEST_IDS.cockpitSearch}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <select aria-label="Search kind" value={kind} onChange={(e) => setKind(e.target.value as SearchKind | "all")}>
+            {SEARCH_KINDS.map((k) => (
+              <option key={k} value={k}>{k}</option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="mini"
+            aria-label="Save current search as a smart collection"
+            disabled={!query.trim()}
+            onClick={() =>
+              persistFilters(
+                upsertSavedFilter(savedFilters, {
+                  id: `filter-${query.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+                  name: query.trim(),
+                  query: query.trim(),
+                  kind,
+                }),
+              )
+            }
+          >
+            Save filter
+          </button>
+        </div>
+        {savedFilters.length > 0 && (
+          <p className="cockpit-line muted">
+            Smart collections:{" "}
+            {savedFilters.map((filter) => (
+              <button
+                key={filter.id}
+                type="button"
+                className="mini"
+                aria-label={`Apply saved filter ${filter.name}`}
+                onClick={() => {
+                  setQuery(filter.query);
+                  setKind(filter.kind);
+                }}
+              >
+                {filter.name} ({applySavedFilter(props.searchIndex, filter).length})
+              </button>
+            ))}
+          </p>
+        )}
+        <ul className="plain cockpit-scroll">
+          {hits.map(({ entity }) => (
+            <li key={entity.id}>
+              <button
+                type="button"
+                className="tree"
+                aria-label={`Go to ${entity.kind} ${entity.title}`}
+                onClick={() => props.onSearchPick(entity)}
+              >
+                <span className="cockpit-zone-name">{entity.kind}</span> {entity.title}{" "}
+                <span className="muted">{entity.detail}</span>
+              </button>
+            </li>
+          ))}
+          {hits.length === 0 && <li className="muted">No matches.</li>}
+        </ul>
+      </section>
+
+      <section className="cockpit-card" aria-label={t("cockpitBatch")}>
+        <h4>{t("cockpitBatch")}</h4>
+        <div className="cockpit-row">
+          <select
+            aria-label="Batch operation"
+            value={batchOp.kind}
+            onChange={(e) => {
+              const opKind = e.target.value as BatchOperation["kind"];
+              setBatchOp(
+                opKind === "set-visible"
+                  ? { kind: opKind, value: false }
+                  : opKind === "set-locked"
+                    ? { kind: opKind, value: true }
+                    : opKind === "tag"
+                      ? { kind: opKind, value: "hero" }
+                      : { kind: opKind },
+              );
+            }}
+          >
+            <option value="set-visible">Hide selected</option>
+            <option value="set-locked">Lock selected</option>
+            <option value="tag">Tag selected</option>
+            <option value="delete">Delete selected</option>
+          </select>
+          <span className="muted">
+            {batchPlan.counts.affected}/{batchPlan.counts.requested} affected,{" "}
+            {batchPlan.counts.skipped} skipped
+          </span>
+        </div>
+        {batchPlan.affectedIds.length > 0 && (
+          <p className="muted cockpit-line">Would apply atomically to: {batchPlan.affectedIds.join(", ")}</p>
+        )}
+        {batchPlan.skipped.map((skip) => (
+          <p key={skip.id} className="muted cockpit-line">skip {skip.id}: {skip.reason}</p>
+        ))}
+        {batchPlan.warnings.map((warning) => (
+          <p key={warning} className="cockpit-line">⚠ {warning}</p>
+        ))}
+        <p className="muted">Dry-run only here — applying dispatches one atomic batch edit.</p>
+      </section>
+
+      <section className="cockpit-card" aria-label={t("cockpitHealth")}>
+        <h4>{t("cockpitHealth")}</h4>
+        <p className="cockpit-line">
+          <strong>{props.health.status}</strong>
+          <span className="muted">
+            score {props.health.score}/100 · {props.health.counts.error} errors ·{" "}
+            {props.health.counts.warning} warnings · {props.health.counts.info} info
+          </span>
+        </p>
+        <ul className="plain cockpit-scroll">
+          {props.health.topIssues.map((issue, index) => (
+            <li key={`${issue.source}-${index}`} className="cockpit-line">
+              <span className="cockpit-zone-name">{issue.source}/{issue.severity}</span>{" "}
+              <span title={issue.message}>{issue.message}</span>
+            </li>
+          ))}
+          {props.health.topIssues.length === 0 && (
+            <li className="muted">No script, rig, asset or simulation diagnostics.</li>
+          )}
+        </ul>
+      </section>
+
+      <section className="cockpit-card" aria-label={t("cockpitErrors")}>
+        <h4>{t("cockpitErrors")}</h4>
+        {props.errors.length === 0 ? (
+          <p className="muted">No structured errors this session.</p>
+        ) : (
+          <ul className="plain cockpit-scroll">
+            {props.errors.map((error, index) => (
+              <li key={`${error.code}-${index}`} className="cockpit-line">
+                <span className="error-code">{error.code}</span> {error.message}
+                <span className="muted"> — {error.hint}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <button
+          type="button"
+          className="mini"
+          aria-label={t("cockpitCopyDiagnostics")}
+          data-testid="cockpit-copy-diagnostics"
+          onClick={props.onCopyDiagnostics}
+        >
+          {t("cockpitCopyDiagnostics")}
+        </button>
+      </section>
+
+      <section className="cockpit-card" aria-label={t("cockpitPlugin")}>
+        <h4>{t("cockpitPlugin")}</h4>
+        <p className="cockpit-line">
+          <strong>{PLUGIN_PANEL_EXAMPLE.title}</strong>
+          <span className="muted">capabilities: {PLUGIN_PANEL_EXAMPLE.capabilities.join(", ")}</span>
+        </p>
+        <p className="muted">
+          Declarative only: fields and named actions, no arbitrary code execution.
+          {pluginIssues.length === 0 ? " Descriptor valid." : ` Issues: ${pluginIssues.join("; ")}`}
+        </p>
+        {PLUGIN_PANEL_EXAMPLE.fields.map((field) => (
+          <label key={field.id} className="cockpit-line">
+            {field.label}
+            {field.kind === "toggle" ? (
+              <input type="checkbox" aria-label={field.label} />
+            ) : (
+              <input type={field.kind === "number" ? "number" : "text"} aria-label={field.label} />
+            )}
+          </label>
+        ))}
+        <div className="cockpit-row">
+          {PLUGIN_PANEL_EXAMPLE.actions.map((action) => (
+            <button
+              key={action.id}
+              type="button"
+              className="mini"
+              aria-label={`${action.label} (declarative example)`}
+              onClick={() => props.onPluginAction(action.label)}
+            >
+              {action.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="cockpit-card cockpit-wide" aria-label={t("cockpitCheatsheet")} data-testid={TEST_IDS.cockpitCheatsheet}>
+        <h4>{t("cockpitCheatsheet")}</h4>
+        <div className="cockpit-row">
+          <select aria-label="Command to rebind" value={rebindId} onChange={(e) => setRebindId(e.target.value)}>
+            {props.commands.map((command) => (
+              <option key={command.id} value={command.id}>{command.title}</option>
+            ))}
+          </select>
+          <input
+            value={rebindText}
+            placeholder="Ctrl+Shift+P"
+            aria-label="New shortcut binding"
+            data-testid="cockpit-rebind-input"
+            onChange={(e) => setRebindText(e.target.value)}
+          />
+          <button
+            type="button"
+            className="mini"
+            aria-label="Apply shortcut rebind"
+            data-testid="cockpit-rebind-apply"
+            onClick={() => setRebindMessage(props.onRebind(rebindId, rebindText))}
+          >
+            Rebind
+          </button>
+          {rebindMessage && <span className="muted">{rebindMessage}</span>}
+        </div>
+        <ul className="plain cockpit-scroll cockpit-cheat">
+          {cheatRows.map((row) => (
+            <li key={row.commandId} className="shortcut-row">
+              <kbd>{row.binding}</kbd>
+              <span>{row.title}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="cockpit-card" aria-label={t("cockpitOnboarding")}>
+        <h4>{t("cockpitOnboarding")} · {tour.done}/{tour.total} ({tour.percent}%)</h4>
+        <ul className="plain">
+          {TOUR_STEPS.map((step) => (
+            <li key={step.id}>
+              <label className="cockpit-line">
+                <input
+                  type="checkbox"
+                  checked={tourDone.includes(step.id)}
+                  aria-label={`Tour step ${step.title}`}
+                  onChange={() => toggleTourStep(step.id)}
+                />
+                <span>
+                  <strong>{step.title}</strong>{" "}
+                  <span className="muted">{step.body}</span>
+                </span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 }

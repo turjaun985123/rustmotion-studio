@@ -29,6 +29,7 @@
 mod collab;
 mod error_codes;
 mod journal;
+mod registry;
 mod scripting;
 mod viewport;
 mod wave11;
@@ -56,7 +57,10 @@ use sha2::{Digest, Sha256};
 pub use error_codes::{error_code_info, ErrorCodeInfo, ERROR_CODES};
 pub use journal::{
     is_journaled_command, recover_from_journal, JournalEntry, RecoveryError, RecoveryReport,
-    JOURNAL_COMMANDS,
+    EXCLUDED_COMMANDS, JOURNAL_COMMANDS,
+};
+pub use registry::{
+    command_info, ApprovalClass, CapabilityClass, CommandInfo, JournalExclusion, COMMAND_REGISTRY,
 };
 pub use rm_editor_bridge::{
     base64_encode, inspect_asset, list_examples, ExampleProject, ExportOutcome, ExportProgress,
@@ -266,6 +270,10 @@ struct Session {
     playhead_frame: u64,
     selection: Option<Selection>,
     jobs: HashMap<String, JobHandle>,
+    /// Last script-applied batch, for `script_reload`
+    /// (src/scripting.rs). `None` until a script run applies
+    /// (or collects) edits in this session.
+    script_reload: Option<scripting::ScriptReloadState>,
 }
 
 impl Session {
@@ -276,6 +284,7 @@ impl Session {
             playhead_frame: 0,
             selection: None,
             jobs: HashMap::new(),
+            script_reload: None,
         }
     }
 
@@ -626,7 +635,7 @@ impl SessionManager {
         args: &Value,
     ) -> SessionResult<Value> {
         let result = self.dispatch_command(command, session_id, args);
-        if result.is_ok() && journal::is_journaled_command(command) {
+        if result.is_ok() && journal::should_journal(command, args) {
             self.append_journal(session_id, command, args)?;
         }
         result
@@ -644,6 +653,7 @@ impl SessionManager {
             "project_close" => self.cmd_project_close(session_id, args),
             "project_state" => self.cmd_project_state(session_id, args),
             "project_validate" => self.cmd_project_validate(session_id),
+            "command_registry" => self.cmd_command_registry(args),
             "project_save" => self.cmd_project_save(session_id),
             "project_save_as" => self.cmd_project_save_as(session_id, args),
             "scene_summary" => self.cmd_scene_summary(session_id),
@@ -719,6 +729,7 @@ impl SessionManager {
             "prefab_diagnostics" => self.cmd_prefab_diagnostics(session_id, args),
             // Wave 7: RMScript. Wave 8: runtime/debugger.
             "script_run" => self.cmd_script_run_v2(session_id, args),
+            "script_reload" => self.cmd_script_reload(session_id, args),
             "script_diagnostics" => self.cmd_script_diagnostics(session_id, args),
             "script_compile" => self.cmd_script_compile(session_id, args),
             "script_debug_start" => self.cmd_script_debug_start(session_id, args),
@@ -899,6 +910,7 @@ impl SessionManager {
         let editor = EditorSession::open(&path)?;
         let session = self.session_mut(session_id);
         session.editor = Some(editor);
+        session.script_reload = None;
         session.playhead_frame = 0;
         session.selection = None;
         let value = self.state_json_for(session_id, false)?;
@@ -917,6 +929,7 @@ impl SessionManager {
         let editor = EditorSession::create(&path, name)?;
         let session = self.session_mut(session_id);
         session.editor = Some(editor);
+        session.script_reload = None;
         session.playhead_frame = 0;
         session.selection = None;
         let value = self.state_json_for(session_id, false)?;
@@ -940,6 +953,7 @@ impl SessionManager {
             }
         }
         session.editor = None;
+        session.script_reload = None;
         session.selection = None;
         self.emit(
             session_id,

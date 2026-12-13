@@ -543,6 +543,7 @@ pub fn tool_definitions() -> Vec<Value> {
         tool("project_close", "Close the open project; dirty sessions need confirm_discard", json!({"confirm_discard": b("Discard unsaved changes")}), &[], false),
         tool("project_state", "Session state: summary (default) or full project model", json!({"mode": {"type": "string", "enum": ["summary", "full"]}}), &[], true),
         tool("project_validate", "Structural + asset validation report for the open project", json!({}), &[], true),
+        tool("command_registry", "Shared command registry: every session command with category, mutating/journaled flags, capability, approval class (destructive/expensive/final_delivery) and description; optional category filter and mutating_only", json!({"category": s("Filter to one category, e.g. viewport"), "mutating_only": b("Only commands that can mutate state")}), &[], true),
         tool("project_save", "Atomically save the project back to its RON file", json!({}), &[], false),
         tool("project_save_as", "Save into another directory; copy_assets copies referenced asset files", json!({"path": s("Target directory"), "copy_assets": b("Copy referenced assets")}), &["path"], false),
         tool("scene_summary", "Objects, characters, camera, layers and counts", json!({}), &[], true),
@@ -619,6 +620,7 @@ pub fn tool_definitions() -> Vec<Value> {
         tool("prefab_diagnostics", "Prefab diagnostics: unused prefabs, undeclared nested/asset dependencies, instance summary", json!({}), &[], true),
         // Wave 7: RMScript. Wave 8: VM runtime + debugger.
         tool("script_run", "Run RMScript source against the open project on the bytecode VM (engine: vm|interpreter): deterministic, capability-scoped (capabilities array narrows read/write/export/query grants; max_steps/deadline_ms/max_heap_bytes/max_stack bound the run; modules map provides importable packages; profile returns instruction counts); scene builtins collect typed edits applied atomically as one undo step; dry_run collects without applying; read-only servers may run query-only scripts", json!({"source": s("RMScript source code"), "dry_run": b("Collect edits without applying them"), "engine": {"type": "string", "enum": ["vm", "interpreter"]}, "capabilities": {"type": "array", "items": {"type": "string", "enum": ["read", "write", "export", "query"]}}, "max_steps": u("Instruction budget"), "deadline_ms": u("Wall-clock deadline"), "max_heap_bytes": u("Heap allocation budget"), "max_stack": u("Operand stack budget"), "profile": b("Return execution profile"), "modules": {"type": "object", "description": "Importable modules: name -> {source, capabilities}"}}), &["source"], false),
+        tool("script_reload", "Hot-reload RMScript replacing the previous script-applied batch atomically (undo previous batch, run against the pre-script project, apply as one undo step), preserving playhead/selection; fails with conflict when the project changed since the tracked batch unless reset=true forgets it and runs fresh; same engine/capabilities/limits/modules options as script_run, no dry_run", json!({"source": s("RMScript source code"), "reset": b("Forget the tracked batch and run on the current project"), "engine": {"type": "string", "enum": ["vm", "interpreter"]}, "capabilities": {"type": "array", "items": {"type": "string", "enum": ["read", "write", "export", "query"]}}, "max_steps": u("Instruction budget"), "deadline_ms": u("Wall-clock deadline"), "max_heap_bytes": u("Heap allocation budget"), "max_stack": u("Operand stack budget"), "profile": b("Return execution profile"), "modules": {"type": "object", "description": "Importable modules: name -> {source, capabilities}"}}), &["source"], false),
         tool("script_diagnostics", "RMScript diagnostics with stable codes and spans, plus document symbols, without running the script", json!({"source": s("RMScript source code")}), &["source"], true),
         tool("script_compile", "Compile RMScript to bytecode and return the disassembly with source spans", json!({"source": s("RMScript source code")}), &["source"], true),
         tool("script_debug_start", "Start an RMScript debug session paused before the first instruction; breakpoints is an array of line numbers; returns debug_id and state (line, call stack, locals)", json!({"source": s("RMScript source code"), "breakpoints": {"type": "array", "items": {"type": "integer"}}, "capabilities": {"type": "array", "items": {"type": "string"}}, "modules": {"type": "object"}}), &["source"], false),
@@ -792,6 +794,18 @@ mod tests {
             .expect("tools array")
             .clone();
         assert!(tools.len() >= 28, "tool catalog: {}", tools.len());
+        // Tool catalog mirrors the shared command registry 1:1
+        // (Wave 17, RM-1552): no tool without a registry row,
+        // no registry command without a tool.
+        let tool_names: std::collections::BTreeSet<&str> =
+            tools.iter().filter_map(|t| t["name"].as_str()).collect();
+        let registry_names: std::collections::BTreeSet<&str> = rm_session::COMMAND_REGISTRY
+            .iter()
+            .map(|i| i.name)
+            .collect();
+        assert_eq!(tool_names, registry_names);
+        assert!(tools.iter().any(|t| t["name"] == "command_registry"));
+        assert!(tools.iter().any(|t| t["name"] == "script_reload"));
         assert!(tools.iter().any(|t| t["name"] == "preview_frame"));
         assert!(tools.iter().any(|t| t["name"] == "node_create"));
         assert!(tools.iter().any(|t| t["name"] == "node_pick"));
