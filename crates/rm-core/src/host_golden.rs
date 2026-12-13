@@ -12,7 +12,7 @@
 //! no PNG is ever a fixture (repo law).
 
 use crate::proof_golden::{
-    judge_audio, judge_frame, judge_text, validate_golden_set, AudioGolden, FrameStats,
+    judge_audio, judge_frame, judge_text, AudioGolden, FrameStats,
     FrameTolerances, GoldenFrame, GoldenVerdict,
 };
 use std::collections::BTreeMap;
@@ -367,6 +367,7 @@ pub fn judge_text_fixture(golden: &str, got: &str) -> GoldenVerdict {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::proof_golden::validate_golden_set;
 
     fn measured_like(golden: &GoldenFrame) -> FrameStats {
         FrameStats {

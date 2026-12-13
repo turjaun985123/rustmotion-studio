@@ -7,7 +7,7 @@
 //! excluded cell is in the claimed set (see `deep_catalog`).
 
 use crate::deep_catalog::{
-    canonical_record, deep_claimed, verdict, DeepVerdict, Workstream, TARGET_DIMENSIONS,
+    canonical_record, deep_claimed, verdict, DeepVerdict, Workstream,
 };
 use crate::deep_extend::{
     canonical_asset, canonical_compat, canonical_deprecation, canonical_interop, canonical_plugin,
@@ -91,7 +91,7 @@ pub fn cell_evidenced(ws: &Workstream, dimension: u8) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deep_catalog::{deep_claimed_cells, WORKSTREAMS};
+    use crate::deep_catalog::{deep_claimed_cells, TARGET_DIMENSIONS, WORKSTREAMS};
 
     #[test]
     fn every_deep_claimed_cell_passes_conformance() {
