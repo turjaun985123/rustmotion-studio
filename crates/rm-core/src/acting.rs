@@ -2099,14 +2099,14 @@ pub fn compress_scalar_track(
         let (x1, y1) = (keys[end].0 as f32, keys[end].1);
         let mut worst = 0.0f32;
         let mut worst_index = start;
-        for index in start + 1..end {
+        for (index, key) in keys.iter().enumerate().take(end).skip(start + 1) {
             let t = if (x1 - x0).abs() <= f32::EPSILON {
                 0.0
             } else {
-                (keys[index].0 as f32 - x0) / (x1 - x0)
+                (key.0 as f32 - x0) / (x1 - x0)
             };
             let expected = y0 + (y1 - y0) * t;
-            let error = (keys[index].1 - expected).abs();
+            let error = (key.1 - expected).abs();
             if error > worst {
                 worst = error;
                 worst_index = index;

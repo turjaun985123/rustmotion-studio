@@ -1394,7 +1394,7 @@ pub fn call_builtin(
         "viseme_for" => {
             arity(name, &args, "1", args.len() == 1, span)?;
             let text = string(&args[0], "text", span)?;
-            let units = rm_core::acting::speakable_units(text);
+            let units = rm_core::acting::speakable_units(&text);
             Ok(Value::from_json(&json!({
                 "units": units,
                 "visemes": units.iter().map(|u| rm_core::acting::viseme_for_unit(u)).collect::<Vec<_>>(),
