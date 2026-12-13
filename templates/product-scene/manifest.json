@@ -1,0 +1,23 @@
+{
+  "description": "A 6-second product turntable: rotating subject sphere on a ground plane, title card, and an accent lower-third. Swap the sphere for your product asset and set the title to the product name.",
+  "id": "product-scene",
+  "license": "MIT",
+  "name": "Product Scene",
+  "variables": [
+    {
+      "default": "Aurora Lamp",
+      "description": "Title text shown on screen (substituted inside a RON string; avoid double quotes)",
+      "name": "title"
+    },
+    {
+      "default": "(r: 64, g: 180, b: 255)",
+      "description": "Accent color as a RON SrgbColor tuple, e.g. (r: 64, g: 180, b: 255)",
+      "name": "accent"
+    },
+    {
+      "default": "180",
+      "description": "Project length in frames at 30 fps (keep >= 180 so the layers fit)",
+      "name": "duration_frames"
+    }
+  ]
+}

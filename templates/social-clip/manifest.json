@@ -1,0 +1,23 @@
+{
+  "description": "A 5-second vertical 9:16 social clip: rotating subject cube, title card, and an accent lower-third at 360x640. Built for Shorts/Reels-style framing; keep the title short so it fits the narrow frame.",
+  "id": "social-clip",
+  "license": "MIT",
+  "name": "Social Clip (9:16)",
+  "variables": [
+    {
+      "default": "Did You Know?",
+      "description": "Title text shown on screen (substituted inside a RON string; avoid double quotes)",
+      "name": "title"
+    },
+    {
+      "default": "(r: 255, g: 90, b: 160)",
+      "description": "Accent color as a RON SrgbColor tuple, e.g. (r: 64, g: 180, b: 255)",
+      "name": "accent"
+    },
+    {
+      "default": "150",
+      "description": "Project length in frames at 30 fps (keep >= 150 so the layers fit)",
+      "name": "duration_frames"
+    }
+  ]
+}
