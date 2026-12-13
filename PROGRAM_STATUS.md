@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 570 / 10,000 items closed.**
+**Total: 1,294 / 10,000 items closed.**
 
 ## Wave log
 
@@ -1634,18 +1634,77 @@ background (scene geometry opaque); llvmpipe software
 rendering in CI; Vega 7 + real-display verdicts remain the
 user's. Golden statistics unchanged.
 
-## Next: Phase A write-all (strategy change 2026-12-13)
+## Phase B — mega write-all integration (724 cells newly counted)
 
-Serial one-workstream waves are abolished by user order:
-write ALL remaining code first (branch `mega-write-all`, main
-stays green), then fix domain-by-domain, merging green domains
-to main. Remaining map: Plan 2 workstreams 16-20
-(RM-1751..2000: pipeline/distributed/collab,
-performance/scalability, verification/security, plugin
-ecosystem, product/docs/community), Waves 1-20 partials above
-and in earlier sections, Plan 1 leftovers, and Plan 3 matrix
-(RM-2001..10000 = 8 domains x 20 workstreams x 50 dimensions
-D01-D50, implemented as dimension packs per domain with real
-evidence, never fake-counted; only 2,319 unique RM ids exist
-in `analysis/`). Gate per domain merge: CI green all jobs +
-artifacts inspected + golden unchanged + honest ledger update.
+Phase A wrote all remaining code first (branch `mega-write-all`,
+202 new files, 75,043 insertions over Wave 20 main `4fb8d17`).
+Phase B wired every module into its crate `lib.rs` (rm-core
+perf/verify/render_pack/sim_pack/trust/proof/partial; rm-session
+agent/security/surface/partial; rm-render perf/pack; rm-script,
+rm-animation, rm-character, rm-web, rm-encoding, rm-audio,
+rm-compositor pack; rm-distributed pipeline; rm-collab collab),
+added `crates/rm-plugin` as a workspace member (standalone
+`[workspace]` table removed, workspace inheritance), wired
+`web/test/pack-web.test.mjs` into the CI web job (editor
+pack/partial vitest files are picked up by the default vitest
+include), and updated the exact template-list tests for the
+three new templates (bangla-lesson, product-scene, social-clip;
+6 total). Nineteen fix rounds followed (fmt, clippy, compile,
+unit tests — domain by domain); no CI gate was loosened and no
+golden changed. **GREEN — CI run 49153876407 on `3ad28f6`, all
+three jobs** (core build/test/render, editor Tauri+React,
+web wasm); 1,272 Rust test results passed in the core job,
+410 vitest, 20 node web tests. Merged to main as `4afccf0`.
+
+### Counting method (conservative)
+
+Newly counted: **724 Plan 3 cells**, exactly the explicit
+claimed totals in the Phase A cell maps whose claimed
+dimensions are model/schema/validation/determinism/unit-test/
+documentation dimensions (D01/D02/D03/D09/D10/D11/D13–D21/D24/
+D26/D28/D33/D37/D38/D40/D41/D43/D44 class) now satisfied by
+wired code with CI-green tests: agent (domain A) 183, rig/
+animation/sim (domain D) 172, script (domain B) 92, pipeline
+(domain G) 119, production (domain G remainder) 74, trust
+(domain H) 84. 570 + 724 = **1,294 / 10,000**.
+
+Counted as **zero** in this round, deliberately: Plan 2
+WS16–20 whole items RM-1751..2000 (code-exists + CI-tested
+models/docs for all five workstreams, but surface/execution
+wiring — session/MCP/CLI/editor registration, transports,
+persistence, actuators — remains, so items stay partial);
+editor (E), web (F), render (C), perf, security, plugin and
+product cell maps without explicit claimed totals or with
+docs/spec-only status; surfaces pack (1,600 descriptor cells,
+model_only by its own law — descriptor is not a surface);
+proof pack scope (1,440 cells); partials pack (model evidence
+for earlier partials). Their code is merged and CI-tested;
+promotion needs the wiring/proof each map names.
+
+### Remaining / blocked
+
+- Surface wiring D04–D08/D26–D30: session commands, RMScript
+  builtins, editor panels (App.tsx), MCP tools, CLI subcommands
+  and web surfaces for the new packs; descriptor-to-surface
+  promotion per `docs/mega/surfaces-cells.md`.
+- Execution wiring: pipeline transports/persistence/worker
+  processes, plugin sandbox enforcement (WASM/OS confinement)
+  and host execution, perf instrumentation hooks and measured
+  baselines, render-pack consumption by the GPU renderer.
+- Real-device/external proof (user's): Vega 7 real-GPU render
+  and performance numbers, real-display Tauri editor verdict,
+  WebGPU pixels, XR/mobile/thermal, screen-reader pass.
+- External services: signing keys/first tagged release (no
+  release tagged in Phase B), marketplace/registry, CDN/hosted
+  services, DCC bridges (Blender absent on runner), encoders
+  for KTX2/Basis/ASTC.
+- Product promotion: README rewrite, root SECURITY/CODE_OF_
+  CONDUCT/issue templates, installer/container/package-manager
+  channels, doc-check CI automation.
+
+## Next
+
+Surface + execution wiring domain by domain (each merge CI-green
+all jobs + honest ledger promotion per dimension), then
+real-device proof on user hardware. Main stays green; golden
+statistics unchanged through Phase B.

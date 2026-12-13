@@ -16,6 +16,21 @@ verified on user hardware, not in CI.
 
 ### Added
 
+- **Mega write-all + Phase B integration.** All remaining
+  program code written first (202 files), then wired domain by
+  domain: 122 new Rust modules across every crate plus the new
+  `rm-plugin` workspace crate (manifest v2, capabilities,
+  registry, lifecycle, trust, sandbox policy, conformance),
+  editor pack/partial TypeScript modules, web pack modules,
+  three new templates (bangla-lesson, product-scene,
+  social-clip), plugin examples, and `docs/mega/*` cell maps.
+  CI green all three jobs (run 49153876407; 1,272 Rust test
+  results, 410 vitest, 20 node web tests), merged to main.
+  Ledger: 570 -> 1,294 / 10,000 by the conservative method in
+  `PROGRAM_STATUS.md` (724 claimed Plan 3 model/test-dimension
+  cells; Plan 2 WS16-20 and surface/descriptor packs counted
+  zero pending wiring). No release tagged.
+
 - **Wave 1 — Agent-controlled studio.** `rm-session` control
   plane (named sessions, typed commands, async jobs with
   progress/cancellation, workspace-root + read/write/export
