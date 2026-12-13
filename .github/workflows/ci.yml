@@ -1822,7 +1822,7 @@ jobs:
               left = bone_pos(frame, "b_LeftFoot01_017")
               right = bone_pos(frame, "b_RightFoot01_021")
               assert abs(left[1] - 38.0) < 2.0, (frame, left)
-              assert abs(right[1] - 30.0) < 2.0, (frame, right)
+              assert abs(right[1] - 31.0) < 2.0, (frame, right)
               evaluated = load(f"output/wave13/evaluate-{frame}.json")
               errors = {e["chain"]: e["error"] for e in evaluated["ik_errors"]}
               assert errors["plant-left-hind"] < 2.0, (frame, errors)

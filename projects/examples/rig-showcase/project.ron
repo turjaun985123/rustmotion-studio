@@ -6,7 +6,7 @@
 // - dual-quaternion skinning (compare with `rig compare-skin`;
 //   CI also renders a LinearBlend + weight-view variant)
 // - IK foot planting: both hind feet planted on uneven rocks
-//   (different model-space ground heights 38 vs 30) while the
+//   (different model-space ground heights 38 vs 31) while the
 //   Survey clip plays underneath — feet hold, body sways
 // - paw-target reach: left front paw reaches to the glowing
 //   orb with IK/FK weight keys and a grip pose
@@ -373,11 +373,11 @@
                     id: "plant-right-hind",
                     kind: FootPlant,
                     bones: ["b_RightLeg01_019", "b_RightLeg02_020", "b_RightFoot01_021"],
-                    target: (24.0, 30.0, -10.0),
+                    target: (22.0, 31.0, -12.0),
                     pole: Some((-10.0, 75.0, -45.0)),
                     weight: 1.0,
                     stretch_limit: 1.05,
-                    ground_height: Some(30.0),
+                    ground_height: Some(31.0),
                     ground_normal: (0.12, 0.99, 0.0),
                 ),
                 (
