@@ -949,6 +949,7 @@ pub struct FinishReport {
 
 /// Build ffmpeg args for one pass. Pure; unit-tested.
 /// `pass` is None (single), Some(1) or Some(2) for two-pass.
+#[allow(clippy::too_many_arguments)]
 pub fn build_finish_args(
     request: &FinishRequest,
     encoder: &str,
