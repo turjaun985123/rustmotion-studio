@@ -383,7 +383,7 @@ mod tests {
 
     #[test]
     fn sanitize_reports_changes() {
-        let mut p = PbrParams {
+        let p = PbrParams {
             metallic: 2.0,
             roughness: f32::NAN,
             ior: 0.5,
@@ -401,7 +401,7 @@ mod tests {
     fn f0_dielectric_and_metal() {
         let p = PbrParams::default();
         assert!((p.f0()[0] - 0.04).abs() < 1e-6);
-        let mut gold = PbrParams {
+        let gold = PbrParams {
             metallic: 1.0,
             base_color: [1.0, 0.71, 0.29, 1.0],
             ..Default::default()
@@ -426,7 +426,7 @@ mod tests {
 
     #[test]
     fn brdf_metal_has_no_diffuse_tint_loss() {
-        let mut p = PbrParams {
+        let p = PbrParams {
             metallic: 1.0,
             roughness: 0.9,
             ..Default::default()
@@ -471,7 +471,7 @@ mod tests {
 
     #[test]
     fn variant_key_is_order_independent() {
-        let mut p = PbrParams {
+        let p = PbrParams {
             clearcoat: 0.5,
             ..Default::default()
         };

@@ -571,6 +571,7 @@ pub struct HistoryTimeline {
     pub events: Vec<HistoryEvent>,
 }
 impl HistoryTimeline {
+    #[allow(clippy::too_many_arguments)]
     pub fn append(
         &mut self,
         at: u64,

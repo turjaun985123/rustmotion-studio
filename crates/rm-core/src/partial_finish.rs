@@ -530,7 +530,7 @@ mod tests {
             2
         );
         assert_eq!(material_preflight(&[("gold", 1.5, 0.5, Some(""))]).len(), 2);
-        let mut p = Preflight {
+        let p = Preflight {
             rig: vec!["x".into()],
             ..Default::default()
         };

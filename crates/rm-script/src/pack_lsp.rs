@@ -47,10 +47,9 @@ pub fn byte_to_position(source: &str, byte_offset: usize) -> Position {
 /// LSP position -> byte offset; clamps past-end positions to
 /// the line end instead of erroring (editors send those).
 pub fn position_to_byte(source: &str, pos: Position) -> usize {
-    let mut line = 0u32;
     let mut offset = 0usize;
-    for chunk in source.split_inclusive('\n') {
-        if line == pos.line {
+    for (line, chunk) in source.split_inclusive('\n').enumerate() {
+        if line as u32 == pos.line {
             let mut utf16_seen = 0u32;
             for (i, c) in chunk.char_indices() {
                 if utf16_seen >= pos.character {
@@ -61,7 +60,6 @@ pub fn position_to_byte(source: &str, pos: Position) -> usize {
             return offset + chunk.trim_end_matches('\n').len();
         }
         offset += chunk.len();
-        line += 1;
     }
     source.len()
 }

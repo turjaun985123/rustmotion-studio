@@ -102,7 +102,7 @@ impl PackControlRig {
                 });
             }
             seen.push(control.id.as_str());
-            if !(control.size > 0.0) || !control.size.is_finite() {
+            if control.size <= 0.0 || !control.size.is_finite() {
                 issues.push(ControlRigIssue::BadSize {
                     control: control.id.clone(),
                 });
