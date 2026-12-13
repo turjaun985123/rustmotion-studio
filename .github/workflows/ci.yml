@@ -1661,7 +1661,8 @@ jobs:
           assert head["additive_joints"], head
           events = load("output/wave12/anim-events.json")["events"]
           names = [e["name"] for e in events]
-          assert names.count("state_change") == 4, names
+          changes = [e["name"] for e in events if e.get("kind") == "state_change"]
+          assert changes == ["Survey->Walk", "Walk->Run", "Run->Walk", "Walk->Survey"], changes
           assert "beacon_peak" in names, names
           hashes = load("output/wave12/pose-hash-a.json")["hashes"]
           assert len(hashes) == 24, hashes
