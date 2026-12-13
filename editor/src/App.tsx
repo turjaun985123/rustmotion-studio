@@ -25,6 +25,7 @@ import { fitZoomPxPerFrame, playheadFollowScroll } from "./animation";
 import {
   ASSET_DRAG_TYPE,
   AnimationPanel,
+  CharacterPanel,
   RigPanel,
   AssetBrowser,
   CommandPalette,
@@ -355,11 +356,12 @@ export default function App() {
   const [leftWidth, setLeftWidth] = useState(248);
   const [rightWidth, setRightWidth] = useState(304);
   const [bottomHeight, setBottomHeight] = useState(332);
-  // Wave 13: rig is the default bottom tab so the rigging
-  // surface is visible on load; comments keep their open-count
-  // badge in the tab bar.
+  // Wave 14: character acting is the default bottom tab so the
+  // acting surface is visible on load; comments keep their
+  // open-count badge in the tab bar.
   const [bottomTab, setBottomTab] = useState<
     | "comments"
+    | "character"
     | "rig"
     | "animation"
     | "keyframes"
@@ -369,7 +371,7 @@ export default function App() {
     | "templates"
     | "plugins"
     | "script"
-  >("rig");
+  >("character");
   const [comments, setComments] = useState<ReviewComment[]>([]);
   const [templates, setTemplates] = useState<TemplateInfo[]>([]);
   const [plugins, setPlugins] = useState<PluginInfo[]>([]);
@@ -1450,6 +1452,10 @@ export default function App() {
       setBottomOpen(true);
       setBottomTab("rig");
     },
+    showCharacter: () => {
+      setBottomOpen(true);
+      setBottomTab("character");
+    },
     showActivity: () => {
       setBottomOpen(true);
       setBottomTab("activity");
@@ -1501,6 +1507,7 @@ export default function App() {
     { id: "show-keyframes", title: "Show keyframe curve panel", run: (c) => c.showKeyframes() },
     { id: "show-animation", title: "Show animation panel", keywords: "animation layers curves state machine shots parameters অ্যানিমেশন", run: (c) => c.showAnimation() },
     { id: "show-rig", title: "Show rig panel", keywords: "rig bones ik skinning weights pose socket রিগ", run: (c) => c.showRig() },
+    { id: "show-character", title: "Show character acting panel", keywords: "character acting locomotion blend space facial lip-sync viseme crowd gesture চরিত্র", run: (c) => c.showCharacter() },
     { id: "show-activity", title: "Show session activity log", run: (c) => c.showActivity() },
     { id: "show-markers", title: "Show markers & regions panel", run: (c) => c.showMarkers() },
     { id: "lights", title: "Edit lights", keywords: "directional point spot hemisphere ambient shadow", run: (c) => c.selectLights() },
@@ -1933,6 +1940,7 @@ export default function App() {
             {(
               [
                 ["comments", t("comments")],
+                ["character", t("characterActing")],
                 ["rig", t("rig")],
                 ["animation", t("animation")],
                 ["keyframes", t("keyframes")],
@@ -1975,6 +1983,15 @@ export default function App() {
               {bottomOpen ? "▾" : "▴"}
             </button>
           </div>
+          {bottomOpen && bottomTab === "character" && (
+            <CharacterPanel
+              project={viewProject}
+              playheadLocal={atPlayhead.localFrame}
+              sceneIndex={sceneIndex}
+              selection={selection}
+              t={t}
+            />
+          )}
           {bottomOpen && bottomTab === "rig" && (
             <RigPanel
               project={viewProject}

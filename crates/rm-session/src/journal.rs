@@ -123,6 +123,15 @@ pub const JOURNAL_COMMANDS: &[&str] = &[
     "rig_build",
     "rig_auto",
     "rig_import",
+    // Character acting mutations (Wave 14, wave14.rs).
+    "character_set",
+    "character_profile_set",
+    "character_profile_delete",
+    "character_gesture_set",
+    "character_dialogue_block",
+    "character_crowd_set",
+    "character_import",
+    "character_template",
 ];
 
 /// Whether a successful `command` is recorded in the journal.

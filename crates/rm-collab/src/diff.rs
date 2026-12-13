@@ -170,6 +170,7 @@ fn collect(project: &Project) -> Vec<Entity> {
         groups: &'a [rm_core::Group],
         nodes: &'a [rm_core::SceneNode],
         rigs: &'a [rm_core::rig::Rig],
+        acting: &'a rm_core::acting::CharacterActingSystem,
     }
     let views: Vec<SceneView<'_>> = if project.is_multi_scene() {
         project
@@ -189,6 +190,7 @@ fn collect(project: &Project) -> Vec<Entity> {
                 groups: &scene.groups,
                 nodes: &scene.nodes,
                 rigs: &scene.rigs,
+                acting: &scene.acting,
             })
             .collect()
     } else {
@@ -206,6 +208,7 @@ fn collect(project: &Project) -> Vec<Entity> {
             groups: &project.groups,
             nodes: &project.nodes,
             rigs: &project.rigs,
+            acting: &project.acting,
         }]
     };
 
@@ -225,6 +228,7 @@ fn collect(project: &Project) -> Vec<Entity> {
                 "groups",
                 "nodes",
                 "rigs",
+                "acting",
             ] {
                 obj.remove(nested);
             }
@@ -366,6 +370,17 @@ fn collect(project: &Project) -> Vec<Entity> {
                 node.name.clone(),
                 scene.clone(),
                 to_value(node),
+            );
+        }
+        // Wave 14 acting profiles diff as their own kind.
+        for profile in &view.acting.profiles {
+            push(
+                "character_profile",
+                profile.id.clone(),
+                "",
+                profile.character.clone(),
+                scene.clone(),
+                to_value(profile),
             );
         }
         // Wave 13 rigs diff as their own entity kind (RM-1393).

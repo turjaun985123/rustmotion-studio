@@ -1897,6 +1897,153 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      - name: Wave 14 character showcase proof (locomotion, lip-sync, gesture, prop, crowd)
+        run: |
+          set -euo pipefail
+          mkdir -p output/wave14/stills
+          BIN=./target/release/rustmotion
+          PROJ=projects/examples/character-showcase
+          $BIN validate $PROJ
+          $BIN character validate $PROJ > output/wave14/character-validate.json
+          $BIN character inspect $PROJ > output/wave14/character-inspect.json
+          $BIN character health $PROJ > output/wave14/character-health.json
+          $BIN character lipsync $PROJ > output/wave14/character-lipsync.json
+          for frame in 45 105 140 165 190 225 250 300 340; do
+            $BIN character evaluate $PROJ --frame $frame \
+              > output/wave14/evaluate-$frame.json
+            $BIN preview $PROJ --frame $frame \
+              --output output/wave14/stills/frame-$frame.png \
+              --force-fallback-adapter
+            $BIN frame-stats output/wave14/stills/frame-$frame.png \
+              > output/wave14/stills/frame-$frame.stats.json
+          done
+          $BIN character evaluate $PROJ --frame 165 > output/wave14/evaluate-165-repeat.json
+          cmp output/wave14/evaluate-165.json output/wave14/evaluate-165-repeat.json
+          $BIN character visemes "আমি স্কুলে যাচ্ছি" > output/wave14/visemes-bn.json
+          $BIN character visemes "hello world" > output/wave14/visemes-en.json
+          $BIN character preset --character fox > output/wave14/preset.json
+          $BIN character template --character-a fox --character-b fox-small \
+            > output/wave14/template.json
+          python3 -c "import json,math; json.dump([{'frame':i,'value':math.sin(i/9)} for i in range(180)], open('output/wave14/keys.json','w'))"
+          $BIN character compress output/wave14/keys.json --tolerance 0.02 \
+            > output/wave14/compress.json
+          $BIN script check examples/scripts/character-fox.rms | tee output/wave14/script-check.log
+          grep -q '"ok":true' output/wave14/script-check.log
+          $BIN script run examples/scripts/character-fox.rms --project $PROJ --dry-run \
+            | tee output/wave14/script-run.log
+          grep -q 'bangla visemes' output/wave14/script-run.log
+          grep -q '"edits_collected":1' output/wave14/script-run.log
+          $BIN character export $PROJ --output output/wave14/fox-acting.json
+          cp -r $PROJ output/wave14/import-copy
+          $BIN character import output/wave14/import-copy output/wave14/fox-acting.json
+          $BIN character validate output/wave14/import-copy \
+            > output/wave14/character-validate-imported.json
+          $BIN export $PROJ --output output/wave14/character-showcase.mp4 \
+            --quality standard --force-fallback-adapter
+          ffprobe -v error -show_streams -show_format -of json \
+            output/wave14/character-showcase.mp4 | tee output/wave14/probe.json
+          i=1
+          for t in 1.5 4.5 5.5 7.5 9.5 11.0; do
+            ffmpeg -v error -ss $t -i output/wave14/character-showcase.mp4 \
+              -frames:v 1 output/wave14/stills/mp4-still-$i.png
+            i=$((i + 1))
+          done
+          python3 - <<'PYEOF6'
+          import json, os
+          load = lambda p: json.load(open(p))
+          validate = load("output/wave14/character-validate.json")
+          assert validate["valid"] is True, validate
+          inspect = load("output/wave14/character-inspect.json")
+          assert len(inspect["profiles"]) == 1, inspect
+          assert inspect["crowd_instances"] == 6, inspect
+          assert inspect["clip_library"] == 3, inspect
+          health = load("output/wave14/character-health.json")
+          assert health["valid"] is True, health
+          hero = health["characters"][0]
+          assert hero["speaking_frames"] == 126, hero
+          assert len(hero["visemes_seen"]) >= 5, hero
+          assert hero["jaw_max"] > 0.5, hero
+          print("health:", hero)
+          lipsync = load("output/wave14/character-lipsync.json")
+          assert lipsync["speaking_frames"] == 126, lipsync
+          assert len(set(lipsync["viseme_sequence"])) >= 5, lipsync["viseme_sequence"]
+          print("viseme sequence:", lipsync["viseme_sequence"])
+          def ev(frame):
+              return load(f"output/wave14/evaluate-{frame}.json")["evaluation"]
+          walk_in = ev(45)
+          assert walk_in["movement_state"] == "walk", walk_in
+          assert walk_in["root_offset"][0] > 0.4, walk_in["root_offset"]
+          stopped = ev(105)
+          assert stopped["speed"] < 0.05, stopped
+          assert stopped["root_offset"][0] > 1.2, stopped["root_offset"]
+          speaking = [ev(f) for f in (140, 165, 190)]
+          for frame, evaluation in zip((140, 165, 190), speaking):
+              assert evaluation["dialogue_state"] == "speaking", (frame, evaluation)
+              assert evaluation["viseme"] != "rest", (frame, evaluation)
+              assert evaluation["jaw_open"] > 0.05, (frame, evaluation)
+              assert evaluation["gesture_state"] == "explain", (frame, evaluation)
+          assert len({e["viseme"] for e in speaking}) >= 2, speaking
+          assert len({e["hash"] for e in speaking}) == 3
+          point = ev(225)
+          assert point["gesture_state"] in ("point", "pickup"), point
+          held = ev(250)
+          assert held["interaction_state"] == "holding", held
+          assert held["props"][0]["attached"] is True, held["props"]
+          assert held["props"][0]["weight"] > 0.9, held["props"]
+          walk_out = ev(340)
+          assert walk_out["movement_state"] == "walk", walk_out
+          assert walk_out["root_offset"][0] > stopped["root_offset"][0] + 1.2, walk_out["root_offset"]
+          crowd = load("output/wave14/evaluate-165.json")["crowd"]
+          assert len(crowd) == 6, crowd
+          assert len({c["phase_frame"] for c in crowd}) == 6, crowd
+          assert all(c["lod"] == "low" for c in crowd), crowd
+          bn = load("output/wave14/visemes-bn.json")
+          assert bn["visemes"][0] == "aa", bn
+          assert "kg" in bn["visemes"] or "s" in bn["visemes"], bn
+          compress = load("output/wave14/compress.json")
+          report = compress["report"]
+          assert report["compressed_keys"] < report["original_keys"], report
+          assert report["max_error"] < 0.08, report
+          print("compression:", report)
+          imported = load("output/wave14/character-validate-imported.json")
+          assert imported["valid"] is True, imported
+          for frame in [45, 105, 140, 165, 190, 225, 250, 300, 340]:
+              stats = load(f"output/wave14/stills/frame-{frame}.stats.json")
+              assert (stats["width"], stats["height"]) == (960, 540), stats
+              assert max(stats["stddev_rgb"]) > 5, (frame, stats)
+          probe = load("output/wave14/probe.json")
+          video = next(s for s in probe["streams"] if s["codec_type"] == "video")
+          assert video["codec_name"] == "h264", video
+          assert (video["width"], video["height"]) == (960, 540), video
+          duration = float(probe["format"]["duration"])
+          assert 11.7 <= duration <= 12.3, duration
+          for i in range(1, 7):
+              assert os.path.getsize(f"output/wave14/stills/mp4-still-{i}.png") > 1000
+          print("Wave 14 character showcase proof OK")
+          print(f"  root offset walk-in {stopped['root_offset'][0]:.2f} -> walk-out {walk_out['root_offset'][0]:.2f}")
+          print(f"  eye-contact frames {lipsync['eye_contact_frames']}/126, jaw max {lipsync['jaw_max']:.2f}")
+          PYEOF6
+
+      - name: Upload Wave 14 character showcase proof
+        uses: actions/upload-artifact@v4
+        with:
+          name: wave14-character-showcase-proof
+          path: |
+            output/wave14/character-showcase.mp4
+            output/wave14/probe.json
+            output/wave14/stills
+            output/wave14/character-inspect.json
+            output/wave14/character-health.json
+            output/wave14/character-lipsync.json
+            output/wave14/evaluate-45.json
+            output/wave14/evaluate-165.json
+            output/wave14/evaluate-250.json
+            output/wave14/evaluate-340.json
+            output/wave14/compress.json
+            output/wave14/fox-acting.json
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Install cargo-audit
         uses: taiki-e/install-action@v2
         with:

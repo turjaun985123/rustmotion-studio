@@ -33,6 +33,7 @@ mod scripting;
 mod wave11;
 mod wave12;
 mod wave13;
+mod wave14;
 mod world;
 
 use std::collections::HashMap;
@@ -774,6 +775,24 @@ impl SessionManager {
             "rig_import" => self.cmd_rig_import(session_id, args),
             "rig_diff" => self.cmd_rig_diff(session_id, args),
             "rig_weights" => self.cmd_rig_weights(session_id, args),
+            // Wave 14: character acting (src/wave14.rs).
+            "character_state" => self.cmd_character_state(session_id, args),
+            "character_inspect" => self.cmd_character_inspect(session_id, args),
+            "character_validate" => self.cmd_character_validate(session_id, args),
+            "character_evaluate" => self.cmd_character_evaluate(session_id, args),
+            "character_set" => self.cmd_character_set(session_id, args),
+            "character_profile_set" => self.cmd_character_profile_set(session_id, args),
+            "character_profile_delete" => self.cmd_character_profile_delete(session_id, args),
+            "character_gesture_set" => self.cmd_character_gesture_set(session_id, args),
+            "character_dialogue_block" => self.cmd_character_dialogue_block(session_id, args),
+            "character_lipsync" => self.cmd_character_lipsync(session_id, args),
+            "character_crowd_set" => self.cmd_character_crowd_set(session_id, args),
+            "character_clip_library" => self.cmd_character_clip_library(session_id, args),
+            "character_compress" => self.cmd_character_compress(session_id, args),
+            "character_export" => self.cmd_character_export(session_id, args),
+            "character_import" => self.cmd_character_import(session_id, args),
+            "character_health" => self.cmd_character_health(session_id, args),
+            "character_template" => self.cmd_character_template(session_id, args),
             other => Err(StructuredError::new(
                 "unknown_tool",
                 format!("unknown command '{other}'"),

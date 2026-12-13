@@ -668,6 +668,26 @@ pub enum Edit {
     DeleteRig {
         id: String,
     },
+    /// Wave 14: replace the character acting system.
+    SetActing {
+        acting: rm_core::acting::CharacterActingSystem,
+    },
+    /// Wave 14: upsert one character profile by id.
+    UpsertCharacterProfile {
+        profile: rm_core::acting::CharacterProfile,
+    },
+    /// Wave 14: delete a character profile by id.
+    DeleteCharacterProfile {
+        id: String,
+    },
+    /// Wave 14: replace crowd groups.
+    SetCrowdGroups {
+        groups: Vec<rm_core::acting::CrowdGroup>,
+    },
+    /// Wave 14: add/replace an acting beat by id.
+    UpsertActingBeat {
+        beat: rm_core::acting::ActingBeat,
+    },
     /// Apply an inner edit inside one scene of a multi-scene
     /// project. Inner index/id addressing is scene-local.
     InScene {
@@ -1757,6 +1777,7 @@ fn scaffold_project(name: &str) -> Project {
         material_instances: Vec::new(),
         animation: Default::default(),
         rigs: Vec::new(),
+        acting: Default::default(),
     }
 }
 
@@ -3000,6 +3021,43 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
                 return Err(EditorError::Edit(format!("unknown rig '{id}'")));
             }
         }
+        Edit::SetActing { acting } => {
+            project.acting = acting.clone();
+        }
+        Edit::UpsertCharacterProfile { profile } => {
+            match project
+                .acting
+                .profiles
+                .iter_mut()
+                .find(|p| p.id == profile.id)
+            {
+                Some(existing) => *existing = profile.clone(),
+                None => project.acting.profiles.push(profile.clone()),
+            }
+        }
+        Edit::DeleteCharacterProfile { id } => {
+            let before = project.acting.profiles.len();
+            project.acting.profiles.retain(|p| &p.id != id);
+            if project.acting.profiles.len() == before {
+                return Err(EditorError::Edit(format!(
+                    "unknown character profile '{id}'"
+                )));
+            }
+        }
+        Edit::SetCrowdGroups { groups } => {
+            project.acting.crowd_groups = groups.clone();
+        }
+        Edit::UpsertActingBeat { beat } => {
+            match project
+                .acting
+                .acting_beats
+                .iter_mut()
+                .find(|b| b.id == beat.id)
+            {
+                Some(existing) => *existing = beat.clone(),
+                None => project.acting.acting_beats.push(beat.clone()),
+            }
+        }
         Edit::InScene { scene, edit } => {
             ensure_multi_scene(project)?;
             check_index(project.scenes.len(), *scene, "scene")?;
@@ -3126,6 +3184,7 @@ fn write_back_scene(project: &mut Project, index: usize, scene_project: Project)
     scene.look = scene_project.look;
     scene.animation = scene_project.animation;
     scene.rigs = scene_project.rigs;
+    scene.acting = scene_project.acting;
     if scene_project.subtitle_style.is_some() {
         project.subtitle_style = scene_project.subtitle_style;
     }

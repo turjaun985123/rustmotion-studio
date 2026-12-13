@@ -315,6 +315,46 @@ impl LoadedAssets {
                             }
                         }
                     }
+                    // Wave 14: acting locomotion/blend/gesture/
+                    // crowd clips must exist too.
+                    if let Some(profile) = other.acting_profile(&character.id) {
+                        let mut clip_names: Vec<&str> = Vec::new();
+                        if let Some(loco) = &profile.locomotion {
+                            for clip in [
+                                &loco.idle_clip,
+                                &loco.walk_clip,
+                                &loco.run_clip,
+                                &loco.turn_clip,
+                                &loco.stop_clip,
+                            ] {
+                                if !clip.is_empty() {
+                                    clip_names.push(clip.as_str());
+                                }
+                            }
+                        }
+                        if let Some(space) = &profile.blend_space {
+                            clip_names
+                                .extend(space.samples.iter().map(|sample| sample.clip.as_str()));
+                        }
+                        for gesture in &profile.gestures {
+                            if let Some(clip) = &gesture.clip {
+                                clip_names.push(clip.as_str());
+                            }
+                        }
+                        for group in &other.acting.crowd_groups {
+                            if group.character == character.id && !group.clip.is_empty() {
+                                clip_names.push(group.clip.as_str());
+                            }
+                        }
+                        for clip_name in clip_names {
+                            if model.clip(clip_name).is_none() {
+                                return Err(RenderError::Asset(format!(
+                                    "acting profile '{}' references unknown clip '{clip_name}'",
+                                    profile.id
+                                )));
+                            }
+                        }
+                    }
                 }
                 models.insert(character.id.clone(), model);
             }
@@ -1626,9 +1666,22 @@ impl Renderer {
         // position (rotation/scale stay authored).
         let mut socket_targets: std::collections::HashMap<String, Vec3> =
             std::collections::HashMap::new();
+        // Wave 14 prop attachments: object -> (socket world pos,
+        // blend weight, grip offset, grip rotation).
+        let mut prop_targets: std::collections::HashMap<String, (Vec3, f32, [f32; 3], [f32; 3])> =
+            std::collections::HashMap::new();
         for character in &project.characters {
-            let Some(rig_def) = project.rig_for_character(&character.id) else {
-                continue;
+            let acting_rig = project.rig_with_acting(&character.id, frame);
+            let rig_owned;
+            let rig_def = match &acting_rig {
+                Some(rig) => rig,
+                None => match project.rig_for_character(&character.id) {
+                    Some(rig) => {
+                        rig_owned = rig.clone();
+                        &rig_owned
+                    }
+                    None => continue,
+                },
             };
             if rig_def.sockets.iter().all(|socket| socket.target.is_none()) {
                 continue;
@@ -1655,6 +1708,7 @@ impl Renderer {
             let (_, evaluation) = model.apply_rig(rig_def, frame, project.fps, base_pose_at);
             let local =
                 project.apply_animation_transform(&character.id, character.transform, frame);
+            let local = project.acting_transform(&character.id, local, frame);
             let world = project.world_transform(local, character.parent.as_deref());
             let placement =
                 Mat4::from_transform(world.position, world.rotation_euler_deg, world.scale);
@@ -1669,6 +1723,23 @@ impl Renderer {
                         let world_position =
                             Vec3::new(transformed[0], transformed[1], transformed[2]);
                         socket_targets.insert(target.clone(), world_position);
+                        if let Some(profile) = project.acting_profile(&character.id) {
+                            if let Some(prop) = profile
+                                .props
+                                .iter()
+                                .find(|prop| &prop.object == target && prop.socket == socket.id)
+                            {
+                                prop_targets.insert(
+                                    target.clone(),
+                                    (
+                                        world_position,
+                                        prop.weight_at(frame),
+                                        prop.grip_offset,
+                                        prop.grip_rotation_euler_deg,
+                                    ),
+                                );
+                            }
+                        }
                     }
                 }
             }
@@ -1681,8 +1752,67 @@ impl Renderer {
                 continue;
             }
             let mut transform = project.evaluated_transform(object, frame);
-            if let Some(socket_position) = socket_targets.get(&object.id) {
+            if let Some((socket_position, weight, grip_offset, grip_rotation)) =
+                prop_targets.get(&object.id)
+            {
+                let target = Vec3::new(
+                    socket_position.x + grip_offset[0],
+                    socket_position.y + grip_offset[1],
+                    socket_position.z + grip_offset[2],
+                );
+                transform.position = Vec3::new(
+                    transform.position.x + (target.x - transform.position.x) * weight,
+                    transform.position.y + (target.y - transform.position.y) * weight,
+                    transform.position.z + (target.z - transform.position.z) * weight,
+                );
+                transform.rotation_euler_deg.x += grip_rotation[0] * weight;
+                transform.rotation_euler_deg.y += grip_rotation[1] * weight;
+                transform.rotation_euler_deg.z += grip_rotation[2] * weight;
+            } else if let Some(socket_position) = socket_targets.get(&object.id) {
                 transform.position = *socket_position;
+            }
+            // Wave 14 procedural face objects + secondary motion.
+            for profile in &project.acting.profiles {
+                let Some(evaluation) = project.acting_evaluation(&profile.character, frame) else {
+                    continue;
+                };
+                for binding in &profile.facial.face_objects {
+                    if binding.object != object.id {
+                        continue;
+                    }
+                    let value = evaluation
+                        .facial
+                        .get(&binding.channel)
+                        .copied()
+                        .unwrap_or(0.0);
+                    if binding.follow_root {
+                        transform.position.x += evaluation.root_offset[0];
+                        transform.position.y += evaluation.root_offset[1];
+                        transform.position.z += evaluation.root_offset[2];
+                    }
+                    let driven = binding.offset + value * binding.scale;
+                    match binding.axis.as_str() {
+                        "scale_x" => transform.scale.x = driven.abs().max(0.001),
+                        "scale_y" => transform.scale.y = driven.abs().max(0.001),
+                        "scale_z" => transform.scale.z = driven.abs().max(0.001),
+                        "offset_x" => transform.position.x += driven,
+                        "offset_y" => transform.position.y += driven,
+                        "offset_z" => transform.position.z += driven,
+                        _ => {}
+                    }
+                }
+                for hook in &profile.secondary_motion {
+                    if hook.object.as_deref() == Some(object.id.as_str()) {
+                        let sway = evaluation
+                            .facial
+                            .get(&format!("secondary:{}", hook.id))
+                            .copied()
+                            .unwrap_or(0.0);
+                        transform.rotation_euler_deg.z += sway * 30.0;
+                        transform.position.x += evaluation.root_offset[0];
+                        transform.position.z += evaluation.root_offset[2];
+                    }
+                }
             }
             let mesh = primitive(object.kind);
             let resolved = project.apply_animation_material(
@@ -1763,7 +1893,19 @@ impl Renderer {
                     model.evaluate_actions(&actions, at_frame, project.fps, character.root_motion)
                 }
             };
-            let (pose, skin_options) = match project.rig_for_character(&character.id) {
+            let acting_rig = project.rig_with_acting(&character.id, frame);
+            let rig_owned;
+            let rig_ref = match &acting_rig {
+                Some(rig) => Some(rig),
+                None => match project.rig_for_character(&character.id) {
+                    Some(rig) => {
+                        rig_owned = rig.clone();
+                        Some(&rig_owned)
+                    }
+                    None => None,
+                },
+            };
+            let (pose, skin_options) = match rig_ref {
                 Some(rig_def) => {
                     let (pose, evaluation) =
                         model.apply_rig(rig_def, frame, project.fps, base_pose_at);
@@ -1775,6 +1917,7 @@ impl Renderer {
             let weight_view = skin_options.weight_view_bone.is_some();
             let local =
                 project.apply_animation_transform(&character.id, character.transform, frame);
+            let local = project.acting_transform(&character.id, local, frame);
             let mut world = project.world_transform(local, character.parent.as_deref());
             // Root-motion extraction (RM-1316): apply the
             // extracted offset to placement when enabled.
@@ -1838,6 +1981,18 @@ impl Renderer {
                 } else {
                     (base_color, texture_key)
                 };
+                let base_color = match project
+                    .acting_profile(&character.id)
+                    .and_then(|profile| profile.variant.as_ref())
+                {
+                    Some(variant) => [
+                        base_color[0] * variant.material_tint.r,
+                        base_color[1] * variant.material_tint.g,
+                        base_color[2] * variant.material_tint.b,
+                        base_color[3] * variant.material_tint.a,
+                    ],
+                    None => base_color,
+                };
                 items.push(DrawItem {
                     vertices: primitive
                         .vertices
@@ -1885,6 +2040,145 @@ impl Renderer {
                     },
                     object_id: 0,
                 });
+            }
+        }
+        // Wave 14 crowd instances + contact shadows. Crowd
+        // poses are phase-shifted per instance (no rig/facial
+        // at crowd LOD); deterministic in frame + seed.
+        for character in &project.characters {
+            let instances = project.acting_crowd_instances(&character.id, frame);
+            if !instances.is_empty() {
+                if let Some(model) = assets.model(&character.id) {
+                    for instance in &instances {
+                        if instance.lod == "culled" {
+                            continue;
+                        }
+                        let mut plan = project.pose_plan(&character.id, instance.phase_frame);
+                        if !instance.clip.is_empty() {
+                            plan.clips = vec![rm_core::animation::PoseClipWeight {
+                                clip: instance.clip.clone(),
+                                local_seconds: instance.phase_frame as f32
+                                    / project.fps.max(1) as f32
+                                    * instance.speed,
+                                weight: 1.0,
+                                loop_mode: rm_animation::LoopMode::Loop,
+                                speed: instance.speed,
+                            }];
+                            plan.additive_joints.clear();
+                        }
+                        let pose = model.evaluate_pose_plan(&plan, false);
+                        let mut transform = character.transform;
+                        transform.position = Vec3::new(
+                            instance.position[0],
+                            instance.position[1],
+                            instance.position[2],
+                        );
+                        transform.rotation_euler_deg.y += instance.heading_deg;
+                        let placement = Mat4::from_transform(
+                            transform.position,
+                            transform.rotation_euler_deg,
+                            transform.scale,
+                        );
+                        for primitive in model.skin(&pose) {
+                            let material = primitive
+                                .material
+                                .and_then(|index| model.materials.get(index));
+                            let (resolved, slots) = character_material(&character.id, material);
+                            let base = material
+                                .map(|m| m.base_color)
+                                .unwrap_or([1.0, 1.0, 1.0, 1.0]);
+                            items.push(DrawItem {
+                                vertices: primitive
+                                    .vertices
+                                    .iter()
+                                    .map(|v| Vertex {
+                                        position: v.position,
+                                        normal: v.normal,
+                                        uv: v.uv,
+                                        color: v.color,
+                                    })
+                                    .collect(),
+                                indices: primitive.indices,
+                                model: placement,
+                                base_color: [
+                                    base[0] * instance.color[0],
+                                    base[1] * instance.color[1],
+                                    base[2] * instance.color[2],
+                                    base[3],
+                                ],
+                                alpha_cutoff: -1.0,
+                                double_sided: material.map(|m| m.double_sided).unwrap_or(false),
+                                texture_key: material
+                                    .and_then(|m| m.base_color_texture)
+                                    .map(|index| (character.id.clone(), index)),
+                                metallic: material.map(|m| m.metallic).unwrap_or(0.0),
+                                roughness: material.map(|m| m.roughness).unwrap_or(0.85),
+                                emissive: material.map(|m| m.emissive).unwrap_or([0.0; 3]),
+                                transparent: false,
+                                cast_shadow: instance.lod == "full",
+                                receive_shadow: true,
+                                centroid: transform.position,
+                                name: format!("crowd:{}:{}", instance.group, instance.index),
+                                class: draw_class(false, -1.0),
+                                radius: transform.scale.length() * 1.5,
+                                premultiplied: false,
+                                instances: Vec::new(),
+                                material: resolved,
+                                slots,
+                                object_id: 0,
+                            });
+                        }
+                    }
+                }
+            }
+            if let Some(profile) = project.acting_profile(&character.id) {
+                if profile.contact_shadow.enabled {
+                    if let Some(evaluation) = project.acting_evaluation(&character.id, frame) {
+                        let mesh = primitive(rm_core::PrimitiveKind::Sphere);
+                        let radius = profile.contact_shadow.radius.max(0.01);
+                        let position = Vec3::new(
+                            character.transform.position.x + evaluation.root_offset[0],
+                            profile.contact_shadow.ground_height,
+                            character.transform.position.z + evaluation.root_offset[2],
+                        );
+                        let mut material = Material::default();
+                        material.base_color = Color::new(
+                            0.0,
+                            0.0,
+                            0.0,
+                            profile.contact_shadow.opacity.clamp(0.0, 1.0),
+                        );
+                        material.alpha_mode = MaterialAlphaMode::Blend;
+                        items.push(DrawItem {
+                            vertices: mesh.vertices,
+                            indices: mesh.indices,
+                            model: Mat4::from_transform(
+                                position,
+                                Vec3::new(0.0, 0.0, 0.0),
+                                Vec3::new(radius, 0.015, radius * 0.7),
+                            ),
+                            base_color: [0.0, 0.0, 0.0, material.base_color.a],
+                            alpha_cutoff: -1.0,
+                            double_sided: false,
+                            texture_key: None,
+                            metallic: 0.0,
+                            roughness: 1.0,
+                            emissive: [0.0; 3],
+                            transparent: true,
+                            cast_shadow: false,
+                            receive_shadow: false,
+                            centroid: position,
+                            name: format!("contact-shadow:{}", character.id),
+                            class: draw_class(true, -1.0),
+                            radius,
+                            premultiplied: false,
+                            instances: Vec::new(),
+                            material,
+                            slots: empty_slots(),
+                            object_id: 0,
+                        });
+                    }
+                }
             }
         }
         // Wave 9 scene-graph nodes, appended after legacy objects

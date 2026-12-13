@@ -6,6 +6,7 @@
 //! the same model drives the CLI today and the editor later.
 #![forbid(unsafe_code)]
 
+pub mod acting;
 pub mod animation;
 pub mod governance;
 pub mod materials;
@@ -2043,6 +2044,12 @@ pub struct Scene {
     /// files, which serialize exactly as before).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rigs: Vec<rig::Rig>,
+    /// Wave 14 character acting system (additive).
+    #[serde(
+        default,
+        skip_serializing_if = "acting::CharacterActingSystem::is_empty"
+    )]
+    pub acting: acting::CharacterActingSystem,
 }
 
 impl Scene {
@@ -2071,6 +2078,7 @@ impl Scene {
             look: LookSettings::default(),
             animation: AnimationSystem::default(),
             rigs: Vec::new(),
+            acting: acting::CharacterActingSystem::default(),
         }
     }
 }
@@ -2198,6 +2206,13 @@ pub struct Project {
     /// projects carry rigs per scene).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rigs: Vec<rig::Rig>,
+    /// Wave 14 character acting system for the single-scene
+    /// form (multi-scene projects carry it per scene).
+    #[serde(
+        default,
+        skip_serializing_if = "acting::CharacterActingSystem::is_empty"
+    )]
+    pub acting: acting::CharacterActingSystem,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -2394,6 +2409,7 @@ impl Project {
             || !self.nodes.is_empty()
             || !self.active_layers.is_empty()
             || !self.rigs.is_empty()
+            || !self.acting.is_empty()
         {
             return bad(
                 "format_version 4 multi-scene projects must put content inside scenes,                  not at top level"
@@ -2909,6 +2925,10 @@ impl Project {
         }
         // Wave 13 rig invariants (RM-1400) + render preflight
         // health (RM-1392): structural rig errors block load.
+        let acting_problems = self.validate_acting();
+        if let Some(problem) = acting_problems.first() {
+            return bad(problem.clone());
+        }
         let rig_problems = self.validate_rigs();
         if let Some(problem) = rig_problems.first() {
             return bad(problem.clone());
@@ -3551,6 +3571,7 @@ impl Project {
             material_instances: self.material_instances.clone(),
             animation: scene.animation.clone(),
             rigs: scene.rigs.clone(),
+            acting: scene.acting.clone(),
         }
     }
 
@@ -4117,6 +4138,7 @@ impl Project {
                 look: project.look.clone(),
                 animation: std::mem::take(&mut project.animation),
                 rigs: std::mem::take(&mut project.rigs),
+                acting: std::mem::take(&mut project.acting),
             };
             project.scenes = vec![scene];
         }
@@ -4160,6 +4182,11 @@ impl Project {
             return Err(ProjectError::Validation(
                 "cannot downgrade to format v3: project uses the v4 scene graph (nodes/prefabs)"
                     .into(),
+            ));
+        }
+        if !self.acting.is_empty() || self.scenes.iter().any(|scene| !scene.acting.is_empty()) {
+            return Err(ProjectError::Validation(
+                "cannot downgrade to format v3: project uses the Wave 14 acting system".into(),
             ));
         }
         if self.scenes.len() > 1 {

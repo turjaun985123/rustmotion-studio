@@ -1222,6 +1222,291 @@ export interface PrefabDef {
   description?: string;
 }
 
+// ---- Wave 14: character acting system ------------------------
+// Mirrors the core CharacterActingSystem serde JSON (field names
+// and enum spellings exact). Project and Scene gain an optional
+// `acting` field; absent/empty means no acting data (rm-core
+// skip-serializes the empty system). Fields with serde defaults
+// may be absent in project JSON, so most fields are optional
+// here; normalizeActingSystem() in character.ts fills defaults
+// for the editor view. A few sub-structs carry an index
+// signature so extra core fields pass through untouched instead
+// of failing type-checks.
+export interface ActingScalarKey {
+  frame: number;
+  value: number;
+}
+export type RootMotionMode = "InPlace" | "WorldMotion" | "Extracted";
+export interface LocomotionConfig {
+  idle_clip?: string;
+  walk_clip?: string;
+  run_clip?: string;
+  turn_clip?: string;
+  stop_clip?: string;
+  speed_keys?: ActingScalarKey[];
+  direction_keys?: ActingScalarKey[];
+  emotion_keys?: ActingScalarKey[];
+  intensity_keys?: ActingScalarKey[];
+  root_motion?: RootMotionMode;
+  stride_scale?: number;
+  walk_speed?: number;
+  run_speed?: number;
+  turn_threshold_deg?: number;
+  slope_adaptation?: number;
+  foot_planting?: boolean;
+  foot_chains?: string[];
+  ground_height_keys?: ActingScalarKey[];
+}
+export interface BlendSpaceSample {
+  id: string;
+  clip: string;
+  x?: number;
+  y?: number;
+  speed?: number;
+  direction?: number;
+  emotion?: number;
+  intensity?: number;
+  playback_speed?: number;
+}
+export interface BlendSpace {
+  id: string;
+  dimensions?: number;
+  samples?: BlendSpaceSample[];
+}
+export interface CharacterStateMachineConfig {
+  movement_states?: string[];
+  gesture_states?: string[];
+  dialogue_states?: string[];
+  interaction_states?: string[];
+}
+export interface GestureAssignment {
+  id: string;
+  kind: string;
+  clip?: string | null;
+  start_frame?: number;
+  duration_frames?: number;
+  weight?: number;
+  bones?: string[];
+  trigger?: string;
+}
+export interface InteractionAnchor {
+  id: string;
+  kind: string;
+  position?: [number, number, number];
+  target?: string | null;
+  radius?: number;
+}
+export interface PropAttachment {
+  id: string;
+  object: string;
+  socket: string;
+  grip_pose?: string | null;
+  attach_frame?: number;
+  detach_frame?: number | null;
+  grip_offset?: [number, number, number];
+  grip_rotation_euler_deg?: [number, number, number];
+  blend_frames?: number;
+}
+export interface ActingFacialChannel {
+  name: string;
+  kind?: string;
+  min?: number;
+  max?: number;
+  default_value?: number;
+  morph_target?: string | null;
+  bone?: string | null;
+  bone_axis?: [number, number, number];
+  bone_range_deg?: number;
+}
+export interface ActingChannelValue {
+  name: string;
+  value: number;
+}
+export interface ExpressionPreset {
+  id: string;
+  name?: string;
+  values?: ActingChannelValue[];
+}
+export interface VisemeKey {
+  frame: number;
+  viseme: string;
+  weight?: number;
+}
+export interface LipSyncConfig {
+  enabled?: boolean;
+  source?: string;
+  language?: string;
+  smoothing?: number;
+  jaw_scale?: number;
+  confidence?: number;
+  explicit_keys?: VisemeKey[];
+  audio_energy_keys?: ActingScalarKey[];
+}
+export interface FaceObjectBinding {
+  channel: string;
+  object: string;
+  axis?: string;
+  scale?: number;
+  offset?: number;
+  follow_root?: boolean;
+}
+export interface FacialConfig {
+  channels?: ActingFacialChannel[];
+  expression_presets?: ExpressionPreset[];
+  viseme_set?: string[];
+  lip_sync?: LipSyncConfig;
+  face_objects?: FaceObjectBinding[];
+  jaw_bone?: string;
+  head_bone?: string;
+  eye_bones?: string[];
+}
+export interface EyeConfig {
+  look_target?: string | null;
+  look_at_camera?: boolean;
+  head_weight?: number;
+  eye_weight?: number;
+  blink_interval_frames?: number;
+  blink_duration_frames?: number;
+  saccade_seed?: number;
+  saccade_amplitude_deg?: number;
+  blink_enabled?: boolean;
+}
+export interface EmotionLayer {
+  id: string;
+  emotion: string;
+  start_frame?: number;
+  duration_frames?: number;
+  weight?: number;
+  values?: ActingChannelValue[];
+  micro_intensity?: number;
+}
+export interface DialogueActingConfig {
+  auto_visemes?: boolean;
+  auto_gestures?: boolean;
+  gesture_kinds?: string[];
+  emphasis_frames?: number[];
+}
+export interface CharacterLodConfig {
+  level?: string;
+  max_bones?: number;
+  facial_enabled?: boolean;
+  crowd?: boolean;
+  distances?: [number, number, number];
+}
+export interface CharacterVariant {
+  id?: string;
+  material_tint?: Color;
+  proportion_scale?: number;
+  accessory_objects?: string[];
+  [key: string]: unknown;
+}
+export interface SecondaryMotionHook {
+  id?: string;
+  kind?: string;
+  bone?: string;
+  object?: string | null;
+  stiffness?: number;
+  damping?: number;
+  amplitude?: number;
+  [key: string]: unknown;
+}
+export interface ContactShadowConfig {
+  enabled?: boolean;
+  radius?: number;
+  opacity?: number;
+  ground_height?: number;
+  [key: string]: unknown;
+}
+export interface LocalizedVariant {
+  language?: string;
+  emotion?: string;
+  gesture_kind?: string;
+  subtitle_style?: string;
+  [key: string]: unknown;
+}
+export interface CharacterProfile {
+  id: string;
+  character: string;
+  rig?: string | null;
+  locomotion?: LocomotionConfig | null;
+  blend_space?: BlendSpace | null;
+  state_machine?: CharacterStateMachineConfig;
+  gestures?: GestureAssignment[];
+  anchors?: InteractionAnchor[];
+  props?: PropAttachment[];
+  facial?: FacialConfig;
+  eye?: EyeConfig;
+  emotions?: EmotionLayer[];
+  dialogue?: DialogueActingConfig;
+  lod?: CharacterLodConfig;
+  variant?: CharacterVariant | null;
+  secondary_motion?: SecondaryMotionHook[];
+  contact_shadow?: ContactShadowConfig;
+  localized_variants?: LocalizedVariant[];
+  notes?: string[];
+}
+export interface CrowdGroup {
+  id: string;
+  character: string;
+  count?: number;
+  spacing?: [number, number, number];
+  origin?: [number, number, number];
+  clip?: string;
+  phase_step_frames?: number;
+  speed_variation?: number;
+  color_variation?: number;
+  lod?: string;
+  seed?: number;
+  columns?: number;
+}
+export interface ClipLibraryEntry {
+  id: string;
+  name?: string;
+  clip: string;
+  character?: string | null;
+  tags?: string[];
+  duration_seconds?: number;
+  source?: string;
+  license?: string;
+  preview_frame?: number;
+  category?: string;
+  rig_profile?: string;
+}
+export interface RetargetProfile {
+  id?: string;
+  category?: string;
+  role_weights?: ActingChannelValue[];
+  proportion_scaling?: boolean;
+  root_motion?: boolean;
+  in_place?: boolean;
+  [key: string]: unknown;
+}
+export interface ActingBeat {
+  id: string;
+  kind: string;
+  character: string;
+  frame?: number;
+  duration_frames?: number;
+  label?: string;
+  target?: string | null;
+}
+export interface ActingNote {
+  id: string;
+  character?: string | null;
+  frame?: number;
+  intent?: string;
+  text?: string;
+}
+export interface CharacterActingSystem {
+  schema_version?: number;
+  profiles?: CharacterProfile[];
+  crowd_groups?: CrowdGroup[];
+  clip_library?: ClipLibraryEntry[];
+  retarget_profiles?: RetargetProfile[];
+  acting_beats?: ActingBeat[];
+  notes?: ActingNote[];
+}
+
 export interface Scene {
   uid: string;
   id: string;
@@ -1251,6 +1536,8 @@ export interface Scene {
   animation?: AnimationSystem;
   /** Wave 13 rigs for this scene. */
   rigs?: Rig[];
+  /** Wave 14 character acting system for this scene. */
+  acting?: CharacterActingSystem;
 }
 export interface Project {
   format_version: number;
@@ -1296,6 +1583,8 @@ export interface Project {
   animation?: AnimationSystem;
   /** Wave 13 rigs (single-scene form; multi-scene: per scene). */
   rigs?: Rig[];
+  /** Wave 14 character acting (single-scene form; multi-scene: per scene). */
+  acting?: CharacterActingSystem;
 }
 
 export interface ValidationReport {

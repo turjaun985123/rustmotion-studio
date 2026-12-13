@@ -12,6 +12,7 @@ mod wave10;
 mod wave11;
 mod wave12;
 mod wave13;
+mod wave14;
 mod wave5;
 
 use std::path::{Path, PathBuf};
@@ -484,6 +485,13 @@ enum Command {
     Rig {
         #[command(subcommand)]
         command: wave13::RigCommand,
+    },
+    /// Character animation & facial (Wave 14):
+    /// inspect/validate/evaluate/lipsync/health/compress/
+    /// export/import/preset/template/visemes.
+    Character {
+        #[command(subcommand)]
+        command: wave14::CharacterCommand,
     },
 }
 
@@ -2198,6 +2206,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
         Command::Material { command } => wave11::cmd_material(command),
         Command::Anim { command } => wave12::cmd_anim(command),
         Command::Rig { command } => wave13::cmd_rig(command),
+        Command::Character { command } => wave14::cmd_character(command),
         Command::Mcp { args } => {
             let code = rm_mcp::run_stdio_from_args(&args);
             if code == 0 {

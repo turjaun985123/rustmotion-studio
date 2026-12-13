@@ -2,6 +2,7 @@ import type { Rig } from "./rig";
 import {
   defaultLook,
   type AnimationSystem,
+  type CharacterActingSystem,
   type InspectReport,
   type PrefabDef,
   type Project,
@@ -730,6 +731,251 @@ const demoAnimation: AnimationSystem = {
   ],
 };
 
+// Wave 14 demo character acting: the fox profile (Survey/Walk/Run
+// locomotion keyed like the Wave 12 speed parameter, facial
+// channels, camera look, one gesture + prop), a 3-fox crowd, the
+// clip library and acting beats — so the Character panel shows
+// populated data in the CI screenshot.
+const demoActing: CharacterActingSystem = {
+  schema_version: 1,
+  profiles: [
+    {
+      id: "fox-profile",
+      character: "fox",
+      rig: "fox-rig",
+      locomotion: {
+        idle_clip: "Survey",
+        walk_clip: "Walk",
+        run_clip: "Run",
+        turn_clip: "Walk",
+        stop_clip: "Survey",
+        speed_keys: [
+          { frame: 0, value: 0 },
+          { frame: 35, value: 0 },
+          { frame: 90, value: 1.6 },
+          { frame: 190, value: 3.8 },
+          { frame: 280, value: 1.6 },
+          { frame: 360, value: 1.2 },
+        ],
+        direction_keys: [
+          { frame: 0, value: 0 },
+          { frame: 120, value: -36 },
+          { frame: 240, value: 27 },
+          { frame: 360, value: 0 },
+        ],
+        emotion_keys: [
+          { frame: 0, value: 0.6 },
+          { frame: 190, value: 0.9 },
+          { frame: 360, value: 0.7 },
+        ],
+        intensity_keys: [
+          { frame: 0, value: 0.8 },
+          { frame: 190, value: 1 },
+          { frame: 360, value: 0.9 },
+        ],
+        root_motion: "InPlace",
+        stride_scale: 1,
+        walk_speed: 1.6,
+        run_speed: 3,
+        turn_threshold_deg: 35,
+        slope_adaptation: 0.5,
+        foot_planting: true,
+      },
+      blend_space: {
+        id: "fox-locomotion",
+        dimensions: 2,
+        samples: [
+          { id: "bs-survey", clip: "Survey", x: 0, y: 0.5, speed: 0, direction: 0, emotion: 0.5, intensity: 0.8 },
+          { id: "bs-walk", clip: "Walk", x: 1.6, y: 0.6, speed: 1.6, direction: 0, emotion: 0.6, intensity: 0.9 },
+          { id: "bs-walk-calm", clip: "Walk", x: 1.6, y: 0.1, speed: 1.6, direction: -45, emotion: 0.1, intensity: 0.7 },
+          { id: "bs-run", clip: "Run", x: 3.8, y: 0.9, speed: 3.8, direction: 0, emotion: 0.9, intensity: 1 },
+        ],
+      },
+      gestures: [
+        {
+          id: "gesture-paw-raise",
+          kind: "paw_raise",
+          clip: "Survey",
+          start_frame: 24,
+          duration_frames: 36,
+          weight: 0.8,
+          bones: ["b_RightLeg01_011"],
+          trigger: "dialogue_start",
+        },
+      ],
+      anchors: [
+        {
+          id: "anchor-look-camera",
+          kind: "look",
+          position: [0, 1.35, 3.4],
+          target: "camera",
+          radius: 0.5,
+        },
+      ],
+      props: [
+        {
+          id: "prop-lantern",
+          object: "lantern",
+          socket: "mouth",
+          grip_pose: "grip",
+          attach_frame: 35,
+          detach_frame: 300,
+          grip_offset: [0.1, 0, 0.2],
+          grip_rotation_euler_deg: [0, 0, 0],
+        },
+      ],
+      facial: {
+        channels: [
+          { name: "jaw_open", kind: "jaw", min: 0, max: 1, default_value: 0.05, morph_target: null, bone: "b_Head_05" },
+          { name: "viseme_aa", kind: "viseme", min: 0, max: 1, default_value: 0, morph_target: "viseme_aa", bone: null },
+          { name: "viseme_ee", kind: "viseme", min: 0, max: 1, default_value: 0, morph_target: "viseme_ee", bone: null },
+          { name: "blink", kind: "eye", min: 0, max: 1, default_value: 0, morph_target: "blink", bone: null },
+          { name: "smile", kind: "expression", min: 0, max: 1, default_value: 0.35, morph_target: "smile", bone: null },
+        ],
+        expression_presets: [
+          {
+            id: "preset-excited",
+            name: "Excited",
+            values: [
+              { name: "smile", value: 0.8 },
+              { name: "jaw_open", value: 0.25 },
+            ],
+          },
+          {
+            id: "preset-warm",
+            name: "Warm",
+            values: [{ name: "smile", value: 0.55 }],
+          },
+        ],
+        viseme_set: ["rest", "aa", "ee", "oo", "mbp", "fv", "s", "kg", "ch", "td", "l", "r", "w"],
+        lip_sync: {
+          enabled: true,
+          source: "dialogue",
+          language: "bn",
+          smoothing: 0.35,
+          jaw_scale: 0.9,
+          confidence: 0.85,
+        },
+        face_objects: [
+          { channel: "jaw_open", object: "fox", axis: "x", scale: 0.6, offset: 0 },
+        ],
+      },
+      eye: {
+        look_target: null,
+        look_at_camera: true,
+        head_weight: 0.45,
+        eye_weight: 0.8,
+        blink_interval_frames: 48,
+        blink_duration_frames: 8,
+        saccade_seed: 7,
+        saccade_amplitude_deg: 3.5,
+      },
+      emotions: [
+        {
+          id: "emotion-excited",
+          emotion: "excited",
+          start_frame: 24,
+          duration_frames: 78,
+          weight: 0.8,
+          values: [{ name: "smile", value: 0.8 }],
+        },
+        {
+          id: "emotion-warm",
+          emotion: "warm",
+          start_frame: 288,
+          duration_frames: 60,
+          weight: 0.7,
+          values: [{ name: "smile", value: 0.55 }],
+        },
+      ],
+      dialogue: {
+        auto_visemes: true,
+        auto_gestures: true,
+        gesture_kinds: ["paw_raise", "head_tilt"],
+        emphasis_frames: [56, 88, 216],
+      },
+      lod: { level: "hero", max_bones: 64, facial_enabled: true, crowd: false },
+      variant: null,
+      secondary_motion: [
+        { id: "secondary-tail", kind: "spring", bone: "b_Tail01_06", stiffness: 60, damping: 0.35 },
+      ],
+      contact_shadow: { enabled: true, radius: 0.45, opacity: 0.5 },
+      localized_variants: [
+        { language: "bn", emotion: "excited", gesture_kind: "paw_raise", subtitle_style: "bn-default" },
+        { language: "en", emotion: "warm", gesture_kind: "head_tilt", subtitle_style: "en-default" },
+      ],
+      notes: ["Keep the fox looking at camera during dialogue."],
+    },
+  ],
+  crowd_groups: [
+    {
+      id: "crowd-foxes",
+      character: "fox",
+      count: 3,
+      spacing: [1.2, 0, 0.8],
+      origin: [-1.2, 0, -1.5],
+      clip: "Walk",
+      phase_step_frames: 9,
+      speed_variation: 0.12,
+      color_variation: 0.2,
+      lod: "crowd",
+      seed: 11,
+    },
+  ],
+  clip_library: [
+    {
+      id: "lib-survey",
+      name: "Survey",
+      clip: "Survey",
+      character: "fox",
+      tags: ["idle", "look"],
+      duration_seconds: 1.5,
+      source: "assets/Fox.glb",
+      license: "CC0",
+      preview_frame: 10,
+    },
+    {
+      id: "lib-walk",
+      name: "Walk",
+      clip: "Walk",
+      character: "fox",
+      tags: ["locomotion"],
+      duration_seconds: 2.2,
+      source: "assets/Fox.glb",
+      license: "CC0",
+      preview_frame: 60,
+    },
+    {
+      id: "lib-run",
+      name: "Run",
+      clip: "Run",
+      character: "fox",
+      tags: ["locomotion", "fast"],
+      duration_seconds: 1.1,
+      source: "assets/Fox.glb",
+      license: "CC0",
+      preview_frame: 210,
+    },
+  ],
+  retarget_profiles: [
+    { id: "retarget-fox-generic", category: "quadruped", proportion_scaling: true, root_motion: false, in_place: true },
+  ],
+  acting_beats: [
+    { id: "beat-survey", kind: "survey", character: "fox", frame: 0, duration_frames: 45, label: "Survey the forest", target: "camera" },
+    { id: "beat-greet", kind: "greet", character: "fox", frame: 24, duration_frames: 78, label: "Greet the viewer", target: "camera" },
+    { id: "beat-run", kind: "run", character: "fox", frame: 190, duration_frames: 100, label: "Run home", target: null },
+  ],
+  notes: [
+    {
+      id: "note-greeting",
+      character: "fox",
+      frame: 24,
+      intent: "warm greeting",
+      text: "Paw raise lands on the first dialogue line.",
+    },
+  ],
+};
+
 const foxScene: Scene = {
   uid: "scene-fox-1",
   id: "scene-1",
@@ -1018,6 +1264,7 @@ const foxScene: Scene = {
   look: defaultLook(),
   animation: demoAnimation,
   rigs: demoRigs,
+  acting: demoActing,
 };
 
 function mirror<T>(value: T): T {
@@ -1068,6 +1315,7 @@ export const demoProject: Project = {
   look: mirror(foxScene.look),
   animation: mirror(foxScene.animation),
   rigs: mirror(foxScene.rigs ?? []),
+  acting: mirror(foxScene.acting),
   scenes: [foxScene],
   sequence_transitions: [],
   markers: [

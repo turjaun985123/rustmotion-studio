@@ -1,0 +1,38 @@
+/// character-fox.rms — Wave 14 character acting from RMScript:
+/// viseme mapping (Bangla + English), deterministic blink,
+/// acting state/health queries, and a queued acting-beat edit.
+/// Run against the character showcase:
+///   rustmotion script run examples/scripts/character-fox.rms \
+///     --project projects/examples/character-showcase
+/// Without --save the project on disk is unchanged.
+
+let bn = viseme_for("আমি স্কুলে যাচ্ছি");
+log("bangla units: ${bn.units}");
+log("bangla visemes: ${bn.visemes}");
+
+let en = viseme_for("hello world");
+log("english visemes: ${en.visemes}");
+
+log("blink at frame 50: ${blink_at(50)}");
+
+let state = character_state();
+log("acting profiles: ${state.profiles}");
+log("crowd instances: ${state.crowd_instances}");
+
+let health = character_health();
+log("acting health valid: ${health.valid}");
+
+let at165 = character_inspect({character: "fox", frame: 165});
+log("frame 165 viseme: ${at165.evaluation.viseme}");
+
+add_acting_beat({
+    beat: {
+        id: "scripted-wave",
+        kind: "emphasis",
+        character: "fox",
+        frame: 262,
+        duration_frames: 40,
+        label: "scripted wave beat",
+    },
+});
+log("queued add_acting_beat edit for scripted-wave");

@@ -533,6 +533,24 @@ impl Project {
                 }
             }
         }
+        // Wave 14 acting layer: locomotion/blend clips are
+        // authoritative when authored; facial/gesture additive
+        // joints always merge. No profile = legacy path below,
+        // bit-identical.
+        let acting = self.acting_evaluation(character, frame);
+        if let Some(acting) = &acting {
+            additive_joints.extend(acting.additive_joints.iter().cloned());
+            if !acting.clips.is_empty() {
+                return PosePlan {
+                    character: character.to_string(),
+                    frame,
+                    clips: acting.clips.clone(),
+                    additive_joints,
+                    state: Some(format!("acting:{}", acting.movement_state)),
+                    blend_weight: 1.0,
+                };
+            }
+        }
         if let Some(machine) = self.state_machine_for(character) {
             if let Some(at) =
                 machine.at_frame(&self.animation.parameters, frame, self.duration_frames)

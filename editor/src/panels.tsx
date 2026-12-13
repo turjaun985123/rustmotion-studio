@@ -29,6 +29,23 @@ import {
   shortSha,
   type AssetInfo,
 } from "./assets";
+import {
+  actingSystemForProject,
+  beatActiveAt,
+  blendSpacePoint,
+  blendSpaceWeights,
+  blinkAt,
+  characterSummary,
+  dialogueAtFrame,
+  emotionWeightAt,
+  facialSliderRows,
+  gestureWeightAt,
+  hasActingData,
+  locomotionAt,
+  propAttachedAt,
+  saccadeAt,
+  visemeAt,
+} from "./character";
 import { filterCommands } from "./commands";
 import {
   boneTreeRows,
@@ -96,6 +113,7 @@ import {
   type Marker,
   type Project,
   type Region,
+  type Selection,
   type Vec3,
   type Vec3Keyframe,
 } from "./types";
@@ -2573,6 +2591,528 @@ export function RigPanel(props: {
           {(rig.spring_bones ?? []).length > 0 &&
             ` · spring: ${(rig.spring_bones ?? []).map((spring) => spring.bone).join(", ")}`}
         </p>
+      )}
+    </div>
+  );
+}
+
+// ---- Wave 14: character acting panel ---------------------------
+// Profile picker + locomotion/blend-space/facial/lip-sync/eye
+// readouts at the playhead, then gesture/prop/crowd/clip-library/
+// beat lists. Facial sliders are a local preview only: there is
+// no setActingSystem edit in the bridge yet (no setRig precedent
+// either), so moves are labelled as unsaved instead of silently
+// pretending to edit the project.
+
+export function CharacterPanel(props: {
+  /** Selected scene as a Project view (scenes pass through). */
+  project: Project;
+  /** Scene-local playhead frame. */
+  playheadLocal: number;
+  /** Selected scene index, for scene-level acting data. */
+  sceneIndex?: number;
+  selection?: Selection;
+  t: Translate;
+}) {
+  const { t } = props;
+  const frame = props.playheadLocal;
+  const system = actingSystemForProject(props.project, props.sceneIndex);
+  const summary = characterSummary(props.project, props.sceneIndex);
+  const [manualIndex, setManualIndex] = useState<number | null>(null);
+  // Facial slider preview values, keyed per profile + channel so
+  // switching profiles reseeds from that profile's defaults.
+  const [facialPreview, setFacialPreview] = useState<Record<string, number>>(
+    {},
+  );
+  const selection = props.selection;
+  const selectedIndex =
+    selection?.kind === "character"
+      ? system.profiles.findIndex(
+          (profile) => profile.character === selection.id,
+        )
+      : -1;
+  const profileIndex = Math.min(
+    manualIndex ?? (selectedIndex >= 0 ? selectedIndex : 0),
+    Math.max(0, system.profiles.length - 1),
+  );
+  const profile = system.profiles[profileIndex];
+
+  if (!hasActingData(system)) {
+    return (
+      <div className="collab-panel anim-panel" aria-label={t("characterActing")}>
+        <p className="muted">{t("noActing")}</p>
+      </div>
+    );
+  }
+
+  const loco = profile ? locomotionAt(profile, frame) : null;
+  const blendSamples = profile?.blend_space?.samples ?? [];
+  const blendPoint = profile ? blendSpacePoint(profile, frame) : { x: 0, y: 0 };
+  const blendWeights = blendSpaceWeights(blendSamples, blendPoint.x, blendPoint.y);
+  const sliderRows = profile ? facialSliderRows(profile) : [];
+  const dialogue = profile
+    ? dialogueAtFrame(props.project.dialogue, profile.character, frame)
+    : null;
+  const lipSync = profile?.facial?.lip_sync;
+  const shape = dialogue
+    ? visemeAt(
+        dialogue.line.text,
+        dialogue.progress,
+        dialogue.line.language || lipSync?.language,
+      )
+    : null;
+  const jaw = shape ? Math.min(1, shape.jaw * (lipSync?.jaw_scale ?? 1)) : 0;
+  const eye = profile?.eye ?? {};
+  const blink = blinkAt(
+    frame,
+    eye.blink_interval_frames ?? 0,
+    eye.blink_duration_frames ?? 0,
+  );
+  const saccade = saccadeAt(
+    frame,
+    eye.saccade_seed ?? 0,
+    eye.saccade_amplitude_deg ?? 0,
+  );
+  // Blend-space SVG bounds: samples plus the current point.
+  const blendXs = [...blendSamples.map((s) => s.x ?? s.speed ?? 0), blendPoint.x];
+  const blendYs = [
+    ...blendSamples.map((s) => s.y ?? s.direction ?? 0),
+    blendPoint.y,
+  ];
+  const blendMinX = Math.min(...blendXs, 0) - 0.4;
+  const blendMaxX = Math.max(...blendXs, 1) + 0.4;
+  const blendMinY = Math.min(...blendYs, -1) - 0.4;
+  const blendMaxY = Math.max(...blendYs, 1) + 0.4;
+  const blendSvgX = (x: number) =>
+    8 + ((x - blendMinX) / Math.max(0.001, blendMaxX - blendMinX)) * 184;
+  const blendSvgY = (y: number) =>
+    92 - ((y - blendMinY) / Math.max(0.001, blendMaxY - blendMinY)) * 84;
+
+  return (
+    <div className="collab-panel anim-panel character-panel" aria-label={t("characterActing")}>
+      <div className="anim-row">
+        {system.profiles.length > 0 && (
+          <select
+            aria-label={t("profiles")}
+            value={profileIndex}
+            onChange={(event) => setManualIndex(Number(event.target.value))}
+          >
+            {system.profiles.map((entry, index) => (
+              <option key={entry.id} value={index}>
+                {entry.character} · {entry.id}
+              </option>
+            ))}
+          </select>
+        )}
+        <span className="muted">
+          {summary.profiles} {t("profiles").toLowerCase()} · {summary.crowdMembers}{" "}
+          {t("crowd").toLowerCase()} · {summary.clipLibrary}{" "}
+          {t("clipLibrary").toLowerCase()} · {summary.actingBeats}{" "}
+          {t("actingBeats").toLowerCase()} · {summary.gestures}{" "}
+          {t("gestures").toLowerCase()} · {summary.props} {t("props").toLowerCase()}{" "}
+          · frame {frame}
+        </span>
+      </div>
+
+      {profile && loco && (
+        <>
+          <h4 className="collab-group-head">
+            {t("locomotion")} · {profile.character}
+            {profile.rig ? ` · rig ${profile.rig}` : ""}
+          </h4>
+          <div className="anim-row">
+            <span className="anim-track-name">{loco.clip || "—"}</span>
+            <span className="muted">
+              {profile.locomotion?.idle_clip ?? "—"} /{" "}
+              {profile.locomotion?.walk_clip ?? "—"} /{" "}
+              {profile.locomotion?.run_clip ?? "—"}
+              {profile.locomotion?.turn_clip
+                ? ` · turn ${profile.locomotion.turn_clip}`
+                : ""}
+              {profile.locomotion?.stop_clip
+                ? ` · stop ${profile.locomotion.stop_clip}`
+                : ""}{" "}
+              · {t("speed")} {loco.speed.toFixed(2)} · dir{" "}
+              {loco.direction.toFixed(2)} · emotion {loco.emotion.toFixed(2)} ·
+              intensity {loco.intensity.toFixed(2)} ·{" "}
+              {profile.locomotion?.root_motion ?? "InPlace"}
+              {profile.locomotion?.foot_planting ? " · foot planting" : ""}
+            </span>
+          </div>
+
+          {blendSamples.length > 0 && (
+            <>
+              <h4 className="collab-group-head">
+                {t("blendSpace")} · {profile.blend_space?.id} · x{" "}
+                {blendPoint.x.toFixed(2)} y {blendPoint.y.toFixed(2)}
+              </h4>
+              <div className="anim-row">
+                <svg
+                  width={200}
+                  height={100}
+                  role="img"
+                  aria-label={`${t("blendSpace")} ${profile.blend_space?.id ?? ""}`}
+                >
+                  <rect x={0} y={0} width={200} height={100} fill="rgba(120,170,255,0.06)" />
+                  <line
+                    x1={blendSvgX(0)}
+                    y1={0}
+                    x2={blendSvgX(0)}
+                    y2={100}
+                    stroke="rgba(143,163,189,0.4)"
+                  />
+                  <line
+                    x1={0}
+                    y1={blendSvgY(0)}
+                    x2={200}
+                    y2={blendSvgY(0)}
+                    stroke="rgba(143,163,189,0.4)"
+                  />
+                  {blendSamples.map((sample, index) => (
+                    <g key={sample.id}>
+                      <circle
+                        cx={blendSvgX(sample.x ?? sample.speed ?? 0)}
+                        cy={blendSvgY(sample.y ?? sample.direction ?? 0)}
+                        r={3 + (blendWeights[index]?.weight ?? 0) * 5}
+                        fill="rgba(120,170,255,0.85)"
+                      />
+                      <text
+                        x={blendSvgX(sample.x ?? sample.speed ?? 0) + 6}
+                        y={blendSvgY(sample.y ?? sample.direction ?? 0) + 3}
+                        fontSize={9}
+                        fill="#8fa3bd"
+                      >
+                        {sample.clip}
+                      </text>
+                    </g>
+                  ))}
+                  <circle
+                    cx={blendSvgX(blendPoint.x)}
+                    cy={blendSvgY(blendPoint.y)}
+                    r={4}
+                    fill="none"
+                    stroke="#ffd240"
+                    strokeWidth={2}
+                  />
+                </svg>
+                <span className="muted">
+                  {blendWeights
+                    .map((w) => `${w.clip} ${w.weight.toFixed(2)}`)
+                    .join(" · ")}
+                </span>
+              </div>
+            </>
+          )}
+
+          {sliderRows.length > 0 && (
+            <>
+              <h4 className="collab-group-head">{t("facialPreview")}</h4>
+              <p className="muted anim-summary">{t("facialPreviewNote")}</p>
+              {sliderRows.map((row) => {
+                const key = `${profile.id}:${row.name}`;
+                const value = facialPreview[key] ?? row.defaultValue;
+                return (
+                  <label key={row.name} className="anim-row">
+                    <span className="anim-track-name">{row.name}</span>
+                    <input
+                      type="range"
+                      aria-label={row.name}
+                      min={row.min}
+                      max={row.max}
+                      step={row.step}
+                      value={value}
+                      onChange={(event) =>
+                        setFacialPreview((prev) => ({
+                          ...prev,
+                          [key]: Number(event.target.value),
+                        }))
+                      }
+                    />
+                    <span className="muted">
+                      {value.toFixed(2)}
+                      {row.kind ? ` · ${row.kind}` : ""}
+                      {row.morphTarget ? ` · morph ${row.morphTarget}` : ""}
+                      {row.bone ? ` · bone ${row.bone}` : ""}
+                    </span>
+                  </label>
+                );
+              })}
+              {(profile.facial?.expression_presets ?? []).length > 0 && (
+                <p className="muted anim-summary">
+                  {(profile.facial?.expression_presets ?? [])
+                    .map(
+                      (preset) =>
+                        `${preset.name || preset.id}: ${(preset.values ?? [])
+                          .map((v) => `${v.name} ${v.value}`)
+                          .join(", ")}`,
+                    )
+                    .join(" · ")}
+                </p>
+              )}
+            </>
+          )}
+
+          <h4 className="collab-group-head">
+            {t("lipSync")}
+            {lipSync?.enabled
+              ? ` · ${lipSync.source ?? ""} ${lipSync.language ?? ""}`
+              : ""}
+          </h4>
+          {dialogue && shape ? (
+            <div className="anim-row">
+              <span className="anim-track-name">{dialogue.line.text}</span>
+              <span className="comment-assignee">
+                {t("viseme")} {shape.viseme}
+              </span>
+              <span
+                aria-hidden="true"
+                style={{
+                  display: "inline-block",
+                  width: 80,
+                  height: 8,
+                  background: "rgba(120,170,255,0.15)",
+                }}
+              >
+                <i
+                  style={{
+                    display: "block",
+                    width: `${Math.round(jaw * 100)}%`,
+                    height: "100%",
+                    background: "#ffd240",
+                  }}
+                />
+              </span>
+              <span className="muted">
+                {t("jaw")} {jaw.toFixed(2)} ·{" "}
+                {Math.round(dialogue.progress * 100)}%
+                {profile.dialogue?.auto_visemes ? " · auto visemes" : ""}
+                {profile.dialogue?.auto_gestures ? " · auto gestures" : ""}
+              </span>
+            </div>
+          ) : (
+            <p className="muted anim-summary">{t("noDialogueAtFrame")}</p>
+          )}
+
+          <h4 className="collab-group-head">{t("eyeBlink")}</h4>
+          <div className="anim-row">
+            <span className="muted">
+              {eye.look_at_camera
+                ? t("lookAtCamera")
+                : eye.look_target
+                  ? `→ ${eye.look_target}`
+                  : "—"}{" "}
+              · head {(eye.head_weight ?? 0).toFixed(2)} · eye{" "}
+              {(eye.eye_weight ?? 0).toFixed(2)} · {t("blink")}{" "}
+              {blink.toFixed(2)} · saccade {saccade.x.toFixed(1)}°,{" "}
+              {saccade.y.toFixed(1)}°
+            </span>
+            <span
+              aria-hidden="true"
+              style={{
+                display: "inline-block",
+                width: 80,
+                height: 8,
+                background: "rgba(120,170,255,0.15)",
+              }}
+            >
+              <i
+                style={{
+                  display: "block",
+                  width: `${Math.round(blink * 100)}%`,
+                  height: "100%",
+                  background: "#78aaff",
+                }}
+              />
+            </span>
+          </div>
+
+          {(profile.gestures ?? []).length > 0 && (
+            <>
+              <h4 className="collab-group-head">{t("gestures")}</h4>
+              {(profile.gestures ?? []).map((gesture) => (
+                <div key={gesture.id} className="anim-row">
+                  <span className="anim-track-name">{gesture.kind}</span>
+                  {gestureWeightAt(gesture, frame) > 0 && (
+                    <span className="comment-assignee">{t("active")}</span>
+                  )}
+                  <span className="muted">
+                    {gesture.clip ?? "—"} @{gesture.start_frame ?? 0}f +
+                    {gesture.duration_frames ?? 0}f · w{" "}
+                    {gestureWeightAt(gesture, frame).toFixed(2)}
+                    {gesture.trigger ? ` · ${gesture.trigger}` : ""}
+                    {(gesture.bones ?? []).length > 0
+                      ? ` · ${(gesture.bones ?? []).join(", ")}`
+                      : ""}
+                  </span>
+                </div>
+              ))}
+            </>
+          )}
+
+          {(profile.props ?? []).length > 0 && (
+            <>
+              <h4 className="collab-group-head">{t("props")}</h4>
+              {(profile.props ?? []).map((prop) => (
+                <div key={prop.id} className="anim-row">
+                  <span className="anim-track-name">{prop.object}</span>
+                  {propAttachedAt(prop, frame) && (
+                    <span className="comment-assignee">{t("active")}</span>
+                  )}
+                  <span className="muted">
+                    @{prop.socket}
+                    {prop.grip_pose ? ` · grip ${prop.grip_pose}` : ""} ·{" "}
+                    {prop.attach_frame ?? 0}f →{" "}
+                    {prop.detach_frame == null ? "∞" : `${prop.detach_frame}f`}
+                  </span>
+                </div>
+              ))}
+            </>
+          )}
+
+          {(profile.anchors ?? []).length > 0 && (
+            <>
+              <h4 className="collab-group-head">{t("anchors")}</h4>
+              {(profile.anchors ?? []).map((anchor) => (
+                <div key={anchor.id} className="anim-row">
+                  <span className="anim-track-name">{anchor.id}</span>
+                  <span className="muted">
+                    {anchor.kind}
+                    {anchor.target ? ` → ${anchor.target}` : ""} · [
+                    {(anchor.position ?? [0, 0, 0])
+                      .map((v) => v.toFixed(1))
+                      .join(", ")}
+                    ] · r {(anchor.radius ?? 0).toFixed(2)}
+                  </span>
+                </div>
+              ))}
+            </>
+          )}
+
+          {(profile.emotions ?? []).length > 0 && (
+            <>
+              <h4 className="collab-group-head">{t("emotions")}</h4>
+              {(profile.emotions ?? []).map((layer) => (
+                <div key={layer.id} className="anim-row">
+                  <span className="anim-track-name">{layer.emotion}</span>
+                  <span className="muted">
+                    @{layer.start_frame ?? 0}f +{layer.duration_frames ?? 0}f · w{" "}
+                    {emotionWeightAt(layer, frame).toFixed(2)}
+                    {(layer.values ?? []).length > 0
+                      ? ` · ${(layer.values ?? [])
+                          .map((v) => `${v.name} ${v.value}`)
+                          .join(", ")}`
+                      : ""}
+                  </span>
+                </div>
+              ))}
+            </>
+          )}
+
+          <p className="muted anim-summary">
+            LOD {profile.lod?.level ?? "—"}
+            {profile.lod?.max_bones ? ` · max ${profile.lod.max_bones} bones` : ""}
+            {profile.lod?.facial_enabled ? " · facial" : ""}
+            {profile.variant?.id ? ` · variant ${profile.variant.id}` : ""}
+            {(profile.secondary_motion ?? []).length > 0
+              ? ` · secondary: ${(profile.secondary_motion ?? [])
+                  .map((hook) => hook.bone ?? hook.kind ?? hook.id ?? "?")
+                  .join(", ")}`
+              : ""}
+            {profile.contact_shadow?.enabled ? " · contact shadow" : ""}
+            {(profile.localized_variants ?? []).length > 0
+              ? ` · ${(profile.localized_variants ?? [])
+                  .map((variant) => variant.language ?? "?")
+                  .join("/")}`
+              : ""}
+            {(profile.notes ?? []).length > 0
+              ? ` · ${(profile.notes ?? []).join(" ")}`
+              : ""}
+          </p>
+        </>
+      )}
+
+      {system.crowd_groups.length > 0 && (
+        <>
+          <h4 className="collab-group-head">{t("crowd")}</h4>
+          {system.crowd_groups.map((group) => (
+            <div key={group.id} className="anim-row">
+              <span className="anim-track-name">{group.id}</span>
+              <span className="muted">
+                {group.character} ×{group.count ?? 0} · {group.clip ?? "—"} ·
+                spacing [
+                {(group.spacing ?? [0, 0, 0]).map((v) => v.toFixed(1)).join(", ")}
+                ] · phase {group.phase_step_frames ?? 0}f · LOD{" "}
+                {group.lod ?? "—"} · seed {group.seed ?? 0}
+              </span>
+            </div>
+          ))}
+        </>
+      )}
+
+      {system.clip_library.length > 0 && (
+        <>
+          <h4 className="collab-group-head">{t("clipLibrary")}</h4>
+          {system.clip_library.map((entry) => (
+            <div key={entry.id} className="anim-row">
+              <span className="anim-track-name">{entry.name || entry.clip}</span>
+              <span className="muted">
+                {entry.clip}
+                {entry.character ? ` · ${entry.character}` : ""} ·{" "}
+                {(entry.duration_seconds ?? 0).toFixed(1)}s
+                {(entry.tags ?? []).length > 0
+                  ? ` · ${(entry.tags ?? []).join(", ")}`
+                  : ""}
+                {entry.source ? ` · ${entry.source}` : ""}
+                {entry.license ? ` · ${entry.license}` : ""}
+              </span>
+            </div>
+          ))}
+        </>
+      )}
+
+      {system.retarget_profiles.length > 0 && (
+        <p className="muted anim-summary">
+          retarget:{" "}
+          {system.retarget_profiles
+            .map(
+              (entry) =>
+                `${entry.id ?? "?"} (${entry.category ?? "generic"})`,
+            )
+            .join(" · ")}
+        </p>
+      )}
+
+      {system.acting_beats.length > 0 && (
+        <>
+          <h4 className="collab-group-head">{t("actingBeats")}</h4>
+          {system.acting_beats.map((beat) => (
+            <div key={beat.id} className="anim-row">
+              <span className="anim-track-name">{beat.label || beat.kind}</span>
+              {beatActiveAt(beat, frame) && (
+                <span className="comment-assignee">{t("active")}</span>
+              )}
+              <span className="muted">
+                {beat.kind} · {beat.character} @{beat.frame ?? 0}f +
+                {beat.duration_frames ?? 0}f
+                {beat.target ? ` → ${beat.target}` : ""}
+              </span>
+            </div>
+          ))}
+        </>
+      )}
+
+      {system.notes.length > 0 && (
+        <>
+          <h4 className="collab-group-head">{t("actingNotes")}</h4>
+          {system.notes.map((note) => (
+            <div key={note.id} className="anim-row">
+              <span className="muted">
+                @{note.frame ?? 0}f{note.character ? ` ${note.character}` : ""}
+                {note.intent ? ` · ${note.intent}` : ""} — {note.text ?? ""}
+              </span>
+            </div>
+          ))}
+        </>
       )}
     </div>
   );

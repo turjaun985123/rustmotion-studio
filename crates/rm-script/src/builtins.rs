@@ -103,6 +103,13 @@ pub fn builtin_names() -> &'static [&'static str] {
         "rig_template",
         "detect_role",
         "weight_color",
+        // Wave 14 character acting queries + pure helpers
+        "character_state",
+        "character_inspect",
+        "character_health",
+        "character_lipsync",
+        "viseme_for",
+        "blink_at",
         // Wave 11 materials/lighting/post (pure helpers)
         "material_presets",
         "kelvin_rgb",
@@ -167,6 +174,12 @@ pub fn builtin_names() -> &'static [&'static str] {
         "set_rig",
         "add_rig_template",
         "delete_rig",
+        // Wave 14 character acting construction
+        "set_acting",
+        "add_character_profile",
+        "delete_character_profile",
+        "set_crowd",
+        "add_acting_beat",
         // Timeline helpers
         "at",
         "over",
@@ -466,7 +479,8 @@ pub fn builtin_capability(name: &str) -> Option<&'static str> {
     match name {
         "state" | "scene_summary" | "timeline_summary" | "validate" | "scene_nodes"
         | "node_query" | "scene_stats" | "visual_validate" | "animation_state"
-        | "animation_evaluate" | "rig_state" | "rig_health" => Some("query"),
+        | "animation_evaluate" | "rig_state" | "rig_health" | "character_state"
+        | "character_inspect" | "character_health" | "character_lipsync" => Some("query"),
         "import" => Some("read"),
         "set_project"
         | "add_scene"
@@ -523,7 +537,12 @@ pub fn builtin_capability(name: &str) -> Option<&'static str> {
         | "timeline_op"
         | "set_rig"
         | "add_rig_template"
-        | "delete_rig" => Some("write"),
+        | "delete_rig"
+        | "set_acting"
+        | "add_character_profile"
+        | "delete_character_profile"
+        | "set_crowd"
+        | "add_acting_beat" => Some("write"),
         _ => None,
     }
 }
@@ -1359,7 +1378,8 @@ pub fn call_builtin(
             let weight = num(&args[0], "weight", span)? as f32;
             Ok(Value::from_json(&json!(rm_core::rig::weight_color(weight))))
         }
-        "animation_state" | "animation_evaluate" | "rig_state" | "rig_health" => {
+        "animation_state" | "animation_evaluate" | "rig_state" | "rig_health"
+        | "character_state" | "character_inspect" | "character_health" | "character_lipsync" => {
             arity(name, &args, "0 or 1", args.len() <= 1, span)?;
             let query_args = match args.first() {
                 Some(Value::Number(frame)) => json!({"frame": *frame as u64}),
@@ -1370,6 +1390,22 @@ pub fn call_builtin(
                 Ok(value) => Ok(Value::from_json(&value)),
                 Err(message) => Err(ScriptError::new(ErrorKind::Host, message, Some(span))),
             }
+        }
+        "viseme_for" => {
+            arity(name, &args, "1", args.len() == 1, span)?;
+            let text = string(&args[0], "text", span)?;
+            let units = rm_core::acting::speakable_units(text);
+            Ok(Value::from_json(&json!({
+                "units": units,
+                "visemes": units.iter().map(|u| rm_core::acting::viseme_for_unit(u)).collect::<Vec<_>>(),
+            })))
+        }
+        "blink_at" => {
+            arity(name, &args, "1", args.len() == 1, span)?;
+            let frame = num(&args[0], "frame", span)? as u64;
+            Ok(Value::Number(
+                rm_core::acting::blink_at(frame, 96, 7, 14) as f64
+            ))
         }
         // -- host queries --
         "scene_nodes" | "node_query" | "scene_stats" => {
@@ -2281,6 +2317,46 @@ fn scene_builtin(
             json!({
                 "type": "deleteRig",
                 "id": req_str(&map, "id", name, span)?,
+            }),
+            span,
+        )?,
+        "set_acting" => maybe_scene(
+            &map,
+            json!({
+                "type": "setActing",
+                "acting": field(&map, "acting").map(|v| v.to_json()).unwrap_or_else(|| json!({})),
+            }),
+            span,
+        )?,
+        "add_character_profile" => maybe_scene(
+            &map,
+            json!({
+                "type": "upsertCharacterProfile",
+                "profile": field(&map, "profile").map(|v| v.to_json()).unwrap_or_else(|| json!({})),
+            }),
+            span,
+        )?,
+        "delete_character_profile" => maybe_scene(
+            &map,
+            json!({
+                "type": "deleteCharacterProfile",
+                "id": req_str(&map, "id", name, span)?,
+            }),
+            span,
+        )?,
+        "set_crowd" => maybe_scene(
+            &map,
+            json!({
+                "type": "setCrowdGroups",
+                "groups": field(&map, "groups").map(|v| v.to_json()).unwrap_or_else(|| json!([])),
+            }),
+            span,
+        )?,
+        "add_acting_beat" => maybe_scene(
+            &map,
+            json!({
+                "type": "upsertActingBeat",
+                "beat": field(&map, "beat").map(|v| v.to_json()).unwrap_or_else(|| json!({})),
             }),
             span,
         )?,
