@@ -3823,7 +3823,10 @@ impl Simulator {
         // Ragdoll bone boxes, blended with animated pose.
         for ragdoll in &self.sys.ragdolls {
             let weight = ragdoll.weight_at(frame);
-            if weight <= 0.01 {
+            // Bones draw at the animated pose outside the
+            // simulated window (weight 0) unless a character
+            // mesh carries the visual.
+            if weight <= 0.01 && ragdoll.character.is_some() {
                 continue;
             }
             for bone in &ragdoll.bones {
