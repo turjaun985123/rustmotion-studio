@@ -57,7 +57,7 @@ reimplementing it.
 | `panelRender.tsx` | Render graph | `packInspector` graph validate/topo/downstream |
 | `panelRig.tsx` | Rig | `packInspector` rig validate/depth/weights |
 | `panelWeb.tsx` | Web runtime | `web` tier/bundle/embed/deep-link |
-| `panelPanels.test.tsx` | SSR tests (14) | `react-dom/server`; no jsdom in `package.json` |
+| `panelPanels.test.tsx` | SSR tests (15) | `react-dom/server`; no jsdom in `package.json` |
 
 ## D06 cell mapping
 
