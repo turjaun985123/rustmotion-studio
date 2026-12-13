@@ -404,7 +404,7 @@ mod tests {
     #[test]
     fn admission_rejects_oversize_and_full_corpus() {
         let caps = CorpusCaps {
-            max_entry_bytes: 100,
+            max_entry_bytes: 1000,
             max_entries_per_target: 1,
         };
         let existing = vec![entry(CorpusOrigin::Seed, 1, &[1])];

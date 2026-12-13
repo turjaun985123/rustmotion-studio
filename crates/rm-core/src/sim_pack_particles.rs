@@ -229,7 +229,9 @@ pub fn life_envelope(fraction: f32) -> (f32, f32) {
     } else {
         1.0
     };
-    let alpha = if f < 0.1 {
+    let alpha = if f >= 1.0 {
+        0.0
+    } else if f < 0.1 {
         f / 0.1
     } else if f > 0.6 {
         1.0 - (f - 0.6) / 0.4
