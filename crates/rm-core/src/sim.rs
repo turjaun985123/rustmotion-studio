@@ -1724,7 +1724,6 @@ struct BodyRt {
     sleep_timer: f32,
     island: u32,
     impulse_done: bool,
-    activated: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -1964,7 +1963,6 @@ impl Simulator {
                 sleep_timer: 0.0,
                 island: 0,
                 impulse_done: false,
-                activated: false,
             })
             .collect();
         let joint_rest = sys
@@ -2947,8 +2945,8 @@ impl Simulator {
         for (i, j) in &pairs {
             contacts.extend(self.narrowphase(*i, *j));
         }
-        for i in 0..self.sys.bodies.len() {
-            if active[i] {
+        for (i, is_active) in active.iter().enumerate() {
+            if *is_active {
                 contacts.extend(self.terrain_contacts(i));
             }
         }
@@ -2989,24 +2987,24 @@ impl Simulator {
             // Deterministic multithreading (RM-1475): islands
             // solve independently, merge in island order.
             let this = &*self;
-            let results: Vec<(Vec<usize>, Vec<BodyRt>, f32, Vec<f32>)> =
-                std::thread::scope(|scope| {
-                    let handles: Vec<_> = islands
-                        .iter()
-                        .map(|island| {
-                            let contacts = &contacts;
-                            let active = &active;
-                            let island = island.clone();
-                            scope.spawn(move || {
-                                this.solve_island(&island, contacts, active, iterations, dt)
-                            })
+            type IslandResult = (Vec<usize>, Vec<BodyRt>, f32, Vec<f32>);
+            let results: Vec<IslandResult> = std::thread::scope(|scope| {
+                let handles: Vec<_> = islands
+                    .iter()
+                    .map(|island| {
+                        let contacts = &contacts;
+                        let active = &active;
+                        let island = island.clone();
+                        scope.spawn(move || {
+                            this.solve_island(&island, contacts, active, iterations, dt)
                         })
-                        .collect();
-                    handles
-                        .into_iter()
-                        .map(|h| h.join().expect("island solver thread"))
-                        .collect()
-                });
+                    })
+                    .collect();
+                handles
+                    .into_iter()
+                    .map(|h| h.join().expect("island solver thread"))
+                    .collect()
+            });
             for (indices, states, pen, corrections) in results {
                 max_penetration = max_penetration.max(pen);
                 for (slot, state) in indices.iter().zip(states) {
@@ -3227,8 +3225,8 @@ impl Simulator {
             }
         }
         let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-        for i in 0..n {
-            if self.sys.bodies[i].kind == BodyKind::Dynamic {
+        for (i, def) in self.sys.bodies.iter().enumerate().take(n) {
+            if def.kind == BodyKind::Dynamic {
                 let root = find(&mut parent, i);
                 groups.entry(root).or_default().push(i);
             }
@@ -4417,6 +4415,26 @@ impl SimulationSystem {
     }
 }
 
+impl crate::Project {
+    /// Wave 15: deterministic simulation state at a frame.
+    /// `None` when the project has no simulation system, so
+    /// legacy projects render exactly as before.
+    pub fn simulation_evaluation(&self, frame: u64) -> SimResult<Option<SimEvaluation>> {
+        if self.simulation.is_empty() || !self.simulation.settings.enabled {
+            return Ok(None);
+        }
+        Ok(Some(self.simulation.evaluate(frame, self.fps)?))
+    }
+
+    pub fn simulation_hash(&self) -> Option<String> {
+        if self.simulation.is_empty() {
+            None
+        } else {
+            Some(self.simulation.cache_key())
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4816,6 +4834,40 @@ mod tests {
     }
 
     #[test]
+    fn stress_dense_bodies_and_particles_stay_bounded() {
+        // RM-1483: 120 dense bodies + 4000-particle burst stay
+        // finite, deterministic and inside hard limits.
+        let mut bodies = vec![ground()];
+        for i in 0..120 {
+            let x = (i % 12) as f32 * 0.55 - 3.0;
+            let z = ((i / 12) % 5) as f32 * 0.55 - 1.1;
+            let y = 0.3 + (i / 60) as f32 * 0.55;
+            bodies.push(crate_body(&format!("stress-{i}"), Vec3::new(x, y, z)));
+        }
+        let mut sys = system(bodies);
+        sys.settings.seed = 42;
+        sys.emitters.push(ParticleEmitter {
+            id: "stress-burst".into(),
+            position: Vec3::new(0.0, 2.5, 0.0),
+            burst: 4000,
+            rate: 0.0,
+            lifetime: 3.0,
+            ..ParticleEmitter::default()
+        });
+        let eval = sys.evaluate(90, 30).unwrap();
+        assert_eq!(eval.metrics.bodies, 121);
+        assert!(eval.metrics.particles > 1000, "{:?}", eval.metrics);
+        assert!(eval.metrics.kinetic_energy.is_finite());
+        assert!(eval.metrics.max_penetration < 0.5, "{:?}", eval.metrics);
+        for state in &eval.bodies {
+            assert!(state.position.x.is_finite() && state.position.y.is_finite());
+            assert!(state.position.y > -0.5, "{} tunneled", state.id);
+        }
+        let again = sys.evaluate_workers(90, 30, 4).unwrap();
+        assert_eq!(eval.hash, again.hash);
+    }
+
+    #[test]
     fn quat_euler_roundtrip() {
         for euler in [
             Vec3::new(10.0, 20.0, 30.0),
@@ -4828,26 +4880,6 @@ mod tests {
             let q2 = quat_from_euler_deg(back);
             let dot = (q[0] * q2[0] + q[1] * q2[1] + q[2] * q2[2] + q[3] * q2[3]).abs();
             assert!(dot > 0.9999, "euler {euler:?} -> {back:?}");
-        }
-    }
-}
-
-impl crate::Project {
-    /// Wave 15: deterministic simulation state at a frame.
-    /// `None` when the project has no simulation system, so
-    /// legacy projects render exactly as before.
-    pub fn simulation_evaluation(&self, frame: u64) -> SimResult<Option<SimEvaluation>> {
-        if self.simulation.is_empty() || !self.simulation.settings.enabled {
-            return Ok(None);
-        }
-        Ok(Some(self.simulation.evaluate(frame, self.fps)?))
-    }
-
-    pub fn simulation_hash(&self) -> Option<String> {
-        if self.simulation.is_empty() {
-            None
-        } else {
-            Some(self.simulation.cache_key())
         }
     }
 }
