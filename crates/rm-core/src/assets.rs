@@ -10,7 +10,7 @@
 //! relinking, replacement, portable packing with traversal and
 //! decompression-bomb protections, remote import with checksum
 //! + retry + resume, dependency/usage/credits/preflight reports,
-//! and the asset invariants (RM-1650).
+//!   and the asset invariants (RM-1650).
 //!
 //! Everything here is deterministic: sorted iteration, seeded
 //! behaviour only, no wall-clock in outputs (timestamps are
@@ -1112,17 +1112,19 @@ pub fn normalize_conventions(
 /// with warnings (RM-1619).
 pub fn map_material(ix: &IxMaterial) -> (Material, Vec<String>) {
     let mut warnings = Vec::new();
-    let mut material = Material::default();
-    material.base_color = Color::new(
-        ix.base_color[0].clamp(0.0, 1.0),
-        ix.base_color[1].clamp(0.0, 1.0),
-        ix.base_color[2].clamp(0.0, 1.0),
-        ix.base_color[3].clamp(0.0, 1.0),
-    );
-    material.metallic = ix.metallic.clamp(0.0, 1.0);
-    material.roughness = ix.roughness.clamp(0.0, 1.0);
-    material.emissive = Color::new(ix.emissive[0], ix.emissive[1], ix.emissive[2], 1.0);
-    material.double_sided = ix.double_sided;
+    let mut material = Material {
+        base_color: Color::new(
+            ix.base_color[0].clamp(0.0, 1.0),
+            ix.base_color[1].clamp(0.0, 1.0),
+            ix.base_color[2].clamp(0.0, 1.0),
+            ix.base_color[3].clamp(0.0, 1.0),
+        ),
+        metallic: ix.metallic.clamp(0.0, 1.0),
+        roughness: ix.roughness.clamp(0.0, 1.0),
+        emissive: Color::new(ix.emissive[0], ix.emissive[1], ix.emissive[2], 1.0),
+        double_sided: ix.double_sided,
+        ..Default::default()
+    };
     match ix.alpha_mode.as_str() {
         "opaque" | "" => {}
         "mask" => material.alpha_mode = crate::MaterialAlphaMode::Mask,
@@ -1706,7 +1708,7 @@ pub fn parse_stl(bytes: &[u8]) -> AssetResult<InterchangeScene> {
             }
         }
     }
-    if positions.is_empty() || positions.len() % 3 != 0 {
+    if positions.is_empty() || !positions.len().is_multiple_of(3) {
         return Err(parse_err("STL contains no complete triangles"));
     }
     let mut mesh = IxMesh {
@@ -1973,7 +1975,7 @@ fn usda_attr<'a>(body: &'a str, attr: &str) -> Option<&'a str> {
     for line in body.lines() {
         let line = line.trim();
         if line.contains(attr) && line.contains('=') {
-            return line.splitn(2, '=').nth(1);
+            return line.split_once('=').map(|x| x.1);
         }
     }
     None
@@ -2068,7 +2070,7 @@ pub fn parse_usda(text: &str) -> AssetResult<InterchangeScene> {
         let needle = format!("\"{}\"", prims[idx].name);
         for parent in 0..prims.len() {
             if parent != idx
-                && prims[parent].body.contains(&format!("def "))
+                && prims[parent].body.contains("def ")
                 && prims[parent].body.contains(&needle)
             {
                 // Only accept if parent body is longer (container).
@@ -2168,7 +2170,7 @@ pub fn parse_usda(text: &str) -> AssetResult<InterchangeScene> {
                     }
                     cursor += count;
                 }
-                if indices.is_empty() && face_idx.len() % 3 == 0 {
+                if indices.is_empty() && face_idx.len().is_multiple_of(3) {
                     indices = face_idx;
                 }
                 let normals_raw = usda_attr(&prim.body, "normals")
@@ -2640,7 +2642,7 @@ fn svg_path_points(d: &str) -> Vec<[f32; 2]> {
                 } else {
                     [x, y]
                 };
-                if cmd.to_ascii_uppercase() == 'M' {
+                if cmd.eq_ignore_ascii_case(&'M') {
                     start = pos;
                     cmd = if relative { 'l' } else { 'L' };
                 }
@@ -2807,7 +2809,7 @@ fn base64_decode(text: &str) -> AssetResult<Vec<u8>> {
             .iter()
             .map(|b| if *b == b'=' { 0 } else { table[*b as usize] })
             .collect();
-        if vals.iter().any(|v| *v == 255) {
+        if vals.contains(&255) {
             return Err(parse_err("invalid base64 in glTF data URI"));
         }
         let n = ((vals[0] as u32) << 18)
@@ -3486,7 +3488,7 @@ pub fn write_glb(scene: &InterchangeScene) -> AssetResult<Vec<u8>> {
     let mut buffer_views: Vec<Value> = Vec::new();
     let mut accessors: Vec<Value> = Vec::new();
     let mut push_view = |buffer: &mut Vec<u8>, bytes: &[u8], target: Option<u64>| -> usize {
-        while buffer.len() % 4 != 0 {
+        while !buffer.len().is_multiple_of(4) {
             buffer.push(0);
         }
         let offset = buffer.len();
@@ -3779,7 +3781,7 @@ pub fn write_glb(scene: &InterchangeScene) -> AssetResult<Vec<u8>> {
             }
         })
         .collect();
-    while buffer.len() % 4 != 0 {
+    while !buffer.len().is_multiple_of(4) {
         buffer.push(0);
     }
     let mut root = json!({
@@ -3942,7 +3944,7 @@ pub fn probe_asset(name: &str, bytes: &[u8]) -> Value {
                 }
                 let marker = bytes[i + 1];
                 let len = u16::from_be_bytes([bytes[i + 2], bytes[i + 3]]) as usize;
-                if matches!(marker, 0xc0 | 0xc1 | 0xc2) {
+                if matches!(marker, 0xc0..=0xc2) {
                     let h = u16::from_be_bytes([bytes[i + 5], bytes[i + 6]]);
                     let w = u16::from_be_bytes([bytes[i + 7], bytes[i + 8]]);
                     dims = Some((w, h, bytes[i + 4]));
@@ -4923,7 +4925,6 @@ pub fn execute_import(
                 let tmp = target.with_extension("tmp-import");
                 fs::write(&tmp, &bytes).map_err(|e| AssetError::Io(e.to_string()))?;
                 fs::rename(&tmp, &target).map_err(|e| AssetError::Io(e.to_string()))?;
-                let kind = kind_for_format(&entry.format);
                 let mut meta = AssetMetadata::new(&destination, &entry.format, &bytes);
                 meta.author = options.author.clone();
                 meta.license = options.license.clone();
@@ -5069,7 +5070,7 @@ pub fn relink_candidates(
 /// document (characters, objects, audio, subtitles, nodes).
 pub fn project_asset_references(project: &Project) -> BTreeMap<String, Vec<String>> {
     let mut refs: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut add = |refs: &mut BTreeMap<String, Vec<String>>, path: &str, user: String| {
+    let add = |refs: &mut BTreeMap<String, Vec<String>>, path: &str, user: String| {
         if !path.is_empty() {
             refs.entry(path.to_string()).or_default().push(user);
         }
@@ -6418,10 +6419,10 @@ def Xform "World"
         meta.metadata_version = 1;
         let migrated = migrate_metadata(meta);
         assert_eq!(migrated.metadata_version, ASSET_METADATA_VERSION);
-        assert!(asset_invariant_violations(&migrated).is_empty());
+        assert!(asset_invariant_violations(std::slice::from_ref(&migrated)).is_empty());
         let mut bad = migrated.clone();
         bad.path = "../escape.glb".into();
-        assert!(!asset_invariant_violations(&bad).is_empty());
+        assert!(!asset_invariant_violations(std::slice::from_ref(&bad)).is_empty());
     }
 
     #[test]

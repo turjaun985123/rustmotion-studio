@@ -755,6 +755,7 @@ pub struct ScriptOutcome {
 struct BridgeScriptHost {
     project: Project,
     validation: ValidationReport,
+    project_dir: std::path::PathBuf,
 }
 
 impl rm_script::ScriptHost for BridgeScriptHost {
@@ -1228,6 +1229,7 @@ impl EditorSession {
         let mut host = BridgeScriptHost {
             project: self.project.clone(),
             validation: self.validation.clone(),
+            project_dir: self.project_dir.clone(),
         };
         let run = rm_script::run_with_options(source, &mut host, options)
             .map_err(|e| EditorError::Script(e.to_string()))?;
@@ -1277,6 +1279,7 @@ impl EditorSession {
         Box::new(BridgeScriptHost {
             project: self.project.clone(),
             validation: self.validation.clone(),
+            project_dir: self.project_dir.clone(),
         })
     }
 
