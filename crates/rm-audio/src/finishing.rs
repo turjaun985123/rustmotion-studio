@@ -826,7 +826,7 @@ mod tests {
         // 1 kHz sine at -3 dBFS peak, stereo: BS.1770 integrated
         // lands near -3 LUFS (K-weighting ~0 dB at 1 kHz, sine
         // RMS -3 dB below peak, two channels sum +3 dB).
-        let samples = tone(1000.0, 2.0, 0.7071);
+        let samples = tone(1000.0, 2.0, std::f32::consts::FRAC_1_SQRT_2);
         let (integrated, lra) = integrated_loudness(&samples, MIX_SAMPLE_RATE, 2).unwrap();
         assert!(
             (-4.5..=-1.5).contains(&integrated),
