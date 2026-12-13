@@ -371,11 +371,7 @@ pub fn integrated_loudness(
 
 /// Full audio QA over interleaved samples (RM-1712/1721).
 pub fn audio_qa(samples: &[f32], sample_rate: u32, channels: usize) -> AudioQa {
-    let frames = if channels == 0 {
-        0
-    } else {
-        samples.len() / channels
-    };
+    let frames = samples.len().checked_div(channels).unwrap_or(0);
     let duration = if sample_rate == 0 {
         0.0
     } else {
