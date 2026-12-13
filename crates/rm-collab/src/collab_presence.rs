@@ -411,7 +411,7 @@ mod tests {
         assert_eq!(room.live("tenant-b", "proj", 1020).len(), 0);
         assert_eq!(room.selectors_of("fox", "agent-1", 1020), vec!["alice"]);
         // agent-1 expires (last seen 1000, ttl 30), alice live.
-        let pruned = room.prune_expired(1041);
+        let pruned = room.prune_expired(1035);
         assert_eq!(pruned, vec!["agent-1"]);
         assert!(room.leave("alice"));
         assert_eq!(color_for("alice"), color_for("alice"));
