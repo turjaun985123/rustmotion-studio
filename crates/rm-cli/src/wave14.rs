@@ -283,7 +283,7 @@ pub fn cmd_character(command: CharacterCommand) -> Result<(), CliError> {
             input,
             scene,
         } => {
-            let (mut project, _) = load_project(&project_path)?;
+            let (mut project, project_file) = load_project(&project_path)?;
             let text = std::fs::read_to_string(&input).map_err(|e| CliError::io(e.to_string()))?;
             let value: serde_json::Value = serde_json::from_str(&text)
                 .map_err(|e| CliError::validation(format!("invalid acting JSON: {e}")))?;
@@ -305,7 +305,7 @@ pub fn cmd_character(command: CharacterCommand) -> Result<(), CliError> {
             let ron = project
                 .to_ron()
                 .map_err(|e| CliError::validation(e.to_string()))?;
-            std::fs::write(&project_path, ron).map_err(|e| CliError::io(e.to_string()))?;
+            std::fs::write(&project_file, ron).map_err(|e| CliError::io(e.to_string()))?;
             log_event(serde_json::json!({
                 "event": "character.import",
                 "profiles": project.acting.profiles.len()
