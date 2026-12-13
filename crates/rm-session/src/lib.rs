@@ -30,6 +30,7 @@ mod collab;
 mod error_codes;
 mod journal;
 mod scripting;
+mod viewport;
 mod wave11;
 mod wave12;
 mod wave13;
@@ -812,6 +813,21 @@ impl SessionManager {
             "sim_export" => self.cmd_sim_export(session_id, args),
             "sim_import" => self.cmd_sim_import(session_id, args),
             "sim_health" => self.cmd_sim_health(session_id, args),
+            // Wave 16: editor viewport & direct manipulation
+            // (src/viewport.rs).
+            "viewport_state" => self.cmd_viewport_state(session_id, args),
+            "viewport_bookmark" => self.cmd_viewport_bookmark(session_id, args),
+            "viewport_frame" => self.cmd_viewport_frame(session_id, args),
+            "viewport_pick" => self.cmd_viewport_pick(session_id, args),
+            "viewport_marquee" => self.cmd_viewport_marquee(session_id, args),
+            "viewport_transform" => self.cmd_viewport_transform(session_id, args),
+            "viewport_measure" => self.cmd_viewport_measure(session_id, args),
+            "viewport_stats" => self.cmd_viewport_stats(session_id, args),
+            "viewport_placement" => self.cmd_viewport_placement(session_id, args),
+            "viewport_snapshot" => self.cmd_viewport_snapshot(session_id, args),
+            "viewport_compare" => self.cmd_viewport_compare(session_id, args),
+            "viewport_agent_presence" => self.cmd_viewport_agent_presence(session_id, args),
+            "viewport_invariants" => self.cmd_viewport_invariants(session_id, args),
             other => Err(StructuredError::new(
                 "unknown_tool",
                 format!("unknown command '{other}'"),

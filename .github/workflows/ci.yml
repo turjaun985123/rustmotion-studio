@@ -84,6 +84,10 @@ jobs:
           grep -q '"name":"light_mixer"' /tmp/mcp-smoke.jsonl
           grep -q '"name":"pass_outputs"' /tmp/mcp-smoke.jsonl
           grep -q '"name":"frame_compare"' /tmp/mcp-smoke.jsonl
+          grep -q '"name":"viewport_pick"' /tmp/mcp-smoke.jsonl
+          grep -q '"name":"viewport_transform"' /tmp/mcp-smoke.jsonl
+          grep -q '"name":"viewport_frame"' /tmp/mcp-smoke.jsonl
+          grep -q '"name":"viewport_stats"' /tmp/mcp-smoke.jsonl
           echo "MCP smoke OK"
 
       - name: Validate example project
@@ -2228,6 +2232,22 @@ jobs:
             output/wave15/evaluate-350.json
             output/wave15/sim-bake.json
             output/wave15/frames/render-manifest.json
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Wave 16 viewport blocking proof (MCP pick/marquee/transform/bookmark)
+        run: |
+          set -euo pipefail
+          python3 scripts/viewport_blocking_proof.py
+          ls -la output/wave16/blocking-summary.json output/wave16/project/.rustmotion-viewport.json
+
+      - name: Upload Wave 16 viewport blocking proof
+        uses: actions/upload-artifact@v4
+        with:
+          name: wave16-viewport-blocking-proof
+          path: |
+            output/wave16/blocking-summary.json
+            output/wave16/project/.rustmotion-viewport.json
           retention-days: 14
           if-no-files-found: error
 

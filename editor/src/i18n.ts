@@ -143,6 +143,17 @@ export const STRINGS = {
     // Wave 14: character acting panel.
     characterActing: "Character",
     noActing: "No character acting system in this scene yet.",
+    // Wave 16: viewport panel.
+    viewport: "Viewport",
+    viewportNote: "Frame-streaming preview + manipulation overlay — not an embedded GPU viewport.",
+    vpCamera: "Camera",
+    vpGizmo: "Gizmo",
+    vpSelection: "Selection",
+    vpBookmarks: "Bookmarks",
+    vpStats: "Scene stats",
+    vpMeasure: "Measure",
+    vpSnapshot: "Snapshot",
+    vpTour: "Tour",
     // Wave 15: simulation panel.
     simulation: "Simulation",
     noSimulation: "No simulation system in this scene yet.",
@@ -317,6 +328,17 @@ export const STRINGS = {
     // Wave 14: character acting panel.
     characterActing: "চরিত্র",
     noActing: "এই দৃশ্যে এখনো কোনো চরিত্র অভিনয় সিস্টেম নেই।",
+    // Wave 16: viewport panel.
+    viewport: "ভিউপোর্ট",
+    viewportNote: "ফ্রেম-স্ট্রিমিং প্রিভিউ + ম্যানিপুলেশন ওভারলে — এমবেডেড GPU ভিউপোর্ট নয়।",
+    vpCamera: "ক্যামেরা",
+    vpGizmo: "গিজমো",
+    vpSelection: "সিলেকশন",
+    vpBookmarks: "বুকমার্ক",
+    vpStats: "দৃশ্যের পরিসংখ্যান",
+    vpMeasure: "পরিমাপ",
+    vpSnapshot: "স্ন্যাপশট",
+    vpTour: "ট্যুর",
     // Wave 15: simulation panel.
     simulation: "সিমুলেশন",
     noSimulation: "এই দৃশ্যে এখনো কোনো সিমুলেশন সিস্টেম নেই।",

@@ -532,6 +532,11 @@ fn b(description: &str) -> Value {
 /// The tool catalog. Names and arguments mirror the rm-session
 /// dispatch contract 1:1.
 pub fn tool_definitions() -> Vec<Value> {
+    // Shared Wave 16 viewport schemas.
+    let vec3 = || json!({"type": "array", "items": {"type": "number"}, "description": "[x, y, z]"});
+    let ndc = || json!({"type": "array", "items": {"type": "number"}, "description": "NDC [x, y], x right / y up, [-1, 1] on screen"});
+    let camera = || json!({"type": "object", "description": "Partial orbit camera merged over persisted viewport state: target [x,y,z] or position+target, yaw_deg, pitch_deg, distance, fov_deg, ortho_half_height, projection perspective|orthographic"});
+    let uids = || json!({"type": "array", "items": {"type": "string"}, "description": "Node UIDs or names"});
     vec![
         tool("project_open", "Open a project directory or .ron file in the session", json!({"path": s("Project path inside the workspace root")}), &["path"], false),
         tool("project_create", "Create a new scaffold project (refuses a non-empty directory) and open it", json!({"path": s("New project directory"), "name": s("Project name")}), &["path"], false),
@@ -706,6 +711,20 @@ pub fn tool_definitions() -> Vec<Value> {
         tool("sim_export", "Export the simulation system as portable JSON with cache key", json!({"scene": u("Scene index")}), &[], true),
         tool("sim_import", "Import simulation JSON (migrates older schema versions, cache cleared)", json!({"simulation": {"type": "object"}, "scene": u("Scene index")}), &["simulation"], false),
         tool("sim_health", "Simulation preflight health: validation, standard/low-resource budgets, native/web compatibility, collider approximation reports", json!({"scene": u("Scene index")}), &[], true),
+        // Wave 16: editor viewport & direct manipulation.
+        tool("viewport_state", "Viewport view state persisted to the .rustmotion-viewport.json sidecar (never project.ron): action get (read) | set | reset (write). Set merges a partial state object: camera {target,yaw_deg,pitch_deg,distance,fov_deg,ortho_half_height}, projection perspective|orthographic, pivot_mode median|active|origin|cursor, cursor, gizmo_mode translate|rotate|scale|select, gizmo_space world|local|parent, snap {enabled,grid,angle_deg,ground,vertex,surface}, overlays [], quality blocking|animation_review|lighting_review|low|medium|high, background #rrggbb, grid_spacing", json!({"action": {"type": "string", "enum": ["get", "set", "reset"]}, "state": {"type": "object", "description": "Partial viewport state (set)"}, "keep_bookmarks": b("Reset keeps bookmarks/snapshots (default true)"), "actor": s("Actor name recorded in the event stream")}), &[], false),
+        tool("viewport_bookmark", "Camera bookmarks with shot names: action list (read) | add | apply | delete (write). Add upserts by name (camera/projection/frame/selection default from current state/session); apply restores camera plus frame/selection unless restore_frame/restore_selection=false", json!({"action": {"type": "string", "enum": ["list", "add", "apply", "delete"]}, "name": s("Bookmark name"), "shot": s("Shot name (add)"), "camera": camera(), "projection": {"type": "string", "enum": ["perspective", "orthographic"]}, "frame": u("Frame to store (add; default playhead)"), "scene": u("Scene index"), "selection": uids(), "restore_frame": b("Apply restores playhead (default true)"), "restore_selection": b("Apply restores selection (default true)"), "actor": s("Actor name for presence")}), &[], false),
+        tool("viewport_frame", "Frame nodes deterministically: uids, or all=true, or the session selection; returns fitted camera target/distance/fov (bounding-sphere fit) plus bounds. preset character|product|closeup|wide adjusts default margin/fov; apply=true persists the camera (write)", json!({"uids": uids(), "all": b("Frame the whole scene"), "preset": {"type": "string", "enum": ["character", "product", "closeup", "wide"]}, "margin": {"type": "number"}, "fov_deg": {"type": "number"}, "aspect": {"type": "number"}, "camera": camera(), "apply": b("Persist framed camera to viewport state"), "scene": u("Scene index"), "frame": u("Frame (default playhead)")}), &[], true),
+        tool("viewport_pick", "Pick by NDC point: camera (or persisted state) + ndc [x,y] -> ray -> nearest/all world-bounds hits with stable UID, source_uid, distance, point, normal. kind/tag/layer filters; select=true sets session selection to the hit", json!({"ndc": ndc(), "camera": camera(), "aspect": {"type": "number"}, "projection": {"type": "string", "enum": ["perspective", "orthographic"]}, "kind": s("Kind filter"), "tag": s("Tag filter"), "layer": s("Layer filter"), "selectable_only": b("Selectable only (default true)"), "include_hidden": b("Include hidden"), "max_distance": {"type": "number"}, "select": b("Set session selection to the hit"), "scene": u("Scene index"), "frame": u("Frame")}), &["ndc"], true),
+        tool("viewport_marquee", "Marquee/region selection: NDC rect [x1,y1,x2,y2] or {min,max} -> nodes whose projected bounds match mode intersect|contain|center, with kind/tag/layer filters; returns uids + node summaries", json!({"rect": {"description": "[x1,y1,x2,y2] NDC or {min:[x,y],max:[x,y]}"}, "mode": {"type": "string", "enum": ["intersect", "contain", "center"]}, "camera": camera(), "aspect": {"type": "number"}, "projection": {"type": "string", "enum": ["perspective", "orthographic"]}, "kind": s("Kind filter"), "tag": s("Tag filter"), "layer": s("Layer filter"), "selectable_only": b("Selectable only (default true)"), "include_hidden": b("Include hidden"), "include_containers": b("Include group/prefab/scene-ref containers"), "scene": u("Scene index"), "frame": u("Frame")}), &["rect"], true),
+        tool("viewport_transform", "Validated undoable multi-node transform as ONE undo step: mode translate|rotate|scale with delta [x,y,z] (scale = positive factors), or mode set with a transform object (numeric paste). space world|local|parent, pivot_mode median|active|origin|cursor (+cursor/active_uid), snap {grid,angle_deg,ground} + ground_y. Locked nodes, ancestor+descendant mixes, zero scale and shear are rejected pre-commit. dry_run=true computes without applying (read)", json!({"uids": uids(), "mode": {"type": "string", "enum": ["translate", "rotate", "scale", "set"]}, "delta": vec3(), "transform": {"type": "object", "description": "mode=set: {position,rotation,scale} merged over each node's local transform"}, "space": {"type": "string", "enum": ["world", "local", "parent"]}, "pivot_mode": {"type": "string", "enum": ["median", "active", "origin", "cursor"]}, "cursor": vec3(), "active_uid": s("Active node for pivot_mode=active"), "snap": {"type": "object", "description": "{enabled,grid,angle_deg,ground}"}, "ground_y": {"type": "number"}, "dry_run": b("Compute only, do not apply"), "actor": s("Actor name for presence"), "scene": u("Scene index"), "frame": u("Frame")}), &["uids"], false),
+        tool("viewport_measure", "Measurement: distance/delta/midpoint/bounds-gap between a and b endpoints (a_uid/b_uid, a_point/b_point, or a/b {uid|point}), optional angle_deg at b with c endpoint, and/or union bounds + diagonal for uids. point_mode bounds_center (default) | position", json!({"a_uid": s("Node UID/name"), "b_uid": s("Node UID/name"), "c_uid": s("Node UID/name"), "a_point": vec3(), "b_point": vec3(), "c_point": vec3(), "uids": uids(), "point_mode": {"type": "string", "enum": ["bounds_center", "position"]}, "scene": u("Scene index"), "frame": u("Frame")}), &[], true),
+        tool("viewport_stats", "Scene statistics: nodes by kind/visible/renderable/depth, triangle + draw-call estimates (labelled), bones/rigs, textures/assets count+real bytes+missing, estimated particles/emitters, lights, objects/characters/materials", json!({"scene": u("Scene index"), "frame": u("Frame")}), &[], true),
+        tool("viewport_placement", "Asset-drop placement query: ray from camera+ndc (or origin+direction) onto ground plane y=ground_y or a surface node (mode auto|ground|surface, surface_uid), with snap_grid grid snapping and offset_y; returns point/normal/distance/surface or hit=false. Places nothing itself", json!({"ndc": ndc(), "camera": camera(), "origin": vec3(), "direction": vec3(), "aspect": {"type": "number"}, "mode": {"type": "string", "enum": ["auto", "ground", "surface"]}, "surface_uid": s("Surface node UID/name"), "ground_y": {"type": "number"}, "offset_y": {"type": "number"}, "snap_grid": {"type": "number"}, "scene": u("Scene index"), "frame": u("Frame")}), &[], true),
+        tool("viewport_snapshot", "Viewport metadata snapshots in the sidecar (not images): action add (default, write; name/camera/frame/selection/stats) | list | get (read) | delete (write). Each record carries a SHA-256 state hash", json!({"action": {"type": "string", "enum": ["add", "list", "get", "delete"]}, "id": s("Snapshot id or name (get/delete)"), "name": s("Snapshot name (add)"), "camera": camera(), "projection": {"type": "string", "enum": ["perspective", "orthographic"]}, "frame": u("Frame (default playhead)"), "scene": u("Scene index"), "selection": uids(), "stats": {"type": "object", "description": "Frame stats for A/B compare, e.g. {phash: hex, mean_luma: number}"}, "actor": s("Actor name for presence")}), &[], false),
+        tool("viewport_compare", "A/B compare two snapshots by id/name: metadata identity, frame/camera/selection deltas, plus numeric frame-stats deltas and phash hamming distance when stats are stored or supplied as a_stats/b_stats", json!({"a": s("Snapshot id or name"), "b": s("Snapshot id or name"), "a_stats": {"type": "object"}, "b_stats": {"type": "object"}}), &["a", "b"], true),
+        tool("viewport_agent_presence", "Agent presence from the session event stream: recent events, event counts, last actor/reason, playhead, selection, and every live session's presence", json!({"limit": u("Recent events to return (default 20, max 200)"), "all_sessions": b("Include events from all sessions")}), &[], true),
+        tool("viewport_invariants", "Viewport invariants + performance budgets (overlay/bookmark/snapshot/transform caps, node/triangle budgets, pick/marquee/frame time targets) with current state and scene size validated against them", json!({"scene": u("Scene index"), "frame": u("Frame")}), &[], true),
         tool("script_debug_stop", "Stop a debug session; with apply=true and a finished run, collected edits land as one atomic batch (write capability required)", json!({"debug_id": s("Debug session id"), "apply": b("Apply collected edits")}), &["debug_id"], false),
     ]
 }
@@ -776,6 +795,26 @@ mod tests {
         assert!(tools.iter().any(|t| t["name"] == "preview_frame"));
         assert!(tools.iter().any(|t| t["name"] == "node_create"));
         assert!(tools.iter().any(|t| t["name"] == "node_pick"));
+        for viewport_tool in [
+            "viewport_state",
+            "viewport_bookmark",
+            "viewport_frame",
+            "viewport_pick",
+            "viewport_marquee",
+            "viewport_transform",
+            "viewport_measure",
+            "viewport_stats",
+            "viewport_placement",
+            "viewport_snapshot",
+            "viewport_compare",
+            "viewport_agent_presence",
+            "viewport_invariants",
+        ] {
+            assert!(
+                tools.iter().any(|t| t["name"] == viewport_tool),
+                "missing tool {viewport_tool}"
+            );
+        }
         let out = call(
             &mut server,
             r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"nope","arguments":{}}}"#,

@@ -636,3 +636,37 @@ textarea:focus-visible, [tabindex]:focus-visible {
 .rig-weight-toggle { display: inline-flex; align-items: center; gap: 4px; }
 .rig-weight-ramp { display: inline-flex; gap: 1px; }
 .rig-weight-ramp i { width: 14px; height: 8px; display: inline-block; }
+
+/* Wave 16: viewport manipulation overlay + panel. */
+.vp-manip { position: absolute; inset: 0; pointer-events: none; }
+.vp-manip .vp-node-box { fill: rgba(120,170,255,0.07); stroke: rgba(120,170,255,0.55); stroke-width: 1; }
+.vp-manip .vp-node-selected { fill: rgba(255,210,64,0.10); stroke: #ffd240; stroke-width: 1.6; }
+.vp-manip .vp-node-label { fill: #dbe7f5; font-size: 9px; paint-order: stroke; stroke: rgba(6,10,18,0.85); stroke-width: 3; }
+.vp-manip .vp-gizmo-axis { stroke-width: 2.4; stroke-linecap: round; }
+.vp-manip .vp-gizmo-x { stroke: #ff5c5c; }
+.vp-manip .vp-gizmo-y { stroke: #6fe07a; }
+.vp-manip .vp-gizmo-z { stroke: #5ca8ff; }
+.vp-manip .vp-gizmo-center { fill: #fff; stroke: #ffd240; stroke-width: 1.6; }
+.vp-manip .vp-grid-line { stroke: rgba(157,180,210,0.20); stroke-width: 1; }
+.vp-manip .vp-marquee { fill: rgba(255,210,64,0.10); stroke: #ffd240; stroke-dasharray: 4 3; }
+.vp-manip .vp-measure-line { stroke: #6fe07a; stroke-width: 1.6; stroke-dasharray: 5 3; }
+.vp-manip .vp-agent-flash { fill: none; stroke: #ff9de2; stroke-width: 2; stroke-dasharray: 6 4; }
+.vp-hud {
+  position: absolute; top: 8px; left: 8px; pointer-events: none;
+  background: rgba(6,10,18,0.72); border: 1px solid #22314a; border-radius: 6px;
+  padding: 5px 8px; font-size: 11px; color: #dbe7f5; line-height: 1.45;
+  font-variant-numeric: tabular-nums; max-width: 46%;
+}
+.vp-hud .vp-hud-title { font-weight: 700; color: #ffd240; }
+.viewport-panel { overflow-y: auto; }
+.viewport-panel .vp-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin: 3px 0; }
+.viewport-panel select, .viewport-panel input[type="number"] {
+  background: #0a111d; color: #dbe7f5; border: 1px solid #1c2a40;
+  border-radius: 5px; padding: 2px 5px; font-size: 12px;
+}
+.viewport-panel input[type="number"] { width: 58px; }
+.vp-chip {
+  background: #16233a; border: 1px solid #33445e; border-radius: 999px;
+  padding: 1px 8px; font-size: 11px; color: #dbe7f5;
+}
+.vp-chip.active { background: #274268; border-color: #ffd240; color: #fff; }

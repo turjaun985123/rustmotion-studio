@@ -73,6 +73,15 @@ import {
   subtreeUids,
 } from "./nodes";
 import { toScriptResult, type ScriptResult } from "./script";
+import {
+  clickSelect,
+  defaultViewportState,
+  defaultVisibility,
+  pointerToNdc,
+  type ViewportState,
+  type VisibilityMap,
+} from "./viewport";
+import { VP_ASPECT, ViewportOverlay, ViewportPanel, vpNodes } from "./viewportPanel";
 import { EditorStore, shouldAutosave } from "./store";
 import {
   clampMove,
@@ -357,9 +366,9 @@ export default function App() {
   const [leftWidth, setLeftWidth] = useState(248);
   const [rightWidth, setRightWidth] = useState(304);
   const [bottomHeight, setBottomHeight] = useState(332);
-  // Wave 14: character acting is the default bottom tab so the
-  // acting surface is visible on load; comments keep their
-  // open-count badge in the tab bar.
+  // Wave 16: viewport manipulation is the default bottom tab so
+  // the gizmo/selection surface is visible on load; comments keep
+  // their open-count badge in the tab bar.
   const [bottomTab, setBottomTab] = useState<
     | "comments"
     | "character"
@@ -373,7 +382,16 @@ export default function App() {
     | "templates"
     | "plugins"
     | "script"
-  >("character");
+    | "viewport"
+  >("viewport");
+  const [vpState, setVpState] = useState<ViewportState>(() => {
+    const base = defaultViewportState();
+    base.camera = { ...base.camera, target: { x: 0, y: 0.7, z: 0 }, yaw: 0.55, pitch: 0.32, distance: 7.5 };
+    base.bookmarks = [{ name: "hero", shot: "opening", camera: base.camera }];
+    return base;
+  });
+  const [vpSelectedUids, setVpSelectedUids] = useState<string[]>(["node-fox"]);
+  const [vpVisibility, setVpVisibility] = useState<VisibilityMap>({});
   const [comments, setComments] = useState<ReviewComment[]>([]);
   const [templates, setTemplates] = useState<TemplateInfo[]>([]);
   const [plugins, setPlugins] = useState<PluginInfo[]>([]);
@@ -1407,6 +1425,15 @@ export default function App() {
         toggleReviewMode();
       } else if (!typing && (e.key === "c" || e.key === "C")) {
         showCollabTab("comments");
+      } else if (!typing && (e.key === "g" || e.key === "G")) {
+        setVpState((prev) => ({ ...prev, gizmoMode: "translate" }));
+      } else if (!typing && (e.key === "e" || e.key === "E")) {
+        setVpState((prev) => ({ ...prev, gizmoMode: "rotate" }));
+      } else if (!typing && (e.key === "s" || e.key === "S")) {
+        setVpState((prev) => ({ ...prev, gizmoMode: "scale" }));
+      } else if (!typing && (e.key === "v" || e.key === "V")) {
+        setBottomOpen(true);
+        setBottomTab("viewport");
       }
     };
     window.addEventListener("keydown", onKey);
@@ -1462,6 +1489,10 @@ export default function App() {
       setBottomOpen(true);
       setBottomTab("simulation");
     },
+    showViewport: () => {
+      setBottomOpen(true);
+      setBottomTab("viewport");
+    },
     showActivity: () => {
       setBottomOpen(true);
       setBottomTab("activity");
@@ -1514,6 +1545,7 @@ export default function App() {
     { id: "show-animation", title: "Show animation panel", keywords: "animation layers curves state machine shots parameters অ্যানিমেশন", run: (c) => c.showAnimation() },
     { id: "show-rig", title: "Show rig panel", keywords: "rig bones ik skinning weights pose socket রিগ", run: (c) => c.showRig() },
     { id: "show-character", title: "Show character acting panel", keywords: "character acting locomotion blend space facial lip-sync viseme crowd gesture চরিত্র", run: (c) => c.showCharacter() },
+    { id: "show-viewport", title: "Show viewport manipulation panel", keywords: "viewport gizmo orbit picking selection bookmark ভিউপোর্ট", run: (c) => c.showViewport() },
     { id: "show-simulation", title: "Show simulation panel", keywords: "simulation physics rigid body cloth hair particles ragdoll destruction debug overlay সিমুলেশন পদার্থ", run: (c) => c.showSimulation() },
     { id: "show-activity", title: "Show session activity log", run: (c) => c.showActivity() },
     { id: "show-markers", title: "Show markers & regions panel", run: (c) => c.showMarkers() },
@@ -1839,6 +1871,20 @@ export default function App() {
             onStep={(delta) =>
               void store.dispatch({ type: "step", delta, totalFrames })
             }
+            vpState={vpState}
+            vpSelectedUids={vpSelectedUids}
+            vpVisibility={vpVisibility}
+            onVpPick={(uid, additive) => {
+              if (!uid) return;
+              setVpSelectedUids((prev) =>
+                additive
+                  ? prev.includes(uid)
+                    ? prev.filter((u) => u !== uid)
+                    : [...prev, uid]
+                  : [uid],
+              );
+              void store.dispatch({ type: "select", selection: { kind: "node", uid } });
+            }}
           />
           <section className="exportbar">
             <label>
@@ -1946,6 +1992,7 @@ export default function App() {
           <div className="bottom-tabs" role="tablist" aria-label="Bottom panels">
             {(
               [
+                ["viewport", t("viewport")],
                 ["comments", t("comments")],
                 ["character", t("characterActing")],
                 ["simulation", t("simulation")],
@@ -1991,6 +2038,32 @@ export default function App() {
               {bottomOpen ? "▾" : "▴"}
             </button>
           </div>
+          {bottomOpen && bottomTab === "viewport" && (
+            <ViewportPanel
+              project={viewProject}
+              playhead={playhead}
+              state={vpState}
+              onState={setVpState}
+              selectedUids={vpSelectedUids}
+              onSelectUids={(uids) => {
+                setVpSelectedUids(uids);
+                if (uids[0]) {
+                  void store.dispatch({
+                    type: "select",
+                    selection: { kind: "node", uid: uids[0] },
+                  });
+                }
+              }}
+              visibility={
+                Object.keys(vpVisibility).length
+                  ? vpVisibility
+                  : defaultVisibility(vpNodes(viewProject).map((n) => n.uid))
+              }
+              onVisibility={setVpVisibility}
+              apply={applyInScene}
+              t={t}
+            />
+          )}
           {bottomOpen && bottomTab === "character" && (
             <CharacterPanel
               project={viewProject}
@@ -2401,6 +2474,10 @@ function Viewport(props: {
   t: Translate;
   onTogglePlay: () => void;
   onStep: (delta: number) => void;
+  vpState: ViewportState;
+  vpSelectedUids: string[];
+  vpVisibility: VisibilityMap;
+  onVpPick: (uid: string | null, additive: boolean) => void;
 }) {
   const { project, playhead, t } = props;
   const activeDialogue = project.dialogue.find(
@@ -2516,6 +2593,24 @@ function Viewport(props: {
           }
         }}
         onPointerDown={startPan}
+        onClick={(e) => {
+          if (props.vpZoom > 1) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          const ndc = pointerToNdc(
+            e.clientX,
+            e.clientY,
+            { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+            window.devicePixelRatio || 1,
+          );
+          const uid = clickSelect(
+            vpNodes(project),
+            props.vpState.camera,
+            VP_ASPECT,
+            ndc,
+            0.35,
+          );
+          props.onVpPick(uid, e.shiftKey);
+        }}
       >
         <div
           className="vp-stage"
@@ -2563,6 +2658,15 @@ function Viewport(props: {
               </div>
             </div>
           )}
+          <ViewportOverlay
+            project={project}
+            state={props.vpState}
+            selectedUids={props.vpSelectedUids}
+            visibility={props.vpVisibility}
+            agentUids={[]}
+            fps={props.fpsStats.fps}
+            dropped={props.fpsStats.dropped}
+          />
           {props.guides && (
             <div className="safe-guides" aria-hidden="true">
               <div className="safe-action">
