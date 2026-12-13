@@ -1844,12 +1844,27 @@ impl Project {
         Ok((project, file))
     }
 
+    /// Canonical form for serialization/comparison (RM-1183):
+    /// nodes in DFS order with parents normalized to UIDs,
+    /// prefabs sorted by id.
+    pub fn canonicalized(&self) -> Project {
+        let mut canonical = self.clone();
+        canonical.normalize_node_parents();
+        canonical.nodes = world::canonical_node_order(&canonical.nodes);
+        for scene in &mut canonical.scenes {
+            scene.nodes = world::canonical_node_order(&scene.nodes);
+        }
+        for prefab in &mut canonical.prefabs {
+            prefab.nodes = world::canonical_node_order(&prefab.nodes);
+        }
+        canonical.prefabs.sort_by(|a, b| a.id.cmp(&b.id));
+        canonical
+    }
+
     /// Serialize to pretty RON (used by `rustmotion new`).
     pub fn to_ron(&self) -> Result<String, ProjectError> {
-        // Deterministic serialization (RM-1183): nodes emit in
-        // canonical DFS order with parents normalized to UIDs,
-        // prefabs sorted by id. Projects without nodes/prefabs
-        // serialize exactly as before.
+        // Deterministic serialization (RM-1183). Projects
+        // without nodes/prefabs serialize exactly as before.
         let mut canonical;
         let project = if self.nodes.is_empty()
             && self.prefabs.is_empty()
@@ -1857,16 +1872,7 @@ impl Project {
         {
             self
         } else {
-            canonical = self.clone();
-            canonical.normalize_node_parents();
-            canonical.nodes = world::canonical_node_order(&canonical.nodes);
-            for scene in &mut canonical.scenes {
-                scene.nodes = world::canonical_node_order(&scene.nodes);
-            }
-            for prefab in &mut canonical.prefabs {
-                prefab.nodes = world::canonical_node_order(&prefab.nodes);
-            }
-            canonical.prefabs.sort_by(|a, b| a.id.cmp(&b.id));
+            canonical = self.canonicalized();
             &canonical
         };
         ron::ser::to_string_pretty(project, ron::ser::PrettyConfig::new())

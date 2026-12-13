@@ -872,7 +872,9 @@ impl SessionManager {
         let reparsed = Project::from_ron(&on_disk).map_err(|e| {
             StructuredError::new("io_error", format!("save read-back parse failed: {e}"))
         })?;
-        if reparsed != *editor.project() {
+        // Saved form is canonical (node DFS order, prefab sort);
+        // compare against the canonicalized model.
+        if reparsed != editor.project().canonicalized() {
             return Err(StructuredError::new(
                 "io_error",
                 "save read-back mismatch: file on disk differs from session model",
