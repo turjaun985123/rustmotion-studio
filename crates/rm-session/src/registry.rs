@@ -50,7 +50,7 @@ pub enum CapabilityClass {
 }
 
 impl CapabilityClass {
-    pub fn as_str(&self) -> &'static str {
+    pub const fn as_str(&self) -> &'static str {
         match self {
             CapabilityClass::None => "none",
             CapabilityClass::Read => "read",
@@ -71,7 +71,7 @@ pub enum ApprovalClass {
 }
 
 impl ApprovalClass {
-    pub fn as_str(&self) -> &'static str {
+    pub const fn as_str(&self) -> &'static str {
         match self {
             ApprovalClass::None => "none",
             ApprovalClass::Destructive => "destructive",
@@ -105,7 +105,7 @@ pub enum JournalExclusion {
 }
 
 impl JournalExclusion {
-    pub fn as_str(&self) -> &'static str {
+    pub const fn as_str(&self) -> &'static str {
         match self {
             JournalExclusion::ReadOnly => "read_only",
             JournalExclusion::JobControl => "job_control",

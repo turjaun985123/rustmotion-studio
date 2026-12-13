@@ -402,10 +402,17 @@ function layoutFor(
 ): LayoutState {
   // Any panel a preset forgets lands in bottom, so a layout is
   // always a partition of PANEL_IDS.
-  const placed = new Set<PanelId>(DOCK_ZONES.flatMap((z) => zones[z]));
-  const bottom = [...zones.bottom];
-  for (const panel of PANEL_IDS) if (!placed.has(panel)) bottom.push(panel);
-  return { preset, zones: { ...zones, bottom }, bottomTab };
+  const seen = new Set<PanelId>();
+  const deduped = {} as Record<DockZone, PanelId[]>;
+  for (const zone of DOCK_ZONES) {
+    deduped[zone] = zones[zone].filter((panel) => {
+      if (seen.has(panel)) return false;
+      seen.add(panel);
+      return true;
+    });
+  }
+  for (const panel of PANEL_IDS) if (!seen.has(panel)) deduped.bottom.push(panel);
+  return { preset, zones: deduped, bottomTab };
 }
 
 export const PRESET_LAYOUTS: Record<LayoutPresetName, LayoutState> = {
@@ -433,7 +440,7 @@ export const PRESET_LAYOUTS: Record<LayoutPresetName, LayoutState> = {
     "Review",
     {
       left: ["hierarchy"],
-      right: ["inspector", "comments"],
+      right: ["inspector"],
       center: ["viewport", "timeline"],
       bottom: ["comments", "diff", "cockpit", "activity"],
     },
