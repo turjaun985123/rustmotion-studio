@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 441 / 10,000 items closed.**
+**Total: 465 / 10,000 items closed.**
 
 ## Wave log
 
@@ -28,6 +28,8 @@ tested in CI — this ledger never inflates.
 | 13 | Plan 2 rigging engine & skinning: versioned rig model, roles/profiles, LBS+DQ skinning, weights, limits, constraints, IK (two-bone/FABRIK/CCD/foot-plant/hand), retargeting, builder/auto-rig, health, pose library, sockets, facial/correctives, spring bones, LODs, session/MCP/RMScript/CLI/editor surfaces, rig-showcase | CI green all three jobs + showcase stills/MP4 inspected + golden unchanged | **GREEN** — CI run 49075815305 on `48aa085`, all three jobs; 332 Rust tests in core unit-test step (was 305) + 159 vitest (was 154); rig-showcase MP4 10.00s 960x540 h264+aac+mov_text (ffprobe, 4 streams), foot-plant errors 1.22/~0 model units, paw-reach error ~0, DQ vs LBS max delta 0.091 mean 0.011 (llvmpipe software rendering), retarget Walk 30 frames mapped >=14 roles height_ratio 0.008 (template metres vs fox model units); stills + editor screenshot inspected (hind feet on uneven rocks, Bangla conjuncts correct, Rig tab default with bone tree; flaws: reaching paw/lantern visually merge at chest, orb sits at ear height not paw, body slope from Survey+plants, weight view mostly blue). Fourteen fix rounds + one visual fix round preceded it |
 | 14 | Plan 2 character animation & facial: acting layer (locomotion/blend spaces/root motion, character state, gestures, anchors, prop attachment, facial/viseme lip-sync Bangla+English, eye/head tracking, emotion/dialogue blocking, crowd variation, LODs, compression, clip library, retarget profiles, beats/notes, variants/localization), renderer integration, session/MCP/RMScript/CLI/editor surfaces, character-showcase | CI green all three jobs + showcase stills/MP4 inspected + golden unchanged | **GREEN** — CI run 49085209314 on `6510b74`, all three jobs (first green 49083989876 on `221633e`, then one visual fix round); 339 Rust tests in core job (was 332) + 184 vitest (was 159); character-showcase MP4 12.00s 960x540 h264 (ffprobe, 4 streams), root offset walk-in 1.51 -> walk-out 3.10, speaking 126 frames, visemes aa/mbp/s/l/ee/ch/kg/r/td seen, eye-contact 126/126, jaw max 0.85, compression 180->55 keys max error 0.0196, evaluate determinism cmp-verified; stills + editor screenshot inspected (walk-in, speaking explain gesture with mouth/eye overlay, lantern held at paw walking out, crowd background, Bangla conjuncts + karaoke correct, Character tab default populated; flaws: scarf reads as teal tag on flank, crowd row merges behind hero, face overlay follows root not head bob). Ten fix rounds preceded it |
 | 15 | Plan 2 physics, cloth, hair, particles & simulation: XPBD-style deterministic solver (spatial-hash broadphase, narrowphase, islands, sleeping, CCD), rigid bodies/colliders/joints/force fields/triggers, ragdoll + blend recovery, verlet cloth/hair, soft body, seeded particles, destruction, terrain, cache bake/replay + keyframe bake, debug overlays, metrics/preflight/presets/limits, session/MCP/RMScript/CLI/editor surfaces, sim-showcase | CI green all three jobs + showcase stills/MP4 inspected + determinism fixtures byte-identical + golden unchanged | **GREEN** — CI run 49095173561 on `a625d4b`, all three jobs (first green 49093800720 on `1aa8c3a`, then one visual fix round: ragdoll visible at animated pose, wind localized to flag, ball damped); 351 Rust tests in core job (was 339) + 193 vitest (was 184); sim-showcase MP4 12.00s 960x540 h264 (ffprobe), 23 bodies/7 joints/2 emitters, particles@150 96 contacts 44 primitives 198, crate stack rests 0.25/0.75/1.25, ragdoll head y 1.50 -> 0.15 -> 1.48 (fall + recovery), bake 361 frames replay hash-identical, workers=4 hash equal, stale-cache replay rejected, manifest simulation_hash matches; stills + editor screenshot inspected (stack stable, cloth flag billows, particle title burst, wall fracture chunks scattered, ragdoll standing/fallen/recovered, Bangla conjuncts + karaoke correct, Simulation tab present; flaws: ragdoll bones render as boxes, hair tassels subtle, jelly reads as plain sphere). Nine fix rounds preceded it |
+| 16 | Plan 2 editor viewport & direct manipulation: viewport camera/gizmos/snapping/picking/selection/overlays/bookmarks/snapshots, session viewport tools, editor overlay + panel | CI green all three jobs + screenshot + MCP blocking proof + golden unchanged | **GREEN** — CI run 49103681622 on `393557e`, all three jobs; 357 Rust + 253 vitest; frame-streaming honestly labeled, not embedded GPU. Four fix rounds preceded it |
+| 17 | Plan 2 editor workflows: cockpit (layout presets/zones, themes/RTL/font-scale, palette recents/favorites/context suggestions, context menus, undo history jump, render queue, agent feed + approvals, project search + smart collections, batch dry-run, health/errors, cheat sheet/rebind, onboarding), shared 180-command registry (session/MCP), journal completeness (80 journaled, all commands classified), script hot reload | CI green all three jobs + screenshot inspected + golden unchanged | **GREEN** — CI run 49106086854 on `65ffdf7`, all three jobs (first push 33e955e red: const as_str + layout preset duplicate panel, one fix round); 365 Rust core tests (was 357) + 298 vitest (was 253, +45 workflows); screenshot inspected (Cockpit default tab, layout presets + dock zones, theme selector, Bangla conjuncts intact, no overflow; flaws: cockpit cards below fold, tab bar wraps, HUD overlaps demo label) |
 | 16 | Plan 2 editor viewport & direct manipulation: viewport camera/gizmo/selection math (TS), manipulation overlay + panel over frame-streaming preview (honestly not embedded GPU), session viewport_* commands with sidecar persistence, validated undoable multi-node transforms, picking/marquee/framing/bookmarks/snapshots/measure/stats/placement/presence/invariants, 13 MCP tools | CI green all three jobs + editor screenshot inspected + MCP blocking-exercise proof + golden unchanged | **GREEN** — CI run 49102314896 on `14e6e88`, all three jobs; 357 Rust tests in core job (was 351) + 253 vitest (was 193, +60 viewport); blocking proof over real MCP binary: frame-all (26 authored/40 expanded nodes), frame-selected + NDC pick hit `rm-node-6d58cf32a98fc8a4`, marquee 6 nodes, snapped ground transform + undo, bookmark add/apply, snapshot A/B identical-metadata compare, measure 1.0, ground placement (0,0,-1.25), presence 9 events, sidecar written and project.ron hash unchanged; editor screenshot inspected (HUD, grid, gizmo axis, node boxes, Viewport tab default with camera/gizmo panel, Bangla intact, no overflow; flaws: node boxes subtle, HUD overlaps demo label). Four fix rounds preceded it |
 | 2 | Phase 2 project format v4 + multi-scene: scene/sequence container, stable UIDs, groups, hashed assets, migration, cross-scene transitions, editor scene UI | CI green both jobs + 3-scene MP4 + migration golden proof + MCP conformance | **GREEN** — CI run 49007101654 on `88116d3`, both jobs; 107 Rust tests + 38 vitest; three-scene-story MP4 11.00s h264+aac+mov_text, distributed multi-scene MP4 11.00s, fox-dialogue v3→v4 migration frame hamming 0 vs golden. Five fix rounds preceded it (Copy/uid, sha2 hex, slide slice, clippy, conformance discard) |
 
@@ -1329,34 +1331,105 @@ undo step); CI is llvmpipe/headless Chrome; real-GPU Vega 7
 and real-display Tauri verdicts remain the user's. Golden
 statistics unchanged.
 
+## Wave 17 — items closed (24)
+
+Workstream 12 (editor workflows beyond Three.js editor),
+evidence: `editor/src/workflows.ts` + `workflows.test.ts`
+(45 tests), Cockpit panel in `editor/src/panels.tsx`,
+`crates/rm-session/src/registry.rs` (180-command shared
+registry, `command_registry` session/MCP tool), journal
+completeness in `crates/rm-session/src/journal.rs`
+(80 journaled / 100 excluded-with-reason, test-enforced
+partition of every dispatch command), `script_reload` in
+`crates/rm-session/src/scripting.rs`, docs/EDITOR.md Wave 17.
+
+- RM-1553 command palette search + recents + favorites +
+  context-aware suggestions (ranked, persisted)
+- RM-1555 scene-graph panel hierarchy/search/filters/
+  visibility/locking (Wave 9, audited)
+- RM-1558 timeline tracks/clips/keyframes/markers/snapping
+- RM-1559 curve editor multi-channel + tangent editing
+- RM-1561 rig inspector skeleton/weights/constraints/IK/pose
+- RM-1564 script hot reload with state preservation + reset
+  (`script_reload`: atomic batch replace, failure restores
+  previous batch, stale conflict + reset behavior)
+- RM-1565 command-based undo/redo across panels (+ history
+  panel with jump-to-state)
+- RM-1566 autosave, recovery snapshots, save-state indicators
+  (journal now covers viewport + simulation mutations)
+- RM-1569 saved filters + smart collections
+- RM-1571 context menus generated from the command registry
+- RM-1576 onboarding tour/checklist (viewport, timeline,
+  rigging, render workflow steps)
+- RM-1578 themes dark/light/high-contrast, contrast-validated
+  tokens, scalable font/UI tokens
+- RM-1579 editor localization EN/Bangla + RTL layout support
+- RM-1581 agent activity feed, active selection, job
+  visibility (render queue + agent presence)
+- RM-1583 review mode comments/annotations/approval states
+- RM-1585 render queue + job center progress/logs/cancel
+- RM-1586 structured error panel codes/hints/copyable
+  diagnostics
+- RM-1590 stable test IDs + semantic roles on critical
+  controls
+- RM-1591 UI workflow tests selection/undo/save/import/render
+  submission (vitest suites)
+- RM-1592 viewport/editor performance overlays + budgets
+- RM-1593 editor documentation for the production workflow
+- RM-1596 consistent selection semantics across viewport,
+  outliner, timeline, rig panels (shared store selection)
+- RM-1597 command history + activity log for agent/human edits
+- RM-1600 editor invariants: every dispatch command classified
+  journaled/excluded-with-reason (test-enforced), UI mutations
+  flow through the typed command store, dispatch-log invariant
+  audit flags UI-only mutations
+
+Partial, NOT counted: RM-1551 store is typed/command-based but
+editor handlers are bridge/demo, not live rm-session transport;
+RM-1552 registry shared by palette/menus/MCP but not every
+button is registry-generated; RM-1554 shortcut rebind persists
++ cheat sheet, live keyboard handler still hardcoded;
+RM-1556 inspector broad but not schema-generated; RM-1557 asset
+browser lacks thumbnails/tags/favorites; RM-1560 material graph
+model/IR exists, no graph editor UI; RM-1562 RMScript LSP exists
+(Wave 8), editor panel has no completion/go-to-definition;
+RM-1563 REPL is CLI, editor console is run/output only;
+RM-1567 recovery banner without side-by-side comparison;
+RM-1568 search covers entities/comments, not parameters/scripts;
+RM-1570 batch dry-run wired, apply descriptor pure only;
+RM-1572 drag/drop assets only (not scenes/presets/packages);
+RM-1573 clipboard/instance/replace model pure, duplicate wired;
+RM-1574 prefab override diff pure, no prefab editing mode;
+RM-1575 layout presets/zones/persistence/reset real, side panels
+do not physically re-dock; RM-1577 a11y helpers/labels/reduced
+motion, full keyboard navigation unproven; RM-1580 plugin panels
+declarative example only, no plugin code executes; RM-1582
+approval flow + registry approval metadata, expensive/final
+actions not UI-gated (project_save_as overwrite + render_frames
+overwrite lack confirm — ruling owed); RM-1584 diff without merge
+resolution; RM-1587 progress for preview/render, not
+import/thumbnail; RM-1588 health view lacks script diagnostics
+source; RM-1589 templates exist, not 3D/rigging/social starters;
+RM-1594 onboarding steps, no full tutorials; RM-1595 no 30-second
+editor acceptance workflow; RM-1598 snapshot A/B + review states,
+no saved comparison history; RM-1599 time-to-task metrics pure
+only. Limits: cockpit cards below the fold in the default
+screenshot, tab bar wraps to two rows, Bangla covers cockpit
+headings/buttons (longer body copy English), CI llvmpipe/headless
+Chrome; Vega 7 real-GPU + real-display Tauri verdicts remain the
+user's. Golden statistics unchanged.
+
 ## Next wave
 
-**Wave 17 — Editor Workflows Beyond Three.js Editor**
-(Plan 2 workstream 12, RM-1551..1600): typed store backed
-by rm-session commands/events, shared command registry
-generating UI actions, command palette with recents/context
-suggestions, configurable shortcuts + cheat sheets,
-scene-graph panel, schema-driven inspector, asset browser,
-timeline panel, curve editor, material graph editor, rig
-inspector, RMScript editor + console + hot reload,
-command-based undo/redo across panels, autosave/recovery,
-project-wide search, saved filters/smart collections,
-batch operations with dry-run, context menus, drag/drop,
-copy/paste/duplicate/instance/replace, prefab editing,
-dockable panels/layouts, onboarding, accessibility, themes,
-localization incl. RTL, plugin panels, agent activity,
-approval dialogs, review mode, visual diff/merge, render
-queue/job center, structured error panels, and the rest of
-RM-1551..1600 in
-`analysis/plan-2/roadmap/12-editor-workflows.md` (read it
-first; close only fully implemented + CI-tested items,
-approximations partial — much of this surface exists from
-Waves 4-16 and must be audited item by item, not assumed).
-Justification: workstream 11 landed viewport selection/
-manipulation; workstream 12 is the production cockpit
-built on top of it, and the roadmap's next dependency
-before assets/DCC interchange (workstream 13).
-Gate: CI green all three jobs (core + editor + wasm) +
-editor screenshot inspected + determinism fixtures +
-existing golden statistics unchanged (golden changes only
-after visual inspection, with reason recorded here).
+**Wave 18 — Assets, DCC Interchange & Pipeline**
+(Plan 2 workstream 13, RM-1601..1650,
+`analysis/plan-2/roadmap/13-assets-dcc-interchange.md`):
+asset import/validation/conversion, glTF/USD/FBX/OBJ/Alembic
+interchange as feasible honestly, texture/audio/font pipelines,
+asset versioning/dependencies/licenses, DCC round-trip fixtures.
+Justification: the editor cockpit (workstream 12) is the
+production surface; workstream 13 is the roadmap's next
+dependency before web runtime (14) and production A/V (15) —
+content must enter and leave the studio losslessly first.
+Gate: CI green all three jobs + interchange fixtures inspected
++ determinism + golden unchanged.
