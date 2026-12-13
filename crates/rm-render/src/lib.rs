@@ -2141,14 +2141,16 @@ impl Renderer {
                             profile.contact_shadow.ground_height,
                             character.transform.position.z + evaluation.root_offset[2],
                         );
-                        let mut material = Material::default();
-                        material.base_color = Color::new(
-                            0.0,
-                            0.0,
-                            0.0,
-                            profile.contact_shadow.opacity.clamp(0.0, 1.0),
-                        );
-                        material.alpha_mode = MaterialAlphaMode::Blend;
+                        let material = Material {
+                            base_color: Color::new(
+                                0.0,
+                                0.0,
+                                0.0,
+                                profile.contact_shadow.opacity.clamp(0.0, 1.0),
+                            ),
+                            alpha_mode: MaterialAlphaMode::Blend,
+                            ..Material::default()
+                        };
                         items.push(DrawItem {
                             vertices: mesh.vertices,
                             indices: mesh.indices,
