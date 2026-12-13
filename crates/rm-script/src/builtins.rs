@@ -205,7 +205,7 @@ pub fn builtin_names() -> &'static [&'static str] {
 
 /// Closest candidate by edit distance, for "did you mean".
 /// Every callable builtin name: core table plus the Phase C
-/// pack catalog (68 pure functions, `builtin_pack_registry`).
+/// pack catalog (69 pure functions, `builtin_pack_registry`).
 /// `builtin_names()` stays the core table so pack collision
 /// checks keep their meaning; environments, analysis and lint
 /// bind/recognize this full set.

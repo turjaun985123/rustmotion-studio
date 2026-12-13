@@ -657,7 +657,7 @@ mod tests {
     fn catalog_is_consistent() {
         let problems = validate_catalog();
         assert!(problems.is_empty(), "{problems:?}");
-        assert_eq!(PACK_BUILTINS.len(), 68);
+        assert_eq!(PACK_BUILTINS.len(), 69);
     }
 
     #[test]

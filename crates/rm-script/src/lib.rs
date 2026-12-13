@@ -897,7 +897,7 @@ mod tests {
         let r =
             run_ok("[remap(5, 0, 10, 0, 100), sign(-3), char_count(\"abc\"), is_keyword(\"fn\")];");
         assert_eq!(r.output, serde_json::json!([50.0, -1.0, 3.0, true]));
-        assert_eq!(all_builtin_names().len(), builtin_names().len() + 68);
+        assert_eq!(all_builtin_names().len(), builtin_names().len() + 69);
         assert!(builtin_doc("remap").is_some());
         assert!(lint("remap(1, 0, 2, 0, 4);").is_empty());
     }

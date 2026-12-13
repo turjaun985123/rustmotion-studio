@@ -12,7 +12,7 @@ Phase A/B left the script and web packs as pure-logic modules
 beside the live surfaces. This slice is the registration
 layer that makes them reachable:
 
-- **RMScript (B01–B20, D05):** 68 pack builtins catalogued
+- **RMScript (B01–B20, D05):** 69 pack builtins catalogued
   with module/signature/summary/capability and dispatched to
   the existing `pack_*` logic. All pure and deterministic
   (seeded randomness only), so no capability grant is needed
@@ -31,7 +31,7 @@ layer that makes them reachable:
 | --- | ---: | ---: | --- |
 | `crates/rm-script/src/builtin_pack_stdlib.rs` | 667 | 6 | B03 dispatch: math/vec3/easing/seeded random/noise/strings/collections/time/color/inventory (48 names) + shared arg helpers |
 | `crates/rm-script/src/builtin_pack_scene.rs` | 577 | 5 | B01/B02/B04–B07/B12–B14/B18–B20 dispatch: ids, assets, curve sampling, state machines, IK, skin weights, diagnostics, sandbox/version checks (20 names) |
-| `crates/rm-script/src/builtin_pack_registry.rs` | 283 | 5 | 68-entry catalog, unified dispatch, collision/dispatchability validation, generated markdown + completions |
+| `crates/rm-script/src/builtin_pack_registry.rs` | 283 | 5 | 69-entry catalog, unified dispatch, collision/dispatchability validation, generated markdown + completions |
 | `crates/rm-web/src/register_pack_player.rs` | 390 | 5 | F05/F11/F16/F17/F18/F20 handlers: player transitions, captions, A/V sync, keys, contrast, XR decision, stream health/bitrate, PWA/offline |
 | `crates/rm-web/src/register_pack_commands.rs` | 481 | 5 | 25-command catalog + F01/F02/F04/F07/F08/F09/F10/F19/F20 handlers, registry validation, JSON catalog |
 | `web/src/register-pack-commands.ts` | 158 | — | TS catalog mirror, validation, strict request builder, response narrowing |
@@ -39,7 +39,7 @@ layer that makes them reachable:
 | `docs/mega/c-scriptweb-cells.md` | this file | — | mapping + integration recipe |
 
 Totals: 7 code files, 2,741 lines, 26 Rust unit tests written
-(unverified until integration CI), 68 script builtins,
+(unverified until integration CI), 69 script builtins,
 25 web commands.
 
 ## Invariants (enforced in code + tests)
@@ -61,7 +61,7 @@ Totals: 7 code files, 2,741 lines, 26 Rust unit tests written
 
 | Domain | Workstreams touched | Dimensions evidenced |
 | --- | --- | --- |
-| B RMScript | B01 B02 B03 B04 B05 B06 B07 B12 B13 B14 B18 B19 B20 | D05 script API (68 registered functions), D09 validation, D10 diagnostics surface, D14 capability declaration, D21 unit tests, D26 generated reference table |
+| B RMScript | B01 B02 B03 B04 B05 B06 B07 B12 B13 B14 B18 B19 B20 | D05 script API (69 registered functions), D09 validation, D10 diagnostics surface, D14 capability declaration, D21 unit tests, D26 generated reference table |
 | F Web | F01 F02 F04 F05 F07 F08 F09 F10 F11 F16 F17 F18 F19 F20 | D04 typed commands (25), D05/D30 web surface + TS mirror, D09/D10 typed refusals, D17 accessibility helpers, D21 unit tests |
 
 Closure still needs integration wiring + CI green + the
