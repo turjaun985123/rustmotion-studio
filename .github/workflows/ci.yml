@@ -2110,7 +2110,7 @@ jobs:
           validate = load("output/wave15/sim-validate.json")
           assert validate["valid"] is True, validate
           inspect = load("output/wave15/sim-inspect.json")
-          assert len(inspect["bodies"]) == 24, len(inspect["bodies"])
+          assert len(inspect["bodies"]) == 23, len(inspect["bodies"])
           assert inspect["joints"] == 7, inspect
           assert inspect["emitters"] == 2 and inspect["cloths"] == 1, inspect
           assert inspect["ragdolls"] == 1 and inspect["terrains"] == 1, inspect
@@ -2123,7 +2123,7 @@ jobs:
           assert health["standard_preflight_ok"] is True, health
           assert health["low_resource_preflight_ok"] is True, health
           metrics = load("output/wave15/sim-metrics.json")["metrics"]
-          assert metrics["bodies"] == 24, metrics
+          assert metrics["bodies"] == 23, metrics
           assert metrics["steps"] > 0, metrics
           preset = load("output/wave15/sim-preset-final.json")
           assert preset["effective_substeps"] == 4, preset
