@@ -8,6 +8,7 @@
 
 pub mod acting;
 pub mod animation;
+pub mod assets;
 pub mod governance;
 pub mod materials;
 pub mod render_graph;
@@ -1930,6 +1931,11 @@ pub struct AssetRef {
     /// Free-form kind tag: "model", "audio", "image", "font", ...
     #[serde(default)]
     pub kind: String,
+    /// Wave 18 asset metadata (license/author/provenance/
+    /// variants/dependencies). Additive: absent in older
+    /// files, which serialize exactly as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<Box<assets::AssetMetadata>>,
 }
 
 /// Timeline marker (Wave 4): a named point on the project-global
@@ -4175,6 +4181,7 @@ impl Project {
                     path,
                     sha256,
                     kind: String::new(),
+                    metadata: None,
                 });
             }
         }

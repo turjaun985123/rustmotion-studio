@@ -195,6 +195,9 @@ pub enum ChannelPath {
     Translation,
     Rotation,
     Scale,
+    /// Wave 18: animated morph-target weights. Values live in
+    /// `Channel::weights` (flat, `weight_stride` per key).
+    Weights,
 }
 
 /// One animation channel. `values` holds vec4s (translation/scale
@@ -207,6 +210,10 @@ pub struct Channel {
     pub interpolation: Interpolation,
     pub times: Vec<f32>,
     pub values: Vec<[f32; 4]>,
+    /// Morph weights (Weights path only): flat values,
+    /// `weight_stride` targets per key (x3 for cubic spline).
+    pub weights: Vec<f32>,
+    pub weight_stride: usize,
 }
 
 impl Channel {
@@ -271,6 +278,81 @@ impl Channel {
                 } else {
                     out
                 }
+            }
+        }
+    }
+}
+
+impl Channel {
+    /// Sample morph weights at a clip-local time (Weights
+    /// path; empty for other paths).
+    pub fn sample_weights(&self, time: f32) -> Vec<f32> {
+        if self.path != ChannelPath::Weights || self.weight_stride == 0 || self.times.is_empty() {
+            return Vec::new();
+        }
+        let stride = self.weight_stride;
+        let per_key = match self.interpolation {
+            Interpolation::CubicSpline => stride * 3,
+            _ => stride,
+        };
+        let key = |k: usize| -> Vec<f32> {
+            let base = match self.interpolation {
+                Interpolation::CubicSpline => k * per_key + stride,
+                _ => k * per_key,
+            };
+            (0..stride)
+                .map(|i| self.weights.get(base + i).copied().unwrap_or(0.0))
+                .collect()
+        };
+        let keys = self.times.len();
+        if keys == 1 || time <= self.times[0] {
+            return key(0);
+        }
+        if time >= self.times[keys - 1] {
+            return key(keys - 1);
+        }
+        let idx = self.times.partition_point(|t| *t <= time);
+        let (t0, t1) = (self.times[idx - 1], self.times[idx]);
+        let dt = t1 - t0;
+        let u = if dt > 0.0 { (time - t0) / dt } else { 0.0 };
+        match self.interpolation {
+            Interpolation::Step => key(idx - 1),
+            Interpolation::Linear => {
+                let a = key(idx - 1);
+                let b = key(idx);
+                a.iter()
+                    .zip(b.iter())
+                    .map(|(x, y)| x + (y - x) * u)
+                    .collect()
+            }
+            Interpolation::CubicSpline => {
+                let u2 = u * u;
+                let u3 = u2 * u;
+                let h00 = 2.0 * u3 - 3.0 * u2 + 1.0;
+                let h10 = u3 - 2.0 * u2 + u;
+                let h01 = -2.0 * u3 + 3.0 * u2;
+                let h11 = u3 - u2;
+                (0..stride)
+                    .map(|i| {
+                        let p0 = self
+                            .weights
+                            .get((idx - 1) * per_key + stride + i)
+                            .copied()
+                            .unwrap_or(0.0);
+                        let m0 = self
+                            .weights
+                            .get((idx - 1) * per_key + 2 * stride + i)
+                            .copied()
+                            .unwrap_or(0.0);
+                        let p1 = self
+                            .weights
+                            .get(idx * per_key + stride + i)
+                            .copied()
+                            .unwrap_or(0.0);
+                        let m1 = self.weights.get(idx * per_key + i).copied().unwrap_or(0.0);
+                        h00 * p0 + h10 * dt * m0 + h01 * p1 + h11 * dt * m1
+                    })
+                    .collect()
             }
         }
     }
@@ -352,9 +434,88 @@ impl Model {
                 }
                 ChannelPath::Rotation => pose[channel.node].rotation = quat_normalize(value),
                 ChannelPath::Scale => pose[channel.node].scale = [value[0], value[1], value[2]],
+                // Morph weights ride alongside the pose; see
+                // `clip_morph_weights`.
+                ChannelPath::Weights => {}
             }
         }
         pose
+    }
+
+    /// Animated morph weights for one clip at a time:
+    /// (node index, weights per target). Wave 18.
+    pub fn clip_morph_weights(&self, clip: &Clip, time: f32) -> Vec<(usize, Vec<f32>)> {
+        clip.channels
+            .iter()
+            .filter(|c| c.path == ChannelPath::Weights)
+            .map(|c| (c.node, c.sample_weights(time)))
+            .collect()
+    }
+
+    /// Animated morph weights for an action timeline at a
+    /// frame (active action, blend-in crossfade like poses).
+    pub fn actions_morph_weights(
+        &self,
+        actions: &[ActionClip],
+        frame: u64,
+        fps: u32,
+    ) -> Vec<(usize, Vec<f32>)> {
+        let mut sorted: Vec<&ActionClip> = actions.iter().collect();
+        sorted.sort_by_key(|a| a.start_frame);
+        if sorted.is_empty() {
+            return Vec::new();
+        }
+        let weights_at = |action: &ActionClip, at: u64| -> Vec<(usize, Vec<f32>)> {
+            let Some(clip) = self.clip(&action.clip) else {
+                return Vec::new();
+            };
+            let effective = at.min(action.end_frame().saturating_sub(1).max(action.start_frame));
+            let elapsed =
+                (effective.saturating_sub(action.start_frame)) as f32 / fps as f32 * action.speed;
+            let time = Self::map_clip_time(clip, elapsed, action.loop_mode);
+            self.clip_morph_weights(clip, time)
+        };
+        if frame < sorted[0].start_frame {
+            return weights_at(sorted[0], sorted[0].start_frame);
+        }
+        let current_idx = sorted
+            .iter()
+            .rposition(|a| a.start_frame <= frame)
+            .unwrap_or(0);
+        let current = sorted[current_idx];
+        let current_weights = weights_at(current, frame);
+        if current.blend_in_frames > 0 && frame < current.start_frame + current.blend_in_frames {
+            let t = ((frame - current.start_frame) as f32 / current.blend_in_frames as f32)
+                .clamp(0.0, 1.0);
+            let t = t * t * (3.0 - 2.0 * t);
+            let previous = if current_idx == 0 {
+                Vec::new()
+            } else {
+                weights_at(sorted[current_idx - 1], frame)
+            };
+            let mut merged: Vec<(usize, Vec<f32>)> = Vec::new();
+            for (node, weights) in &current_weights {
+                let prev = previous
+                    .iter()
+                    .find(|(n, _)| n == node)
+                    .map(|(_, w)| w.clone())
+                    .unwrap_or_else(|| vec![0.0; weights.len()]);
+                merged.push((
+                    *node,
+                    weights
+                        .iter()
+                        .enumerate()
+                        .map(|(i, w)| {
+                            let p = prev.get(i).copied().unwrap_or(0.0);
+                            p + (w - p) * t
+                        })
+                        .collect(),
+                ));
+            }
+            merged
+        } else {
+            current_weights
+        }
     }
 
     /// Map an action-local elapsed time through its loop mode into
@@ -585,6 +746,7 @@ impl Model {
                 ChannelPath::Translation => ("translation", channel.interpolation),
                 ChannelPath::Rotation => ("rotation_quat", channel.interpolation),
                 ChannelPath::Scale => ("scale", channel.interpolation),
+                ChannelPath::Weights => continue,
             };
             let keys: Vec<rm_animation::AnimKey> = channel
                 .times
@@ -742,9 +904,17 @@ impl Model {
                     .collect(),
                 None => Vec::new(),
             };
-            let base_morph_weights: &[f32] = match &node.morph_weights {
+            let animated_weights: Option<&Vec<f32>> = options
+                .animated_morph_weights
+                .iter()
+                .find(|(n, _)| *n == node_index)
+                .map(|(_, w)| w);
+            let base_morph_weights: &[f32] = match animated_weights {
                 Some(weights) => weights,
-                None => &mesh.weights,
+                None => match &node.morph_weights {
+                    Some(weights) => weights,
+                    None => &mesh.weights,
+                },
             };
             // Wave 13: named morph overrides (facial/corrective)
             // replace the authored weight for matching targets.
@@ -1132,6 +1302,8 @@ mod tests {
                     interpolation: Interpolation::Linear,
                     times: vec![0.0, 1.0],
                     values: vec![[0.0, 1.0, 0.0, 0.0], [0.0, 3.0, 0.0, 0.0]],
+                    weights: Vec::new(),
+                    weight_stride: 0,
                 }],
             }],
         }
@@ -1203,6 +1375,8 @@ mod tests {
                 [10.0, 0.0, 0.0, 0.0], // value key 1
                 [0.0; 4],              // out-tangent key 1
             ],
+            weights: Vec::new(),
+            weight_stride: 0,
         };
         // Zero tangents = smoothstep: midpoint is half the value.
         assert!((channel.sample(0.5)[0] - 5.0).abs() < 1e-5);
@@ -1218,9 +1392,29 @@ mod tests {
             interpolation: Interpolation::Step,
             times: vec![0.0, 1.0],
             values: vec![[1.0, 0.0, 0.0, 0.0], [2.0, 0.0, 0.0, 0.0]],
+            weights: Vec::new(),
+            weight_stride: 0,
         };
         assert_eq!(channel.sample(0.99)[0], 1.0);
         assert_eq!(channel.sample(1.0)[0], 2.0);
+    }
+
+    #[test]
+    fn morph_weights_channel_samples_and_skins() {
+        // Wave 18: animated morph weights interpolate and
+        // drive skinning through SkinOptions.
+        let channel = Channel {
+            node: 0,
+            path: ChannelPath::Weights,
+            interpolation: Interpolation::Linear,
+            times: vec![0.0, 1.0],
+            values: Vec::new(),
+            weights: vec![0.0, 1.0, 1.0, 0.0],
+            weight_stride: 2,
+        };
+        assert_eq!(channel.sample_weights(0.0), vec![0.0, 1.0]);
+        assert_eq!(channel.sample_weights(0.5), vec![0.5, 0.5]);
+        assert_eq!(channel.sample_weights(1.0), vec![1.0, 0.0]);
     }
 
     #[test]

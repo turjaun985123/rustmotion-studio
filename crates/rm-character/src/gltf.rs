@@ -1,7 +1,7 @@
 //! glTF 2.0 / GLB parser producing the `Model` types in lib.rs.
 //!
 //! Deliberately a focused subset, with typed `Unsupported` errors
-//! for anything outside it: morph targets, Draco/meshopt
+//! for anything outside it: Draco/meshopt
 //! compression, sparse accessors, alpha-blend materials, non-base
 //! color textures, non-triangle primitive modes, animation weight
 //! channels, and unknown required extensions. Metallic/roughness
@@ -897,11 +897,7 @@ fn parse_document(
                 Some("translation") => ChannelPath::Translation,
                 Some("rotation") => ChannelPath::Rotation,
                 Some("scale") => ChannelPath::Scale,
-                Some("weights") => {
-                    return Err(unsupported(
-                        "animation weights channel (morph targets not implemented)",
-                    ))
-                }
+                Some("weights") => ChannelPath::Weights,
                 other => return Err(invalid(format!("animation {i} channel path {other:?}"))),
             };
             let interpolation = match as_str(get(sampler, "interpolation")).unwrap_or("LINEAR") {
@@ -926,6 +922,43 @@ fn parse_document(
             duration = duration.max(*times.last().unwrap_or(&0.0));
             let output = as_usize(get(sampler, "output"))
                 .ok_or_else(|| invalid(format!("animation {i} sampler has no output")))?;
+            if path == ChannelPath::Weights {
+                // Wave 18: animated morph weights. Output is
+                // SCALAR, stride = morph target count of the
+                // target node's mesh.
+                let (flat, count, components) = doc.accessor_f32(output)?;
+                if components != 1 {
+                    return Err(invalid(format!(
+                        "animation {i} weights output must be SCALAR"
+                    )));
+                }
+                let keys = time_count
+                    * match interpolation {
+                        Interpolation::CubicSpline => 3,
+                        _ => 1,
+                    };
+                if keys == 0 || count % keys != 0 {
+                    return Err(invalid(format!(
+                        "animation {i} weights output {count} not divisible by {keys} keys"
+                    )));
+                }
+                let stride = count / keys;
+                if flat.iter().any(|w| !w.is_finite()) {
+                    return Err(invalid(format!(
+                        "animation {i} morph weights must be finite"
+                    )));
+                }
+                channels.push(Channel {
+                    node,
+                    path,
+                    interpolation,
+                    times,
+                    values: Vec::new(),
+                    weights: flat,
+                    weight_stride: stride,
+                });
+                continue;
+            }
             let values = doc.accessor_vec4(output)?;
             let expected = time_count
                 * match interpolation {
@@ -944,6 +977,8 @@ fn parse_document(
                 interpolation,
                 times,
                 values,
+                weights: Vec::new(),
+                weight_stride: 0,
             });
         }
         clips.push(Clip {

@@ -37,6 +37,7 @@ mod wave12;
 mod wave13;
 mod wave14;
 mod wave15;
+mod wave18;
 mod world;
 
 use std::collections::HashMap;
@@ -660,6 +661,21 @@ impl SessionManager {
             "timeline_summary" => self.cmd_timeline_summary(session_id),
             "asset_list" => self.cmd_asset_list(session_id),
             "asset_inspect" => self.cmd_asset_inspect(args),
+            // Wave 18: assets & DCC interchange (src/wave18.rs).
+            "asset_probe" => self.cmd_asset_probe(args),
+            "asset_matrix" => self.cmd_asset_matrix(args),
+            "asset_import_plan" => self.cmd_asset_import_plan(session_id, args),
+            "asset_import" => self.cmd_asset_import(session_id, args),
+            "asset_relink" => self.cmd_asset_relink(session_id, args),
+            "asset_replace" => self.cmd_asset_replace(session_id, args),
+            "asset_deps" => self.cmd_asset_reports(session_id, "deps"),
+            "asset_credits" => self.cmd_asset_reports(session_id, "credits"),
+            "asset_preflight" => self.cmd_asset_reports(session_id, "preflight"),
+            "asset_usage" => self.cmd_asset_reports(session_id, "usage"),
+            "asset_export_scene" => self.cmd_asset_export_scene(session_id, args),
+            "asset_import_scene" => self.cmd_asset_import_scene(args),
+            "asset_pack" => self.cmd_asset_pack(session_id, args),
+            "asset_unpack" => self.cmd_asset_unpack(args),
             "examples_list" => self.cmd_examples_list(args),
             "edit_apply" => self.cmd_edit_apply(session_id, args, false),
             "edit_apply_batch" => self.cmd_edit_apply(session_id, args, true),

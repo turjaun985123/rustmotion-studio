@@ -283,3 +283,11 @@ Wave 15 adds simulation tools mirroring the session commands:
 `sim_health`. Evaluation is deterministic and frame-exact;
 mutations are typed bridge edits. See
 [SIMULATION.md](SIMULATION.md).
+
+Wave 18 asset tools: `asset_probe`, `asset_matrix`,
+`asset_import_plan`, `asset_import`, `asset_relink`,
+`asset_replace` (confirm_replace), `asset_deps`,
+`asset_credits`, `asset_preflight`, `asset_usage`,
+`asset_export_scene`, `asset_import_scene`, `asset_pack`,
+`asset_unpack` (confirm_unpack). Registry-classified with
+capability + approval classes. See [ASSETS.md](ASSETS.md).

@@ -128,6 +128,7 @@ import {
   type VisibilityMap,
 } from "./viewport";
 import { VP_ASPECT, ViewportOverlay, ViewportPanel, vpNodes } from "./viewportPanel";
+import { ImportWizardPanel } from "./assetsPanel";
 import { EditorStore, shouldAutosave } from "./store";
 import {
   clampMove,
@@ -430,11 +431,12 @@ export default function App() {
   const [leftWidth, setLeftWidth] = useState(248);
   const [rightWidth, setRightWidth] = useState(304);
   const [bottomHeight, setBottomHeight] = useState(332);
-  // Wave 17: the workflow cockpit is the default bottom tab so
-  // layout/palette-recents/undo/render-queue/agent-feed are
-  // visible on load (CI screenshot gate asserts size only);
-  // comments keep their open-count badge in the tab bar.
+  // Wave 18: the asset import wizard is the default bottom
+  // tab so the staged plan/matrix/credits are visible on
+  // load (CI screenshot gate asserts size only); cockpit
+  // remains one click away.
   const [bottomTab, setBottomTab] = useState<
+    | "assets"
     | "cockpit"
     | "comments"
     | "character"
@@ -449,7 +451,7 @@ export default function App() {
     | "plugins"
     | "script"
     | "viewport"
-  >("cockpit");
+  >("assets");
   const [vpState, setVpState] = useState<ViewportState>(() => {
     const base = defaultViewportState();
     base.camera = { ...base.camera, target: { x: 0, y: 0.7, z: 0 }, yaw: 0.55, pitch: 0.32, distance: 7.5 };
@@ -2423,6 +2425,7 @@ export default function App() {
           <div className="bottom-tabs" role="tablist" aria-label="Bottom panels">
             {(
               [
+                ["assets", t("assets")],
                 ["cockpit", t("cockpit")],
                 ["viewport", t("viewport")],
                 ["comments", t("comments")],
@@ -2471,6 +2474,16 @@ export default function App() {
               {bottomOpen ? "▾" : "▴"}
             </button>
           </div>
+          {bottomOpen && bottomTab === "assets" && (
+            <ImportWizardPanel
+              lang={lang}
+              onImport={(plan) =>
+                setStatus(
+                  `Import plan ready: ${plan.entries.length} file(s) staged — execute via asset_import (session/CLI) or the Tauri import flow.`,
+                )
+              }
+            />
+          )}
           {bottomOpen && bottomTab === "cockpit" && (
             <CockpitPanel
               t={t}

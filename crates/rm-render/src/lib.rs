@@ -1918,7 +1918,7 @@ impl Renderer {
                     None => None,
                 },
             };
-            let (pose, skin_options) = match rig_ref {
+            let (pose, mut skin_options) = match rig_ref {
                 Some(rig_def) => {
                     let (pose, evaluation) =
                         model.apply_rig(rig_def, frame, project.fps, base_pose_at);
@@ -1927,6 +1927,18 @@ impl Renderer {
                 }
                 None => (base_pose_at(frame), Default::default()),
             };
+            // Wave 18: animated morph weights from the action
+            // timeline drive skinning (glTF weights channels).
+            if !use_plan {
+                let actions: Vec<_> = project
+                    .actions
+                    .iter()
+                    .filter(|a| a.character == character.id)
+                    .cloned()
+                    .collect();
+                skin_options.animated_morph_weights =
+                    model.actions_morph_weights(&actions, frame, project.fps);
+            }
             let weight_view = skin_options.weight_view_bone.is_some();
             let local =
                 project.apply_animation_transform(&character.id, character.transform, frame);

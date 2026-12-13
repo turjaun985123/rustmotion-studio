@@ -309,6 +309,10 @@ fields, and semantics will not change silently — removals go
 through the deprecation policy in
 [COMPATIBILITY.md](COMPATIBILITY.md).
 
+Wave 18 asset builtins: `asset_matrix()` (pure interchange
+matrix) and `asset_report()` (host query: deps/preflight/
+credits). See [ASSETS.md](ASSETS.md).
+
 Not yet in the language (partials in `PROGRAM_STATUS.md`):
 enums/pattern matching, generics, typed parameter
 annotations, lifecycle hooks, state blocks, hot reload,

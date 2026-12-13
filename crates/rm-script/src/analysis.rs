@@ -597,6 +597,8 @@ pub fn builtin_doc(name: &str) -> Option<&'static str> {
         "sim_state" => "sim_state() — simulation bodies/joints/emitters summary query",
         "sim_evaluate" => "sim_evaluate({frame}) — deterministic simulation evaluation query",
         "sim_metrics" => "sim_metrics() — simulation preflight budgets query",
+        "asset_matrix" => "asset_matrix() — interchange format x feature x fidelity matrix",
+        "asset_report" => "asset_report() — asset deps/preflight/credits report query",
         "set_simulation" => "set_simulation({simulation, scene}) — replace simulation system",
         "add_sim_body" => "add_sim_body({body, scene}) — upsert rigid body",
         "delete_sim_body" => "delete_sim_body({id, scene}) — delete rigid body",

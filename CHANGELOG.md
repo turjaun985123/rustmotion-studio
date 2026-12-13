@@ -80,6 +80,18 @@ verified on user hardware, not in CI.
   lights approximated as point, several kinds data/query-only,
   bounds picking rather than triangle picking).
 
+- **Wave 18 — Assets & DCC interchange.** Content-addressed
+  asset metadata (license/attribution/provenance/revisions/
+  variants), staged import with dedupe/conflict/quarantine,
+  relink/replace, deps/preflight/usage/credits reports,
+  deterministic project packing with traversal/bomb
+  protection, glTF export + animated morph weights in the
+  renderer, OBJ/USDA/STL/PLY/SVG/Lottie subsets,
+  FBX/Alembic/USDZ typed-unsupported with converter guidance,
+  texture/audio/font/video pipelines, `asset` CLI,
+  session/MCP/RMScript surfaces, editor import wizard.
+  See `docs/ASSETS.md`.
+
 ### Known limits
 
 - CI proof is Mesa llvmpipe software Vulkan. Real-GPU

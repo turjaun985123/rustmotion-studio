@@ -108,6 +108,9 @@ pub fn builtin_names() -> &'static [&'static str] {
         "character_inspect",
         "character_health",
         "character_lipsync",
+        // Wave 18 asset queries
+        "asset_matrix",
+        "asset_report",
         // Wave 15 simulation queries
         "sim_state",
         "sim_evaluate",
@@ -491,7 +494,7 @@ pub fn builtin_capability(name: &str) -> Option<&'static str> {
         | "node_query" | "scene_stats" | "visual_validate" | "animation_state"
         | "animation_evaluate" | "rig_state" | "rig_health" | "character_state"
         | "character_inspect" | "character_health" | "character_lipsync" | "sim_state"
-        | "sim_evaluate" | "sim_metrics" => Some("query"),
+        | "sim_evaluate" | "sim_metrics" | "asset_report" => Some("query"),
         "import" => Some("read"),
         "set_project"
         | "add_scene"
@@ -1425,6 +1428,17 @@ pub fn call_builtin(
             ))
         }
         // -- host queries --
+        "asset_matrix" => {
+            arity(name, &args, "0", args.is_empty(), span)?;
+            Ok(Value::from_json(&rm_core::assets::interchange_matrix()))
+        }
+        "asset_report" => {
+            arity(name, &args, "0", args.is_empty(), span)?;
+            match ctx.host_query("asset_report") {
+                Ok(value) => Ok(Value::from_json(&value)),
+                Err(message) => Err(ScriptError::new(ErrorKind::Host, message, Some(span))),
+            }
+        }
         "scene_nodes" | "node_query" | "scene_stats" => {
             arity(name, &args, "0 or 1", args.len() <= 1, span)?;
             let query_args = match args.first() {

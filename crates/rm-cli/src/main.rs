@@ -14,6 +14,7 @@ mod wave12;
 mod wave13;
 mod wave14;
 mod wave15;
+mod wave18;
 mod wave5;
 
 use std::path::{Path, PathBuf};
@@ -500,6 +501,14 @@ enum Command {
     Sim {
         #[command(subcommand)]
         command: wave15::SimCommand,
+    },
+    /// Assets & DCC interchange (Wave 18): inspect/validate/
+    /// import/convert/export/import-scene/deps/licenses/
+    /// preflight/usage/relink/replace/pack/unpack/thumbnail/
+    /// proxy/remote/matrix.
+    Asset {
+        #[command(subcommand)]
+        command: wave18::AssetCommand,
     },
 }
 
@@ -2217,6 +2226,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
         Command::Rig { command } => wave13::cmd_rig(command),
         Command::Character { command } => wave14::cmd_character(command),
         Command::Sim { command } => wave15::cmd_sim(command),
+        Command::Asset { command } => wave18::cmd_asset(command),
         Command::Mcp { args } => {
             let code = rm_mcp::run_stdio_from_args(&args);
             if code == 0 {

@@ -30,6 +30,9 @@ pub struct SkinOptions {
     pub weight_view_bone: Option<String>,
     /// Named morph-target weight overrides.
     pub morph_overrides: Vec<(String, f32)>,
+    /// Wave 18: animated morph weights per node index
+    /// (glTF weights channels), overriding static weights.
+    pub animated_morph_weights: Vec<(usize, Vec<f32>)>,
 }
 
 impl Model {
@@ -714,6 +717,7 @@ impl Model {
             mode: rig_def.skinning_mode,
             weight_view_bone: rig_def.weight_view_bone.clone(),
             morph_overrides: evaluation.morph_overrides.clone(),
+            animated_morph_weights: Vec::new(),
         }
     }
 }
@@ -979,6 +983,7 @@ mod tests {
                 mode: SkinningMode::LinearBlend,
                 weight_view_bone: Some("b_Head_05".to_string()),
                 morph_overrides: Vec::new(),
+                animated_morph_weights: Vec::new(),
             },
         );
         let hot = view[0].vertices.iter().filter(|v| v.color[0] > 0.8).count();

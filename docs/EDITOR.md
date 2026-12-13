@@ -238,3 +238,10 @@ path: every action dispatches a command or a validated edit.
 | `editor/src-tauri` | Tauri shell, own Cargo workspace (WebKitGTK deps stay out of the headless core build) |
 | `editor/src` | React + TypeScript frontend; `timeline.ts`/`edits.ts` are pure and vitest-tested |
 | `editor/public/fonts` | Bundled OFL Noto Sans + Noto Sans Bengali webfonts |
+
+Wave 18: the **Assets** bottom tab is the import wizard —
+staged import plan (import/dedupe/conflict/quarantine),
+interchange fidelity matrix, credits summary, and relink
+suggestions (`editor/src/assets.ts` + `assetsPanel.tsx`,
+vitest-tested pure logic). Execution goes through the
+session `asset_import` command / Tauri import flow.

@@ -1,0 +1,50 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+def Xform "World"
+{
+    def Material "HeroMat"
+    {
+        token outputs:surface.connect = </World/HeroMat/Preview.outputs:surface>
+        def Shader "Preview"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.2, 0.55, 0.85)
+            float inputs:metallic = 0.1
+            float inputs:roughness = 0.35
+            token outputs:surface
+        }
+    }
+
+    def Mesh "Hero"
+    {
+        float3[] points = [(-0.6, 0, -0.6), (0.6, 0, -0.6), (0.6, 1.2, -0.6), (-0.6, 1.2, -0.6), (-0.6, 0, 0.6), (0.6, 0, 0.6), (0.6, 1.2, 0.6), (-0.6, 1.2, 0.6)]
+        int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+        int[] faceVertexIndices = [0, 1, 2, 3, 5, 4, 7, 6, 4, 0, 3, 7, 1, 5, 6, 2, 3, 2, 6, 7, 4, 5, 1, 0]
+        rel material:binding = </World/HeroMat>
+        double3 xformOp:translate = (0, 0, 0)
+    }
+
+    def Sphere "Orb"
+    {
+        double radius = 0.35
+        double3 xformOp:translate = (1.1, 0.9, 0)
+    }
+
+    def DistantLight "Sun"
+    {
+        float inputs:intensity = 3
+        color3f inputs:color = (1, 0.95, 0.88)
+    }
+
+    def Camera "Cam"
+    {
+        float focalLength = 35
+        float horizontalAperture = 36
+        double3 xformOp:translate = (2.5, 2, 4.5)
+    }
+}

@@ -828,7 +828,9 @@ impl rm_script::ScriptHost for BridgeScriptHost {
             "scene_nodes" | "node_query" | "scene_stats" | "animation_state"
             | "animation_evaluate" | "rig_state" | "rig_health" | "character_state"
             | "character_inspect" | "character_health" | "character_lipsync" | "sim_state"
-            | "sim_evaluate" | "sim_metrics" => self.query_with_args(name, &serde_json::json!({})),
+            | "sim_evaluate" | "sim_metrics" | "asset_report" => {
+                self.query_with_args(name, &serde_json::json!({}))
+            }
             other => Err(format!("unknown script query '{other}'")),
         }
     }
@@ -869,6 +871,14 @@ impl rm_script::ScriptHost for BridgeScriptHost {
             })
         };
         match name {
+            "asset_report" => Ok(serde_json::json!({
+                "reports": rm_core::assets::asset_reports(project, &self.project_dir),
+                "credits": rm_core::assets::credits_manifest(project),
+                "matrix_rows": rm_core::assets::interchange_matrix()["rows"]
+                    .as_array()
+                    .map(|r| r.len())
+                    .unwrap_or(0),
+            })),
             "scene_nodes" => Ok(serde_json::json!({
                 "frame": frame,
                 "nodes": evaluation.nodes.iter().map(node_json).collect::<Vec<_>>(),
@@ -1176,6 +1186,13 @@ impl EditorSession {
     /// clone, the result is validated once, and only then is it
     /// committed as a single undo step. Any failure leaves the
     /// session untouched.
+    /// Wave 18: commit a whole candidate model (asset
+    /// import/replace inventory changes) as one undo step,
+    /// validated before commit like edits.
+    pub fn replace_project_model(&mut self, next: Project) -> Result<SessionState, EditorError> {
+        self.commit(next)
+    }
+
     pub fn apply_batch(&mut self, edits: &[Edit]) -> Result<SessionState, EditorError> {
         if edits.is_empty() {
             return Err(EditorError::Edit("edit batch is empty".into()));
@@ -2156,6 +2173,7 @@ fn ensure_asset_inventory(project: &mut Project, path: &str, kind: &str) {
         path: canonical,
         sha256: None,
         kind: kind.to_string(),
+        metadata: None,
     });
 }
 

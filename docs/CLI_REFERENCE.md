@@ -292,3 +292,13 @@ sequential), preflight budgets, hash-keyed cache bake/replay
 queries, JSON export/import, quality presets, health. JSON per
 line; validation failures exit 2. See
 [SIMULATION.md](SIMULATION.md).
+
+## Assets & interchange (Wave 18)
+
+`rustmotion asset inspect|validate|import|convert|export|
+import-scene|deps|licenses|preflight|usage|relink|replace|
+pack|unpack|thumbnail|proxy|remote|matrix|font-subset`.
+Staged import with dedupe/conflict/quarantine, glTF/OBJ/
+USDA/STL conversion with reimport verification, credits,
+deterministic packing. JSON per line; validation exit 2.
+See [ASSETS.md](ASSETS.md).
