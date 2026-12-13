@@ -1363,13 +1363,13 @@ jobs:
               assert name in fixtures, fixtures.keys()
               assert len(fixtures[name]["frame_hash"]) == 64
           inst = fixtures["instancing-lod-culling"]
-          assert inst["instances_drawn"] >= 5, inst
+          assert inst["instances"] >= 5, inst
           assert inst["culled"]["frustum"] >= 1, inst
           bench = json.load(open("output/wave10/bench.json"))
           assert bench["parallel_hash_matches_sequential"], bench
           assert all(c["hash_stable"] for c in bench["cases"]), bench
           by_name = {c["name"]: c for c in bench["cases"]}
-          assert by_name["instanced-2000-advanced"]["instances_drawn"] >= 2000
+          assert by_name["instanced-2000-advanced"]["instances"] >= 2000
           assert by_name["instanced-2000-advanced"]["draw_calls"] < 20
           assert "llvmpipe" in bench["note"] or "software" in bench["note"]
           drill = json.load(open("output/wave10/device-loss.json"))
@@ -1377,7 +1377,7 @@ jobs:
           print("Wave 10 renderer proof OK")
           for case in bench["cases"]:
               print(f"  bench {case['name']}: {case['mean_frame_ms']:.2f} ms/frame "
-                    f"draws={case['draw_calls']} instances={case['instances_drawn']} "
+                    f"draws={case['draw_calls']} instances={case["instances"]}} "
                     f"hash={case['frame_hash'][:12]}")
           PYEOF2
 
