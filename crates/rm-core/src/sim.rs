@@ -2503,16 +2503,20 @@ impl Simulator {
                 };
             }
         }
-        // Contact points: corners of each box inside the other.
+        // Contact manifold: support-face corners of each box
+        // (corners nearest the other box along the contact
+        // axis). Corner-inside tests alone give 1-2 contacts
+        // for a resting face, which torques stacks apart;
+        // face manifolds give the stable 4+4.
         let mut out = Vec::new();
-        let inside = |point: Vec3, center: Vec3, quat: Quat, he: Vec3| -> bool {
-            let local = quat_rotate(quat_conj(quat), vsub(point, center));
-            local.x.abs() <= he.x + 1e-6
-                && local.y.abs() <= he.y + 1e-6
-                && local.z.abs() <= he.z + 1e-6
-        };
-        for corner in box_corners(ca, rt_a.quat, ha) {
-            if inside(corner, cb, rt_b.quat, hb) {
+        let a_corners = box_corners(ca, rt_a.quat, ha);
+        let b_corners = box_corners(cb, rt_b.quat, hb);
+        let a_min = a_corners
+            .iter()
+            .map(|c| vdot(*c, best_axis))
+            .fold(f32::MAX, f32::min);
+        for corner in a_corners {
+            if vdot(corner, best_axis) <= a_min + 0.01 {
                 out.push(self.make_contact(
                     a,
                     Some(b),
@@ -2522,8 +2526,12 @@ impl Simulator {
                 ));
             }
         }
-        for corner in box_corners(cb, rt_b.quat, hb) {
-            if inside(corner, ca, rt_a.quat, ha) {
+        let b_max = b_corners
+            .iter()
+            .map(|c| vdot(*c, best_axis))
+            .fold(f32::MIN, f32::max);
+        for corner in b_corners {
+            if vdot(corner, best_axis) >= b_max - 0.01 {
                 out.push(self.make_contact(
                     a,
                     Some(b),
@@ -2532,16 +2540,6 @@ impl Simulator {
                     best_axis,
                 ));
             }
-        }
-        if out.is_empty() {
-            let mid = vscale(vadd(ca, cb), 0.5);
-            out.push(self.make_contact(
-                a,
-                Some(b),
-                vsub(mid, vscale(best_axis, min_overlap * 0.5)),
-                vadd(mid, vscale(best_axis, min_overlap * 0.5)),
-                best_axis,
-            ));
         }
         out
     }
