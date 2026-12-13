@@ -160,6 +160,7 @@ pub fn temperature_tint(rgb: [f32; 3], temp: f32, tint: f32) -> [f32; 3] {
     ]
 }
 /// Kelvin -> approximate linear RGB multiplier (normalized at 6500K).
+#[allow(clippy::excessive_precision)] // published constants (Kelvin/PQ/HLG/AgX)
 pub fn kelvin_multiplier(kelvin: f32) -> [f32; 3] {
     let k = kelvin.clamp(1000.0, 40000.0) / 100.0;
     let r = if k <= 66.0 {
@@ -251,6 +252,7 @@ pub struct TransmissionSample {
     pub attenuation: [f32; 3],
     pub fresnel: f32,
 }
+#[allow(clippy::too_many_arguments)]
 pub fn transmission_sample(
     uv: [f32; 2],
     normal_xy: [f32; 2],
@@ -297,10 +299,12 @@ pub fn transmission_pass_order(has_transmissive: bool, has_transparent: bool) ->
 }
 
 // --- RM-1709 HDR PQ (ST 2084) / HLG luminance model ---
+#[allow(clippy::excessive_precision)] // published constants (Kelvin/PQ/HLG/AgX)
 pub fn pq_encode(nits: f32) -> f32 {
     let y = (nits.max(0.0) / 10000.0).powf(0.1593017578125);
     ((0.8359375 + 18.8515625 * y) / (1.0 + 18.6875 * y)).powf(78.84375)
 }
+#[allow(clippy::excessive_precision)] // published constants (Kelvin/PQ/HLG/AgX)
 pub fn pq_decode(signal: f32) -> f32 {
     let e = clamp01(signal).powf(1.0 / 78.84375);
     let num = (e - 0.8359375).max(0.0);
@@ -310,6 +314,7 @@ pub fn pq_decode(signal: f32) -> f32 {
     }
     10000.0 * (num / den).powf(1.0 / 0.1593017578125)
 }
+#[allow(clippy::excessive_precision)] // published constants (Kelvin/PQ/HLG/AgX)
 pub fn hlg_encode(scene_linear: f32) -> f32 {
     let e = scene_linear.max(0.0);
     if e <= 1.0 / 12.0 {
@@ -318,6 +323,7 @@ pub fn hlg_encode(scene_linear: f32) -> f32 {
         0.17883277 * (12.0 * e - 0.28466892).ln() + 0.55991073
     }
 }
+#[allow(clippy::excessive_precision)] // published constants (Kelvin/PQ/HLG/AgX)
 pub fn hlg_decode(signal: f32) -> f32 {
     let s = signal.max(0.0);
     if s <= 0.5 {
@@ -477,8 +483,7 @@ pub fn pool_reuse_plan(
         .map(|&(kind, bytes)| {
             let mut best: Option<usize> = None;
             for (i, &(pk, pb)) in pooled.iter().enumerate() {
-                if !used[i] && pk == kind && pb >= bytes && best.map_or(true, |b| pb < pooled[b].1)
-                {
+                if !used[i] && pk == kind && pb >= bytes && best.is_none_or(|b| pb < pooled[b].1) {
                     best = Some(i);
                 }
             }

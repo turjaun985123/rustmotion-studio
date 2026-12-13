@@ -47,7 +47,7 @@ impl MeshPlan {
     }
     pub fn validate(&self) -> Vec<String> {
         let mut problems = Vec::new();
-        if self.indices.len() % 3 != 0 {
+        if !self.indices.len().is_multiple_of(3) {
             problems.push("index count is not a multiple of 3".into());
         }
         let vertex_count = self.positions.len() as u32;

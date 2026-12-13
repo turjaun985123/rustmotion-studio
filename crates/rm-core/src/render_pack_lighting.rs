@@ -208,12 +208,7 @@ pub fn cascade_for_depth(splits: &[f32], depth: f32) -> Option<usize> {
     if splits.len() < 2 || depth < splits[0] {
         return None;
     }
-    for i in 0..splits.len() - 1 {
-        if depth < splits[i + 1] {
-            return Some(i);
-        }
-    }
-    None
+    (0..splits.len() - 1).find(|&i| depth < splits[i + 1])
 }
 
 /// Snap a shadow-camera center to texel increments so cascades do

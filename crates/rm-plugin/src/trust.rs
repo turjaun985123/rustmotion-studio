@@ -50,7 +50,7 @@ pub fn package_digest(files: &[FileDigest]) -> String {
         hasher.update(file.sha256.as_bytes());
         hasher.update([0u8]);
         hasher.update(file.size.to_string().as_bytes());
-        hasher.update([b'\n']);
+        hasher.update(b"\n");
     }
     hasher
         .finalize()
@@ -141,7 +141,7 @@ impl Signature {
 
 fn is_base64(text: &str) -> bool {
     !text.is_empty()
-        && text.len() % 4 == 0
+        && text.len().is_multiple_of(4)
         && text
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/' || b == b'=')

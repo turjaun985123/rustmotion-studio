@@ -229,7 +229,7 @@ pub struct Grade {
 }
 
 /// Grade a training/certification attempt. Passing needs
-/// >= 70% overall AND at least half marks on every
+/// at least 70% overall AND at least half marks on every
 /// required item — a high average cannot hide a missing
 /// core skill. Scores above an item's maximum are clamped
 /// in the percent but reported via `failed_required` only

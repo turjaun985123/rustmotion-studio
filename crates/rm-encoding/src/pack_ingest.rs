@@ -910,7 +910,8 @@ mod tests {
             size_bytes: 10,
         };
         assert!(best_relink(&missing, &[weak.clone()], 50).is_none());
-        let (best, score) = best_relink(&missing, &[weak, similar], 50).unwrap();
+        let candidates = [weak, similar];
+        let (best, score) = best_relink(&missing, &candidates, 50).unwrap();
         assert_eq!(best.path, "/y/fox.png");
         assert_eq!(score, 90);
     }

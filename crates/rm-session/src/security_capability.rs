@@ -112,7 +112,7 @@ impl Grant {
     }
 
     pub fn is_live(&self, now: i64) -> bool {
-        self.expires_at.map_or(true, |expiry| now < expiry)
+        self.expires_at.is_none_or(|expiry| now < expiry)
     }
 
     /// Does this grant cover `capability` at workspace-relative

@@ -217,7 +217,7 @@ pub fn worker_score(w: &WorkerHealth, stale_after_s: u64) -> Option<f64> {
     }
     Some((w.capacity - w.in_flight) as f64 / (1.0 + w.failures as f64))
 }
-pub fn pick_worker<'a>(workers: &'a [WorkerHealth], stale_after_s: u64) -> Option<&'a str> {
+pub fn pick_worker(workers: &[WorkerHealth], stale_after_s: u64) -> Option<&str> {
     workers
         .iter()
         .filter_map(|w| worker_score(w, stale_after_s).map(|s| (w.id.as_str(), s)))

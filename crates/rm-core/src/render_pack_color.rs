@@ -135,6 +135,7 @@ pub enum ToneMapperPlan {
     NeutralKhronos,
 }
 
+#[allow(clippy::excessive_precision)] // published constants (Kelvin/PQ/HLG/AgX)
 pub fn tone_map(mapper: ToneMapperPlan, rgb: [f32; 3], exposure: f32) -> [f32; 3] {
     let exposed = [
         rgb[0].max(0.0) * exposure,
@@ -271,12 +272,12 @@ pub fn lut_sample(lut: &[[f32; 3]], size: usize, rgb: [f32; 3]) -> Option<[f32; 
     let (fx, fy, fz) = (x - x0 as f32, y - y0 as f32, z - z0 as f32);
     let at = |xx: usize, yy: usize, zz: usize| lut[(zz * size + yy) * size + xx];
     let mut out = [0.0; 3];
-    for i in 0..3 {
+    for (i, slot) in out.iter_mut().enumerate() {
         let c00 = at(x0, y0, z0)[i] * (1.0 - fx) + at(x1, y0, z0)[i] * fx;
         let c10 = at(x0, y1, z0)[i] * (1.0 - fx) + at(x1, y1, z0)[i] * fx;
         let c01 = at(x0, y0, z1)[i] * (1.0 - fx) + at(x1, y0, z1)[i] * fx;
         let c11 = at(x0, y1, z1)[i] * (1.0 - fx) + at(x1, y1, z1)[i] * fx;
-        out[i] = (c00 * (1.0 - fy) + c10 * fy) * (1.0 - fz) + (c01 * (1.0 - fy) + c11 * fy) * fz;
+        *slot = (c00 * (1.0 - fy) + c10 * fy) * (1.0 - fz) + (c01 * (1.0 - fy) + c11 * fy) * fz;
     }
     Some(out)
 }

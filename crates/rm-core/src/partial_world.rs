@@ -485,7 +485,7 @@ pub fn node_filter<'a>(
 ) -> Vec<&'a str> {
     nodes
         .iter()
-        .filter(|&&(_, m, r)| material.map_or(true, |x| x == m) && rig.map_or(true, |x| x == r))
+        .filter(|&&(_, m, r)| material.is_none_or(|x| x == m) && rig.is_none_or(|x| x == r))
         .map(|&(id, _, _)| id)
         .collect()
 }
