@@ -92,6 +92,7 @@ import {
   serializeViewportState,
   setTransformComponent,
   showAllNodes,
+  showNodes,
   snapAngle,
   snapFrame,
   snapGround,

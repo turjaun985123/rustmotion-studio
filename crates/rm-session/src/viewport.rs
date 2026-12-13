@@ -989,7 +989,7 @@ pub(crate) fn frame_bounds(
     (sphere.center, distance, ortho_half)
 }
 
-fn union_bounds(nodes: impl Iterator<Item = &EvaluatedNode>) -> Option<Aabb> {
+fn union_bounds<'a>(nodes: impl Iterator<Item = &'a EvaluatedNode>) -> Option<Aabb> {
     let mut union: Option<Aabb> = None;
     for node in nodes {
         union = Some(match union {
@@ -2879,13 +2879,16 @@ impl SessionManager {
                 })
             })
             .collect();
-        let session = self.session_mut(session_id);
+        let (playhead_frame, selection) = {
+            let session = self.session_mut(session_id);
+            (session.playhead_frame, session.selection.clone())
+        };
         Ok(json!({
             "session_id": session_id,
             "actor": last_actor,
             "last_reason": last_reason,
-            "playhead_frame": session.playhead_frame,
-            "selection": session.selection,
+            "playhead_frame": playhead_frame,
+            "selection": selection,
             "event_counts": by_kind,
             "recent_events": recent,
             "sessions": sessions,
