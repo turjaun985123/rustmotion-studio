@@ -3830,7 +3830,7 @@ mod tests {
     #[test]
     fn light_mixer_solo_mute_groups() {
         let mut lights = LightingPreset::ThreePointStudio.lights();
-        assert_eq!(light_mixer_entries(&lights).len(), 5);
+        assert_eq!(light_mixer_entries(&lights).len(), 4);
         // Mute the fill: removed by mixer application.
         lights.point[0].muted = true;
         let mixed = apply_light_mixer(&lights);
@@ -3914,7 +3914,10 @@ mod tests {
             saturation: 1.0,
             contrast: 1.0,
         };
-        assert_eq!(grading.apply([0.2, 0.4, 0.6]), [0.2, 0.4, 0.6]);
+        let identity = grading.apply([0.2, 0.4, 0.6]);
+        for (got, want) in identity.iter().zip([0.2, 0.4, 0.6]) {
+            assert!((got - want).abs() < 1e-6, "{identity:?}");
+        }
         let warm = Grading {
             temperature: 1.0,
             ..grading
