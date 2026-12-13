@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 465 / 10,000 items closed.**
+**Total: 497 / 10,000 items closed.**
 
 ## Wave log
 
@@ -31,6 +31,7 @@ tested in CI — this ledger never inflates.
 | 16 | Plan 2 editor viewport & direct manipulation: viewport camera/gizmos/snapping/picking/selection/overlays/bookmarks/snapshots, session viewport tools, editor overlay + panel | CI green all three jobs + screenshot + MCP blocking proof + golden unchanged | **GREEN** — CI run 49103681622 on `393557e`, all three jobs; 357 Rust + 253 vitest; frame-streaming honestly labeled, not embedded GPU. Four fix rounds preceded it |
 | 17 | Plan 2 editor workflows: cockpit (layout presets/zones, themes/RTL/font-scale, palette recents/favorites/context suggestions, context menus, undo history jump, render queue, agent feed + approvals, project search + smart collections, batch dry-run, health/errors, cheat sheet/rebind, onboarding), shared 180-command registry (session/MCP), journal completeness (80 journaled, all commands classified), script hot reload | CI green all three jobs + screenshot inspected + golden unchanged | **GREEN** — CI run 49106086854 on `65ffdf7`, all three jobs (first push 33e955e red: const as_str + layout preset duplicate panel, one fix round); 365 Rust core tests (was 357) + 298 vitest (was 253, +45 workflows); screenshot inspected (Cockpit default tab, layout presets + dock zones, theme selector, Bangla conjuncts intact, no overflow; flaws: cockpit cards below fold, tab bar wraps, HUD overlaps demo label) |
 | 16 | Plan 2 editor viewport & direct manipulation: viewport camera/gizmo/selection math (TS), manipulation overlay + panel over frame-streaming preview (honestly not embedded GPU), session viewport_* commands with sidecar persistence, validated undoable multi-node transforms, picking/marquee/framing/bookmarks/snapshots/measure/stats/placement/presence/invariants, 13 MCP tools | CI green all three jobs + editor screenshot inspected + MCP blocking-exercise proof + golden unchanged | **GREEN** — CI run 49102314896 on `14e6e88`, all three jobs; 357 Rust tests in core job (was 351) + 253 vitest (was 193, +60 viewport); blocking proof over real MCP binary: frame-all (26 authored/40 expanded nodes), frame-selected + NDC pick hit `rm-node-6d58cf32a98fc8a4`, marquee 6 nodes, snapped ground transform + undo, bookmark add/apply, snapshot A/B identical-metadata compare, measure 1.0, ground placement (0,0,-1.25), presence 9 events, sidecar written and project.ron hash unchanged; editor screenshot inspected (HUD, grid, gizmo axis, node boxes, Viewport tab default with camera/gizmo panel, Bangla intact, no overflow; flaws: node boxes subtle, HUD overlaps demo label). Four fix rounds preceded it |
+| 18 | Plan 2 assets, DCC interchange & pipeline: content-addressed asset model, staged import/dedupe/conflict/quarantine, glTF/GLB import+export (animated morph weights), OBJ/STL/PLY/USDA/SVG/Lottie subsets, typed-unsupported FBX/Alembic/USDZ, texture/audio/font/video probes + derivatives, relink/replace/deps/credits/preflight/usage, deterministic pack/unpack, remote file/http, CLI asset suite, 14 session/MCP commands (registry 194), RMScript asset builtins, editor import wizard | CI green all three jobs + interchange round-trip fixtures + stills/screenshot inspected + golden unchanged | **GREEN** — CI run 49115782073 on `927e4a8`, all three jobs; 414 Rust tests + 329 vitest; fox GLB round-trip stats equal (nodes/meshes/materials/skins/animations/triangles), OBJ/USDA/fox import stills 640x360 inspected (Bangla conjuncts correct; flaws: OBJ crate + fox render grey — texture bytes referenced by name, not embedded), editor screenshot import wizard visible; mp3/ogg/flac decode-proven, KTX2 9 mip levels, mesh proxy 1728->290 vertices, relink score-100 applied, pack/unpack 5 files hash-verified. Eight fix rounds preceded it |
 | 2 | Phase 2 project format v4 + multi-scene: scene/sequence container, stable UIDs, groups, hashed assets, migration, cross-scene transitions, editor scene UI | CI green both jobs + 3-scene MP4 + migration golden proof + MCP conformance | **GREEN** — CI run 49007101654 on `88116d3`, both jobs; 107 Rust tests + 38 vitest; three-scene-story MP4 11.00s h264+aac+mov_text, distributed multi-scene MP4 11.00s, fox-dialogue v3→v4 migration frame hamming 0 vs golden. Five fix rounds preceded it (Copy/uid, sha2 hex, slide slice, clippy, conformance discard) |
 
 ## Wave 1 — items closed (41)
@@ -1419,17 +1420,100 @@ headings/buttons (longer body copy English), CI llvmpipe/headless
 Chrome; Vega 7 real-GPU + real-display Tauri verdicts remain the
 user's. Golden statistics unchanged.
 
+## Wave 18 — items closed (32)
+
+Workstream 13 (assets, DCC interchange & pipeline,
+RM-1601..1650), evidence: `crates/rm-core/src/assets.rs`,
+`crates/rm-session/src/wave18.rs`, `crates/rm-cli/src/wave18.rs`,
+`editor/src/assetsPanel.tsx`, `docs/ASSETS.md`,
+`projects/examples/interchange-showcase/`, CI step
+"Wave 18 assets & DCC interchange proof" + artifact
+`wave18-assets-proof`, run 49115782073 on `927e4a8`.
+
+- RM-1601 content-addressed asset model (metadata v2, hashes,
+  provenance, invariants)
+- RM-1602 staged import pipeline (plan/execute, conflict
+  reporting, atomic commit, quarantine)
+- RM-1603 glTF/GLB import (meshes/materials/cameras/lights/
+  skins/morphs incl. animated weights)
+- RM-1604 OBJ import + MTL, explicit limitations
+- RM-1607 image import validation (PNG/JPEG/WebP/GIF/BMP/KTX2)
+- RM-1608 audio import validation + decode proof mp3/ogg/flac/wav
+- RM-1609 font import (family/style/coverage/license, Bangla
+  virama + shaping readiness)
+- RM-1612 dedupe by digest preserving names/usage
+- RM-1613 relinking by hash/basename/stem with explicit choice
+- RM-1614 metadata extract/edit (units/orientation/author/
+  license/source)
+- RM-1617 geometry/normals/materials/joints validation
+- RM-1618 skin/morph/animation binding validation
+- RM-1619 material convention mapping to internal PBR + warnings
+- RM-1620 unit/handedness/up-axis normalization
+- RM-1623 glTF/GLB export (scene/materials/rigs/animations)
+- RM-1627 dependency tracking across scenes/materials/fonts/audio
+- RM-1628 portable packing (deterministic tar, hash-verified
+  unpack, traversal/zip-slip/bomb limits)
+- RM-1629 provenance records for imported/transformed assets
+- RM-1630 license/attribution -> credits manifest + markdown
+- RM-1631 quarantine malformed/suspicious assets with reports
+- RM-1633 agent tools inspect/import/relink/report (14 session +
+  MCP commands, RMScript builtins, CLI suite)
+- RM-1634 replace assets preserving references (confirm-gated)
+- RM-1635 import/export tests with CC0 licensed fixtures
+- RM-1637 seeded parser fuzz (GLB/OBJ/USDA/WAV/STL/unpack)
+- RM-1639 path traversal / zip-slip / decompression-bomb guards
+- RM-1640 format documentation + interchange matrix
+  (docs/ASSETS.md)
+- RM-1642 Blender quick-start + bridge script/manifest contract
+- RM-1643 glTF character acceptance (fox round-trip stats equal,
+  import still inspected)
+- RM-1645 missing/broken-reference preflight
+- RM-1646 usage/unreferenced reports, never auto-delete
+- RM-1648 scene export verification vs source counts
+  (format-aware, dropped features reported)
+- RM-1650 asset identity/transformation/license/deletion
+  invariants (test-enforced)
+
+Partial, NOT counted: RM-1605 FBX typed-unsupported with
+converter guidance (no provider); RM-1606 USDA text subset only
+(no USDZ/binary crate, no skin/morph/animation beyond translate);
+RM-1610 video probe + proxy recommendation, no proxy encode;
+RM-1611 hierarchy preserved in metadata/GLB, not native scene
+nodes; RM-1615 thumbnails/proxies, no contact sheets, mesh
+thumbnail is hash color-card; RM-1616 KTX2 uncompressed RGBA8 +
+mips, no Basis/ASTC; RM-1621 Blender bridge script not executed
+in CI (no Blender on runner); RM-1622 other DCC guidance docs
+only; RM-1624 deterministic tar pack, not USDZ/web package;
+RM-1625 texture derivative bake only; RM-1626 variants model +
+selection, no generated LOD/resolution variants; RM-1632 remote
+file/http only (https typed-unsupported), resume best-effort;
+RM-1636 round-trip stats, no golden files; RM-1638 no large-scene
+performance test; RM-1641 metadata migration only, no derivative
+cache migration; RM-1644 product scene via USDA fixture only;
+RM-1647 editor previews not engine-rendered; RM-1649 changelog +
+docs, no per-release compatibility matrix. Limits: texture image
+bytes referenced by name in glTF export (fox/crate render grey),
+character geometry not embedded in project export, tar paths
+<=100 chars, pose-plan path does not blend morph weights, editor
+wizard onImport not live-wired to session, CI llvmpipe; Vega 7
+real-GPU + real-display Tauri verdicts remain the user's. Golden
+statistics unchanged.
+
 ## Next wave
 
-**Wave 18 — Assets, DCC Interchange & Pipeline**
-(Plan 2 workstream 13, RM-1601..1650,
-`analysis/plan-2/roadmap/13-assets-dcc-interchange.md`):
-asset import/validation/conversion, glTF/USD/FBX/OBJ/Alembic
-interchange as feasible honestly, texture/audio/font pipelines,
-asset versioning/dependencies/licenses, DCC round-trip fixtures.
-Justification: the editor cockpit (workstream 12) is the
-production surface; workstream 13 is the roadmap's next
-dependency before web runtime (14) and production A/V (15) —
-content must enter and leave the studio losslessly first.
-Gate: CI green all three jobs + interchange fixtures inspected
-+ determinism + golden unchanged.
+**Wave 19 — Web Runtime, WASM, Embedding & JavaScript Bridge**
+(Plan 2 workstream 14, RM-1651..1700,
+`analysis/plan-2/roadmap/14-web-runtime-embedding.md`): shared
+web runtime architecture, wasm core + bindings, JS/TS API,
+WebGPU canvas rendering + WebGL2 fallback, asset loader/fetch
+policy/cache, standalone player + embed/React/Vue/Svelte/iframe,
+browser editor mode, capability detection, Three.js migration
+bridge, web export/deployment, runtime tests + golden web
+renders, native-vs-web difference documentation.
+Justification: workstream 13 now lets content enter/leave the
+studio losslessly; the roadmap's next dependency is delivering
+that content in the browser (workstream 14) before production
+rendering/A/V (15) — rm-web currently only compile-proves wasm
+WebGPU, browser rendering is not yet claimed.
+Gate: CI green all jobs + browser-rendered proof inspected +
+determinism + golden unchanged.
