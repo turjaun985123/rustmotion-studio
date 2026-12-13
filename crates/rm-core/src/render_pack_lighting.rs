@@ -269,6 +269,7 @@ pub fn contact_shadow_length(height: f32, light_elevation_deg: f32) -> f32 {
 
 /// Kelvin to linear RGB approximation (Tanner Helland), normalized
 /// so the max channel is 1. Valid 1000K..40000K, clamped.
+#[allow(clippy::excessive_precision)] // published constants (Kelvin/PQ/HLG/AgX)
 pub fn kelvin_to_linear_rgb(kelvin: f32) -> [f32; 3] {
     let t = kelvin.clamp(1000.0, 40000.0) / 100.0;
     let r = if t <= 66.0 {

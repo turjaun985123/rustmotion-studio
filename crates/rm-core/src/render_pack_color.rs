@@ -355,6 +355,7 @@ impl HdrMetadataPlan {
 }
 
 /// PQ (ST 2084) encode of normalized luminance (1.0 = 10000 nits).
+#[allow(clippy::excessive_precision)] // published constants (Kelvin/PQ/HLG/AgX)
 pub fn pq_encode(linear: f32) -> f32 {
     let m1 = 0.159_301_757_812_5f32;
     let m2 = 78.843_75f32;
