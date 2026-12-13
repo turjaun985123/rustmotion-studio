@@ -16,7 +16,10 @@ use rm_core::Project;
 use rm_editor_bridge::Edit;
 use serde_json::{json, Value};
 
-use crate::{arg_bool, arg_str, arg_str_opt, arg_u64_opt, invalid, SessionManager, SessionResult};
+use crate::{
+    arg_bool, arg_str, arg_str_opt, arg_u64_opt, invalid, SessionManager, SessionResult,
+    StructuredError,
+};
 
 fn parse<T: serde::de::DeserializeOwned>(value: &Value, what: &str) -> SessionResult<T> {
     serde_json::from_value(value.clone()).map_err(|e| invalid(format!("invalid {what}: {e}")))
