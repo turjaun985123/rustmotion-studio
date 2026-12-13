@@ -1805,7 +1805,7 @@ jobs:
           assert roles["b_Head_05"] == "head", roles
           asset = load("output/wave13/rig-inspect-asset.json")
           assert len(asset["bones"]) >= 23, asset.keys()
-          assert asset["health"]["weight_report"]["unweighted"] == 0, asset["health"]
+          assert validate["reports"][0]["weight_report"]["unweighted"] == 0, validate["reports"][0]
           # Foot planting: planted hind feet hold their targets
           # across the Survey sway; paw reaches the orb at 150.
           def bone_pos(frame, bone):
