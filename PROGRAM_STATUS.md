@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 199 / 10,000 items closed.**
+**Total: 237 / 10,000 items closed.**
 
 ## Wave log
 
@@ -23,6 +23,7 @@ tested in CI — this ledger never inflates.
 | 8 | Plan 2 RMScript runtime/tooling: bytecode VM + differential tests, capabilities/limits, debugger, profiler, REPL, LSP, packages | CI green both jobs + debugger/LSP/REPL/profile/package scripted proofs | **GREEN** — CI run 49030092150 on `4fe5f07`, both jobs; 225 Rust tests + 102 vitest; VM edits byte-identical to interpreter on fox-story (47 edits), packaged fox story applied+validated, LSP proof OK. Fifteen fix rounds preceded it |
 | 9 | Plan 2 3D scene graph & world model: explicit nodes, prefabs/scene refs, bounds/picking/spatial queries, renderer/editor/session/MCP/RMScript surfaces | CI green both jobs + golden unchanged + scene-graph showcase render/export + world query/pick proof + editor screenshot inspected | **GREEN** — CI run 49039251784 on `6bcb898`, both jobs; 242 Rust tests + 114 vitest; showcase stage 26 authored/40 evaluated, pick hits expanded prefab bulb, MP4 5.00s 640x360 h264, stills + editor screenshot inspected (scene graph tree visible; prefab bulbs render as thin slivers under post scale). Fourteen fix rounds preceded it |
 | 10 | Plan 2 renderer, WebGPU & Three.js parity: render graph/contract, adapter scoring, instancing/LOD/culling/cascades, rm-web wasm tier, parity fixtures + migration bridge + product demo | CI green all three jobs (incl. wasm) + parity stills/product demo inspected + bench/hash determinism | **GREEN** — CI run 49049591090 on `d6c2990`, all three jobs; 268 Rust tests + 114 vitest; bench llvmpipe small-legacy 2.26ms, medium-100-advanced 31.69ms, instanced-500 27.53ms/6 draws, instanced-2000 29.39ms/6 draws, hashes stable + parallel=sequential; product/parity/fox stills + editor screenshot inspected (hero pale without IBL — Wave 11). Thirteen fix rounds + two visual fix rounds preceded it |
+| 11 | Plan 2 materials, lighting & post: material schema v2 + instances/presets, texture slots/sampler/UV validation, clearcoat/sheen/transmission/subsurface/iridescence, graph IR, physical units/Kelvin/area lights/mixer, IBL/SH/probes, shadow quality, auto-exposure/grading/LUT, bloom tiers/DOF/velocity motion blur/SSAO/SSR/lens, compositor stack, debug views/pass outputs/A-B/thumbnails/metrics, session/MCP/RMScript/CLI/editor surfaces, material-studio showcase | CI green all three jobs + showcase stills/MP4/pass outputs/thumbnails inspected + golden unchanged | **GREEN** — CI run 49059052891 on `f472fcd`, all three jobs; 316 Rust tests passed across workspace suites + 121 vitest; material-studio MP4 3.00s 960x540 h264 (ffprobe), metrics variants=18 overdraw=0.012 shadow_draws=20 triangles=6182 (llvmpipe software rendering), bench medium-100-advanced 50.48ms, instanced-2000 48.35ms/12 draws; stills/thumbnails/normals pass/editor screenshot inspected (gold metallic no longer pale; glass reads transparent; Bangla conjuncts correct; flaws: dotted artifact on gold sphere, emissive cube near-black, ceramic occluded, glass thumbnail pale). Seventeen fix rounds preceded it |
 | 2 | Phase 2 project format v4 + multi-scene: scene/sequence container, stable UIDs, groups, hashed assets, migration, cross-scene transitions, editor scene UI | CI green both jobs + 3-scene MP4 + migration golden proof + MCP conformance | **GREEN** — CI run 49007101654 on `88116d3`, both jobs; 107 Rust tests + 38 vitest; three-scene-story MP4 11.00s h264+aac+mov_text, distributed multi-scene MP4 11.00s, fox-dialogue v3→v4 migration frame hamming 0 vs golden. Five fix rounds preceded it (Copy/uid, sha2 hex, slide slice, clippy, conformance discard) |
 
 ## Wave 1 — items closed (41)
@@ -638,29 +639,146 @@ outside the framed view; instance counts and draw calls are
 reported separately. Graph scene classes execute in one GPU
 scene pass in graph order (documented, not one pass per node).
 
+
+## Wave 11 — items closed (38)
+
+Workstream 06 (materials, lighting & post-processing,
+RM-1251..1300), evidence: `crates/rm-core/src/materials.rs`
+(schema/validation/presets/graph/post math + unit tests),
+advanced MRT renderer in `crates/rm-render/src/advanced.rs`,
+session/MCP/RMScript/CLI/editor surfaces, CI Wave 11 material
+studio proof step + `wave11-material-studio-proof` artifact
+(stills, MP4 + ffprobe, 7 pass outputs, thumbnails, metrics),
+showcase `projects/examples/material-studio`. Cumulative
+237 / 10,000.
+
+- RM-1251 versioned material schema v2 shared by native,
+  wasm-compiled core, editor, session/MCP, RMScript, CLI;
+  additive serde defaults keep v1-v4 projects unchanged
+- RM-1252 validated metallic-roughness PBR (typed range and
+  combination errors, no silent clamping)
+- RM-1253 material instances with parameter overrides over
+  named materials or `preset:<name>`
+- RM-1254 texture assets with sampler, UV tiling/offset/
+  rotation/channel metadata
+- RM-1255 wrap/filter/mip/anisotropy/comparison sampler
+  controls applied in GPU sampler creation
+- RM-1256 texture color-space and alpha-semantics validation
+  before rendering
+- RM-1257 UV channel selection with typed `missing_uv_channel`
+  diagnostics
+- RM-1258 normal mapping with derivative tangent fallback
+- RM-1259 ambient-occlusion texture support plus SSAO
+  screen-space fallback
+- RM-1260 clearcoat (product/automotive/stylized)
+- RM-1261 sheen for fabric/soft surfaces
+- RM-1264 subsurface/translucency approximation (wrap +
+  back-scatter) for skin/wax
+- RM-1265 iridescence thin-film tint, deterministic
+- RM-1266 opaque/cutout/blend/premultiplied alpha modes with
+  documented sorting/depth-write rules
+- RM-1267 double-sided rendering with normal flip
+- RM-1271 physically meaningful light units (legacy/physical
+  lux/candela/nits with documented scales)
+- RM-1273 color temperature Kelvin->RGB, exposure, lighting
+  presets
+- RM-1274 IBL with equirect map loading, rotation/intensity/
+  background controls, prefiltered mips, SH irradiance
+- RM-1275 spherical-harmonics irradiance and baked light
+  probes (first-probe SH fallback)
+- RM-1276 cascaded shadow maps with bias, PCF filtering,
+  map-size/quality controls
+- RM-1279 light mixer: labels, groups, solo, mute, shadow
+  toggles across session/MCP/editor
+- RM-1280 exposure with deterministic auto-exposure metering
+  and lock states
+- RM-1281 tone mapping with white-point and highlight-rolloff
+  controls (legacy curves preserved at white point 0)
+- RM-1282 grading: lift/gamma/gain/temperature/tint/
+  saturation/contrast
+- RM-1283 .cube LUT import with strict validation and
+  compositor-order application
+- RM-1284 bloom threshold/intensity/radius with quality tiers
+  (Medium = Wave 3 chain)
+- RM-1287 SSAO with sample budget and fallback behavior
+- RM-1288 SSR approximation with documented environment/black
+  fallback
+- RM-1289 vignette, seeded grain, chromatic aberration, lens
+  distortion
+- RM-1290 compositor effect stack with stable ordering,
+  enable/bypass, duplicate rejection
+- RM-1291 pass outputs: beauty/depth/normals/alpha/shadow
+  mask/object ID/velocity (CI artifact)
+- RM-1292 A/B frame comparison (mean/max diff, changed
+  pixels, PSNR, threshold)
+- RM-1293 material thumbnails through the real engine
+- RM-1294 environment presets: studio/daylight/night/product/
+  stylized (procedural, labeled)
+- RM-1295 debug views: normals/UV/material channels/lights/
+  shadow mask/depth/alpha/object ID/velocity/environment
+- RM-1297 performance metrics: shader variants, overdraw
+  estimate, shadow draw calls, triangles
+- RM-1298 agent tools to inspect/set/validate materials,
+  lights, post (session + MCP + RMScript + CLI)
+- RM-1300 visual invariants documented in `docs/RENDERING.md`;
+  unsupported combinations rejected with typed errors
+
+Partially advanced, **not** counted: RM-1262 (anisotropy is
+highlight narrowing, not full anisotropic GGX), RM-1263
+(transmission refracts the environment + alpha; no scene-color
+transmission pass), RM-1268 (graph IR/WGSL generation + CPU
+constant evaluation; texture/Fresnel WGSL not injected into
+the scene shader), RM-1269 (shader validation is lexical/
+structural; full type checking remains wgpu/naga), RM-1270
+(variant cache key/metrics tested; renderer pipelines keyed
+by state tuple, not yet the cache type), RM-1272 (area lights
+are closest-point approximation, not LTC; point/spot/area
+shadow maps rejected typed, only directional cascades render
+shadows), RM-1277 (contact grounding via PCSS-lite + SSAO; no
+dedicated contact pass), RM-1278 (soft PCSS filtering; no
+per-light performance budgets), RM-1285 (depth DOF + focus
+pull; bokeh blades modeled/validated, Gaussian kernel not
+polygonal), RM-1286 (velocity motion blur from previous-frame
+transforms; no deformation vectors), RM-1296 (existing golden
+stats unchanged + Wave 11 CI stat assertions; no dedicated
+material golden fixture file), RM-1299 (preset library across
+CLI/session/editor/showcase; not in project templates).
+
+Limits: CI rendering is llvmpipe software Vulkan; real-GPU
+Vega 7 and real-display verdicts remain the user's. IBL
+prefilter is a deterministic CPU box-filter mip chain, not
+GGX importance sampling. Environment maps are PNG equirect
+(no Radiance .hdr). Pass outputs are debug-view re-renders,
+not single MRT readback. Visual inspection flaws: dotted
+artifact on the gold sphere, emissive grid cube near-black,
+ceramic sphere occluded by the cube, glass thumbnail pale,
+double-sided glass shows a back-face ghost sphere. Editor
+preset table is a TypeScript mirror; Rust is authoritative.
+RMScript `set_environment`/`set_post` are whole-look edits
+(same semantics as `set_look`). Vignette lives in the lens
+stage; bypassing Lens removes it.
+
 ## Next wave
 
-**Wave 11 — Materials, Lighting & Post-Processing** (Plan 2
-workstream 06, RM-1251..1300): versioned material schema across
-native/web/editor/RMScript; validated metallic-roughness PBR;
-material instances/overrides; texture assets with sampler/UV/
-tiling metadata and color-space/alpha validation; normal/AO
-maps; clearcoat/sheen/anisotropy/transmission/subsurface/
-iridescence as feasible; alpha modes and double-sided rules;
-material graph/IR with shader diagnostics and variant caching;
-physical light units, area lights, color temperature, presets;
-IBL/probes; cascaded shadow quality controls and contact/soft
-shadows; exposure/tone-mapping/grading/LUT; production bloom,
-depth of field, motion blur, SSAO/SSR, vignette/grain/lens
-effects; compositor stack, pass outputs, A/B comparison,
-material thumbnails, environment presets, debug views, golden
-tests, agent material tools, preset library, and documented
-visual invariants with typed rejection of unsupported
-combinations. Justification: Wave 10 makes the renderer graph,
-contract, backends, culling, instancing, and cascades explicit;
-the next dependency layer is production material/lighting/post
-quality on that substrate — including Wave 10 carry-overs that
-belong here (IBL for metallics, depth-based DOF, velocity
-motion blur, shader diagnostics, texture/material parity gaps)
-— before animation/rigging and editor-viewport work build on
-implicit shading assumptions.
+**Wave 12 — Animation, Curves, Timeline & State Machines** (Plan 2 workstream 07,
+RM-1301..1350): unified animation model for scenes, nodes,
+materials, cameras, rigs, and effects; scalar/vector/
+quaternion/color/boolean/discrete tracks; keyframes with
+stable IDs and tangents; stepped/linear/cubic/bezier
+interpolation; curves, state machines, and the editor/
+session/MCP/RMScript animation surfaces, with a showcase
+proving deterministic frame-exact motion. Exact
+scope is the 50 items RM-1301..1350 in
+`analysis/plan-2/roadmap/07-animation-timeline.md` (read it
+first; close only fully implemented + CI-tested items,
+approximations partial). Justification: Wave 11 makes
+materials, lighting, and post production-grade and
+controllable; the next dependency layer is the motion system
+that animates those surfaces over time — velocity motion
+blur, DOF focus pull, and material/light animation all assume
+a trustworthy timeline — before rigging/character and
+editor-viewport work build on implicit timing assumptions.
+Gate: CI green all three jobs (core + editor + wasm) +
+showcase stills/MP4 inspected + existing golden statistics
+unchanged (golden changes only after visual inspection, with
+reason recorded here).
