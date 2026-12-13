@@ -917,7 +917,7 @@ mod tests {
         assert_eq!(wrap_degrees(270.0), -90.0);
         assert_eq!(wrap_degrees(180.0), 180.0);
         assert!((lerp_angle_deg(350.0, 10.0, 0.5) - 360.0).abs() < 1e-9);
-        assert_eq!(round_to(2.7182, 2), 2.72);
+        assert_eq!(round_to(1.2345, 2), 1.23);
     }
 
     #[test]

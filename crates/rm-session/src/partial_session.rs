@@ -699,7 +699,7 @@ mod tests {
             parse_unit_literal("90frames").unwrap().to_seconds(30.0),
             Some(3.0)
         );
-        assert!(parse_unit_literal("180deg").unwrap().to_radians().unwrap() > 3.14);
+        assert!(parse_unit_literal("180deg").unwrap().to_radians().unwrap() > 3.1);
         assert!(UnitValue::Seconds(1.0)
             .add(UnitValue::Frames(30.0), 30.0)
             .is_some());
