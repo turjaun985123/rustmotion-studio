@@ -28,6 +28,10 @@ use symphonia::core::meta::MetadataOptions;
 
 pub mod finishing;
 
+// Phase B wiring: mega write-all modules (docs/mega/*-cells.md).
+pub mod pack_audio_qa;
+pub mod pack_localization;
+
 /// Mix output sample rate (Hz) and channel count, always.
 pub const MIX_SAMPLE_RATE: u32 = 48_000;
 pub const MIX_CHANNELS: usize = 2;

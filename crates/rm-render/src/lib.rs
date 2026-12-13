@@ -17,6 +17,16 @@ mod geometry;
 mod math;
 pub mod parity;
 
+// Phase B wiring: mega write-all modules (docs/mega/*-cells.md).
+pub mod pack_geometry;
+pub mod pack_graph;
+pub mod pack_instancing;
+pub mod pack_post;
+pub mod pack_ray_bvh;
+pub mod perf_batching;
+pub mod perf_bench;
+pub mod perf_culling;
+
 pub use rm_core::render_graph::{
     feature_matrix, feature_set, graph_for_project, select_web_tier, AdapterCandidate,
     AdapterLimits, AdapterPreference, BackendTier, ContractError, DrawClass, EffectiveLimits,

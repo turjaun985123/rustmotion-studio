@@ -17,6 +17,14 @@ mod gltf;
 pub mod math;
 pub mod rigging;
 
+// Phase B wiring: mega write-all modules (docs/mega/*-cells.md).
+pub mod pack_autorig;
+pub mod pack_control_rig;
+pub mod pack_facial;
+pub mod pack_retarget;
+pub mod pack_skeleton;
+pub mod pack_skinning;
+
 use std::path::Path;
 
 use rm_animation::LoopMode;

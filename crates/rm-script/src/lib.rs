@@ -27,6 +27,16 @@ mod parser;
 mod repl;
 mod vm;
 
+// Phase B wiring: mega write-all modules (docs/mega/*-cells.md).
+pub mod pack_compiler;
+pub mod pack_debug;
+pub mod pack_lsp;
+pub mod pack_reactive;
+pub mod pack_sandbox;
+pub mod pack_scene;
+pub mod pack_stdlib;
+pub mod pack_types;
+
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;

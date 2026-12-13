@@ -24,6 +24,13 @@
 
 pub mod queue;
 
+// Phase B wiring: mega write-all modules (docs/mega/*-cells.md).
+pub mod pipeline_artifacts;
+pub mod pipeline_jobs;
+pub mod pipeline_queue;
+pub mod pipeline_schedule;
+pub mod pipeline_workers;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 

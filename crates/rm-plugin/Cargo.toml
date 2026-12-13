@@ -1,21 +1,14 @@
 [package]
 name = "rm-plugin"
 description = "Plugin ecosystem pure-logic SDK for RustMotion Studio: manifest v2, capabilities, registry, lifecycle, trust, sandbox policy, contributions, conformance"
-version = "0.1.0"
-edition = "2021"
-license = "MIT"
-rust-version = "1.87"
-repository = "https://github.com/turjaun985123/rustmotion-studio"
-
-# Phase A write-all: this crate is intentionally NOT yet a workspace
-# member (the coordinator wires it into the root Cargo.toml and may
-# switch these to workspace inheritance then). The empty [workspace]
-# table keeps it buildable standalone in the meantime; versions match
-# the root [workspace.dependencies] pins exactly.
-[workspace]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
 
 [dependencies]
-serde = { version = "1.0.230", features = ["derive"] }
-serde_json = "1.0.157"
-sha2 = "0.11.3"
-thiserror = "2.0.21"
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true

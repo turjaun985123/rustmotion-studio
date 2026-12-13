@@ -13,6 +13,15 @@
 
 pub mod runtime;
 
+// Phase B wiring: mega write-all modules (docs/mega/*-cells.md).
+pub mod pack_api;
+pub mod pack_assets;
+pub mod pack_capability;
+pub mod pack_embed;
+pub mod pack_player;
+pub mod pack_quality;
+pub mod pack_xr;
+
 use rm_core::render_graph::{
     feature_matrix, graph_for_project, select_web_tier, BackendTier, RendererContract,
 };

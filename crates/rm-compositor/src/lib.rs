@@ -17,6 +17,10 @@
 
 pub mod subtitles;
 
+// Phase B wiring: mega write-all modules (docs/mega/*-cells.md).
+pub mod pack_localization;
+pub mod pack_subtitle_qa;
+
 use std::collections::HashMap;
 use std::path::Path;
 
