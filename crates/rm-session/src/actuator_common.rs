@@ -261,7 +261,7 @@ pub enum Inverse {
         job_id: String,
     },
     RestoreJob {
-        job: PackJobState,
+        job: Box<PackJobState>,
     },
     RemoveDelivery {
         delivery_id: String,
@@ -303,7 +303,7 @@ pub enum Inverse {
         /// Scene index for multi-scene projects; `None` is the
         /// single-scene top-level look.
         scene: Option<usize>,
-        prior: LookSettings,
+        prior: Box<LookSettings>,
     },
 }
 
@@ -710,11 +710,11 @@ pub fn plan_undo(state: &PackState) -> Option<UndoPlan> {
                 Some(index) => Edit::InScene {
                     scene: *index,
                     edit: Box::new(Edit::SetLook {
-                        look: prior.clone(),
+                        look: (**prior).clone(),
                     }),
                 },
                 None => Edit::SetLook {
-                    look: prior.clone(),
+                    look: (**prior).clone(),
                 },
             }),
             _ => None,
@@ -767,9 +767,9 @@ fn apply_inverse(state: &mut PackState, inverse: &Inverse) {
         }
         Inverse::RestoreJob { job } => {
             if let Some(slot) = state.jobs.iter_mut().find(|j| j.job_id == job.job_id) {
-                *slot = job.clone();
+                *slot = (**job).clone();
             } else {
-                state.jobs.push(job.clone());
+                state.jobs.push((**job).clone());
             }
         }
         Inverse::RemoveDelivery { delivery_id } => {

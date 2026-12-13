@@ -88,7 +88,7 @@ pub fn enqueue_job(effect: &Value, state: &mut PackState) -> SessionResult<Effec
                 "enqueue_job",
                 json!({"job_id": job_id, "status": "queued", "reason": "already queued"}),
                 Inverse::RestoreJob {
-                    job: existing.clone(),
+                    job: Box::new(existing.clone()),
                 },
             )),
             // Re-enqueueing a cancelled job is the retry path:
@@ -102,7 +102,9 @@ pub fn enqueue_job(effect: &Value, state: &mut PackState) -> SessionResult<Effec
                 Ok(EffectActuation::applied(
                     "enqueue_job",
                     json!({"job_id": job_id, "status": "queued", "requeued": true}),
-                    Inverse::RestoreJob { job: prior },
+                    Inverse::RestoreJob {
+                        job: Box::new(prior),
+                    },
                 ))
             }
         };
@@ -149,7 +151,9 @@ pub fn cancel_job(effect: &Value, state: &mut PackState) -> SessionResult<Effect
         return Ok(EffectActuation::noop(
             "cancel_job",
             json!({"job_id": job_id, "status": "cancelled", "reason": "already cancelled"}),
-            Inverse::RestoreJob { job: job.clone() },
+            Inverse::RestoreJob {
+                job: Box::new(job.clone()),
+            },
         ));
     }
     let prior = job.clone();
@@ -164,7 +168,9 @@ pub fn cancel_job(effect: &Value, state: &mut PackState) -> SessionResult<Effect
             "revoke_leases": revoke_leases,
             "preserve_verified_artifacts": preserve,
         }),
-        Inverse::RestoreJob { job: prior },
+        Inverse::RestoreJob {
+                        job: Box::new(prior),
+                    },
     ))
 }
 

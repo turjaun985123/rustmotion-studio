@@ -74,7 +74,7 @@ pub fn set_render_pack_settings(
             let mut look = scene.look.clone();
             inverses.push(Inverse::RestoreLook {
                 scene: Some(index),
-                prior: look.clone(),
+                prior: Box::new(look.clone()),
             });
             look.tone_mapping = tone_mapping;
             look.exposure = exposure;
@@ -87,7 +87,7 @@ pub fn set_render_pack_settings(
         let mut look = project.look.clone();
         inverses.push(Inverse::RestoreLook {
             scene: None,
-            prior: look.clone(),
+            prior: Box::new(look.clone()),
         });
         look.tone_mapping = tone_mapping;
         look.exposure = exposure;
