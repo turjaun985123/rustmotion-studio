@@ -48,6 +48,11 @@ import {
 } from "./panels";
 import { simulationForProject, validateSimulation } from "./simulation";
 import {
+  describePanelTranslation,
+  translatePanelAction,
+  type PanelDispatchContext,
+} from "./panelDispatch";
+import {
   TEST_IDS,
   aggregateHealth,
   applyLayoutPreset,
@@ -1525,33 +1530,60 @@ export default function App() {
     [adoptState, store],
   );
 
-  // Phase C pack panels (D06): onDispatch is wired only in
-  // Tauri mode; in the browser demo panels receive no
-  // onDispatch and render as labelled read-only previews.
-  // Floor command names translate to real session commands
-  // only where the translation is faithful (pipeline cancel,
-  // RMScript run/dry-run via the existing bridge); every
-  // other panel action reports honestly instead of faking a
-  // mutation or inventing required arguments.
+  // Pack panels (D06): onDispatch is wired only in Tauri
+  // mode; in the browser demo panels receive no onDispatch
+  // and render as labelled read-only previews. Phase D:
+  // panelDispatch.translatePanelAction is the single
+  // translation table (faithful + context + blocked). The
+  // context supplied here is only real state this shell
+  // owns — project name/duration/fps. Pipeline job specs and
+  // plugin lifecycle states have no source in this shell yet
+  // (the plugin list carries only an enabled boolean, which
+  // cannot distinguish installed/disabled/quarantined), so
+  // retry and plugin enable/disable block with
+  // missing_context instead of inventing arguments. A
+  // production delivery asks through a real confirmation
+  // dialog; the translator never synthesizes confirm args
+  // from the click itself.
   const packDispatch = useCallback(
     (command: string, args?: Readonly<Record<string, unknown>>) => {
       const run = async () => {
-        if (command === "pipeline_jobs_apply" && args?.action === "cancel") {
-          const out = await bridge.packCommand("pipeline_job_cancel_apply", {
-            job_id: String(args.jobId ?? ""),
+        const context: PanelDispatchContext = {
+          project: {
+            name: project.name,
+            durationFrames: totalFrames,
+            fps: project.fps,
+          },
+        };
+        let translation = translatePanelAction(command, args ?? {}, context);
+        if (
+          translation.kind === "blocked" &&
+          translation.code === "confirmation_required" &&
+          window.confirm(translation.reason)
+        ) {
+          translation = translatePanelAction(command, args ?? {}, {
+            ...context,
+            confirmations: { productionDelivery: true },
           });
+        }
+        if (translation.kind === "pack") {
+          const out = await bridge.packCommand(translation.command, translation.args);
+          const actuation = out.actuation as
+            | { actuated?: boolean; duplicate?: boolean }
+            | undefined;
           setStatus(
-            `pipeline_job_cancel_apply recorded (plan ${String(out.plan_digest ?? "")}).`,
+            `${describePanelTranslation(translation, lang)} ` +
+              (actuation?.duplicate
+                ? "Duplicate plan; state unchanged."
+                : `Actuated (plan ${String(out.plan_digest ?? "")}).`),
           );
           return;
         }
-        if (command === "script_runtime_apply") {
-          await runScript(String(args?.source ?? ""), args?.dryRun === true);
+        if (translation.kind === "script") {
+          await runScript(translation.source, translation.dryRun);
           return;
         }
-        setStatus(
-          `${command}: no faithful session-command translation wired yet — panel stays read-only for this action (see docs/mega/c-editor-cells.md).`,
-        );
+        setStatus(describePanelTranslation(translation, lang));
       };
       run().catch((error: unknown) =>
         setStatus(
@@ -1559,7 +1591,7 @@ export default function App() {
         ),
       );
     },
-    [runScript],
+    [lang, project.fps, project.name, runScript, totalFrames],
   );
 
   const showCollabTab = useCallback(

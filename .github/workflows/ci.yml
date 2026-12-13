@@ -665,6 +665,33 @@ jobs:
           assert rss_mb < budget_mb, f"peak RSS {rss_mb:.0f} MiB exceeds budget {budget_mb} MiB"
           EOF
 
+      # Phase D execution hosts + judges: real loopback
+      # transport/worker/journal check in the release binary,
+      # golden-judge over the measured frame-stats above
+      # (golden values unchanged; the inline Python check
+      # above remains), and the bench judge's hardware gate
+      # (software evidence for a hardware case is
+      # AwaitingHardware, never a pass and never a number).
+      - name: Phase D host check + golden/bench judges
+        run: |
+          set -euo pipefail
+          ./target/release/rustmotion host check | tee /tmp/host-check.json
+          grep -q '"round_trip":true' /tmp/host-check.json
+          grep -q '"completed":2' /tmp/host-check.json
+          ./target/release/rustmotion host golden-judge \
+            spinning-cube/frame_000015 /tmp/golden-cube.json
+          ./target/release/rustmotion host golden-judge \
+            character-walk/frame_000050 /tmp/golden-fox.json
+          ./target/release/rustmotion host golden-judge \
+            fox-dialogue/frame_000150 /tmp/golden-subtitle.json
+          cat > /tmp/bench-judge-input.json <<'EOF'
+          {"case_id":"accept-3d-production","adapter":"llvmpipe","device_type":"Cpu","os":"linux","cpu":"ci-runner","driver":"mesa","git_commit":"ci","frame_ms":[],"frame_hashes":[]}
+          EOF
+          ./target/release/rustmotion host bench-judge \
+            --input /tmp/bench-judge-input.json | tee /tmp/bench-judge.json
+          grep -q '"verdict":"awaiting_hardware"' /tmp/bench-judge.json
+          echo "Phase D host check OK (llvmpipe/software Vulkan — not GPU performance)"
+
 
       # Wave 5: collaboration & ecosystem proofs — two-reviewer
       # comments/approvals on a fox-dialogue copy, entity +

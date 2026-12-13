@@ -60,6 +60,18 @@ pub mod verify_taxonomy;
 pub mod exec_perf;
 pub mod exec_product;
 
+// Phase D wiring: perf/golden hosts + deep dimension engines
+// (docs/mega/d-perf-cells.md, docs/mega/d-deep-cells.md).
+pub mod deep_catalog;
+pub mod deep_conformance;
+pub mod deep_extend;
+pub mod deep_harden;
+pub mod deep_runtime;
+pub mod deep_schema;
+pub mod host_bench;
+pub mod host_golden;
+pub mod host_perf_hooks;
+
 pub use materials::{
     AlphaSemantics, AreaLight, AutoExposureSettings, BloomQuality, CompiledGraph, CubeLut,
     DebugView, DofSettings, EnvironmentPreset, EnvironmentSettings, FilterMode, FrameComparison,
