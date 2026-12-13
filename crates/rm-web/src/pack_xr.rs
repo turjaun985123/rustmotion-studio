@@ -17,14 +17,14 @@ impl Vec3 {
         y: 0.0,
         z: 0.0,
     };
-    pub fn add(self, o: Vec3) -> Vec3 {
+    pub fn plus(self, o: Vec3) -> Vec3 {
         Vec3 {
             x: self.x + o.x,
             y: self.y + o.y,
             z: self.z + o.z,
         }
     }
-    pub fn sub(self, o: Vec3) -> Vec3 {
+    pub fn minus(self, o: Vec3) -> Vec3 {
         Vec3 {
             x: self.x - o.x,
             y: self.y - o.y,
@@ -53,7 +53,7 @@ impl Vec3 {
         }
     }
     pub fn lerp(self, o: Vec3, t: f32) -> Vec3 {
-        self.add(o.sub(self).scale(t.clamp(0.0, 1.0)))
+        self.plus(o.minus(self).scale(t.clamp(0.0, 1.0)))
     }
 }
 
@@ -137,8 +137,8 @@ impl Quat {
             y: a.z * b.x - a.x * b.z,
             z: a.x * b.y - a.y * b.x,
         };
-        let inner = cross(u, v).add(v.scale(q.w));
-        v.add(cross(u, inner).scale(2.0))
+        let inner = cross(u, v).plus(v.scale(q.w));
+        v.plus(cross(u, inner).scale(2.0))
     }
 }
 
@@ -166,7 +166,10 @@ impl Pose {
         if dt == 0 {
             return Vec3::ZERO;
         }
-        other.position.sub(self.position).scale(1000.0 / dt as f32)
+        other
+            .position
+            .minus(self.position)
+            .scale(1000.0 / dt as f32)
     }
     /// Forward direction (-Z convention) in world space.
     pub fn forward(&self) -> Vec3 {
@@ -187,7 +190,7 @@ pub fn predict_pose(prev: &Pose, current: &Pose, ahead_ms: u64, max_speed_mps: f
         v = v.scale(max_speed_mps / speed);
     }
     Pose {
-        position: current.position.add(v.scale(ahead_ms as f32 / 1000.0)),
+        position: current.position.plus(v.scale(ahead_ms as f32 / 1000.0)),
         orientation: current.orientation,
         at_ms: current.at_ms + ahead_ms,
         tracked: current.tracked,

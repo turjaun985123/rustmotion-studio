@@ -254,7 +254,8 @@ impl RenderGraphPlan {
             .collect();
         // Largest first for tighter packing; name breaks ties.
         transients.sort_by(|a, b| b.bytes().cmp(&a.bytes()).then(a.name.cmp(&b.name)));
-        let mut slots: Vec<(ResourceKindPlan, Vec<(usize, usize)>, u64)> = Vec::new();
+        type Slot = (ResourceKindPlan, Vec<(usize, usize)>, u64);
+        let mut slots: Vec<Slot> = Vec::new();
         let mut assignment: BTreeMap<String, usize> = BTreeMap::new();
         for resource in transients {
             let life = lifetimes[&resource.name];

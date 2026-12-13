@@ -232,7 +232,7 @@ impl ReviewThread {
             .filter(|c| c.state == ReviewState::Open)
             .count()
     }
-    pub fn at_time<'a>(&'a self, position_ms: u64, window_ms: u64) -> Vec<&'a ReviewComment> {
+    pub fn at_time(&self, position_ms: u64, window_ms: u64) -> Vec<&ReviewComment> {
         self.comments
             .iter()
             .filter(|c| c.at_ms.abs_diff(position_ms) <= window_ms)

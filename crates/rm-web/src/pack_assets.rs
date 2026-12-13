@@ -134,7 +134,10 @@ pub struct ByteRange {
 
 impl ByteRange {
     pub fn len(&self) -> u64 {
-        self.end_inclusive - self.start + 1
+        self.end_inclusive.saturating_sub(self.start) + 1
+    }
+    pub fn is_empty(&self) -> bool {
+        self.end_inclusive < self.start
     }
     pub fn header(&self) -> String {
         format!("bytes={}-{}", self.start, self.end_inclusive)

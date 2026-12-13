@@ -205,12 +205,9 @@ pub fn ray_sphere(ray: &RayPlan, center: Vec3, radius: f32) -> Option<f32> {
         return None;
     }
     let root = discriminant.sqrt();
-    for t in [-b - root, -b + root] {
-        if t >= 0.0 && t <= ray.max_distance {
-            return Some(t);
-        }
-    }
-    None
+    [-b - root, -b + root]
+        .into_iter()
+        .find(|&t| t >= 0.0 && t <= ray.max_distance)
 }
 
 /// Ray-plane (infinite), plane given by point + normal.

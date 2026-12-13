@@ -484,7 +484,7 @@ pub fn resample_plan(from_hz: u32, to_hz: u32) -> Option<ResamplePlan> {
         to_hz,
         ratio_num: to_hz / g,
         ratio_den: from_hz / g,
-        integer_ratio: to_hz % from_hz == 0 || from_hz % to_hz == 0,
+        integer_ratio: to_hz.is_multiple_of(from_hz) || from_hz.is_multiple_of(to_hz),
     })
 }
 

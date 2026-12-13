@@ -20,7 +20,7 @@ pub fn clamp(x: f64, lo: f64, hi: f64) -> f64 {
     if lo > hi {
         return clamp(x, hi, lo);
     }
-    x.max(lo).min(hi)
+    x.clamp(lo, hi)
 }
 
 pub fn lerp(a: f64, b: f64, t: f64) -> f64 {

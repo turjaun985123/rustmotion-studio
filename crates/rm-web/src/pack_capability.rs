@@ -325,7 +325,7 @@ pub fn drawing_buffer(
     quality: QualityTier,
     tier: BackendTier,
 ) -> (u32, u32) {
-    let scale = (dpr.max(0.25).min(4.0)) * quality.budget().render_scale;
+    let scale = dpr.clamp(0.25, 4.0) * quality.budget().render_scale;
     let cap = tier
         .features()
         .max_texture_dim

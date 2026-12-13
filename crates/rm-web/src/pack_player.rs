@@ -199,7 +199,7 @@ pub struct CaptionCue {
     pub lang: String,
 }
 
-pub fn active_cue<'a>(cues: &'a [CaptionCue], position_ms: u64) -> Option<&'a CaptionCue> {
+pub fn active_cue(cues: &[CaptionCue], position_ms: u64) -> Option<&CaptionCue> {
     cues.iter()
         .find(|c| position_ms >= c.start_ms && position_ms < c.end_ms)
 }
