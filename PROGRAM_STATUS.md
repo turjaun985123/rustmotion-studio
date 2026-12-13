@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 497 / 10,000 items closed.**
+**Total: 528 / 10,000 items closed.**
 
 ## Wave log
 
@@ -33,6 +33,8 @@ tested in CI — this ledger never inflates.
 | 16 | Plan 2 editor viewport & direct manipulation: viewport camera/gizmo/selection math (TS), manipulation overlay + panel over frame-streaming preview (honestly not embedded GPU), session viewport_* commands with sidecar persistence, validated undoable multi-node transforms, picking/marquee/framing/bookmarks/snapshots/measure/stats/placement/presence/invariants, 13 MCP tools | CI green all three jobs + editor screenshot inspected + MCP blocking-exercise proof + golden unchanged | **GREEN** — CI run 49102314896 on `14e6e88`, all three jobs; 357 Rust tests in core job (was 351) + 253 vitest (was 193, +60 viewport); blocking proof over real MCP binary: frame-all (26 authored/40 expanded nodes), frame-selected + NDC pick hit `rm-node-6d58cf32a98fc8a4`, marquee 6 nodes, snapped ground transform + undo, bookmark add/apply, snapshot A/B identical-metadata compare, measure 1.0, ground placement (0,0,-1.25), presence 9 events, sidecar written and project.ron hash unchanged; editor screenshot inspected (HUD, grid, gizmo axis, node boxes, Viewport tab default with camera/gizmo panel, Bangla intact, no overflow; flaws: node boxes subtle, HUD overlaps demo label). Four fix rounds preceded it |
 | 18 | Plan 2 assets, DCC interchange & pipeline: content-addressed asset model, staged import/dedupe/conflict/quarantine, glTF/GLB import+export (animated morph weights), OBJ/STL/PLY/USDA/SVG/Lottie subsets, typed-unsupported FBX/Alembic/USDZ, texture/audio/font/video probes + derivatives, relink/replace/deps/credits/preflight/usage, deterministic pack/unpack, remote file/http, CLI asset suite, 14 session/MCP commands (registry 194), RMScript asset builtins, editor import wizard | CI green all three jobs + interchange round-trip fixtures + stills/screenshot inspected + golden unchanged | **GREEN** — CI run 49115782073 on `927e4a8`, all three jobs; 414 Rust tests + 329 vitest; fox GLB round-trip stats equal (nodes/meshes/materials/skins/animations/triangles), OBJ/USDA/fox import stills 640x360 inspected (Bangla conjuncts correct; flaws: OBJ crate + fox render grey — texture bytes referenced by name, not embedded), editor screenshot import wizard visible; mp3/ogg/flac decode-proven, KTX2 9 mip levels, mesh proxy 1728->290 vertices, relink score-100 applied, pack/unpack 5 files hash-verified. Eight fix rounds preceded it |
 | 2 | Phase 2 project format v4 + multi-scene: scene/sequence container, stable UIDs, groups, hashed assets, migration, cross-scene transitions, editor scene UI | CI green both jobs + 3-scene MP4 + migration golden proof + MCP conformance | **GREEN** — CI run 49007101654 on `88116d3`, both jobs; 107 Rust tests + 38 vitest; three-scene-story MP4 11.00s h264+aac+mov_text, distributed multi-scene MP4 11.00s, fox-dialogue v3→v4 migration frame hamming 0 vs golden. Five fix rounds preceded it (Copy/uid, sha2 hex, slide slice, clippy, conformance discard) |
+
+| 19 | Plan 2 web runtime, WASM & embedding: deterministic rm-web evaluation core (ABI v2 raw JSON bridge, zero-import wasm), JS host WebGPU/WebGL2/Canvas2D tiers, player + embed/postMessage/React/Vue/Svelte examples, asset fetch/cache/hash, CLI export-web bundle + web tools, session/MCP web commands (registry 197), editor Web panel, Three.js converter, docs/WEB.md | CI green all three jobs + headless Chrome browser proof inspected + determinism + golden unchanged | **GREEN** — CI run 49126899893 on `f10d77d`, all three jobs; 422 Rust test results across jobs + 333 vitest + 12 node web tests; browser proof tier **webgl2** (SwiftShader; WebGPU not claimed), self-test ok (load/seek/parameter-hash-change/captions-off), Bangla subtitle "আমি স্কুলে যাচ্ছি, বন্ধু!" shaped correctly with bundled Noto Sans Bengali, screenshot inspected (orange cube, blue sphere, yellow pillar, ground, title, caption), frame-stats stddev ~57/57/50; bundle 4,960,832 bytes (wasm 4,670,652). Thirteen fix rounds preceded it (clippy, journal count, wasm-bindgen imports via wgpu removed, frame hash, CDP proof driver, overlay-canvas black cover) |
 
 ## Wave 1 — items closed (41)
 
@@ -1499,21 +1501,80 @@ wizard onImport not live-wired to session, CI llvmpipe; Vega 7
 real-GPU + real-display Tauri verdicts remain the user's. Golden
 statistics unchanged.
 
+## Wave 19 — items closed (31)
+
+Workstream 14 (web runtime/embedding), evidence: `crates/rm-web`
+(runtime + ABI v2), `web/` package, CLI `export-web`/`web`,
+session/MCP web commands, editor Web panel, `docs/WEB.md`,
+CI web-runtime job with CDP headless-Chrome proof.
+
+- RM-1651 shared web runtime architecture (one evaluation core)
+- RM-1652 core compiled to WASM, deterministic frame hash
+- RM-1653 raw-ABI bindings, stable ownership, structured errors
+- RM-1654 JavaScript API (load/play/pause/seek/parameter/dispose)
+- RM-1657 WebGL2 fallback (browser-proven in CI, tier webgl2)
+- RM-1658 canvas sizing/DPI/visibility/resize
+- RM-1661 fetch policy, CORS handling, diagnostics
+- RM-1663 IndexedDB/memory cache, versioned keys, LRU eviction
+- RM-1664 standalone player (controls/seek/captions/fullscreen)
+- RM-1665 embed API (HTML/React/Vue/Svelte/plain JS examples)
+- RM-1666 iframe postMessage controls + origin checks
+- RM-1668 deep links (frame/captions)
+- RM-1669 manifest/asset hash verification in browser
+- RM-1670 capability detection (tier/features/limits)
+- RM-1671 mobile/low-power quality controls
+- RM-1672 touch orbit + responsive player
+- RM-1673 keyboard/screen-reader accessibility
+- RM-1674 CSP guidance + safe defaults in bundle `_headers`
+- RM-1680 Three.js migration bridge (subset, skipped reported)
+- RM-1681 scene/manifest web export (`export-web`)
+- RM-1682 runtime configuration (quality/camera/captions/base)
+- RM-1684 browser debug hooks (state/stats/errors)
+- RM-1686 runtime tests (Rust + node + browser self-test)
+- RM-1687 capability/performance matrix (docs/WEB.md)
+- RM-1690 web runtime documentation + limitations
+- RM-1691 product/character/captioned examples
+- RM-1692 static-hosting/object-storage deployment guidance
+- RM-1693 CDN cache headers + manifest versioning
+- RM-1694 untrusted-scene security guidance
+- RM-1698 embed code generator (CLI/session/JS)
+- RM-1700 exact native-vs-web difference matrix
+
+Partial, NOT counted: RM-1655 TS declarations handwritten, not
+generated/compile-checked in CI; RM-1656 WebGPU renderer
+implemented but CI browser tier was webgl2 — WebGPU pixels not
+yet proven; RM-1659 worker/OffscreenCanvas implemented, not
+CI-proven; RM-1660 asset bytes fetched/verified/cached
+host-side, not consumed by draw list; RM-1662 streaming/range
+best-effort; RM-1667 editor Web panel + iframe preview, no
+in-editor wasm session/editing; RM-1675 auth token plumbing
+only; RM-1676 telemetry opt-in hooks only; RM-1677/1678/1679
+framework wrappers are examples, not compile-checked;
+RM-1683 hot reload ETag polling only; RM-1685 no source maps;
+RM-1688 frame-stats gate, no committed golden web render;
+RM-1689 no real-device tests; RM-1695 showcase demo, not a
+Three.js replacement acceptance; RM-1696 no native/WebGPU/
+WebGL2 comparison demo; RM-1697 manifest-verified player
+partial; RM-1699 migration guide is a docs section. Limits:
+flat-shaded draw list (no PBR/shadows/post), character meshes
+are placement proxies, no web audio, wasm 4.67 MB, CI Chrome
+has no WebGPU adapter (SwiftShader WebGL2); Vega 7 real-GPU +
+real-display Tauri verdicts remain the user's. Golden
+statistics unchanged.
+
 ## Next wave
 
-**Wave 19 — Web Runtime, WASM, Embedding & JavaScript Bridge**
-(Plan 2 workstream 14, RM-1651..1700,
-`analysis/plan-2/roadmap/14-web-runtime-embedding.md`): shared
-web runtime architecture, wasm core + bindings, JS/TS API,
-WebGPU canvas rendering + WebGL2 fallback, asset loader/fetch
-policy/cache, standalone player + embed/React/Vue/Svelte/iframe,
-browser editor mode, capability detection, Three.js migration
-bridge, web export/deployment, runtime tests + golden web
-renders, native-vs-web difference documentation.
-Justification: workstream 13 now lets content enter/leave the
-studio losslessly; the roadmap's next dependency is delivering
-that content in the browser (workstream 14) before production
-rendering/A/V (15) — rm-web currently only compile-proves wasm
-WebGPU, browser rendering is not yet claimed.
-Gate: CI green all jobs + browser-rendered proof inspected +
-determinism + golden unchanged.
+**Wave 20 — Production Rendering, Audio, Subtitles &
+Finishing** (Plan 2 workstream 15, RM-1701..1750,
+`analysis/plan-2/roadmap/15-production-rendering-av.md`):
+render profiles, frame/shot/export ranges, image sequences,
+codec/bitrate/pixel-format controls, color/HDR/alpha output,
+audio mix/QA, subtitle burn-in + soft mux + caption QA, proof
+manifests, thumbnails/contact sheets/proxies, review packages,
+batch/social presets, output verification, distributed/resumable
+encoding, chapters/cue metadata.
+Justification: content now enters (13), plays in the browser
+(14); the roadmap's next dependency is delivery-grade output
+(15) before pipeline/distributed/collab scale-out (16).
+Gate: CI green all jobs + export artifacts inspected
+(ffprobe/frame-stats) + determinism + golden unchanged.
