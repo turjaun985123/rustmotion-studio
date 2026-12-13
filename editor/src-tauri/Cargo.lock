@@ -2835,6 +2835,7 @@ dependencies = [
  "rm-animation",
  "ron",
  "serde",
+ "serde_json",
  "sha2",
  "thiserror 2.0.21",
 ]
@@ -2886,6 +2887,7 @@ dependencies = [
 name = "rm-script"
 version = "0.1.0"
 dependencies = [
+ "rm-animation",
  "rm-core",
  "serde",
  "serde_json",
