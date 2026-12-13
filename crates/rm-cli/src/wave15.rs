@@ -2,7 +2,7 @@
 //! metrics/bake/replay/explain/ground/export/import/preset/
 //! health. JSON-per-line; exit 2 validation.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::Subcommand;
 use rm_core::sim::{self, SimCache, SimQuality, SimulationSystem};
@@ -125,7 +125,7 @@ fn scene_view(project: &Project, scene: Option<usize>) -> Result<Project, CliErr
     }
 }
 
-fn load(path: &PathBuf, scene: Option<usize>) -> Result<Project, CliError> {
+fn load(path: &Path, scene: Option<usize>) -> Result<Project, CliError> {
     let (project, _) = load_project(path)?;
     scene_view(&project, scene)
 }
