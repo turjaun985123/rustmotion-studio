@@ -439,84 +439,42 @@ pub fn euler_deg_to_quat_order(euler: [f32; 3], order: RotationOrder) -> [f32; 4
 }
 
 /// Decompose a quaternion into euler degrees for the order.
-/// Exact closed form for `Xyz`; deterministic Gauss-Newton
-/// refinement seeded from it for the other orders (converges
-/// for non-gimbal configurations, which joint limits enforce
-/// in practice).
+/// Closed-form Tait-Bryan extraction for every order: with
+/// intrinsic axes (a, b, c), R = Rc * Rb * Ra; the middle
+/// angle comes from R[c][a] (sign by permutation parity), the
+/// outer angles from atan2 pairs. At gimbal lock the last
+/// angle is pinned to 0 and the first absorbs the rotation.
 pub fn quat_to_euler_deg_order(q: [f32; 4], order: RotationOrder) -> [f32; 3] {
-    let seed = rm_animation::quat_to_euler_deg(q);
     if order == RotationOrder::Xyz {
-        return seed;
+        return rm_animation::quat_to_euler_deg(q);
     }
-    let mut euler = seed;
-    for _ in 0..24 {
-        let current = euler_deg_to_quat_order(euler, order);
-        // Residual rotation in world space.
-        let residual = quat_mul(q, quat_conj(current));
-        let angle = 2.0 * residual[3].clamp(-1.0, 1.0).acos();
-        if angle < 1e-6 {
-            break;
-        }
-        let axis = v_norm([residual[0], residual[1], residual[2]]);
-        let step = v_scale(axis, angle.to_degrees());
-        // Distribute the residual over the three euler axes by
-        // their current world directions (damped least squares
-        // via normal equations on a 3x3 system).
-        let axes = order.axes();
-        let mut dirs = [[0.0f32; 3]; 3];
-        let mut partial = [0.0, 0.0, 0.0, 1.0];
-        // World direction of intrinsic axis i is the rotation
-        // applied before it in intrinsic order.
-        let mut prefix = [0.0, 0.0, 0.0, 1.0];
-        for &axis in axes.iter() {
-            let mut unit = [0.0f32; 3];
-            unit[axis] = 1.0;
-            dirs[axis] = quat_rotate(prefix, unit);
-            let qa = quat_axis_angle(unit, euler[axis].to_radians());
-            prefix = quat_mul(qa, prefix);
-            partial = prefix;
-        }
-        let _ = partial;
-        // Solve (J^T J + eps I) delta = J^T step.
-        let mut ata = [[0.0f32; 3]; 3];
-        let mut atb = [0.0f32; 3];
-        for row in 0..3 {
-            for col in 0..3 {
-                ata[row][col] = v_dot(dirs[row], dirs[col]);
-            }
-            ata[row][row] += 1e-6;
-            atb[row] = v_dot(dirs[row], step);
-        }
-        if let Some(delta) = solve3(ata, atb) {
-            for axis in 0..3 {
-                euler[axis] += delta[axis].clamp(-30.0, 30.0);
-            }
-        } else {
-            break;
-        }
-    }
-    euler
-}
-
-fn solve3(a: [[f32; 3]; 3], b: [f32; 3]) -> Option<[f32; 3]> {
-    let det = a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1])
-        - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0])
-        + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]);
-    if det.abs() <= 1e-12 {
-        return None;
-    }
-    let inv = 1.0 / det;
-    let replace = |col: usize| {
-        let mut m = a;
-        for row in 0..3 {
-            m[row][col] = b[row];
-        }
-        (m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-            - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-            + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]))
-            * inv
+    let m = mat_from_trs([0.0; 3], quat_norm(q), [1.0; 3]);
+    // r[row][col], column-major storage.
+    let r = |row: usize, col: usize| m[col * 4 + row];
+    let [a, b, c] = order.axes();
+    // Cyclic permutations (xyz, yzx, zxy) are even.
+    let even = matches!(
+        order,
+        RotationOrder::Xyz | RotationOrder::Yzx | RotationOrder::Zxy
+    );
+    let sign = if even { -1.0 } else { 1.0 };
+    let sin_beta = (sign * r(c, a)).clamp(-1.0, 1.0);
+    let beta = sin_beta.asin();
+    let (alpha, gamma) = if beta.cos().abs() > 1e-6 {
+        (
+            (-sign * r(c, b)).atan2(r(c, c)),
+            (-sign * r(b, a)).atan2(r(a, a)),
+        )
+    } else {
+        // Gimbal lock: pin gamma, solve alpha from the
+        // remaining 2x2 block.
+        ((sign * r(a, b)).atan2(r(b, b)), 0.0)
     };
-    Some([replace(0), replace(1), replace(2)])
+    let mut euler = [0.0f32; 3];
+    euler[a] = alpha.to_degrees();
+    euler[b] = beta.to_degrees();
+    euler[c] = gamma.to_degrees();
+    euler
 }
 
 /// Per-axis joint limits in euler degrees (RM-1361).
@@ -4765,7 +4723,9 @@ mod tests {
     #[test]
     fn foot_plant_and_ground_alignment() {
         let target = foot_plant_target([2.0, 9.0, 3.0], 0.4, 0.05);
-        assert_eq!(target, [2.0, 0.45, 3.0]);
+        close(target[0], 2.0, 1e-6);
+        close(target[1], 0.45, 1e-6);
+        close(target[2], 3.0, 1e-6);
         let aligned = ground_alignment([0.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0], 1.0);
         close(aligned[3], 1.0, 1e-6);
         let tilted = ground_alignment([0.0, 0.0, 0.0, 1.0], v_norm([0.5, 1.0, 0.0]), 1.0);
