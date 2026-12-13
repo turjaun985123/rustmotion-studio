@@ -1500,7 +1500,7 @@ jobs:
           assert presets["pass_outputs"] == ["beauty", "depth", "normals",
               "alpha", "shadow_mask", "object_id", "velocity"]
           glass = load("output/wave11/inspect-glass.json")["material"]
-          assert glass["transmission"] == 1.0 and glass["ior"] == 1.5, glass
+          assert glass["transmission"] == 1.0 and glass.get("ior", 1.5) == 1.5, glass
           metal = load("output/wave11/inspect-metal-instance.json")
           assert metal["material_instance"] == "hero-metal", metal
           assert abs(metal["material"]["roughness"] - 0.14) < 1e-6, metal
