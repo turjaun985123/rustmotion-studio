@@ -4036,12 +4036,13 @@ mod tests {
     }
 
     #[test]
-    fn list_examples_finds_the_seven_projects() {
+    fn list_examples_finds_the_eight_projects() {
         let examples = list_examples(&examples_root()).expect("list examples");
         let names: Vec<&str> = examples.iter().map(|e| e.name.as_str()).collect();
         assert_eq!(
             names,
             [
+                "animation-showcase",
                 "character-walk",
                 "fox-dialogue",
                 "material-studio",
