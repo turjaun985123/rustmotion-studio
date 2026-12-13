@@ -1049,6 +1049,9 @@ pub struct AdvancedPipelines {
     env_sampler: wgpu::Sampler,
     lut_sampler: wgpu::Sampler,
     dummy_lut_view: wgpu::TextureView,
+    /// 1x1 single-sample depth bound in post when the scene
+    /// depth is multisampled (not sampleable as texture_depth_2d).
+    dummy_depth_view: wgpu::TextureView,
     /// Scene pipelines keyed by (samples, transparent,
     /// double_sided, premultiplied) — the shader variant cache
     /// (RM-1270); count reported in diagnostics (RM-1297).
@@ -1601,6 +1604,21 @@ impl AdvancedPipelines {
             dimension: Some(wgpu::TextureViewDimension::D3),
             ..Default::default()
         });
+        let dummy_depth = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("rustmotion dummy depth"),
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: DEPTH_FORMAT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let dummy_depth_view = dummy_depth.create_view(&wgpu::TextureViewDescriptor::default());
 
         AdvancedPipelines {
             scene_layout,
@@ -1612,6 +1630,7 @@ impl AdvancedPipelines {
             env_sampler,
             lut_sampler,
             dummy_lut_view,
+            dummy_depth_view,
             scene_pipelines,
             background_pipelines,
             bright_pipeline,
@@ -1700,7 +1719,11 @@ pub fn render_advanced(
     // so those effects force single-sample with a named note
     // (limit-aware fallback, RM-1228 style).
     let post_on = profile.post_enabled();
-    let depth_post = post_on && (look.dof.enabled || look.ssao.enabled || look.ssr.enabled);
+    let depth_post = post_on
+        && (look.dof.enabled
+            || look.ssao.enabled
+            || look.ssr.enabled
+            || look.shadow.contact_strength > 0.0);
     if depth_post && samples > 1 {
         diagnostics.notes.push(format!(
             "depth-based post (dof/ssao/ssr) forces MSAA {samples} -> 1 for sampleable depth"
@@ -1988,6 +2011,11 @@ pub fn render_advanced(
         wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
     );
     let depth_view = depth.create_view(&wgpu::TextureViewDescriptor::default());
+    let depth_bind_view = if samples > 1 {
+        pipelines.dummy_depth_view.clone()
+    } else {
+        depth_view.clone()
+    };
 
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
         label: Some("rustmotion advanced encoder"),
@@ -2597,7 +2625,7 @@ pub fn render_advanced(
                 },
                 wgpu::BindGroupEntry {
                     binding: 4,
-                    resource: wgpu::BindingResource::TextureView(&depth_view),
+                    resource: wgpu::BindingResource::TextureView(&depth_bind_view),
                 },
                 wgpu::BindGroupEntry {
                     binding: 5,
