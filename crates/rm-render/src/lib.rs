@@ -2074,6 +2074,9 @@ impl Renderer {
                             instance.position[2],
                         );
                         transform.rotation_euler_deg.y += instance.heading_deg;
+                        if instance.lod == "low" {
+                            transform.scale = transform.scale.scale(0.8);
+                        }
                         let placement = Mat4::from_transform(
                             transform.position,
                             transform.rotation_euler_deg,
