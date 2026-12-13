@@ -16,6 +16,33 @@ verified on user hardware, not in CI.
 
 ### Added
 
+- **Phase D execution hosts + actuators.** Four writer
+  branches merged and wired centrally: loopback transport,
+  journal file and worker-loop hosts (rm-distributed);
+  declarative and subprocess plugin hosts (rm-plugin;
+  subprocess is an API gate, not an OS sandbox, no WASM
+  runtime claimed); effect-plan actuators for all 16
+  mutating pack commands executing against typed session
+  `pack_state` with two-phase commit, blocked-actuation
+  errors and duplicate-replay no-ops; editor panel dispatch
+  through the `panelDispatch` translation table (production
+  delivery via real confirmation; retry/plugin actions
+  block honestly without context sources); perf/golden
+  judges and GPU-plan/timestamp adapters (no loop call
+  sites or wgpu objects yet, no performance number
+  claimed); deep dimension engines for D01-D03/D09-D20/
+  D31-D46. New `rustmotion host` CLI
+  (check/journal-check/golden-judge/bench-judge) with a CI
+  step exercising the hosts and judges (golden values
+  unchanged; hardware bench case on llvmpipe evidence =
+  awaiting_hardware). CI green all three jobs (run
+  49172360704; 1,485 core Rust test results, 435 vitest, 24
+  node web tests). Ledger: 1,559 -> 1,581 / 10,000 by the
+  execution-instance method in `PROGRAM_STATUS.md` (22
+  counted; the deep pack's 4,085 model-claimed cells
+  audited to zero — generic canonical conformance is not
+  per-workstream dimension proof). No release tagged.
+
 - **Phase C surface + execution wiring.** Four writer
   branches merged and wired centrally: 53 pack commands as
   session commands (registry 204 -> 257, journaled 82 ->

@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 1,559 / 10,000 items closed.**
+**Total: 1,581 / 10,000 items closed.**
 
 ## Wave log
 
@@ -1811,9 +1811,150 @@ without a faithful session-command translation.
   installer/container/package-manager channels, doc-check
   CI automation beyond the promotion-gate test.
 
+## Phase D — execution hosts + actuators integration (22 execution instances newly counted)
+
+Four writer branches off main `8cdb630` (new files only)
+merged into `mega-phase-d`, then wired centrally: all 27
+new modules declared in their crate `lib.rs` files
+(rm-distributed `host_transport/journal/worker`, rm-plugin
+`host_declarative/host_subprocess`, rm-session
+`actuator_*` + `deep_*`, rm-core `host_bench/golden/
+perf_hooks` + `deep_*`, rm-render
+`host_gpu_consumer/render_hooks/timestamp`). Session
+actuation is live: `Session` owns `pack_state`
+(`actuator_common::PackState`, reset on project
+open/create/close, exposed in `state_json`); a non-dry-run
+pack apply now plans actuation against typed state, applies
+project edits through the editor bridge first, and only
+then commits state and records the plan for audit. A
+blocked actuation (unknown job, stale plugin state,
+unrepresentable AgX/Neutral tone mapper, project-bound op
+with no project open) is a structured error — nothing
+recorded, nothing mutated; a duplicate replay actuates and
+records nothing; pipeline enqueue-after-cancel remains the
+retry path. `App.tsx` pack dispatch now goes through
+`panelDispatch.translatePanelAction` (13-row table: 2
+faithful + 3 context + 8 blocked) with only real shell
+context (project name/duration/fps) and a real confirmation
+dialog for production delivery; pipeline-retry and plugin
+enable/disable block with `missing_context` in this shell
+(no job-spec source; the plugin list's enabled boolean
+cannot distinguish lifecycle states) instead of inventing
+arguments. New CLI surface `rustmotion host`
+(`check`/`journal-check`/`golden-judge`/`bench-judge`)
+binds the transport/worker/journal hosts and the
+bench/golden judges; CI gained a Phase D step running
+`host check` (real loopback round-trip, worker loop,
+journal append/sync/replay), `golden-judge` over the three
+measured frame-stats (golden values unchanged, inline
+Python check kept), and `bench-judge` proving the hardware
+gate (`accept-3d-production` on llvmpipe evidence =
+`awaiting_hardware`, never a pass, never a number).
+**GREEN — CI run 49172360704 on `7a8e09d`, all three jobs**
+(core build/test/render, editor Tauri+React, web wasm);
+1,485 Rust test results in the core job, 28 editor-bridge,
+435 vitest, 24 node web tests. Eight fix rounds preceded
+it (fmt diffs applied from CI logs, `check_observability`
+import, clippy type-complexity/bool-assert/unused-imports/
+large-enum-variant boxing, deep_schema cycle-test key
+order); no gate loosened, golden unchanged. Merged to main
+as `d176911`.
+
+### Counting method (conservative, execution instances; deep pack audited to zero)
+
+Newly counted: **22 execution instances**, each wired and
+CI-tested on the green run above, in areas Phase C counted
+as zero (no double count with its 265 or Phase B's 724):
+
+| Instance | Count | Evidence |
+| --- | ---: | --- |
+| Actuator execution (16 mutating pack commands) | 16 | plan/commit/undo against typed `PackState`; coverage test actuates all 16 from real handler records and undoes to default; session dispatch commit path live |
+| Execution hosts | 5 | loopback transport, journal file, worker loop, declarative plugin host, subprocess plugin host (API gate) — real socket/file/subprocess I/O in tests; transport/worker/journal also exercised by `host check` in CI |
+| Panel dispatch newly wired in App | 1 | production social-preset delivery via translator + real confirmation + project context (pipeline-cancel/script-run were Phase C; retry/plugin translations exist and are tested but block in this shell for missing context, so they count zero) |
+
+1,559 + 22 = **1,581 / 10,000**. These are execution
+instances, not whole-workstream or dimension-cell closure.
+
+**Deep pack audit — 0 of 4,085 counted, deliberately.**
+`mega/d-deep` claims 4,085 model-evidence cells (31
+dimensions x 160 workstreams, prior-claimed excluded)
+where a generic dimension engine passes a canonical
+conformance input. Audited against the required proof in
+`analysis/plan-3/00-dimensions.md`, that evidence is
+circular per cell: the canonical input is generated from
+the same domain profile the checker validates against, so
+the loop proves each engine accepts its own canonical
+record and rejects its negative cases — engine
+self-consistency, not a workstream's outcome paragraph
+(D01), versioned schema (D02), measured performance budget
+(D12: ceilings, no measurement), accessibility surface
+(D17), distributed surface (D32), backup writer (D39), or
+any other dimension's required proof for that workstream.
+No cell in the 4,085 is promoted. The engines are merged,
+wired and CI-tested as infrastructure for future
+per-workstream evidence; promotion needs real
+workstream-specific inputs, hosts, measurements and
+verdicts, cell by cell.
+
+Counted as **zero** in this round, deliberately: the deep
+pack's 4,085 claimed cells (above); perf hooks / GPU-plan
+consumer / timestamp plan (wired adapters/judges with unit
+tests, but no eval/render-loop call sites with a real
+clock, no wgpu `QuerySet` creation/readback, no wgpu
+submission consuming the plan yet); bench/golden judges
+beyond the CI gate instances already existing (goldens
+themselves were counted in earlier phases; hardware
+baselines remain `AwaitingHardware`); Plan 2 WS16-20 whole
+items RM-1751..2000 (hosts/actuators advance them, items
+stay partial); WASM plugin runtime and OS confinement
+(not built; subprocess remains an API gate, not a
+sandbox).
+
+### Remaining / blocked
+
+- Host bindings: a `JobSource` over transport + journal,
+  worker CLI/session/MCP surfaces beyond `host check`,
+  parallel multi-slot worker execution, snapshot writer,
+  remote (non-loopback) transport with TLS/auth (explicitly
+  not this transport), plugin WASM runtime / OS
+  confinement, editor consumption of declarative panels.
+- Actuator consumers: pipeline worker leasing `Queued`
+  pack jobs, delivery encoder executing chunk plans,
+  server-config enforcement of security grants,
+  plugin/script sandbox enforcement, renderer consumption
+  of facial poses and perf/web-quality settings, editor
+  consumption of layout, pack-undo surface (machinery
+  tested, no registry/MCP command yet), `ToneMapping`
+  AgX/Neutral variants, authored facial-pose project field.
+- Panel context sources: pipeline job specs by id and
+  plugin lifecycle states in the editor shell (retry and
+  plugin enable/disable block until then); panel payloads
+  for the 8 blocked actions.
+- Perf execution: hooks in eval/render loops with a real
+  clock, wgpu timestamp query creation/readback, GPU
+  submission consuming `exec_gpu_plan`, measured bench
+  samples fed to the judge (per-frame, not aggregates),
+  per-workstream golden producers beyond the 3 live frames.
+- Deep promotion: per-workstream evidence for the 4,085
+  model-claimed cells (real inputs/hosts/measurements),
+  plus D04-D08/D21-D30/D47-D50 dimensions.
+- Real-device/external proof (user's): Vega 7 real-GPU
+  render and performance numbers, real-display Tauri editor
+  verdict (incl. Packs tab + panel dispatch status text),
+  WebGPU pixels, XR/mobile/thermal, screen-reader pass.
+- External services: signing keys/first tagged release (no
+  release tagged in Phase D), marketplace/registry, CDN/
+  hosted services, DCC bridges (Blender absent on runner),
+  encoders for KTX2/Basis/ASTC.
+- Product promotion remainder: README rewrite,
+  installer/container/package-manager channels, doc-check
+  CI automation beyond the promotion-gate test.
+
 ## Next
 
-Execution hosts + effect-plan actuators domain by domain
-(each merge CI-green all jobs + honest ledger promotion per
-dimension), then real-device proof on user hardware. Main
-stays green; golden statistics unchanged through Phase C.
+Host bindings + actuator consumers + perf loop call sites
+domain by domain (each merge CI-green all jobs + honest
+ledger promotion per dimension), deep-cell promotion only
+on per-workstream evidence, then real-device proof on user
+hardware. Main stays green; golden statistics unchanged
+through Phase D.
