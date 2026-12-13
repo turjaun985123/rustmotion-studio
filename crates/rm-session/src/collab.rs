@@ -469,7 +469,7 @@ mod tests {
         let templates = mgr
             .dispatch("templates_list", &json!({}))
             .expect("templates");
-        assert_eq!(templates["templates"].as_array().expect("list").len(), 3);
+        assert_eq!(templates["templates"].as_array().expect("list").len(), 6);
         let validated = mgr
             .dispatch(
                 "template_validate",

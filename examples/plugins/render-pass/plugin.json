@@ -1,0 +1,45 @@
+{
+  "schema_version": 2,
+  "id": "rustmotion-examples.film-grain",
+  "name": "Film Grain Post Effect (example)",
+  "version": "0.1.0",
+  "description": "Render-hook example: a post-effect pass with a declared cost class so the renderer can budget it per quality tier.",
+  "kind": "wasm",
+  "entry": {
+    "type": "wasm",
+    "module": "film_grain.wasm"
+  },
+  "compat": {
+    "api_version": 2,
+    "engine": "^0.3"
+  },
+  "capabilities": [
+    {
+      "kind": "render_hook"
+    }
+  ],
+  "contributions": {
+    "render_hooks": [
+      {
+        "id": "rustmotion-examples.film-grain.grain",
+        "slot": "post_effect",
+        "cost": "cheap"
+      }
+    ],
+    "activation_events": [
+      "on_render_start"
+    ]
+  },
+  "license": {
+    "spdx": "MIT",
+    "attribution": "RustMotion examples"
+  },
+  "categories": [
+    "render"
+  ],
+  "keywords": [
+    "post",
+    "grain",
+    "example"
+  ]
+}

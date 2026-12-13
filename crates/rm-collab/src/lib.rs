@@ -30,6 +30,12 @@ pub mod diff;
 pub mod plugins;
 pub mod templates;
 
+// Phase B wiring: mega write-all modules (docs/mega/*-cells.md).
+pub mod collab_acceptance;
+pub mod collab_merge;
+pub mod collab_presence;
+pub mod collab_review;
+
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};

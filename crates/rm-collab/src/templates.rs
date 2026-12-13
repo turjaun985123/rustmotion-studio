@@ -469,7 +469,17 @@ mod tests {
     fn built_in_templates_list_and_validate() {
         let templates = list_templates(&repo_templates()).expect("list templates");
         let ids: Vec<&str> = templates.iter().map(|t| t.manifest.id.as_str()).collect();
-        assert_eq!(ids, ["dialogue-scene", "explainer-short", "title-sequence"]);
+        assert_eq!(
+            ids,
+            [
+                "bangla-lesson",
+                "dialogue-scene",
+                "explainer-short",
+                "product-scene",
+                "social-clip",
+                "title-sequence"
+            ]
+        );
         for template in &templates {
             validate_template(Path::new(&template.path)).expect("template validates");
             for required in ["title", "accent", "duration_frames"] {

@@ -1,0 +1,56 @@
+{
+  "schema_version": 2,
+  "id": "rustmotion-examples.csv-importer",
+  "name": "CSV Asset Importer (example)",
+  "version": "0.2.0",
+  "description": "WASM asset adapter example: imports CSV timing sheets as subtitle/asset data behind scoped filesystem access.",
+  "kind": "wasm",
+  "entry": {
+    "type": "wasm",
+    "module": "csv_importer.wasm"
+  },
+  "compat": {
+    "api_version": 2,
+    "engine": "^0.3",
+    "scene_format": "^4.0"
+  },
+  "capabilities": [
+    {
+      "kind": "asset_adapter"
+    },
+    {
+      "kind": "fs_read",
+      "path": "assets"
+    },
+    {
+      "kind": "session_read"
+    }
+  ],
+  "contributions": {
+    "asset_adapters": [
+      {
+        "id": "rustmotion-examples.csv-importer.csv",
+        "extensions": [
+          "csv",
+          "tsv"
+        ],
+        "mode": "import"
+      }
+    ],
+    "activation_events": [
+      "on_asset_kind:csv"
+    ]
+  },
+  "license": {
+    "spdx": "MIT",
+    "attribution": "RustMotion examples"
+  },
+  "categories": [
+    "import"
+  ],
+  "keywords": [
+    "csv",
+    "importer",
+    "example"
+  ]
+}

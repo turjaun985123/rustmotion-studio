@@ -609,7 +609,7 @@ mod tests {
         assert!(diff.text.contains("diff"), "{}", diff.text);
 
         let templates = templates_list(Some(&repo_root().join("templates"))).expect("templates");
-        assert_eq!(templates.len(), 3);
+        assert_eq!(templates.len(), 6);
         let dest = root.join("from-template");
         let outcome = template_instantiate(
             "explainer-short",

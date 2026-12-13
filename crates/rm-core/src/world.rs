@@ -3355,7 +3355,9 @@ mod tests {
         // Orphan parent.
         a.parent = Some("ghost".to_string());
         assert_eq!(
-            validate_nodes(&[a.clone()], &[]).unwrap_err().code,
+            validate_nodes(std::slice::from_ref(&a), &[])
+                .unwrap_err()
+                .code,
             "world_orphan"
         );
         // Cycle.

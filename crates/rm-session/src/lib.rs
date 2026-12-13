@@ -42,6 +42,32 @@ mod wave19;
 mod wave20;
 mod world;
 
+// Phase B wiring: mega write-all modules (docs/mega/*-cells.md).
+pub mod agent_approval;
+pub mod agent_commands;
+pub mod agent_coordination;
+pub mod agent_critique;
+pub mod agent_eval;
+pub mod agent_grounding;
+pub mod agent_intent;
+pub mod agent_planning;
+pub mod agent_routing;
+pub mod agent_safety;
+pub mod partial_session;
+pub mod security_audit;
+pub mod security_auth;
+pub mod security_capability;
+pub mod security_injection;
+pub mod security_limits;
+pub mod security_paths;
+pub mod security_redact;
+pub mod surface_catalog;
+pub mod surface_command;
+pub mod surface_docs;
+pub mod surface_io;
+pub mod surface_matrix;
+pub mod surface_script_editor;
+
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};

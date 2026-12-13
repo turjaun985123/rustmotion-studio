@@ -20,6 +20,12 @@ use serde::Serialize;
 
 pub mod finishing;
 
+// Phase B wiring: mega write-all modules (docs/mega/*-cells.md).
+pub mod pack_compliance;
+pub mod pack_delivery;
+pub mod pack_ingest;
+pub mod pack_schedule_cost;
+
 #[derive(Debug, thiserror::Error)]
 pub enum EncodingError {
     #[error("ffmpeg not found on PATH — install FFmpeg to export MP4 (frames/WAV export works without it)")]

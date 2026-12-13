@@ -16,6 +16,46 @@ pub mod rig;
 pub mod sim;
 pub mod world;
 
+// Phase B wiring: mega write-all modules (docs/mega/*-cells.md).
+pub mod partial_finish;
+pub mod partial_render;
+pub mod partial_world;
+pub mod perf_budgets;
+pub mod perf_cache;
+pub mod perf_kernels;
+pub mod perf_schedule;
+pub mod perf_stats;
+pub mod proof_acceptance;
+pub mod proof_ci;
+pub mod proof_fuzz;
+pub mod proof_golden;
+pub mod proof_manifest;
+pub mod proof_runbook;
+pub mod proof_tests;
+pub mod render_pack_camera;
+pub mod render_pack_color;
+pub mod render_pack_lighting;
+pub mod render_pack_material;
+pub mod render_pack_scene;
+pub mod sim_pack_cache;
+pub mod sim_pack_cloth;
+pub mod sim_pack_particles;
+pub mod sim_pack_ragdoll;
+pub mod sim_pack_rigid;
+pub mod sim_pack_validate;
+pub mod trust_audit;
+pub mod trust_governance;
+pub mod trust_license;
+pub mod trust_metrics;
+pub mod trust_privacy;
+pub mod trust_release;
+pub mod trust_support;
+pub mod verify_determinism;
+pub mod verify_fuzz;
+pub mod verify_preflight;
+pub mod verify_provenance;
+pub mod verify_taxonomy;
+
 pub use materials::{
     AlphaSemantics, AreaLight, AutoExposureSettings, BloomQuality, CompiledGraph, CubeLut,
     DebugView, DofSettings, EnvironmentPreset, EnvironmentSettings, FilterMode, FrameComparison,

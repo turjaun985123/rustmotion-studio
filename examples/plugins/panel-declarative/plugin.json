@@ -1,0 +1,81 @@
+{
+  "schema_version": 2,
+  "id": "rustmotion-examples.subtitle-panel",
+  "name": "Subtitle Panel (example)",
+  "version": "0.1.0",
+  "description": "Declarative editor panel example: no plugin code runs in the editor, the host renders the widget tree.",
+  "kind": "declarative",
+  "entry": {
+    "type": "none"
+  },
+  "compat": {
+    "api_version": 2,
+    "engine": "^0.3"
+  },
+  "capabilities": [
+    {
+      "kind": "editor_ui"
+    },
+    {
+      "kind": "editor_command"
+    },
+    {
+      "kind": "session_read"
+    }
+  ],
+  "contributions": {
+    "commands": [
+      {
+        "id": "rustmotion-examples.subtitle-panel.refresh",
+        "title": "Refresh Subtitle Stats",
+        "title_i18n": {
+          "bn": "সাবটাইটেল পরিসংখ্যান রিফ্রেশ"
+        },
+        "menu": [
+          "Tools",
+          "Subtitles"
+        ]
+      }
+    ],
+    "panels": [
+      {
+        "id": "rustmotion-examples.subtitle-panel.panel",
+        "title": "Subtitle Stats",
+        "zone": "right",
+        "widgets": [
+          {
+            "widget": "label",
+            "text": "Cue count and reading-speed summary"
+          },
+          {
+            "widget": "slider",
+            "label": "Max chars/sec",
+            "bind": "max_cps",
+            "min": 5.0,
+            "max": 40.0
+          },
+          {
+            "widget": "button",
+            "label": "Refresh",
+            "command": "rustmotion-examples.subtitle-panel.refresh"
+          }
+        ]
+      }
+    ],
+    "activation_events": [
+      "on_panel:rustmotion-examples.subtitle-panel.panel"
+    ]
+  },
+  "license": {
+    "spdx": "MIT",
+    "attribution": "RustMotion examples"
+  },
+  "categories": [
+    "subtitles"
+  ],
+  "keywords": [
+    "subtitle",
+    "panel",
+    "example"
+  ]
+}
