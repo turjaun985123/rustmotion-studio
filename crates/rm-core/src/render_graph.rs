@@ -1046,6 +1046,16 @@ pub fn resolve_limits(
         ));
         msaa = tier_max;
     }
+    // HDR Rgba16Float guarantees only 1/4 samples in WebGPU;
+    // a 2x request resolves up to 4 (or down to 1 when the
+    // tier caps below 4) with a named note, never a crash.
+    if msaa == 2 {
+        let resolved = if tier_max >= 4 { 4 } else { 1 };
+        notes.push(format!(
+            "msaa 2 is not supported for HDR targets; using {resolved}"
+        ));
+        msaa = resolved;
+    }
     if !matches!(msaa, 1 | 2 | 4 | 8) {
         let lowered = [8, 4, 2, 1].into_iter().find(|&s| s <= msaa).unwrap_or(1);
         notes.push(format!(

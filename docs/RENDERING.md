@@ -231,8 +231,10 @@ reload runtime is not built yet.
 
 ### Quality
 
-- MSAA 1/2/4 effective (`look.msaa_samples`, 0 = profile);
-  requesting 8 falls back to 4 with a diagnostics note.
+- MSAA 1/4 effective (`look.msaa_samples`, 0 = profile);
+  requesting 8 falls back to 4 and 2 resolves to 4 (HDR
+  `Rgba16Float` guarantees only 1/4 samples), each with a
+  diagnostics note.
 - HDR `Rgba16Float` scene target; tone mapping (ACES/Reinhard)
   happens only at the composite boundary, then sRGB encode.
   Authoring colors are linear; hex colors convert sRGB→linear

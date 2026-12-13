@@ -689,7 +689,7 @@ impl AdvancedPipelines {
         // keep the shader alive via pipeline creation here for
         // the common 1-sample opaque case.
         let mut scene_pipelines = std::collections::HashMap::new();
-        for samples in [1u32, 2, 4] {
+        for samples in [1u32, 4] {
             for transparent in [false, true] {
                 for double_sided in [false, true] {
                     for premultiplied in [false, true] {
