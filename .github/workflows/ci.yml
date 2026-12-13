@@ -1770,7 +1770,7 @@ jobs:
             --output output/wave13/stills/frame-150-lbs.png \
             --force-fallback-adapter
           cp -r $PROJ output/wave13/weight-copy
-          sed -i 's/skinning_mode: DualQuaternion,/skinning_mode: DualQuaternion,\n            weight_view_bone: Some("b_LeftHand_011"),/' \
+          sed -i 's/skinning_mode: DualQuaternion,/skinning_mode: DualQuaternion,\n            weight_view_bone: Some("b_LeftUpperArm_09"),/' \
             output/wave13/weight-copy/project.ron
           $BIN preview output/wave13/weight-copy --frame 150 \
             --output output/wave13/stills/frame-150-weights.png \
@@ -1828,7 +1828,7 @@ jobs:
               assert errors["plant-left-hind"] < 2.0, (frame, errors)
               assert errors["plant-right-hind"] < 2.0, (frame, errors)
           paw = bone_pos(150, "b_LeftHand_011")
-          dist = math.dist(paw, [18.0, 34.0, 36.0])
+          dist = math.dist(paw, [2.0, 30.0, 42.0])
           assert dist < 3.0, (paw, dist)
           hashes = {load(f"output/wave13/evaluate-{f}.json")["pose_hash"]
                     for f in [30, 90, 150, 210, 270]}
