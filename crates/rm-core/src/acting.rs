@@ -1994,11 +1994,13 @@ impl Project {
                     }
                 }
             }
+            let mut visemes_seen: Vec<String> = visemes.into_iter().collect();
+            visemes_seen.sort();
             characters.push(serde_json::json!({
                 "profile": profile.id,
                 "character": profile.character,
                 "facial_channels": profile.facial.channels.len(),
-                "visemes_seen": { let mut seen: Vec<_> = visemes.into_iter().collect(); seen.sort(); seen },
+                "visemes_seen": visemes_seen,
                 "speaking_frames": speaking_frames,
                 "eye_contact_frames": eye_contact_frames,
                 "eye_contact_ratio": if speaking_frames > 0 {
