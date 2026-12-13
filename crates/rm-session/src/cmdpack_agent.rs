@@ -13,8 +13,8 @@ use crate::agent_planning::{budget_report, decompose_film};
 use crate::agent_routing::{builtin_catalog, validate_skill_id};
 use crate::agent_safety::{redact_secrets, scan_untrusted};
 use crate::cmdpack_common::{
-    apply_envelope, arg, inspect_envelope, invalid, opt_bool, opt_u64, req_str,
-    spec_for, str_array, unknown_command, ArgKind, PackSpec,
+    apply_envelope, arg, inspect_envelope, invalid, opt_bool, opt_u64, req_str, spec_for,
+    str_array, unknown_command, ArgKind, PackSpec,
 };
 use crate::registry::{ApprovalClass, CapabilityClass, JournalExclusion};
 use crate::SessionResult;
@@ -94,8 +94,8 @@ pub fn handle(name: &str, args: &Value) -> SessionResult<Value> {
         "agent_intent_inspect" => {
             spec.check_args(args)?;
             let text = req_str(args, "text")?;
-            let intent = parse_intent(text)
-                .map_err(|e| invalid(format!("intent parse failed: {e:?}")))?;
+            let intent =
+                parse_intent(text).map_err(|e| invalid(format!("intent parse failed: {e:?}")))?;
             Ok(inspect_envelope(
                 spec,
                 json!({
@@ -115,8 +115,7 @@ pub fn handle(name: &str, args: &Value) -> SessionResult<Value> {
             let scenes = str_array(args, "scenes")?;
             let scene_refs: Vec<&str> = scenes.iter().map(String::as_str).collect();
             let plan = decompose_film(goal, &scene_refs, opt_bool(args, "with_audio", false));
-            let budget = opt_u64(args, "budget_cost_units")
-                .map(|b| budget_report(&plan, b));
+            let budget = opt_u64(args, "budget_cost_units").map(|b| budget_report(&plan, b));
             let report = json!({
                 "plan": serde_json::to_value(&plan).unwrap_or(Value::Null),
                 "task_count": plan.tasks.len(),
@@ -180,12 +179,13 @@ pub fn handle(name: &str, args: &Value) -> SessionResult<Value> {
             let dry_run = spec.check_apply(args)?;
             let task_id = req_str(args, "task_id")?;
             let skill_id = req_str(args, "skill_id")?;
-            validate_skill_id(skill_id)
-                .map_err(|e| invalid(format!("invalid skill id: {e:?}")))?;
+            validate_skill_id(skill_id).map_err(|e| invalid(format!("invalid skill id: {e:?}")))?;
             let catalog = builtin_catalog();
             if !catalog.iter().any(|s| s.id == skill_id) {
-                return Err(invalid(format!("skill '{skill_id}' is not in the builtin catalog"))
-                    .hint("inspect the catalog via agent routing before assigning"));
+                return Err(
+                    invalid(format!("skill '{skill_id}' is not in the builtin catalog"))
+                        .hint("inspect the catalog via agent routing before assigning"),
+                );
             }
             Ok(apply_envelope(
                 spec,
@@ -205,7 +205,12 @@ mod tests {
     #[test]
     fn specs_are_wireable_and_names_unique() {
         for spec in SPECS {
-            assert!(spec.validate().is_empty(), "{}: {:?}", spec.name, spec.validate());
+            assert!(
+                spec.validate().is_empty(),
+                "{}: {:?}",
+                spec.name,
+                spec.validate()
+            );
         }
         let mut names: Vec<&str> = SPECS.iter().map(|s| s.name).collect();
         names.sort_unstable();
@@ -215,8 +220,11 @@ mod tests {
 
     #[test]
     fn intent_and_safety_inspect() {
-        let out = handle("agent_intent_inspect", &json!({"text": "make a 30 second short"}))
-            .unwrap();
+        let out = handle(
+            "agent_intent_inspect",
+            &json!({"text": "make a 30 second short"}),
+        )
+        .unwrap();
         assert_eq!(out["mutating"], false);
         let out = handle("agent_safety_inspect", &json!({"text": "hello world"})).unwrap();
         assert_eq!(out["report"]["safe_as_data"], true);

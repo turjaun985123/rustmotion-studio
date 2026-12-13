@@ -376,10 +376,7 @@ mod tests {
     fn timeout_and_output_budgets_fault() {
         let mut s = session();
         s.admit_call("render.pass", 0).unwrap();
-        assert_eq!(
-            s.finish_call(60_000, 0, 60_000),
-            Some(FaultKind::Timeout)
-        );
+        assert_eq!(s.finish_call(60_000, 0, 60_000), Some(FaultKind::Timeout));
         assert_eq!(s.faults(), 1);
         let mut small = PluginSession::new(
             "acme.tiny",
@@ -392,10 +389,7 @@ mod tests {
         .unwrap();
         small.activate(0).unwrap();
         small.admit_call("render.pass", 0).unwrap();
-        assert_eq!(
-            small.finish_call(1, 11, 1),
-            Some(FaultKind::ReturnedError)
-        );
+        assert_eq!(small.finish_call(1, 11, 1), Some(FaultKind::ReturnedError));
         assert_eq!(small.state(), SessionState::Suspended);
     }
 

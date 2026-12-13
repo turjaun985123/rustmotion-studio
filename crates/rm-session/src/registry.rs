@@ -367,6 +367,61 @@ pub const COMMAND_REGISTRY: &[CommandInfo] = &[
     cmd("viewport_compare", "viewport", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "A/B compare two snapshots by id/name: metadata identity, frame/camera/selection deltas, plus numeric frame-stats deltas and phash hamming distance when stats are stored or supplied as a_stats/b_stats"),
     cmd("viewport_agent_presence", "viewport", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Agent presence from the session event stream: recent events, event counts, last actor/reason, playhead, selection, and every live session's presence"),
     cmd("viewport_invariants", "viewport", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Viewport invariants + performance budgets (overlay/bookmark/snapshot/transform caps, node/triangle budgets, pick/marquee/frame time targets) with current state and scene size validated against them"),
+    // Phase C pack commands (cmdpack_*; rows transcribed from
+    // PackSpec tables, parity-checked by cmdpack_index tests).
+    cmd("agent_intent_inspect", "agent", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Parse a natural-language production request into a typed intent (deliverable, duration, aspect, language, constraints, open questions); no state change"),
+    cmd("agent_plan_inspect", "agent", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Decompose a film goal into a task plan and report budget fit; no state change"),
+    cmd("agent_plan_apply", "agent", true, true, CapabilityClass::Write, ApprovalClass::None, None, None, "Adopt a decomposed film task plan into the session (effect plan: create_task_plan); refuses an over-budget plan unless allow_over_budget"),
+    cmd("agent_safety_inspect", "agent", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Scan untrusted text for injection/hostile findings and secret shapes before it enters agent context; returns findings, safe_as_data verdict and token estimate"),
+    cmd("agent_script_lint_inspect", "agent", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Lint agent-authored RMScript against the known-builtin surface (repair-loop diagnostics); never executes code"),
+    cmd("agent_skill_apply", "agent", true, true, CapabilityClass::Write, ApprovalClass::None, None, None, "Assign a builtin-catalog skill to a plan task (effect plan: assign_skill); unknown skill ids are refused"),
+    cmd("pipeline_job_inspect", "pipeline", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Validate a pipeline job submission (kind, frame range, priority class, tenant) and compute its dedupe key; no submission"),
+    cmd("pipeline_job_apply", "pipeline", true, false, CapabilityClass::Export, ApprovalClass::Expensive, None, Some(JournalExclusion::JobControl), "Submit a validated pipeline job (effect plan: enqueue_job); job control is journal-excluded so recovery never restarts work silently"),
+    cmd("pipeline_queue_inspect", "pipeline", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Queue aging math for a waiting job: effective priority points after wait_minutes, visibility timeout"),
+    cmd("pipeline_dag_inspect", "pipeline", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Topological levels of a job DAG from {id, depends_on} nodes; cycles and unknown dependencies are reported, not scheduled"),
+    cmd("pipeline_job_cancel_apply", "pipeline", true, false, CapabilityClass::Write, ApprovalClass::None, None, Some(JournalExclusion::JobControl), "Cancel a pipeline job (effect plan: cancel_job, leases revoked, verified artifacts preserved)"),
+    cmd("perf_profiles_inspect", "perf", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "List named device performance profiles with tier and thermal note (budget data, not measured performance)"),
+    cmd("perf_frame_budget_inspect", "perf", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Editor frame budget in ms for a mode (playback|scrubbing|selection|idle) and whether a supplied frame time fits it"),
+    cmd("perf_skinning_inspect", "perf", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Prune skinning influences below an epsilon and pack the used-bone palette (kernel model math on supplied influences)"),
+    cmd("perf_profile_apply", "perf", true, true, CapabilityClass::Write, ApprovalClass::None, None, None, "Select a named device performance profile for the session (effect plan: set_perf_profile); unknown profiles refused"),
+    cmd("security_action_inspect", "security", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Classify command/action names by audit sensitivity (routine|sensitive|critical); unknown destructive-looking actions fail safe to sensitive"),
+    cmd("security_path_inspect", "security", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Normalize a workspace-relative path and check it against an allowlist of prefixes; reports the exact path problem when rejected"),
+    cmd("security_content_inspect", "security", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Scan untrusted content by origin (human|project_file|asset|script|network) for injection signals and return its disposition"),
+    cmd("security_redact_inspect", "security", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Redact secret shapes from text or a JSON value and report finding kinds (never the secret values)"),
+    cmd("security_grant_apply", "security", true, true, CapabilityClass::Write, ApprovalClass::Destructive, Some("confirm_grant"), None, "Plan a scoped capability grant (capability + path prefix) for integrator/server application; confirm_grant required, prefix must normalize inside the workspace"),
+    cmd("plugin_manifest_inspect", "plugin", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Validate a plugin manifest v2 shape (publisher-namespaced id, kind, declared capabilities with risk) without installing anything"),
+    cmd("plugin_lifecycle_apply", "plugin", true, true, CapabilityClass::Write, ApprovalClass::Destructive, Some("confirm_lifecycle"), None, "Plan a plugin lifecycle transition (enable|disable|quarantine|revoke|uninstall); revoke/uninstall require confirm_lifecycle, revoked is terminal except uninstall"),
+    cmd("plugin_grant_apply", "plugin", true, true, CapabilityClass::Write, ApprovalClass::Destructive, Some("confirm_grant"), None, "Plan a capability grant for a plugin; only declared capabilities may be granted, high/critical risk or escalation beyond current grants requires confirm_grant"),
+    cmd("trust_license_inspect", "trust", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Classify SPDX license ids and parse a license expression into obligations; unrecognised ids classify unknown, never safe"),
+    cmd("trust_features_inspect", "trust", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "List core (never paywalled) features and check whether named features are core"),
+    cmd("trust_license_decision_apply", "trust", true, true, CapabilityClass::Write, ApprovalClass::Destructive, Some("confirm_decision"), None, "Record a redistribution license decision for an asset (effect plan: record_license_decision); strong-copyleft/unknown classes require confirm_decision"),
+    cmd("proof_claim_inspect", "proof", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Required evidence kinds for a claim kind (render_output|wave_close|release|performance|compatibility|acceptance_demo) and which supplied evidence is missing"),
+    cmd("proof_evidence_inspect", "proof", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Judge evidence freshness (ages vs max age) and sha256 shape of supplied digests"),
+    cmd("proof_golden_inspect", "proof", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Hamming distance between two golden block hashes (perceptual drift measure, not a pass/fail verdict)"),
+    cmd("proof_claim_apply", "proof", true, true, CapabilityClass::Write, ApprovalClass::None, None, None, "Record a proof claim with its evidence kinds (effect plan: record_proof_claim); refused while required evidence is missing"),
+    cmd("production_delivery_inspect", "production", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Social/platform rendition ladder at an fps plus loudness targets (planning constants, re-verify per platform)"),
+    cmd("production_bundle_inspect", "production", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Archival bundle completeness: which required roles are missing from the supplied set, plus metadata fields that must be redacted before publishing"),
+    cmd("production_schedule_inspect", "production", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Encode chunk plan for a frame count and worker count, and whether a failure code is retryable"),
+    cmd("production_delivery_apply", "production", true, false, CapabilityClass::Export, ApprovalClass::FinalDelivery, Some("confirm_delivery"), Some(JournalExclusion::Artifact), "Schedule a delivery batch (effect plan: schedule_delivery with rendition + chunk plan); confirm_delivery required"),
+    cmd("script_pack_builtins_inspect", "script", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "RMScript builtin inventory with capability class and purity per builtin (pack compiler model)"),
+    cmd("script_pack_compile_inspect", "script", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Compile RMScript to bytecode without running it; report bytecode version and disassembly size, or the parse error"),
+    cmd("script_pack_names_inspect", "script", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Check candidate identifiers against RMScript keyword/identifier rules (pack types model)"),
+    cmd("script_pack_sandbox_apply", "script", true, true, CapabilityClass::Write, ApprovalClass::Destructive, Some("confirm_sandbox"), None, "Plan a sandbox capability grant for a script package (effect plan: grant_script_capabilities); write capabilities require confirm_sandbox"),
+    cmd("render_pack_color_inspect", "render", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Color pipeline math for an sRGB triple: linear conversion, luminance, gamut check, soft clamp, tone mapping at an exposure"),
+    cmd("render_pack_camera_inspect", "render", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Camera math: focal length to vertical/horizontal FOV, fit distance for a subject radius, exposure value/multiplier, shot scale"),
+    cmd("render_pack_shadow_inspect", "render", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Shadow cascade splits and shadow-map memory for near/far, cascade count, map size"),
+    cmd("render_pack_settings_apply", "render", true, true, CapabilityClass::Write, ApprovalClass::None, None, None, "Set pack render settings on the session (effect plan: set_render_pack_settings: tone mapper + exposure), validated before planning"),
+    cmd("rig_pack_facial_inspect", "rig", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Standard facial channels (bipolar/default) and, when named, an expression preset's channel values plus seeded blink weight"),
+    cmd("rig_pack_retarget_inspect", "rig", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Normalize bone names and detect retarget roles with confidence for a source skeleton's bone list"),
+    cmd("rig_pack_control_inspect", "rig", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Control-rig template summary (biped|quadruped|chain): control count, IK chains, attribute defaults"),
+    cmd("rig_pack_facial_apply", "rig", true, true, CapabilityClass::Write, ApprovalClass::None, None, None, "Set facial channel values on a character (effect plan: set_facial_pose with per-channel clamped values); unknown channels refused"),
+    cmd("web_pack_tier_inspect", "web", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Select web backend tier + fallback chain from caller-supplied probe flags (wasm/webgpu/webgl2/canvas2d/workers); selection is not WebGPU proof"),
+    cmd("web_pack_abi_inspect", "web", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Negotiate WASM ABI version between host and core version lists; no common version is an explicit failure"),
+    cmd("web_pack_embed_inspect", "web", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Embed policy for a bundle URL: iframe allow attribute, cache-control for a path, redacted URL, caption contrast check"),
+    cmd("web_pack_quality_apply", "web", true, true, CapabilityClass::Write, ApprovalClass::None, None, None, "Set web player quality tier for a bundle (effect plan: set_web_quality); bundle id validated, tier from low|medium|high|auto"),
+    cmd("editor_pack_palette_inspect", "editor", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Rank session commands for the editor command palette by fuzzy subsequence match over name/category/description, with classification echo"),
+    cmd("editor_pack_layout_apply", "editor", true, true, CapabilityClass::Write, ApprovalClass::None, None, None, "Set workspace layout panel visibility (effect plan: set_editor_layout); unknown panels refused, viewport cannot be hidden"),
+    cmd("editor_pack_a11y_inspect", "editor", false, false, CapabilityClass::Read, ApprovalClass::None, None, Some(JournalExclusion::ReadOnly), "Accessibility contract check for an editor surface descriptor: aria label present, keyboard path declared, mutating affordances name their session command (RM-1600)"),
 ];
 
 /// Look up one command's registry row.
@@ -639,6 +694,12 @@ mod tests {
                 ("export_mp4", "confirm_overwrite"),
                 ("subtitles_export", "confirm_overwrite"),
                 ("audio_mix", "confirm_overwrite"),
+                ("security_grant_apply", "confirm_grant"),
+                ("plugin_lifecycle_apply", "confirm_lifecycle"),
+                ("plugin_grant_apply", "confirm_grant"),
+                ("trust_license_decision_apply", "confirm_decision"),
+                ("production_delivery_apply", "confirm_delivery"),
+                ("script_pack_sandbox_apply", "confirm_sandbox"),
             ]
         );
         for (name, _) in &confirms {
@@ -685,7 +746,7 @@ mod tests {
             .expect("registry");
         assert_eq!(all["count"], COMMAND_REGISTRY.len());
         assert_eq!(all["total"], COMMAND_REGISTRY.len());
-        assert_eq!(all["journaled"], 82);
+        assert_eq!(all["journaled"], 95);
         let first = &all["commands"][0];
         assert_eq!(first["name"], "project_open");
         assert_eq!(first["capability"], "read");

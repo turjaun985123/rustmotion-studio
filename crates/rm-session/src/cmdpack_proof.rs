@@ -78,9 +78,8 @@ fn parse_claim(text: &str) -> SessionResult<ClaimKind> {
         "performance" => Ok(ClaimKind::Performance),
         "compatibility" => Ok(ClaimKind::Compatibility),
         "acceptance_demo" => Ok(ClaimKind::AcceptanceDemo),
-        other => Err(invalid(format!("unknown claim_kind '{other}'")).hint(
-            "render_output|wave_close|release|performance|compatibility|acceptance_demo",
-        )),
+        other => Err(invalid(format!("unknown claim_kind '{other}'"))
+            .hint("render_output|wave_close|release|performance|compatibility|acceptance_demo")),
     }
 }
 
@@ -112,8 +111,10 @@ pub fn handle(name: &str, args: &Value) -> SessionResult<Value> {
             spec.check_args(args)?;
             let claim = parse_claim(req_str(args, "claim_kind")?)?;
             let held = str_array(args, "evidence")?;
-            let required: Vec<String> =
-                required_evidence(claim).iter().map(|k| evidence_name(*k)).collect();
+            let required: Vec<String> = required_evidence(claim)
+                .iter()
+                .map(|k| evidence_name(*k))
+                .collect();
             let missing = missing_evidence(claim, &held);
             Ok(inspect_envelope(
                 spec,
@@ -203,7 +204,12 @@ mod tests {
     #[test]
     fn specs_are_wireable() {
         for spec in SPECS {
-            assert!(spec.validate().is_empty(), "{}: {:?}", spec.name, spec.validate());
+            assert!(
+                spec.validate().is_empty(),
+                "{}: {:?}",
+                spec.name,
+                spec.validate()
+            );
         }
     }
 

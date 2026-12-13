@@ -9,8 +9,8 @@
 use serde_json::{json, Value};
 
 use crate::cmdpack_common::{
-    apply_envelope, arg, finite, inspect_envelope, invalid, opt_f64, opt_str, spec_for,
-    str_array, unknown_command, ArgKind, PackSpec,
+    apply_envelope, arg, finite, inspect_envelope, invalid, opt_f64, opt_str, spec_for, str_array,
+    unknown_command, ArgKind, PackSpec,
 };
 use crate::registry::{ApprovalClass, CapabilityClass, JournalExclusion};
 use crate::SessionResult;
@@ -74,9 +74,8 @@ pub fn handle(name: &str, args: &Value) -> SessionResult<Value> {
             let channels = standard_channels();
             let preset = match opt_str(args, "preset") {
                 Some(name) => {
-                    let pose = expression_preset(name).ok_or_else(|| {
-                        invalid(format!("unknown expression preset '{name}'"))
-                    })?;
+                    let pose = expression_preset(name)
+                        .ok_or_else(|| invalid(format!("unknown expression preset '{name}'")))?;
                     Some(json!({
                         "name": name,
                         "values": pose.values,
@@ -128,8 +127,7 @@ pub fn handle(name: &str, args: &Value) -> SessionResult<Value> {
                 "biped" => biped_control_rig(),
                 "quadruped" => quadruped_control_rig(),
                 "chain" => {
-                    let segments =
-                        crate::cmdpack_common::opt_u64(args, "segments").unwrap_or(4);
+                    let segments = crate::cmdpack_common::opt_u64(args, "segments").unwrap_or(4);
                     if segments == 0 || segments > 64 {
                         return Err(invalid("segments must be in 1..=64"));
                     }
@@ -153,7 +151,9 @@ pub fn handle(name: &str, args: &Value) -> SessionResult<Value> {
         "rig_pack_facial_apply" => {
             let dry_run = spec.check_apply(args)?;
             let character = crate::cmdpack_common::req_str(args, "character")?;
-            let values = args.get("values").and_then(Value::as_object)
+            let values = args
+                .get("values")
+                .and_then(Value::as_object)
                 .ok_or_else(|| invalid("values must be an object"))?;
             if values.is_empty() {
                 return Err(invalid("values must not be empty"));
@@ -165,7 +165,8 @@ pub fn handle(name: &str, args: &Value) -> SessionResult<Value> {
                     invalid(format!("unknown facial channel '{id}'"))
                         .hint("see rig_pack_facial_inspect")
                 })?;
-                let v = value.as_f64()
+                let v = value
+                    .as_f64()
                     .ok_or_else(|| invalid(format!("channel '{id}' value must be a number")))?;
                 clamped.insert(
                     id.clone(),
@@ -194,7 +195,12 @@ mod tests {
     #[test]
     fn specs_are_wireable() {
         for spec in SPECS {
-            assert!(spec.validate().is_empty(), "{}: {:?}", spec.name, spec.validate());
+            assert!(
+                spec.validate().is_empty(),
+                "{}: {:?}",
+                spec.name,
+                spec.validate()
+            );
         }
     }
 
@@ -208,18 +214,17 @@ mod tests {
         )
         .unwrap();
         assert_eq!(retarget["report"]["bones"].as_array().unwrap().len(), 2);
-        let control = handle(
-            "rig_pack_control_inspect",
-            &json!({"template": "biped"}),
-        )
-        .unwrap();
+        let control = handle("rig_pack_control_inspect", &json!({"template": "biped"})).unwrap();
         assert!(control["report"]["control_count"].as_u64().unwrap() > 0);
     }
 
     #[test]
     fn facial_apply_clamps_and_refuses_unknown() {
         let facial = handle("rig_pack_facial_inspect", &json!({})).unwrap();
-        let channel = facial["report"]["channels"][0]["id"].as_str().unwrap().to_string();
+        let channel = facial["report"]["channels"][0]["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
         let mut values = serde_json::Map::new();
         values.insert(channel.clone(), json!(99.0));
         let out = handle(

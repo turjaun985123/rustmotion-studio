@@ -204,6 +204,17 @@ pub fn builtin_names() -> &'static [&'static str] {
 }
 
 /// Closest candidate by edit distance, for "did you mean".
+/// Every callable builtin name: core table plus the Phase C
+/// pack catalog (68 pure functions, `builtin_pack_registry`).
+/// `builtin_names()` stays the core table so pack collision
+/// checks keep their meaning; environments, analysis and lint
+/// bind/recognize this full set.
+pub fn all_builtin_names() -> Vec<&'static str> {
+    let mut names: Vec<&'static str> = builtin_names().to_vec();
+    names.extend(crate::builtin_pack_registry::pack_builtin_names());
+    names
+}
+
 pub fn suggest(name: &str, candidates: &[String]) -> Option<String> {
     let mut best: Option<(usize, &String)> = None;
     for candidate in candidates {
@@ -493,6 +504,9 @@ fn push_edit(ctx: &mut dyn CallContext, edit: Json, span: Span) -> ScriptResult<
 /// scene construction needs `write`, module import needs
 /// `read`. No builtin requires `export` yet.
 pub fn builtin_capability(name: &str) -> Option<&'static str> {
+    if let Some(capability) = crate::builtin_pack_registry::pack_builtin_capability(name) {
+        return Some(capability);
+    }
     match name {
         "state" | "scene_summary" | "timeline_summary" | "validate" | "scene_nodes"
         | "node_query" | "scene_stats" | "visual_validate" | "animation_state"
@@ -1541,6 +1555,11 @@ pub fn call_builtin(
             map.insert("start_frame".to_string(), args[0].clone());
             map.insert("duration_frames".to_string(), args[1].clone());
             Ok(Value::Record(map))
+        }
+        // -- Phase C pack builtins (pure; catalog dispatch) --
+        _ if crate::builtin_pack_registry::is_pack_builtin(name) => {
+            crate::builtin_pack_registry::dispatch_pack_builtin(name, &args, span)
+                .expect("pack builtin is dispatchable")
         }
         // -- scene construction --
         _ => scene_builtin(ctx, name, args, span),

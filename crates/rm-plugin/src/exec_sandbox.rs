@@ -37,10 +37,7 @@ pub enum EnforcementLevel {
 
 impl EnforcementLevel {
     pub fn is_real_confinement(self) -> bool {
-        matches!(
-            self,
-            Self::WasmImportConfinement | Self::DeclarativeOnly
-        )
+        matches!(self, Self::WasmImportConfinement | Self::DeclarativeOnly)
     }
     pub fn requires_explicit_approval(self) -> bool {
         matches!(self, Self::ApiGateOnly)
@@ -147,7 +144,8 @@ fn host_matches(allowlist: &BTreeSet<String>, host: &str) -> bool {
     allowlist.iter().any(|allowed| {
         let allowed = allowed.to_ascii_lowercase();
         if let Some(suffix) = allowed.strip_prefix("*.") {
-            host.len() > suffix.len() + 1 && host.ends_with(suffix)
+            host.len() > suffix.len() + 1
+                && host.ends_with(suffix)
                 && host.as_bytes()[host.len() - suffix.len() - 1] == b'.'
         } else {
             host == allowed

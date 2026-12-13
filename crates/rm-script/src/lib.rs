@@ -37,6 +37,11 @@ pub mod pack_scene;
 pub mod pack_stdlib;
 pub mod pack_types;
 
+// Phase C wiring: pack builtin registration (docs/mega/c-scriptweb-cells.md).
+pub mod builtin_pack_registry;
+pub mod builtin_pack_scene;
+pub mod builtin_pack_stdlib;
+
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
@@ -45,7 +50,7 @@ pub use analysis::{
     builtin_doc, completions, definition, diagnostics, document_symbols, hover, references,
     word_at, Completion, Diagnostic, Symbol,
 };
-pub use builtins::{builtin_capability, builtin_names};
+pub use builtins::{all_builtin_names, builtin_capability, builtin_names};
 pub use debug::{DebugSession, DebugState, StepMode};
 pub use package::{
     checksum_source, compare_versions, lockfile_from, parse_manifest, resolve, scan_registry,
@@ -841,7 +846,7 @@ pub fn lint(source: &str) -> Vec<String> {
         Ok(p) => p,
         Err(e) => return vec![format!("error: {e}")],
     };
-    let mut defined: Vec<String> = builtins::builtin_names()
+    let mut defined: Vec<String> = builtins::all_builtin_names()
         .iter()
         .map(|s| s.to_string())
         .collect();
@@ -882,6 +887,19 @@ mod tests {
 
     fn run_ok(source: &str) -> ScriptRun {
         run(source, &mut NullHost, &Limits::default()).expect("script runs")
+    }
+
+    #[test]
+    fn pack_builtins_are_callable_from_scripts() {
+        // Phase C registration: pack names bind in the root env
+        // and dispatch through call_builtin fallthrough, in
+        // both the interpreter and (via seeded_env) the VM.
+        let r =
+            run_ok("[remap(5, 0, 10, 0, 100), sign(-3), char_count(\"abc\"), is_keyword(\"fn\")];");
+        assert_eq!(r.output, serde_json::json!([50.0, -1.0, 3.0, true]));
+        assert_eq!(all_builtin_names().len(), builtin_names().len() + 68);
+        assert!(builtin_doc("remap").is_some());
+        assert!(lint("remap(1, 0, 2, 0, 4);").is_empty());
     }
 
     #[test]

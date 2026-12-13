@@ -81,8 +81,8 @@ pub const JOURNAL_COMMANDS: &[&str] = &journaled_names();
 /// full dispatch command set; a registry test asserts it.
 pub const EXCLUDED_COMMANDS: &[(&str, &str)] = &excluded_names();
 
-const fn journaled_names() -> [&'static str; 82] {
-    let mut names = [""; 82];
+const fn journaled_names() -> [&'static str; 95] {
+    let mut names = [""; 95];
     let mut index = 0;
     let mut i = 0;
     while i < crate::registry::COMMAND_REGISTRY.len() {
@@ -96,8 +96,8 @@ const fn journaled_names() -> [&'static str; 82] {
     names
 }
 
-const fn excluded_names() -> [(&'static str, &'static str); 122] {
-    let mut names = [("", ""); 122];
+const fn excluded_names() -> [(&'static str, &'static str); 162] {
+    let mut names = [("", ""); 162];
     let mut index = 0;
     let mut i = 0;
     while i < crate::registry::COMMAND_REGISTRY.len() {
@@ -144,6 +144,10 @@ pub(crate) fn should_journal(command: &str, args: &Value) -> bool {
         "viewport_bookmark" => matches!(action.as_str(), "add" | "apply" | "delete"),
         "viewport_frame" => args.get("apply").and_then(Value::as_bool) == Some(true),
         "viewport_transform" | "script_run" => {
+            args.get("dry_run").and_then(Value::as_bool) != Some(true)
+        }
+        // Phase C pack applies: dry runs only plan, never record.
+        name if crate::cmdpack_index::spec_for(name).is_some() => {
             args.get("dry_run").and_then(Value::as_bool) != Some(true)
         }
         "rig_auto" => args.get("apply").and_then(Value::as_bool) == Some(true),

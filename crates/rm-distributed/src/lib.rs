@@ -31,6 +31,11 @@ pub mod pipeline_queue;
 pub mod pipeline_schedule;
 pub mod pipeline_workers;
 
+// Phase C wiring: execution models (docs/mega/c-exec-cells.md).
+pub mod exec_journal;
+pub mod exec_transport;
+pub mod exec_worker;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 

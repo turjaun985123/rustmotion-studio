@@ -14,7 +14,9 @@
 use crate::pack_api::{
     format_deep_link, negotiate_abi, parse_deep_link, ApiStability, DeepLink, PUBLIC_API,
 };
-use crate::pack_assets::{choose_storage, quota_admits, retry_delay_ms, stream_plan, StorageBackend};
+use crate::pack_assets::{
+    choose_storage, quota_admits, retry_delay_ms, stream_plan, StorageBackend,
+};
 use crate::pack_capability::{
     drawing_buffer, initial_quality, select_tier, worker_plan, BackendTier, CapabilityProbe,
     QualityTier,
@@ -55,31 +57,211 @@ const fn cmd(
 }
 
 pub const PACK_COMMANDS: &[PackCommand] = &[
-    cmd("pack_select_tier", "F02", "pack_capability", "Backend tier + fallback chain from a capability probe.", &["wasm", "webgpu_adapter", "webgl2_context", "canvas2d"]),
-    cmd("pack_initial_quality", "F10", "pack_capability", "Starting quality tier for probe + backend.", &["tier", "device_memory_gib", "hardware_concurrency"]),
-    cmd("pack_worker_plan", "F09", "pack_capability", "Which stages may run off the main thread.", &["web_worker", "offscreen_canvas", "wasm_threads", "shared_array_buffer"]),
-    cmd("pack_drawing_buffer", "F02", "pack_capability", "Drawing-buffer size for CSS size, DPR, quality, tier.", &["css_w", "css_h", "dpr", "quality", "tier"]),
-    cmd("pack_negotiate_abi", "F01", "pack_api", "Highest common ABI version or typed refusal.", &["host_versions", "core_versions"]),
-    cmd("pack_deep_link_parse", "F05", "pack_api", "Parse a player deep-link hash.", &["hash"]),
-    cmd("pack_deep_link_format", "F05", "pack_api", "Format a player deep-link hash.", &["scene", "at_seconds", "lang", "captions"]),
-    cmd("pack_fixture_hash", "F19", "pack_api", "Fixture hash of a UTF-8 payload for golden checks.", &["text"]),
-    cmd("pack_public_api", "F04", "pack_api", "Public JS/TS API inventory with stability.", &[]),
-    cmd("pack_stream_plan", "F07", "pack_assets", "Byte-range plan for resumable asset streaming.", &["total", "chunk_bytes", "already_have"]),
-    cmd("pack_retry_delay", "F07", "pack_assets", "Deterministic jittered retry delay.", &["attempt", "base_ms", "cap_ms", "seed"]),
-    cmd("pack_choose_storage", "F08", "pack_assets", "OPFS vs IndexedDB vs memory-only choice.", &["opfs", "indexed_db", "largest_asset_bytes"]),
-    cmd("pack_quota_admits", "F08", "pack_assets", "Whether an asset fits the storage quota reserve.", &["used", "quota", "incoming", "reserve_fraction"]),
-    cmd("pack_cache_control", "F20", "pack_embed", "Cache-Control header for a deployment path.", &["path", "fingerprinted"]),
-    cmd("pack_error_info", "F20", "pack_embed", "Retryable flag + hint for an error code.", &["code"]),
-    cmd("pack_player_transition", "F05", "pack_player", "Player state-machine transition or typed refusal.", &["state", "command", "position_ms", "duration_ms"]),
-    cmd("pack_caption_at", "F17", "pack_player", "Active caption cue at a position.", &["cues", "position_ms"]),
-    cmd("pack_av_sync", "F17", "pack_player", "A/V drift + resync advice.", &["video_ms", "audio_ms"]),
-    cmd("pack_key_action", "F11", "pack_player", "Keyboard shortcut to player action.", &["key"]),
-    cmd("pack_contrast", "F11", "pack_player", "WCAG contrast ratio + AA verdicts.", &["fg", "bg"]),
-    cmd("pack_xr_decide", "F16", "pack_xr", "XR session decision model (no device claim).", &["webxr_present", "immersive_vr", "immersive_ar", "local_floor", "bounded_floor", "hand_tracking", "layers", "prefer_ar"]),
-    cmd("pack_stream_health", "F18", "pack_xr", "Live-stream health vs latency budget.", &["target_latency_ms", "max_latency_ms", "bitrate_kbps", "observed_latency_ms", "dropped_frames", "total_frames"]),
-    cmd("pack_adapt_bitrate", "F18", "pack_xr", "Next bitrate for stream health.", &["current_kbps", "health", "min_kbps", "max_kbps"]),
-    cmd("pack_pwa_missing", "F20", "pack_quality", "PWA installability gaps.", &["https", "has_manifest", "has_name", "has_start_url", "has_display_standalone", "has_icon_192", "has_icon_512", "has_service_worker"]),
-    cmd("pack_offline_missing", "F20", "pack_quality", "Required assets missing from the offline cache.", &["required", "cached"]),
+    cmd(
+        "pack_select_tier",
+        "F02",
+        "pack_capability",
+        "Backend tier + fallback chain from a capability probe.",
+        &["wasm", "webgpu_adapter", "webgl2_context", "canvas2d"],
+    ),
+    cmd(
+        "pack_initial_quality",
+        "F10",
+        "pack_capability",
+        "Starting quality tier for probe + backend.",
+        &["tier", "device_memory_gib", "hardware_concurrency"],
+    ),
+    cmd(
+        "pack_worker_plan",
+        "F09",
+        "pack_capability",
+        "Which stages may run off the main thread.",
+        &[
+            "web_worker",
+            "offscreen_canvas",
+            "wasm_threads",
+            "shared_array_buffer",
+        ],
+    ),
+    cmd(
+        "pack_drawing_buffer",
+        "F02",
+        "pack_capability",
+        "Drawing-buffer size for CSS size, DPR, quality, tier.",
+        &["css_w", "css_h", "dpr", "quality", "tier"],
+    ),
+    cmd(
+        "pack_negotiate_abi",
+        "F01",
+        "pack_api",
+        "Highest common ABI version or typed refusal.",
+        &["host_versions", "core_versions"],
+    ),
+    cmd(
+        "pack_deep_link_parse",
+        "F05",
+        "pack_api",
+        "Parse a player deep-link hash.",
+        &["hash"],
+    ),
+    cmd(
+        "pack_deep_link_format",
+        "F05",
+        "pack_api",
+        "Format a player deep-link hash.",
+        &["scene", "at_seconds", "lang", "captions"],
+    ),
+    cmd(
+        "pack_fixture_hash",
+        "F19",
+        "pack_api",
+        "Fixture hash of a UTF-8 payload for golden checks.",
+        &["text"],
+    ),
+    cmd(
+        "pack_public_api",
+        "F04",
+        "pack_api",
+        "Public JS/TS API inventory with stability.",
+        &[],
+    ),
+    cmd(
+        "pack_stream_plan",
+        "F07",
+        "pack_assets",
+        "Byte-range plan for resumable asset streaming.",
+        &["total", "chunk_bytes", "already_have"],
+    ),
+    cmd(
+        "pack_retry_delay",
+        "F07",
+        "pack_assets",
+        "Deterministic jittered retry delay.",
+        &["attempt", "base_ms", "cap_ms", "seed"],
+    ),
+    cmd(
+        "pack_choose_storage",
+        "F08",
+        "pack_assets",
+        "OPFS vs IndexedDB vs memory-only choice.",
+        &["opfs", "indexed_db", "largest_asset_bytes"],
+    ),
+    cmd(
+        "pack_quota_admits",
+        "F08",
+        "pack_assets",
+        "Whether an asset fits the storage quota reserve.",
+        &["used", "quota", "incoming", "reserve_fraction"],
+    ),
+    cmd(
+        "pack_cache_control",
+        "F20",
+        "pack_embed",
+        "Cache-Control header for a deployment path.",
+        &["path", "fingerprinted"],
+    ),
+    cmd(
+        "pack_error_info",
+        "F20",
+        "pack_embed",
+        "Retryable flag + hint for an error code.",
+        &["code"],
+    ),
+    cmd(
+        "pack_player_transition",
+        "F05",
+        "pack_player",
+        "Player state-machine transition or typed refusal.",
+        &["state", "command", "position_ms", "duration_ms"],
+    ),
+    cmd(
+        "pack_caption_at",
+        "F17",
+        "pack_player",
+        "Active caption cue at a position.",
+        &["cues", "position_ms"],
+    ),
+    cmd(
+        "pack_av_sync",
+        "F17",
+        "pack_player",
+        "A/V drift + resync advice.",
+        &["video_ms", "audio_ms"],
+    ),
+    cmd(
+        "pack_key_action",
+        "F11",
+        "pack_player",
+        "Keyboard shortcut to player action.",
+        &["key"],
+    ),
+    cmd(
+        "pack_contrast",
+        "F11",
+        "pack_player",
+        "WCAG contrast ratio + AA verdicts.",
+        &["fg", "bg"],
+    ),
+    cmd(
+        "pack_xr_decide",
+        "F16",
+        "pack_xr",
+        "XR session decision model (no device claim).",
+        &[
+            "webxr_present",
+            "immersive_vr",
+            "immersive_ar",
+            "local_floor",
+            "bounded_floor",
+            "hand_tracking",
+            "layers",
+            "prefer_ar",
+        ],
+    ),
+    cmd(
+        "pack_stream_health",
+        "F18",
+        "pack_xr",
+        "Live-stream health vs latency budget.",
+        &[
+            "target_latency_ms",
+            "max_latency_ms",
+            "bitrate_kbps",
+            "observed_latency_ms",
+            "dropped_frames",
+            "total_frames",
+        ],
+    ),
+    cmd(
+        "pack_adapt_bitrate",
+        "F18",
+        "pack_xr",
+        "Next bitrate for stream health.",
+        &["current_kbps", "health", "min_kbps", "max_kbps"],
+    ),
+    cmd(
+        "pack_pwa_missing",
+        "F20",
+        "pack_quality",
+        "PWA installability gaps.",
+        &[
+            "https",
+            "has_manifest",
+            "has_name",
+            "has_start_url",
+            "has_display_standalone",
+            "has_icon_192",
+            "has_icon_512",
+            "has_service_worker",
+        ],
+    ),
+    cmd(
+        "pack_offline_missing",
+        "F20",
+        "pack_quality",
+        "Required assets missing from the offline cache.",
+        &["required", "cached"],
+    ),
 ];
 
 /// Live runtime commands (`runtime::WebRuntime::handle`) the
@@ -365,7 +547,10 @@ pub fn validate_registry() -> Vec<String> {
             problems.push(format!("pack command '{}' lacks pack_ prefix", entry.name));
         }
         if RUNTIME_COMMANDS.contains(&entry.name) {
-            problems.push(format!("pack command '{}' shadows a runtime command", entry.name));
+            problems.push(format!(
+                "pack command '{}' shadows a runtime command",
+                entry.name
+            ));
         }
         if crate::pack_api::KNOWN_COMMANDS.contains(&entry.name) {
             problems.push(format!(
@@ -449,7 +634,10 @@ mod tests {
         let formatted = call(json!({
             "cmd": "pack_deep_link_format", "scene": "intro", "at_seconds": 1.5
         }));
-        assert!(formatted["hash"].as_str().expect("hash").contains("scene=intro"));
+        assert!(formatted["hash"]
+            .as_str()
+            .expect("hash")
+            .contains("scene=intro"));
     }
 
     #[test]

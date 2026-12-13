@@ -320,10 +320,7 @@ mod tests {
     #[test]
     fn promotion_set_report_names_blockers() {
         let contents = vec![
-            (
-                "README.md".to_string(),
-                "Install Usage License".to_string(),
-            ),
+            ("README.md".to_string(), "Install Usage License".to_string()),
             ("LICENSE".to_string(), "MIT".to_string()),
         ];
         let report = judge_promotion_set(&contents);
@@ -332,6 +329,38 @@ mod tests {
         assert!(blockers.iter().any(|b| b.contains("SECURITY.md")));
         assert!(blockers.iter().any(|b| b.contains("CODE_OF_CONDUCT.md")));
         assert!(!blockers.iter().any(|b| b.contains("README.md")));
+    }
+
+    #[test]
+    fn promoted_root_files_pass_the_gate() {
+        // Phase C promotion: SECURITY.md, CODE_OF_CONDUCT.md
+        // and the issue/PR templates now live at the repo
+        // root and must keep passing this gate. README is
+        // deliberately not judged here: its rewrite is still
+        // remaining work, and it honestly says "placeholder
+        // tones" about example audio.
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for file in [
+            PromotionFile::Security,
+            PromotionFile::CodeOfConduct,
+            PromotionFile::IssueTemplateBug,
+            PromotionFile::IssueTemplateFeature,
+            PromotionFile::PullRequestTemplate,
+            PromotionFile::Changelog,
+            PromotionFile::License,
+        ] {
+            let path = root.join(file.path());
+            let content = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("{} unreadable: {e}", file.path()));
+            let verdict = judge_file(file, Some(&content));
+            assert!(
+                verdict.promoted(),
+                "{} not promoted: missing {:?}, markers {:?}",
+                file.path(),
+                verdict.missing_sections,
+                verdict.placeholder_markers
+            );
+        }
     }
 
     #[test]
@@ -359,10 +388,7 @@ mod tests {
     fn channel_gate_fails_closed() {
         let ready = channel_readiness(
             DistributionChannel::PortableArchive,
-            &[
-                ("archive built in CI", true),
-                ("checksums published", true),
-            ],
+            &[("archive built in CI", true), ("checksums published", true)],
         );
         assert!(ready.ready);
         let blocked = channel_readiness(

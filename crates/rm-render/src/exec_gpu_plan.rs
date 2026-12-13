@@ -107,12 +107,11 @@ pub struct GpuPlan {
 /// Validate + plan a pass list in declared order. Imported
 /// resources may be read before any pass writes them (they
 /// arrive with contents); transient resources may not.
-pub fn plan_gpu_consumption(
-    passes: &[PassDecl],
-    resources: &[ResourceDecl],
-) -> GResult<GpuPlan> {
+pub fn plan_gpu_consumption(passes: &[PassDecl], resources: &[ResourceDecl]) -> GResult<GpuPlan> {
     if passes.is_empty() {
-        return Err(PlanError::Invalid("pass list must not be empty".to_string()));
+        return Err(PlanError::Invalid(
+            "pass list must not be empty".to_string(),
+        ));
     }
     let mut by_name: BTreeMap<&str, &ResourceDecl> = BTreeMap::new();
     for resource in resources {
@@ -140,7 +139,9 @@ pub fn plan_gpu_consumption(
 
     for (index, pass) in passes.iter().enumerate() {
         if pass.name.trim().is_empty() {
-            return Err(PlanError::Invalid("pass name must not be empty".to_string()));
+            return Err(PlanError::Invalid(
+                "pass name must not be empty".to_string(),
+            ));
         }
         total_draw_calls += u64::from(pass.draw_calls);
         for read in &pass.reads {
@@ -419,8 +420,16 @@ mod tests {
             .iter()
             .any(|b| b.resource == "shadow_map" && b.kind == BarrierKind::ReadAfterWrite));
         // shadow_map (uses 0..1) and bloom_tex (2..3) share a slot.
-        let shadow = plan.slots.iter().find(|s| s.resource == "shadow_map").unwrap();
-        let bloom = plan.slots.iter().find(|s| s.resource == "bloom_tex").unwrap();
+        let shadow = plan
+            .slots
+            .iter()
+            .find(|s| s.resource == "shadow_map")
+            .unwrap();
+        let bloom = plan
+            .slots
+            .iter()
+            .find(|s| s.resource == "bloom_tex")
+            .unwrap();
         assert_eq!(shadow.slot, bloom.slot);
         assert_eq!(plan.unaliased_bytes, 24_000_000);
         assert_eq!(plan.transient_bytes, 20_000_000);

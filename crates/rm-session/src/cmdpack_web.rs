@@ -10,8 +10,8 @@
 use serde_json::{json, Value};
 
 use crate::cmdpack_common::{
-    apply_envelope, arg, inspect_envelope, invalid, opt_bool, opt_str, opt_u64, req_str,
-    spec_for, unknown_command, ArgKind, PackSpec,
+    apply_envelope, arg, inspect_envelope, invalid, opt_bool, opt_str, opt_u64, req_str, spec_for,
+    unknown_command, ArgKind, PackSpec,
 };
 use crate::registry::{ApprovalClass, CapabilityClass, JournalExclusion};
 use crate::SessionResult;
@@ -78,7 +78,9 @@ pub const SPECS: &[PackSpec] = &[
 ];
 
 fn version_list(args: &Value, key: &str) -> SessionResult<Vec<u32>> {
-    let items = args.get(key).and_then(Value::as_array)
+    let items = args
+        .get(key)
+        .and_then(Value::as_array)
         .ok_or_else(|| invalid(format!("{key} must be an array of versions")))?;
     items
         .iter()
@@ -159,8 +161,9 @@ pub fn handle(name: &str, args: &Value) -> SessionResult<Value> {
             }
             let quality = req_str(args, "quality")?;
             if !matches!(quality, "low" | "medium" | "high" | "auto") {
-                return Err(invalid(format!("unknown quality '{quality}'"))
-                    .hint("low|medium|high|auto"));
+                return Err(
+                    invalid(format!("unknown quality '{quality}'")).hint("low|medium|high|auto")
+                );
             }
             Ok(apply_envelope(
                 spec,
@@ -184,7 +187,12 @@ mod tests {
     #[test]
     fn specs_are_wireable() {
         for spec in SPECS {
-            assert!(spec.validate().is_empty(), "{}: {:?}", spec.name, spec.validate());
+            assert!(
+                spec.validate().is_empty(),
+                "{}: {:?}",
+                spec.name,
+                spec.validate()
+            );
         }
     }
 

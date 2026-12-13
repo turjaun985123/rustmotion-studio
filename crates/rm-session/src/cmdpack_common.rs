@@ -297,14 +297,11 @@ impl PackSpec {
             }
         }
         for key in obj.keys() {
-            if !UNIVERSAL_ARGS.contains(&key.as_str())
-                && !self.args.iter().any(|a| a.name == key)
-            {
-                return Err(invalid(format!(
-                    "unknown argument '{key}' for {}",
-                    self.name
-                ))
-                .hint("see the command's inputSchema / --help"));
+            if !UNIVERSAL_ARGS.contains(&key.as_str()) && !self.args.iter().any(|a| a.name == key) {
+                return Err(
+                    invalid(format!("unknown argument '{key}' for {}", self.name))
+                        .hint("see the command's inputSchema / --help"),
+                );
             }
         }
         Ok(())
@@ -323,7 +320,10 @@ impl PackSpec {
                 .hint("inspect first, then re-run with the confirm argument"));
             }
         }
-        Ok(args.get("dry_run").and_then(Value::as_bool).unwrap_or(false))
+        Ok(args
+            .get("dry_run")
+            .and_then(Value::as_bool)
+            .unwrap_or(false))
     }
 }
 
@@ -477,7 +477,9 @@ mod tests {
         let tool = DEMO.mcp_tool();
         assert_eq!(tool["name"], "demo_thing_apply");
         assert_eq!(tool["inputSchema"]["x-schema-version"], 1);
-        assert!(tool["inputSchema"]["properties"].get("session_id").is_some());
+        assert!(tool["inputSchema"]["properties"]
+            .get("session_id")
+            .is_some());
         assert_eq!(tool["annotations"]["destructiveHint"], true);
         assert_eq!(tool["annotations"]["openWorldHint"], false);
         let cli = DEMO.cli_descriptor();

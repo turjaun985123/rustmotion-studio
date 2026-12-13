@@ -8,14 +8,14 @@
 use serde_json::{json, Value};
 
 use crate::cmdpack_common::{
-    apply_envelope, arg, inspect_envelope, invalid, opt_bool, spec_for, str_array,
-    unknown_command, ArgKind, PackSpec,
+    apply_envelope, arg, inspect_envelope, invalid, opt_bool, spec_for, str_array, unknown_command,
+    ArgKind, PackSpec,
 };
 use crate::registry::{ApprovalClass, CapabilityClass, JournalExclusion};
 use crate::SessionResult;
 use rm_script::pack_compiler::is_pure_builtin;
 use rm_script::pack_types::{is_keyword, is_valid_identifier};
-use rm_script::{builtin_capability, builtin_names, compile, disassemble, BYTECODE_VERSION};
+use rm_script::{all_builtin_names, builtin_capability, compile, disassemble, BYTECODE_VERSION};
 
 const READ: CapabilityClass = CapabilityClass::Read;
 const RO: Option<JournalExclusion> = Some(JournalExclusion::ReadOnly);
@@ -80,14 +80,16 @@ pub fn handle(name: &str, args: &Value) -> SessionResult<Value> {
         "script_pack_builtins_inspect" => {
             spec.check_args(args)?;
             let filter = args.get("filter").and_then(Value::as_str).unwrap_or("");
-            let builtins: Vec<Value> = builtin_names()
+            let builtins: Vec<Value> = all_builtin_names()
                 .iter()
                 .filter(|n| filter.is_empty() || n.contains(filter))
-                .map(|n| json!({
-                    "name": n,
-                    "capability": builtin_capability(n),
-                    "pure": is_pure_builtin(n),
-                }))
+                .map(|n| {
+                    json!({
+                        "name": n,
+                        "capability": builtin_capability(n),
+                        "pure": is_pure_builtin(n),
+                    })
+                })
                 .collect();
             Ok(inspect_envelope(
                 spec,
@@ -178,7 +180,12 @@ mod tests {
     #[test]
     fn specs_are_wireable() {
         for spec in SPECS {
-            assert!(spec.validate().is_empty(), "{}: {:?}", spec.name, spec.validate());
+            assert!(
+                spec.validate().is_empty(),
+                "{}: {:?}",
+                spec.name,
+                spec.validate()
+            );
         }
     }
 

@@ -7,11 +7,13 @@
 //! to `apply_edit` or inspect, never ambient authority.
 
 use crate::builtin_pack_stdlib::{arity, list_strs, num, opt_num, record, string, uint};
-use crate::pack_scene::{
-    asset_preflight, two_bone_ik, validate_id, validate_skin_weights, AssetKind, AssetRef,
-    Curve, Interpolation, StateMachine,
+use crate::pack_sandbox::{
+    edition_features, script_runs_on, Capability, Compatibility, GrantSet, SemVer,
 };
-use crate::pack_sandbox::{edition_features, script_runs_on, Capability, Compatibility, GrantSet, SemVer};
+use crate::pack_scene::{
+    asset_preflight, two_bone_ik, validate_id, validate_skin_weights, AssetKind, AssetRef, Curve,
+    Interpolation, StateMachine,
+};
 use crate::{ErrorKind, ScriptError, ScriptResult, Span, Value};
 
 fn type_err(message: String, span: Span) -> ScriptError {
@@ -39,10 +41,17 @@ fn asset_kind(name: &str, span: Span) -> ScriptResult<AssetKind> {
     })
 }
 
-fn field_str(map: &std::collections::BTreeMap<String, Value>, key: &str, span: Span) -> ScriptResult<String> {
+fn field_str(
+    map: &std::collections::BTreeMap<String, Value>,
+    key: &str,
+    span: Span,
+) -> ScriptResult<String> {
     match map.get(key) {
         Some(v) => string(v, key, span),
-        None => Err(type_err(format!("record needs a '{key}' string field"), span)),
+        None => Err(type_err(
+            format!("record needs a '{key}' string field"),
+            span,
+        )),
     }
 }
 
@@ -80,7 +89,10 @@ pub fn dispatch_scene(name: &str, args: &[Value], span: Span) -> Option<ScriptRe
                     Value::List(items) => items,
                     other => {
                         return Err(type_err(
-                            format!("assets must be a list of records, got {}", other.type_name()),
+                            format!(
+                                "assets must be a list of records, got {}",
+                                other.type_name()
+                            ),
                             span,
                         ))
                     }
@@ -99,8 +111,7 @@ pub fn dispatch_scene(name: &str, args: &[Value], span: Span) -> Option<ScriptRe
                     assets.push(AssetRef {
                         id: field_str(map, "id", span)?,
                         kind: asset_kind(&field_str(map, "kind", span)?, span)?,
-                        content_hash: field_str(map, "content_hash", span)
-                            .unwrap_or_default(),
+                        content_hash: field_str(map, "content_hash", span).unwrap_or_default(),
                         license: field_str(map, "license", span).unwrap_or_default(),
                     });
                 }
@@ -126,7 +137,10 @@ pub fn dispatch_scene(name: &str, args: &[Value], span: Span) -> Option<ScriptRe
                     Value::List(items) => items,
                     other => {
                         return Err(type_err(
-                            format!("keys must be a list of [frame, value], got {}", other.type_name()),
+                            format!(
+                                "keys must be a list of [frame, value], got {}",
+                                other.type_name()
+                            ),
                             span,
                         ))
                     }
@@ -152,12 +166,7 @@ pub fn dispatch_scene(name: &str, args: &[Value], span: Span) -> Option<ScriptRe
                 for key in keys {
                     let pair = match key {
                         Value::List(pair) if pair.len() == 2 => pair,
-                        _ => {
-                            return Err(type_err(
-                                "each key must be [frame, value]".into(),
-                                span,
-                            ))
-                        }
+                        _ => return Err(type_err("each key must be [frame, value]".into(), span)),
                     };
                     let frame = uint(&pair[0], "key frame", span)?;
                     if frame > u32::MAX as u64 {
@@ -173,8 +182,7 @@ pub fn dispatch_scene(name: &str, args: &[Value], span: Span) -> Option<ScriptRe
                 arity(name, args, "4", args.len() == 4, span)?;
                 // (initial, states, transitions[[from,guard,to]], current+guards record)
                 let initial = string(&args[0], "initial", span)?;
-                let mut machine =
-                    StateMachine::new(&initial).map_err(|e| type_err(e, span))?;
+                let mut machine = StateMachine::new(&initial).map_err(|e| type_err(e, span))?;
                 for state in list_strs(&args[1], "states", span)? {
                     if state != initial {
                         machine.add_state(&state).map_err(|e| type_err(e, span))?;
@@ -256,7 +264,10 @@ pub fn dispatch_scene(name: &str, args: &[Value], span: Span) -> Option<ScriptRe
                         Value::List(items) => items,
                         other => {
                             return Err(type_err(
-                                format!("vertex must be a list of [bone, weight], got {}", other.type_name()),
+                                format!(
+                                    "vertex must be a list of [bone, weight], got {}",
+                                    other.type_name()
+                                ),
                                 span,
                             ))
                         }
@@ -283,7 +294,9 @@ pub fn dispatch_scene(name: &str, args: &[Value], span: Span) -> Option<ScriptRe
             // -- B01/B02/B18 language introspection --
             "is_keyword" => {
                 arity(name, args, "1", args.len() == 1, span)?;
-                Value::Bool(crate::pack_types::is_keyword(&string(&args[0], "word", span)?))
+                Value::Bool(crate::pack_types::is_keyword(&string(
+                    &args[0], "word", span,
+                )?))
             }
             "is_valid_identifier" => {
                 arity(name, args, "1", args.len() == 1, span)?;
@@ -413,9 +426,9 @@ pub fn dispatch_scene(name: &str, args: &[Value], span: Span) -> Option<ScriptRe
                 arity(name, args, "1", args.len() == 1, span)?;
                 let edition = uint(&args[0], "edition", span)?;
                 match edition_features(edition.min(u32::MAX as u64) as u32) {
-                    Some(features) => str_list(
-                        features.into_iter().map(|f| f.to_string()).collect(),
-                    ),
+                    Some(features) => {
+                        str_list(features.into_iter().map(|f| f.to_string()).collect())
+                    }
                     None => Value::Null,
                 }
             }
@@ -494,10 +507,21 @@ mod tests {
 
     #[test]
     fn id_and_asset_validation() {
-        assert!(matches!(field(&call("validate_id", vec![s("scene-1")]), "ok"), Value::Bool(true)));
-        assert!(matches!(field(&call("validate_id", vec![s("bad id!")]), "ok"), Value::Bool(false)));
-        assert!(matches!(call("asset_kind_for", vec![s("hero.glb")]), Value::String(k) if k == "model"));
-        assert!(matches!(call("asset_kind_for", vec![s("hero.xyz")]), Value::Null));
+        assert!(matches!(
+            field(&call("validate_id", vec![s("scene-1")]), "ok"),
+            Value::Bool(true)
+        ));
+        assert!(matches!(
+            field(&call("validate_id", vec![s("bad id!")]), "ok"),
+            Value::Bool(false)
+        ));
+        assert!(
+            matches!(call("asset_kind_for", vec![s("hero.glb")]), Value::String(k) if k == "model")
+        );
+        assert!(matches!(
+            call("asset_kind_for", vec![s("hero.xyz")]),
+            Value::Null
+        ));
     }
 
     #[test]
@@ -528,12 +552,16 @@ mod tests {
 
     #[test]
     fn rig_helpers() {
-        assert!(matches!(call("two_bone_ik", vec![n(1.0), n(1.0), n(5.0)]), Value::Null));
+        assert!(matches!(
+            call("two_bone_ik", vec![n(1.0), n(1.0), n(5.0)]),
+            Value::Null
+        ));
         let problems = call(
             "skin_weight_problems",
-            vec![Value::List(vec![Value::List(vec![
-                Value::List(vec![s("hip"), n(0.5)]),
-            ])])],
+            vec![Value::List(vec![Value::List(vec![Value::List(vec![
+                s("hip"),
+                n(0.5),
+            ])])])],
         );
         match problems {
             Value::List(items) => assert!(!items.is_empty(), "weights must sum to 1"),
@@ -543,10 +571,7 @@ mod tests {
 
     #[test]
     fn sandbox_and_versions() {
-        let forbidden = call(
-            "capability_check",
-            vec![Value::List(vec![s("network")])],
-        );
+        let forbidden = call("capability_check", vec![Value::List(vec![s("network")])]);
         assert!(matches!(field(&forbidden, "ok"), Value::Bool(false)));
         let fine = call(
             "capability_check",
@@ -566,8 +591,14 @@ mod tests {
 
     #[test]
     fn language_introspection() {
-        assert!(matches!(call("is_keyword", vec![s("let")]), Value::Bool(true)));
-        assert!(matches!(call("diagnostic_info", vec![s("RMS999")]), Value::Null));
+        assert!(matches!(
+            call("is_keyword", vec![s("let")]),
+            Value::Bool(true)
+        ));
+        assert!(matches!(
+            call("diagnostic_info", vec![s("RMS999")]),
+            Value::Null
+        ));
         match call("diagnostic_catalog", vec![]) {
             Value::List(items) => assert!(items.len() >= 10),
             other => panic!("{other:?}"),

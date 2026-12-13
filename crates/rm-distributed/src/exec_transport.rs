@@ -187,7 +187,9 @@ impl FrameDecoder {
                 return Err(TransportError::UnsupportedVersion(version));
             }
             if self.buffer[7] != 0 {
-                return Err(TransportError::Corrupt("nonzero reserved flags".to_string()));
+                return Err(TransportError::Corrupt(
+                    "nonzero reserved flags".to_string(),
+                ));
             }
             let payload_len = u32::from_le_bytes([
                 self.buffer[16],
@@ -217,10 +219,7 @@ impl FrameDecoder {
             let seq = u64::from_le_bytes(seq_bytes);
             if let Some(expected) = self.expected_seq {
                 if seq != expected {
-                    return Err(TransportError::SequenceGap {
-                        expected,
-                        got: seq,
-                    });
+                    return Err(TransportError::SequenceGap { expected, got: seq });
                 }
             }
             self.expected_seq = Some(seq.wrapping_add(1));
@@ -290,7 +289,9 @@ pub fn negotiate(local: &Hello, remote: &Hello, required: &[&str]) -> TResult<Ne
         .collect();
     for req in required {
         if !capabilities.contains(*req) {
-            return Err(invalid(format!("required capability not negotiated: {req}")));
+            return Err(invalid(format!(
+                "required capability not negotiated: {req}"
+            )));
         }
     }
     Ok(Negotiated {

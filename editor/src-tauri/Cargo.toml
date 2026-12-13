@@ -23,3 +23,4 @@ tauri = { version = "2.13.0", features = [] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 rm-editor-bridge = { path = "../../crates/rm-editor-bridge" }
+rm-session = { path = "../../crates/rm-session" }

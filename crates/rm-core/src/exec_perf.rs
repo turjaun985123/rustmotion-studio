@@ -15,9 +15,8 @@ use std::collections::BTreeMap;
 pub const MAX_SPAN_DEPTH: usize = 64;
 pub const MAX_LABELS_PER_SPAN: usize = 8;
 /// Histogram bucket upper bounds in microseconds.
-pub const HISTOGRAM_BOUNDS_US: [u64; 8] = [
-    100, 500, 1_000, 5_000, 16_700, 33_300, 100_000, u64::MAX,
-];
+pub const HISTOGRAM_BOUNDS_US: [u64; 8] =
+    [100, 500, 1_000, 5_000, 16_700, 33_300, 100_000, u64::MAX];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PerfError {
@@ -99,7 +98,9 @@ impl SpanRecorder {
 
     pub fn begin(&mut self, name: &str, now_us: u64) -> PResult<()> {
         if name.trim().is_empty() {
-            return Err(PerfError::Invalid("span name must not be empty".to_string()));
+            return Err(PerfError::Invalid(
+                "span name must not be empty".to_string(),
+            ));
         }
         if self.stack.len() >= MAX_SPAN_DEPTH {
             return Err(PerfError::Invalid(format!(
@@ -164,8 +165,11 @@ impl SpanRecorder {
     /// Hottest spans by total time, deterministic tie-break
     /// by name so reports diff cleanly.
     pub fn hottest(&self, limit: usize) -> Vec<(String, SpanStats)> {
-        let mut rows: Vec<(String, SpanStats)> =
-            self.stats.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        let mut rows: Vec<(String, SpanStats)> = self
+            .stats
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
         rows.sort_by(|a, b| b.1.total_us.cmp(&a.1.total_us).then_with(|| a.0.cmp(&b.0)));
         rows.truncate(limit);
         rows
@@ -203,11 +207,7 @@ impl Metrics {
             .iter()
             .map(|(k, v)| format!("counter.{k}={v}"))
             .collect();
-        lines.extend(
-            self.gauges
-                .iter()
-                .map(|(k, v)| format!("gauge.{k}={v}")),
-        );
+        lines.extend(self.gauges.iter().map(|(k, v)| format!("gauge.{k}={v}")));
         lines
     }
 }
@@ -396,7 +396,9 @@ mod tests {
     fn sampling_is_deterministic_and_rate_bounded() {
         assert!(should_sample("eval", 0, 1000));
         assert!(!should_sample("eval", 0, 0));
-        let sampled = (0..1000).filter(|seq| should_sample("eval", *seq, 100)).count();
+        let sampled = (0..1000)
+            .filter(|seq| should_sample("eval", *seq, 100))
+            .count();
         assert!((50..=150).contains(&sampled), "sampled {sampled}");
         assert_eq!(
             should_sample("eval", 42, 500),

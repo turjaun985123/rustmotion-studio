@@ -21,9 +21,18 @@ const RO: Option<JournalExclusion> = Some(JournalExclusion::ReadOnly);
 
 /// Panels mirrored from the editor pack layout vocabulary.
 const PANELS: &[&str] = &[
-    "viewport", "outliner", "inspector", "timeline", "curve_editor",
-    "material_graph", "rig_editor", "asset_browser", "script_ide",
-    "console", "command_palette", "collab_review",
+    "viewport",
+    "outliner",
+    "inspector",
+    "timeline",
+    "curve_editor",
+    "material_graph",
+    "rig_editor",
+    "asset_browser",
+    "script_ide",
+    "console",
+    "command_palette",
+    "collab_review",
 ];
 
 pub const SPECS: &[PackSpec] = &[
@@ -120,8 +129,7 @@ pub fn handle(name: &str, args: &Value) -> SessionResult<Value> {
             spec.check_args(args)?;
             let query = req_str(args, "query")?;
             let limit = opt_u64(args, "limit").unwrap_or(20).clamp(1, 100) as usize;
-            let mutating_only =
-                crate::cmdpack_common::opt_bool(args, "mutating_only", false);
+            let mutating_only = crate::cmdpack_common::opt_bool(args, "mutating_only", false);
             let mut ranked: Vec<(f64, &str, Value)> = COMMAND_REGISTRY
                 .iter()
                 .filter(|c| !mutating_only || c.mutating)
@@ -210,12 +218,9 @@ pub fn handle(name: &str, args: &Value) -> SessionResult<Value> {
             let mutating = crate::cmdpack_common::opt_bool(args, "mutating", false);
             if mutating {
                 match args.get("dispatches").and_then(Value::as_str) {
-                    None => problems.push(
-                        "mutating affordance must name its session command (RM-1600)".into(),
-                    ),
-                    Some(cmd)
-                        if !COMMAND_REGISTRY.iter().any(|c| c.name == cmd) =>
-                    {
+                    None => problems
+                        .push("mutating affordance must name its session command (RM-1600)".into()),
+                    Some(cmd) if !COMMAND_REGISTRY.iter().any(|c| c.name == cmd) => {
                         problems.push(format!(
                             "dispatches '{cmd}' is not a registered session command"
                         ));
@@ -239,7 +244,12 @@ mod tests {
     #[test]
     fn specs_are_wireable() {
         for spec in SPECS {
-            assert!(spec.validate().is_empty(), "{}: {:?}", spec.name, spec.validate());
+            assert!(
+                spec.validate().is_empty(),
+                "{}: {:?}",
+                spec.name,
+                spec.validate()
+            );
         }
     }
 

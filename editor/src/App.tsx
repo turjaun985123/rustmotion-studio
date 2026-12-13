@@ -131,6 +131,18 @@ import { VP_ASPECT, ViewportOverlay, ViewportPanel, vpNodes } from "./viewportPa
 import { ImportWizardPanel } from "./assetsPanel";
 import { WebPanel } from "./webPanel";
 import { FinishingPanel } from "./finishingPanel";
+import { AgentPanel } from "./panelAgent";
+import { PerfPanel } from "./panelPerf";
+import { PipelinePanel } from "./panelPipeline";
+import { PluginPanel } from "./panelPlugin";
+import { ProductionPanel } from "./panelProduction";
+import { ProofPanel } from "./panelProof";
+import { RenderPanel } from "./panelRender";
+import { RigPanel as PackRigPanel } from "./panelRig";
+import { ScriptPanel as PackScriptPanel } from "./panelScript";
+import { SecurityPanel } from "./panelSecurity";
+import { TrustPanel } from "./panelTrust";
+import { WebRuntimePanel } from "./panelWeb";
 import { EditorStore, shouldAutosave } from "./store";
 import {
   clampMove,
@@ -455,6 +467,7 @@ export default function App() {
     | "viewport"
     | "web"
     | "finishing"
+    | "packs"
   >("finishing");
   const [vpState, setVpState] = useState<ViewportState>(() => {
     const base = defaultViewportState();
@@ -1512,6 +1525,43 @@ export default function App() {
     [adoptState, store],
   );
 
+  // Phase C pack panels (D06): onDispatch is wired only in
+  // Tauri mode; in the browser demo panels receive no
+  // onDispatch and render as labelled read-only previews.
+  // Floor command names translate to real session commands
+  // only where the translation is faithful (pipeline cancel,
+  // RMScript run/dry-run via the existing bridge); every
+  // other panel action reports honestly instead of faking a
+  // mutation or inventing required arguments.
+  const packDispatch = useCallback(
+    (command: string, args?: Readonly<Record<string, unknown>>) => {
+      const run = async () => {
+        if (command === "pipeline_jobs_apply" && args?.action === "cancel") {
+          const out = await bridge.packCommand("pipeline_job_cancel_apply", {
+            job_id: String(args.jobId ?? ""),
+          });
+          setStatus(
+            `pipeline_job_cancel_apply recorded (plan ${String(out.plan_digest ?? "")}).`,
+          );
+          return;
+        }
+        if (command === "script_runtime_apply") {
+          await runScript(String(args?.source ?? ""), args?.dryRun === true);
+          return;
+        }
+        setStatus(
+          `${command}: no faithful session-command translation wired yet — panel stays read-only for this action (see docs/mega/c-editor-cells.md).`,
+        );
+      };
+      run().catch((error: unknown) =>
+        setStatus(
+          `Pack command failed: ${error instanceof Error ? error.message : String(error)}`,
+        ),
+      );
+    },
+    [runScript],
+  );
+
   const showCollabTab = useCallback(
     (tab: "comments" | "diff" | "templates" | "plugins") => {
       setBottomOpen(true);
@@ -2445,6 +2495,7 @@ export default function App() {
                 ["script", t("script")],
                 ["web", t("web")],
                 ["finishing", t("finishing")],
+                ["packs", "Packs"],
                 ["activity", t("activity")],
               ] as const
             ).map(([id, label]) => (
@@ -2682,6 +2733,42 @@ export default function App() {
               t={t}
               onRun={runScript}
             />
+          )}
+          {bottomOpen && bottomTab === "packs" && (
+            <div
+              className="pack-panels"
+              data-testid="pack-panels"
+              style={{ overflowY: "auto", maxHeight: "100%" }}
+            >
+              <AgentPanel lang={lang} onDispatch={tauri ? packDispatch : undefined} />
+              <PipelinePanel lang={lang} onDispatch={tauri ? packDispatch : undefined} />
+              <PerfPanel lang={lang} onDispatch={tauri ? packDispatch : undefined} />
+              <SecurityPanel lang={lang} onDispatch={tauri ? packDispatch : undefined} />
+              <PluginPanel
+                lang={lang}
+                plugins={plugins}
+                onDispatch={tauri ? packDispatch : undefined}
+              />
+              <TrustPanel
+                lang={lang}
+                comments={comments}
+                onDispatch={tauri ? packDispatch : undefined}
+              />
+              <ProofPanel lang={lang} onDispatch={tauri ? packDispatch : undefined} />
+              <ProductionPanel
+                lang={lang}
+                projectName={state.project.name}
+                onDispatch={tauri ? packDispatch : undefined}
+              />
+              <PackScriptPanel lang={lang} onDispatch={tauri ? packDispatch : undefined} />
+              <RenderPanel lang={lang} onDispatch={tauri ? packDispatch : undefined} />
+              <PackRigPanel lang={lang} onDispatch={tauri ? packDispatch : undefined} />
+              <WebRuntimePanel
+                lang={lang}
+                projectName={state.project.name}
+                onDispatch={tauri ? packDispatch : undefined}
+              />
+            </div>
           )}
         </div>
       </section>

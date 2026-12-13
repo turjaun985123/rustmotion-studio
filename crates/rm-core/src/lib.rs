@@ -56,6 +56,10 @@ pub mod verify_preflight;
 pub mod verify_provenance;
 pub mod verify_taxonomy;
 
+// Phase C wiring: execution models (docs/mega/c-exec-cells.md).
+pub mod exec_perf;
+pub mod exec_product;
+
 pub use materials::{
     AlphaSemantics, AreaLight, AutoExposureSettings, BloomQuality, CompiledGraph, CubeLut,
     DebugView, DofSettings, EnvironmentPreset, EnvironmentSettings, FilterMode, FrameComparison,

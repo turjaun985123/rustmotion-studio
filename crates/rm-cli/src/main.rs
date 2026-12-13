@@ -7,6 +7,7 @@
 //! (FFmpeg) failure.
 #![forbid(unsafe_code)]
 
+mod cmdpack_cmd;
 mod script_cmd;
 mod wave10;
 mod wave11;
@@ -354,6 +355,13 @@ enum Command {
         /// Report only; do not write.
         #[arg(long)]
         dry_run: bool,
+    },
+    /// Phase C pack commands (53 session/MCP pack surfaces):
+    /// `pack list`, or `pack <kebab path|snake_name>
+    /// [--args '<json>'] [--dry-run] [--json] [--read-only]`.
+    Pack {
+        #[command(flatten)]
+        args: cmdpack_cmd::PackArgs,
     },
     /// Run the MCP stdio server (live agent control). All
     /// arguments are forwarded to rustmotion-mcp; see
@@ -2264,6 +2272,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
         } => wave19::cmd_export_web(&project, &output, wasm.as_deref()),
         Command::Web { command } => wave19::cmd_web(command),
         Command::Finish { command } => wave20::cmd_finish(command),
+        Command::Pack { args } => cmdpack_cmd::cmd_pack(args),
         Command::Mcp { args } => {
             let code = rm_mcp::run_stdio_from_args(&args);
             if code == 0 {

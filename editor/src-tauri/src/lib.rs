@@ -22,6 +22,12 @@ use tauri::{AppHandle, Emitter, State};
 #[derive(Default)]
 struct EditorState {
     session: Mutex<Option<EditorSession>>,
+    /// Phase C pack-command session (rm-session): created
+    /// lazily on first pack_command, rooted at the process
+    /// working directory. Pack applies record validated
+    /// effect plans in this session; they do not edit the
+    /// open project (that stays with EditorSession above).
+    pack_session: Mutex<Option<rm_session::SessionManager>>,
 }
 
 fn with_session<T>(
@@ -351,6 +357,34 @@ fn run_script(
     })
 }
 
+/// Phase C: dispatch one pack command (cmdpack_* registry
+/// names only) through rm-session, so the editor panels get
+/// the same capability/confirm/journal rules as MCP/CLI.
+#[tauri::command]
+fn pack_command(
+    state: State<'_, EditorState>,
+    command: String,
+    args: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    if rm_session::cmdpack_index::spec_for(&command).is_none() {
+        return Err(format!("unknown pack command '{command}'"));
+    }
+    let mut guard = state
+        .pack_session
+        .lock()
+        .map_err(|_| "editor state lock poisoned".to_string())?;
+    if guard.is_none() {
+        let root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+        let manager = rm_session::SessionManager::new(rm_session::SessionConfig::new(root))
+            .map_err(|e| e.to_string())?;
+        *guard = Some(manager);
+    }
+    let manager = guard.as_mut().expect("pack session initialized");
+    manager
+        .dispatch(&command, &args)
+        .map_err(|e| format!("[{}] {}", e.code, e.message))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -387,6 +421,7 @@ pub fn run() {
             plugins_list,
             plugin_run,
             run_script,
+            pack_command,
         ])
         .run(tauri::generate_context!())
         .expect("error while running RustMotion Studio editor");

@@ -532,6 +532,15 @@ fn b(description: &str) -> Value {
 /// The tool catalog. Names and arguments mirror the rm-session
 /// dispatch contract 1:1.
 pub fn tool_definitions() -> Vec<Value> {
+    let mut tools = existing_tool_definitions();
+    // Phase C pack commands (D07): generated from the same
+    // PackSpec tables as the session registry rows, so the
+    // MCP catalog stays 1:1 with COMMAND_REGISTRY.
+    tools.extend(rm_session::cmdpack_index::mcp_tools());
+    tools
+}
+
+fn existing_tool_definitions() -> Vec<Value> {
     // Shared Wave 16 viewport schemas.
     let vec3 = || json!({"type": "array", "items": {"type": "number"}, "description": "[x, y, z]"});
     let ndc = || json!({"type": "array", "items": {"type": "number"}, "description": "NDC [x, y], x right / y up, [-1, 1] on screen"});

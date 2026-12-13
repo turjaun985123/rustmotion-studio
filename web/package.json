@@ -10,7 +10,9 @@
             "import": "./src/player.js",
             "types": "./src/rustmotion.d.ts"
         },
-        "./worker": "./src/worker.js"
+        "./worker": "./src/worker.js",
+        "./register-pack-commands": "./src/register-pack-commands.ts",
+        "./register-pack-player": "./src/register-pack-player.ts"
     },
     "files": [
         "src",

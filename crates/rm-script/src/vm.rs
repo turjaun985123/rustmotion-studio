@@ -738,7 +738,7 @@ pub struct Vm {
 
 fn seeded_env() -> Env {
     let mut env: Env = vec![BTreeMap::new()];
-    for name in builtins::builtin_names() {
+    for name in builtins::all_builtin_names() {
         env[0].insert(name.to_string(), Value::Builtin(name));
     }
     env

@@ -275,7 +275,7 @@ pub fn diagnostics(source: &str) -> Vec<Diagnostic> {
 
     // Unknown direct calls: not a builtin and not bound anywhere
     // in the file (fn decl, let, parameter, or loop variable).
-    let mut candidates: Vec<String> = builtins::builtin_names()
+    let mut candidates: Vec<String> = builtins::all_builtin_names()
         .iter()
         .map(|name| name.to_string())
         .collect();
@@ -288,7 +288,7 @@ pub fn diagnostics(source: &str) -> Vec<Diagnostic> {
         parser::collect_calls_stmt(stmt, &mut calls);
     }
     for (name, span) in calls {
-        if builtins::builtin_names().contains(&name.as_str()) || names.bound.contains(&name) {
+        if builtins::all_builtin_names().contains(&name.as_str()) || names.bound.contains(&name) {
             continue;
         }
         out.push(Diagnostic {
@@ -415,7 +415,7 @@ pub fn completions(source: &str, prefix: &str) -> Vec<Completion> {
     for (name, kind, detail) in scan_declarations(source) {
         push(&name, kind, detail);
     }
-    for name in builtins::builtin_names() {
+    for name in builtins::all_builtin_names() {
         push(
             name,
             "function",
@@ -612,7 +612,11 @@ pub fn builtin_doc(name: &str) -> Option<&'static str> {
         // Timeline helpers
         "at" => "at(value) — timeline placement helper (identity)",
         "over" => "over(start_frame, duration_frames) — timing record",
-        _ => return None,
+        // Phase C pack builtins: signature is the doc line.
+        other => {
+            return crate::builtin_pack_registry::lookup_pack_builtin(other)
+                .map(|entry| entry.signature)
+        }
     })
 }
 

@@ -2896,6 +2896,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "rm-session"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "rm-animation",
+ "rm-audio",
+ "rm-character",
+ "rm-collab",
+ "rm-compositor",
+ "rm-core",
+ "rm-editor-bridge",
+ "rm-encoding",
+ "rm-render",
+ "rm-script",
+ "rm-web",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "rm-web"
+version = "0.1.0"
+dependencies = [
+ "rm-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ron"
 version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2934,6 +2965,7 @@ name = "rustmotion-editor"
 version = "0.1.0"
 dependencies = [
  "rm-editor-bridge",
+ "rm-session",
  "serde",
  "serde_json",
  "tauri",

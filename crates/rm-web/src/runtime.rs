@@ -323,6 +323,11 @@ impl WebRuntime {
                 *self = WebRuntime::default();
                 json!({"ok": true})
             }
+            // Phase C pack commands (read-only decisions).
+            _ if crate::register_pack_commands::is_pack_command(cmd) => {
+                crate::register_pack_commands::handle_pack_command(request)
+                    .expect("pack command is dispatchable")
+            }
             other => err(
                 "unknown_command",
                 format!("unknown web runtime command '{other}'"),
@@ -1098,6 +1103,36 @@ mod tests {
         assert_eq!(unknown["error"]["code"], "unknown_command");
         let bad = runtime.handle(&json!({"cmd": "load_project", "ron": "(format_version: 99)"}));
         assert_eq!(bad["ok"], false);
+    }
+
+    #[test]
+    fn pack_commands_dispatch_through_runtime_handle() {
+        let mut runtime = WebRuntime::new();
+        let out = runtime.handle(&json!({
+            "cmd": "pack_select_tier", "wasm": true, "webgl2_context": true, "canvas2d": true
+        }));
+        assert_eq!(out["ok"], true, "{out}");
+        // Every catalogued pack command and every known live
+        // command is recognized (never unknown_command).
+        for entry in crate::register_pack_commands::PACK_COMMANDS {
+            let out = runtime.handle(&json!({"cmd": entry.name}));
+            assert_ne!(
+                out["error"]["code"], "unknown_command",
+                "{} must dispatch",
+                entry.name
+            );
+        }
+        for name in crate::pack_api::KNOWN_COMMANDS {
+            let out = runtime.handle(&json!({"cmd": name}));
+            assert_ne!(
+                out["error"]["code"], "unknown_command",
+                "{name} must dispatch"
+            );
+        }
+        assert_eq!(
+            crate::pack_api::KNOWN_COMMANDS,
+            crate::register_pack_commands::RUNTIME_COMMANDS
+        );
     }
 
     #[test]

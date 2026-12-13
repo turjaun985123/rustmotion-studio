@@ -261,6 +261,23 @@ export const bridge = {
     return invoke<ScriptOutcome>("run_script", { source, dryRun });
   },
 
+  // Phase C pack commands: dispatch one cmdpack_* session
+  // command through the Tauri shell's rm-session manager
+  // (capability/confirm gates + effect-plan recording apply).
+  // Demo mode has no session: callers must not fake a result,
+  // so this throws a labelled message like runScript does.
+  packCommand: async (
+    command: string,
+    args: Record<string, unknown> = {},
+  ): Promise<Record<string, unknown>> => {
+    if (!isTauri()) {
+      throw new Error(
+        "Demo mode: pack commands need the Tauri session; panels are read-only previews here.",
+      );
+    }
+    return invoke<Record<string, unknown>>("pack_command", { command, args });
+  },
+
   /** Subscribe to export progress events; returns an unlisten fn. */
   async onExportProgress(handler: (progress: ExportProgress) => void): Promise<() => void> {
     const { listen } = await import("@tauri-apps/api/event");

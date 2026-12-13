@@ -92,7 +92,9 @@ pub fn handle(name: &str, args: &Value) -> SessionResult<Value> {
             spec.check_args(args)?;
             let mode = parse_mode(req_str(args, "mode")?)?;
             let budget = editor_frame_budget_ms(mode);
-            let frame = opt_f64(args, "frame_ms").map(|v| finite(v, "frame_ms")).transpose()?;
+            let frame = opt_f64(args, "frame_ms")
+                .map(|v| finite(v, "frame_ms"))
+                .transpose()?;
             Ok(inspect_envelope(
                 spec,
                 json!({
@@ -112,12 +114,16 @@ pub fn handle(name: &str, args: &Value) -> SessionResult<Value> {
                 .ok_or_else(|| invalid("influences must be [[bone, weight], ...]"))?;
             let mut influences: Vec<(u32, f32)> = Vec::new();
             for item in raw {
-                let pair = item.as_array().filter(|p| p.len() == 2)
+                let pair = item
+                    .as_array()
+                    .filter(|p| p.len() == 2)
                     .ok_or_else(|| invalid("each influence is [bone_index, weight]"))?;
-                let bone = pair[0].as_u64()
+                let bone = pair[0]
+                    .as_u64()
                     .and_then(|b| u32::try_from(b).ok())
                     .ok_or_else(|| invalid("bone_index must be a u32"))?;
-                let weight = pair[1].as_f64()
+                let weight = pair[1]
+                    .as_f64()
                     .ok_or_else(|| invalid("weight must be a number"))?;
                 influences.push((bone, finite(weight, "weight")? as f32));
             }
@@ -143,9 +149,13 @@ pub fn handle(name: &str, args: &Value) -> SessionResult<Value> {
             let dry_run = spec.check_apply(args)?;
             let profile = req_str(args, "profile")?;
             let profiles = named_profiles();
-            let found = profiles.iter().find(|(n, _)| *n == profile)
-                .ok_or_else(|| invalid(format!("unknown perf profile '{profile}'"))
-                    .hint("see perf_profiles_inspect"))?;
+            let found = profiles
+                .iter()
+                .find(|(n, _)| *n == profile)
+                .ok_or_else(|| {
+                    invalid(format!("unknown perf profile '{profile}'"))
+                        .hint("see perf_profiles_inspect")
+                })?;
             Ok(apply_envelope(
                 spec,
                 dry_run,
@@ -168,7 +178,12 @@ mod tests {
     #[test]
     fn specs_are_wireable() {
         for spec in SPECS {
-            assert!(spec.validate().is_empty(), "{}: {:?}", spec.name, spec.validate());
+            assert!(
+                spec.validate().is_empty(),
+                "{}: {:?}",
+                spec.name,
+                spec.validate()
+            );
         }
     }
 

@@ -40,7 +40,12 @@ const CAPABILITIES: &[(&str, &str)] = &[
 
 /// Lifecycle states mirrored from `rm-plugin::lifecycle`.
 const STATES: &[&str] = &[
-    "installed", "enabled", "disabled", "quarantined", "revoked", "uninstalled",
+    "installed",
+    "enabled",
+    "disabled",
+    "quarantined",
+    "revoked",
+    "uninstalled",
 ];
 
 pub const SPECS: &[PackSpec] = &[
@@ -123,8 +128,12 @@ pub fn handle(name: &str, args: &Value) -> SessionResult<Value> {
             let kind = req_str(args, "kind")?;
             if !matches!(
                 kind,
-                "declarative" | "asset_importer" | "agent_tool" | "render_pass"
-                    | "template_pack" | "subprocess"
+                "declarative"
+                    | "asset_importer"
+                    | "agent_tool"
+                    | "render_pass"
+                    | "template_pack"
+                    | "subprocess"
             ) {
                 return Err(invalid(format!("unknown plugin kind '{kind}'")));
             }
@@ -164,10 +173,10 @@ pub fn handle(name: &str, args: &Value) -> SessionResult<Value> {
                 (_, "revoke") if from != "revoked" && from != "uninstalled" => "revoked",
                 (_, "uninstall") if from != "uninstalled" => "uninstalled",
                 _ => {
-                    return Err(invalid(format!(
-                        "transition {from} --{action}--> is not allowed"
-                    ))
-                    .hint("revoked is terminal except uninstall; uninstalled is terminal"));
+                    return Err(
+                        invalid(format!("transition {from} --{action}--> is not allowed"))
+                            .hint("revoked is terminal except uninstall; uninstalled is terminal"),
+                    );
                 }
             };
             if matches!(action, "revoke" | "uninstall")
@@ -245,7 +254,12 @@ mod tests {
     #[test]
     fn specs_are_wireable() {
         for spec in SPECS {
-            assert!(spec.validate().is_empty(), "{}: {:?}", spec.name, spec.validate());
+            assert!(
+                spec.validate().is_empty(),
+                "{}: {:?}",
+                spec.name,
+                spec.validate()
+            );
         }
     }
 

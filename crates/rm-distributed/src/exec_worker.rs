@@ -132,11 +132,9 @@ impl WorkerLoop {
     pub fn claim_backoff_ms(&self) -> u64 {
         let exp = self.consecutive_claim_failures.min(7);
         let base = 250u64.saturating_mul(1u64 << exp).min(30_000);
-        let spread = self
-            .worker_id
-            .bytes()
-            .fold(0u64, |acc, b| acc.wrapping_mul(31).wrapping_add(u64::from(b)))
-            % 250;
+        let spread = self.worker_id.bytes().fold(0u64, |acc, b| {
+            acc.wrapping_mul(31).wrapping_add(u64::from(b))
+        }) % 250;
         base + spread
     }
 
@@ -429,10 +427,7 @@ mod tests {
 
     #[test]
     fn restart_partition_by_lease_validity() {
-        let open = vec![
-            ("job-1".to_string(), 10_000),
-            ("job-2".to_string(), 500),
-        ];
+        let open = vec![("job-1".to_string(), 10_000), ("job-2".to_string(), 500)];
         let (resume, abandon) = WorkerLoop::restart_partition(&open, 1_000);
         assert_eq!(resume, vec!["job-1".to_string()]);
         assert_eq!(abandon, vec!["job-2".to_string()]);

@@ -29,16 +29,21 @@ pub struct CommandEnvelope {
 
 pub const MAX_COMMAND_PAYLOAD_BYTES: usize = 1_048_576;
 
+/// Live bridge commands `runtime::WebRuntime::handle`
+/// actually dispatches (Phase C reconciliation: the earlier
+/// model list named `evaluate_frame`/`seek`/`play`/`pause`/
+/// `set_quality`/`set_captions`, which are player-level
+/// actions in `web/src/player.js`, not bridge commands).
+/// Pack commands (`register_pack_commands::PACK_COMMANDS`)
+/// are additionally accepted by [`CommandGate`].
 pub const KNOWN_COMMANDS: &[&str] = &[
+    "capabilities",
     "load_project",
-    "evaluate_frame",
+    "evaluate",
     "set_parameter",
-    "seek",
-    "play",
-    "pause",
-    "set_quality",
-    "set_captions",
     "get_state",
+    "hash_bytes",
+    "three_convert",
     "dispose",
 ];
 
@@ -52,7 +57,9 @@ pub struct CommandGate {
 impl CommandGate {
     pub fn check(&mut self, env: &CommandEnvelope) -> Result<(), &'static str> {
         let verdict = (|| {
-            if !KNOWN_COMMANDS.contains(&env.command.as_str()) {
+            if !KNOWN_COMMANDS.contains(&env.command.as_str())
+                && !crate::register_pack_commands::is_pack_command(&env.command)
+            {
                 return Err("API_UNKNOWN_COMMAND");
             }
             if env.payload_bytes > MAX_COMMAND_PAYLOAD_BYTES {
@@ -384,14 +391,17 @@ mod tests {
             command: command.into(),
             payload_bytes,
         };
-        assert!(gate.check(&env(1, "play", 10)).is_ok());
-        assert_eq!(gate.check(&env(1, "pause", 10)), Err("API_STALE_SEQUENCE"));
+        assert!(gate.check(&env(1, "evaluate", 10)).is_ok());
+        assert_eq!(
+            gate.check(&env(1, "get_state", 10)),
+            Err("API_STALE_SEQUENCE")
+        );
         assert_eq!(gate.check(&env(2, "rm_rf", 10)), Err("API_UNKNOWN_COMMAND"));
         assert_eq!(
             gate.check(&env(2, "load_project", MAX_COMMAND_PAYLOAD_BYTES + 1)),
             Err("API_PAYLOAD_TOO_LARGE")
         );
-        assert!(gate.check(&env(2, "seek", 10)).is_ok());
+        assert!(gate.check(&env(2, "pack_select_tier", 10)).is_ok());
         assert_eq!((gate.accepted, gate.rejected), (2, 3));
     }
 

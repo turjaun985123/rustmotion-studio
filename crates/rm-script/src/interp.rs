@@ -78,7 +78,7 @@ impl<'h> Interpreter<'h> {
         let mut env: Env = vec![BTreeMap::new()];
         // Builtins are ordinary values in the root scope, so a
         // script may shadow them with `let` in an inner scope.
-        for name in builtins::builtin_names() {
+        for name in builtins::all_builtin_names() {
             env[0].insert(name.to_string(), Value::Builtin(name));
         }
         let mut output = Value::Null;
@@ -496,7 +496,7 @@ impl<'h> Interpreter<'h> {
                 // Fresh env: builtins + captured + params. The
                 // function itself is visible for recursion.
                 let mut env: Env = vec![BTreeMap::new()];
-                for name in builtins::builtin_names() {
+                for name in builtins::all_builtin_names() {
                     env[0].insert(name.to_string(), Value::Builtin(name));
                 }
                 for (name, value) in &function.captured {
@@ -953,7 +953,7 @@ impl CallContext for Interpreter<'_> {
         let program =
             crate::parser::parse(&module.source).map_err(|e| e.with_snippet(&module.source))?;
         let mut env: Env = vec![BTreeMap::new()];
-        for builtin in builtins::builtin_names() {
+        for builtin in builtins::all_builtin_names() {
             env[0].insert(builtin.to_string(), Value::Builtin(builtin));
         }
         self.import_stack.push(name.to_string());

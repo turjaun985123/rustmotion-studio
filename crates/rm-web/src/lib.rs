@@ -22,6 +22,10 @@ pub mod pack_player;
 pub mod pack_quality;
 pub mod pack_xr;
 
+// Phase C wiring: pack command registration (docs/mega/c-scriptweb-cells.md).
+pub mod register_pack_commands;
+pub mod register_pack_player;
+
 use rm_core::render_graph::{
     feature_matrix, graph_for_project, select_web_tier, BackendTier, RendererContract,
 };

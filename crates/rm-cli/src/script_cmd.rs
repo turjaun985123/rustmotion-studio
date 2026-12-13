@@ -907,7 +907,7 @@ fn cmd_doc(file: Option<&Path>) -> Result<(), CliError> {
         out.push('\n');
     }
     out.push_str("## Builtins\n\n| builtin | description |\n| --- | --- |\n");
-    let mut names: Vec<&str> = rm_script::builtin_names().to_vec();
+    let mut names: Vec<&str> = rm_script::all_builtin_names();
     names.sort();
     names.dedup();
     for name in names {

@@ -175,10 +175,8 @@ pub fn handle_player_pack_command(request: &Value) -> Option<Value> {
             }
         }
         "pack_av_sync" => {
-            let (drift_ms, advice) = av_sync(
-                get_i64(request, "video_ms"),
-                get_i64(request, "audio_ms"),
-            );
+            let (drift_ms, advice) =
+                av_sync(get_i64(request, "video_ms"), get_i64(request, "audio_ms"));
             json!({
                 "ok": true,
                 "drift_ms": drift_ms,
@@ -329,10 +327,12 @@ mod tests {
 
     #[test]
     fn player_transition_round_trip() {
-        let out = call(json!({"cmd": "pack_player_transition", "state": "ready", "command": "play"}));
+        let out =
+            call(json!({"cmd": "pack_player_transition", "state": "ready", "command": "play"}));
         assert_eq!(out["ok"], json!(true));
         assert_eq!(out["state"], json!("playing"));
-        let bad = call(json!({"cmd": "pack_player_transition", "state": "nope", "command": "play"}));
+        let bad =
+            call(json!({"cmd": "pack_player_transition", "state": "nope", "command": "play"}));
         assert_eq!(bad["ok"], json!(false));
         assert_eq!(bad["error"]["code"], json!("invalid_state"));
     }
@@ -357,7 +357,8 @@ mod tests {
             call(json!({"cmd": "pack_key_action", "key": "k"}))["action"],
             json!("toggle_play")
         );
-        let contrast = call(json!({"cmd": "pack_contrast", "fg": [0, 0, 0], "bg": [255, 255, 255]}));
+        let contrast =
+            call(json!({"cmd": "pack_contrast", "fg": [0, 0, 0], "bg": [255, 255, 255]}));
         assert_eq!(contrast["wcag_aa"], json!(true));
     }
 

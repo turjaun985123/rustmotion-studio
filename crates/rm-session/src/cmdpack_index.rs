@@ -3,22 +3,15 @@
 //! wires (registry rows for D04, MCP tools for D07, CLI
 //! descriptors for D29) and a single dispatch entry point.
 //!
-//! Integrator wiring (existing-file edits, not done here):
-//! 1. `lib.rs`: `pub mod cmdpack_*;` for common + index + the
-//!    twelve pack modules.
-//! 2. `registry.rs`: append `cmdpack_index::registry_rows()`
-//!    data to `COMMAND_REGISTRY` (const context: transcribe the
-//!    rows, or change the registry to a lazily built table —
-//!    journal partition derives from the rows either way).
-//! 3. `lib.rs::dispatch_command`: one arm per name routing to
-//!    `cmdpack_index::handle`, executing the returned effect
-//!    plan against session state when `applied` is true.
-//!    Capability enforcement: `require(spec.capability)` before
-//!    dispatch, mirroring existing handlers.
-//! 4. `rm-mcp::tool_definitions`: extend with `mcp_tools()`.
-//! 5. `rm-cli`: one clap subcommand per `cli_descriptors()`
-//!    path, `--json` always, `--dry-run` when mutating,
-//!    exit 2 on validation errors.
+//! Wiring (Phase C integration, done): modules declared in
+//! `lib.rs`; rows transcribed into `registry::COMMAND_REGISTRY`
+//! (parity-checked by [`collisions`]); one dispatch arm per
+//! name routing through `SessionManager::cmd_cmdpack`
+//! (capability gate + effect-plan recording in session state);
+//! `rm-mcp::tool_definitions` extended with [`mcp_tools`];
+//! `rm-cli pack` runner resolves [`cli_descriptors`] paths and
+//! snake_case names, `--json` always, `--dry-run` when
+//! mutating, exit 2 on validation errors.
 
 use serde_json::Value;
 
@@ -72,14 +65,28 @@ pub fn cli_descriptors() -> Vec<Value> {
     all_specs().iter().map(|s| s.cli_descriptor()).collect()
 }
 
-/// Names that would collide with the live registry or with
-/// each other. Must be empty before wiring; tested below.
+/// Wiring parity problems (Phase C integration): every pack
+/// spec must appear exactly once in the live registry with a
+/// row identical to `spec.registry_row()`, no spec may be
+/// declared twice, and every spec must validate. Empty means
+/// the D04 registry surface matches the pack tables exactly.
 pub fn collisions() -> Vec<String> {
     let mut problems = Vec::new();
     let mut seen: Vec<&str> = Vec::new();
     for spec in all_specs() {
-        if COMMAND_REGISTRY.iter().any(|c| c.name == spec.name) {
-            problems.push(format!("{} already in COMMAND_REGISTRY", spec.name));
+        let rows: Vec<_> = COMMAND_REGISTRY
+            .iter()
+            .filter(|c| c.name == spec.name)
+            .collect();
+        if rows.is_empty() {
+            problems.push(format!("{} missing from COMMAND_REGISTRY", spec.name));
+        } else if rows.len() > 1 {
+            problems.push(format!("{} registered {} times", spec.name, rows.len()));
+        } else if *rows[0] != spec.registry_row() {
+            problems.push(format!(
+                "{} registry row drifted from its PackSpec",
+                spec.name
+            ));
         }
         if seen.contains(&spec.name) {
             problems.push(format!("{} declared twice", spec.name));
@@ -122,7 +129,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn no_collisions_and_all_specs_wireable() {
+    fn registry_parity_and_all_specs_wireable() {
         assert_eq!(collisions(), Vec::<String>::new());
         // 13 packs, inspect/apply pairs throughout.
         assert_eq!(PACKS.len(), 13);

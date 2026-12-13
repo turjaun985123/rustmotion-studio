@@ -96,8 +96,7 @@ fn priority_points(priority: &str) -> SessionResult<u64> {
         "normal" => Ok(100),
         "high" => Ok(200),
         "urgent" => Ok(400),
-        other => Err(invalid(format!("unknown priority '{other}'"))
-            .hint("low|normal|high|urgent")),
+        other => Err(invalid(format!("unknown priority '{other}'")).hint("low|normal|high|urgent")),
     }
 }
 
@@ -118,7 +117,9 @@ fn validated_job(args: &Value) -> SessionResult<Value> {
     let points = priority_points(priority)?;
     let tenant = opt_str(args, "tenant").unwrap_or("default");
     if tenant.trim().is_empty() || tenant.contains('/') || tenant.contains('\\') {
-        return Err(invalid("tenant must be a non-empty id without path separators"));
+        return Err(invalid(
+            "tenant must be a non-empty id without path separators",
+        ));
     }
     let job = json!({
         "kind": kind,
@@ -179,11 +180,15 @@ pub fn handle(name: &str, args: &Value) -> SessionResult<Value> {
         }
         "pipeline_dag_inspect" => {
             spec.check_args(args)?;
-            let raw = args.get("nodes").and_then(Value::as_array)
+            let raw = args
+                .get("nodes")
+                .and_then(Value::as_array)
                 .ok_or_else(|| invalid("nodes must be an array"))?;
             let mut deps: BTreeMap<String, Vec<String>> = BTreeMap::new();
             for node in raw {
-                let id = node.get("id").and_then(Value::as_str)
+                let id = node
+                    .get("id")
+                    .and_then(Value::as_str)
                     .filter(|s| !s.is_empty())
                     .ok_or_else(|| invalid("each node needs a non-empty id"))?;
                 if deps.contains_key(id) {
@@ -214,8 +219,7 @@ pub fn handle(name: &str, args: &Value) -> SessionResult<Value> {
                 let level: Vec<String> = deps
                     .iter()
                     .filter(|(id, depends)| {
-                        !done.contains(*id)
-                            && depends.iter().all(|d| done.contains(d))
+                        !done.contains(*id) && depends.iter().all(|d| done.contains(d))
                     })
                     .map(|(id, _)| id.clone())
                     .collect();
@@ -261,7 +265,12 @@ mod tests {
     #[test]
     fn specs_are_wireable() {
         for spec in SPECS {
-            assert!(spec.validate().is_empty(), "{}: {:?}", spec.name, spec.validate());
+            assert!(
+                spec.validate().is_empty(),
+                "{}: {:?}",
+                spec.name,
+                spec.validate()
+            );
         }
     }
 

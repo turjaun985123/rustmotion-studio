@@ -42,6 +42,10 @@ pub mod sandbox;
 pub mod trust;
 pub mod version;
 
+// Phase C wiring: execution models (docs/mega/c-exec-cells.md).
+pub mod exec_host;
+pub mod exec_sandbox;
+
 /// Plugin API version this SDK describes. The Wave 5 subprocess
 /// protocol is API 1; manifest v2 / granular capabilities are
 /// API 2. Hosts accept a window, see

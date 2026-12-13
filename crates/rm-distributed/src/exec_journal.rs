@@ -253,9 +253,8 @@ pub fn replay(bytes: &[u8]) -> JResult<Replay> {
         let kind = RecordKind::from_code(header[8])?;
         let payload = &bytes[offset + RECORD_HEADER_LEN..offset + RECORD_HEADER_LEN + payload_len];
         let mut hash_bytes = [0u8; 8];
-        hash_bytes.copy_from_slice(
-            &bytes[offset + RECORD_HEADER_LEN + payload_len..offset + total],
-        );
+        hash_bytes
+            .copy_from_slice(&bytes[offset + RECORD_HEADER_LEN + payload_len..offset + total]);
         let stored_hash = u64::from_le_bytes(hash_bytes);
         if record_hash(seq, kind, stored_prev, payload) != stored_hash {
             return Err(JournalError::Corrupt(format!(
@@ -394,11 +393,7 @@ pub struct CompactionPlan {
 /// Decide whether snapshot + compaction is due. Pure advice;
 /// the host writes the snapshot, syncs it, appends a
 /// SnapshotMarker, and only then truncates.
-pub fn compaction_plan(
-    replayed: &Replay,
-    max_records: usize,
-    max_bytes: usize,
-) -> CompactionPlan {
+pub fn compaction_plan(replayed: &Replay, max_records: usize, max_bytes: usize) -> CompactionPlan {
     let total = replayed.records.len();
     let last_snapshot = replayed
         .records
@@ -532,7 +527,9 @@ mod tests {
         let (_, d3) = writer.append(RecordKind::JobProgress, "j", vec![]).unwrap();
         assert_eq!(d3, SyncDecision::SyncNow); // batch cap hit
         assert_eq!(writer.pending_unsynced(), (0, 0));
-        let (_, d4) = writer.append(RecordKind::JobCompleted, "j", vec![]).unwrap();
+        let (_, d4) = writer
+            .append(RecordKind::JobCompleted, "j", vec![])
+            .unwrap();
         assert_eq!(d4, SyncDecision::SyncNow); // terminal always
         assert!(writer.append(RecordKind::JobProgress, " ", vec![]).is_err());
     }

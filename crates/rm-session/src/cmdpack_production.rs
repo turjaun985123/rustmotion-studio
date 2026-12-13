@@ -8,8 +8,8 @@
 use serde_json::{json, Value};
 
 use crate::cmdpack_common::{
-    apply_envelope, arg, inspect_envelope, invalid, opt_str, opt_u64, req_str, spec_for,
-    str_array, unknown_command, ArgKind, PackSpec,
+    apply_envelope, arg, inspect_envelope, invalid, opt_str, opt_u64, req_str, spec_for, str_array,
+    unknown_command, ArgKind, PackSpec,
 };
 use crate::registry::{ApprovalClass, CapabilityClass, JournalExclusion};
 use crate::SessionResult;
@@ -80,8 +80,7 @@ fn fps_arg(args: &Value) -> SessionResult<u32> {
 }
 
 pub fn handle(name: &str, args: &Value) -> SessionResult<Value> {
-    let spec = spec_for(SPECS, name)
-        .ok_or_else(|| unknown_command("production", SPECS, name))?;
+    let spec = spec_for(SPECS, name).ok_or_else(|| unknown_command("production", SPECS, name))?;
     match name {
         "production_delivery_inspect" => {
             spec.check_args(args)?;
@@ -194,7 +193,12 @@ mod tests {
     #[test]
     fn specs_are_wireable() {
         for spec in SPECS {
-            assert!(spec.validate().is_empty(), "{}: {:?}", spec.name, spec.validate());
+            assert!(
+                spec.validate().is_empty(),
+                "{}: {:?}",
+                spec.name,
+                spec.validate()
+            );
         }
     }
 

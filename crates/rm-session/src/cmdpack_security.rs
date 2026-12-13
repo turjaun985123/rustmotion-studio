@@ -163,8 +163,9 @@ pub fn handle(name: &str, args: &Value) -> SessionResult<Value> {
             let dry_run = spec.check_apply(args)?;
             let capability = req_str(args, "capability")?;
             if !matches!(capability, "read" | "write" | "export") {
-                return Err(invalid(format!("unknown capability '{capability}'"))
-                    .hint("read|write|export"));
+                return Err(
+                    invalid(format!("unknown capability '{capability}'")).hint("read|write|export")
+                );
             }
             let prefix = req_str(args, "path_prefix")?;
             let normalized = normalize_relative(prefix).map_err(|p| {
@@ -195,7 +196,12 @@ mod tests {
     #[test]
     fn specs_are_wireable() {
         for spec in SPECS {
-            assert!(spec.validate().is_empty(), "{}: {:?}", spec.name, spec.validate());
+            assert!(
+                spec.validate().is_empty(),
+                "{}: {:?}",
+                spec.name,
+                spec.validate()
+            );
         }
     }
 
@@ -214,8 +220,7 @@ mod tests {
         .unwrap();
         assert_eq!(ok["report"]["ok"], true);
         assert_eq!(ok["report"]["within_allowlist"], true);
-        let escape = handle("security_path_inspect", &json!({"path": "../secret"}))
-            .unwrap();
+        let escape = handle("security_path_inspect", &json!({"path": "../secret"})).unwrap();
         assert_eq!(escape["report"]["ok"], false);
     }
 

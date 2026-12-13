@@ -27,6 +27,9 @@ pub mod perf_batching;
 pub mod perf_bench;
 pub mod perf_culling;
 
+// Phase C wiring: execution models (docs/mega/c-exec-cells.md).
+pub mod exec_gpu_plan;
+
 pub use rm_core::render_graph::{
     feature_matrix, feature_set, graph_for_project, select_web_tier, AdapterCandidate,
     AdapterLimits, AdapterPreference, BackendTier, ContractError, DrawClass, EffectiveLimits,

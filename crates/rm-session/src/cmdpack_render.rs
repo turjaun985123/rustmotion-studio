@@ -92,12 +92,16 @@ fn parse_tone_mapper(text: &str) -> SessionResult<(ToneMapperPlan, &'static str)
 }
 
 fn rgb_arg(args: &Value) -> SessionResult<[f32; 3]> {
-    let items = args.get("rgb").and_then(Value::as_array)
+    let items = args
+        .get("rgb")
+        .and_then(Value::as_array)
         .filter(|a| a.len() == 3)
         .ok_or_else(|| invalid("rgb must be [r, g, b]"))?;
     let mut rgb = [0f32; 3];
     for (i, item) in items.iter().enumerate() {
-        let v = item.as_f64().ok_or_else(|| invalid("rgb components must be numbers"))?;
+        let v = item
+            .as_f64()
+            .ok_or_else(|| invalid("rgb components must be numbers"))?;
         rgb[i] = finite(v, "rgb")? as f32;
     }
     Ok(rgb)
@@ -221,7 +225,12 @@ mod tests {
     #[test]
     fn specs_are_wireable() {
         for spec in SPECS {
-            assert!(spec.validate().is_empty(), "{}: {:?}", spec.name, spec.validate());
+            assert!(
+                spec.validate().is_empty(),
+                "{}: {:?}",
+                spec.name,
+                spec.validate()
+            );
         }
     }
 

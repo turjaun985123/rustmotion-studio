@@ -68,6 +68,23 @@ pub mod surface_io;
 pub mod surface_matrix;
 pub mod surface_script_editor;
 
+// Phase C wiring: pack command surfaces (docs/mega/c-session-cells.md).
+pub mod cmdpack_agent;
+pub mod cmdpack_common;
+pub mod cmdpack_editor;
+pub mod cmdpack_index;
+pub mod cmdpack_perf;
+pub mod cmdpack_pipeline;
+pub mod cmdpack_plugin;
+pub mod cmdpack_production;
+pub mod cmdpack_proof;
+pub mod cmdpack_render;
+pub mod cmdpack_rig;
+pub mod cmdpack_script;
+pub mod cmdpack_security;
+pub mod cmdpack_trust;
+pub mod cmdpack_web;
+
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
@@ -303,6 +320,13 @@ struct Session {
     /// (src/scripting.rs). `None` until a script run applies
     /// (or collects) edits in this session.
     script_reload: Option<scripting::ScriptReloadState>,
+    /// Phase C pack-command effect plans applied in this
+    /// session (cmdpack_*): validated plans recorded verbatim,
+    /// in apply order. This is the session state pack applies
+    /// mutate today; domain actuators (delivery scheduling,
+    /// grants, layout) consume these records as they land —
+    /// a recorded plan is never presented as executed I/O.
+    pack_records: Vec<Value>,
 }
 
 impl Session {
@@ -314,6 +338,7 @@ impl Session {
             selection: None,
             jobs: HashMap::new(),
             script_reload: None,
+            pack_records: Vec::new(),
         }
     }
 
@@ -895,12 +920,168 @@ impl SessionManager {
             "viewport_compare" => self.cmd_viewport_compare(session_id, args),
             "viewport_agent_presence" => self.cmd_viewport_agent_presence(session_id, args),
             "viewport_invariants" => self.cmd_viewport_invariants(session_id, args),
+            // Phase C pack commands (cmdpack_index).
+            "agent_intent_inspect" => self.cmd_cmdpack(session_id, "agent_intent_inspect", args),
+            "agent_plan_inspect" => self.cmd_cmdpack(session_id, "agent_plan_inspect", args),
+            "agent_plan_apply" => self.cmd_cmdpack(session_id, "agent_plan_apply", args),
+            "agent_safety_inspect" => self.cmd_cmdpack(session_id, "agent_safety_inspect", args),
+            "agent_script_lint_inspect" => {
+                self.cmd_cmdpack(session_id, "agent_script_lint_inspect", args)
+            }
+            "agent_skill_apply" => self.cmd_cmdpack(session_id, "agent_skill_apply", args),
+            "pipeline_job_inspect" => self.cmd_cmdpack(session_id, "pipeline_job_inspect", args),
+            "pipeline_job_apply" => self.cmd_cmdpack(session_id, "pipeline_job_apply", args),
+            "pipeline_queue_inspect" => {
+                self.cmd_cmdpack(session_id, "pipeline_queue_inspect", args)
+            }
+            "pipeline_dag_inspect" => self.cmd_cmdpack(session_id, "pipeline_dag_inspect", args),
+            "pipeline_job_cancel_apply" => {
+                self.cmd_cmdpack(session_id, "pipeline_job_cancel_apply", args)
+            }
+            "perf_profiles_inspect" => self.cmd_cmdpack(session_id, "perf_profiles_inspect", args),
+            "perf_frame_budget_inspect" => {
+                self.cmd_cmdpack(session_id, "perf_frame_budget_inspect", args)
+            }
+            "perf_skinning_inspect" => self.cmd_cmdpack(session_id, "perf_skinning_inspect", args),
+            "perf_profile_apply" => self.cmd_cmdpack(session_id, "perf_profile_apply", args),
+            "security_action_inspect" => {
+                self.cmd_cmdpack(session_id, "security_action_inspect", args)
+            }
+            "security_path_inspect" => self.cmd_cmdpack(session_id, "security_path_inspect", args),
+            "security_content_inspect" => {
+                self.cmd_cmdpack(session_id, "security_content_inspect", args)
+            }
+            "security_redact_inspect" => {
+                self.cmd_cmdpack(session_id, "security_redact_inspect", args)
+            }
+            "security_grant_apply" => self.cmd_cmdpack(session_id, "security_grant_apply", args),
+            "plugin_manifest_inspect" => {
+                self.cmd_cmdpack(session_id, "plugin_manifest_inspect", args)
+            }
+            "plugin_lifecycle_apply" => {
+                self.cmd_cmdpack(session_id, "plugin_lifecycle_apply", args)
+            }
+            "plugin_grant_apply" => self.cmd_cmdpack(session_id, "plugin_grant_apply", args),
+            "trust_license_inspect" => self.cmd_cmdpack(session_id, "trust_license_inspect", args),
+            "trust_features_inspect" => {
+                self.cmd_cmdpack(session_id, "trust_features_inspect", args)
+            }
+            "trust_license_decision_apply" => {
+                self.cmd_cmdpack(session_id, "trust_license_decision_apply", args)
+            }
+            "proof_claim_inspect" => self.cmd_cmdpack(session_id, "proof_claim_inspect", args),
+            "proof_evidence_inspect" => {
+                self.cmd_cmdpack(session_id, "proof_evidence_inspect", args)
+            }
+            "proof_golden_inspect" => self.cmd_cmdpack(session_id, "proof_golden_inspect", args),
+            "proof_claim_apply" => self.cmd_cmdpack(session_id, "proof_claim_apply", args),
+            "production_delivery_inspect" => {
+                self.cmd_cmdpack(session_id, "production_delivery_inspect", args)
+            }
+            "production_bundle_inspect" => {
+                self.cmd_cmdpack(session_id, "production_bundle_inspect", args)
+            }
+            "production_schedule_inspect" => {
+                self.cmd_cmdpack(session_id, "production_schedule_inspect", args)
+            }
+            "production_delivery_apply" => {
+                self.cmd_cmdpack(session_id, "production_delivery_apply", args)
+            }
+            "script_pack_builtins_inspect" => {
+                self.cmd_cmdpack(session_id, "script_pack_builtins_inspect", args)
+            }
+            "script_pack_compile_inspect" => {
+                self.cmd_cmdpack(session_id, "script_pack_compile_inspect", args)
+            }
+            "script_pack_names_inspect" => {
+                self.cmd_cmdpack(session_id, "script_pack_names_inspect", args)
+            }
+            "script_pack_sandbox_apply" => {
+                self.cmd_cmdpack(session_id, "script_pack_sandbox_apply", args)
+            }
+            "render_pack_color_inspect" => {
+                self.cmd_cmdpack(session_id, "render_pack_color_inspect", args)
+            }
+            "render_pack_camera_inspect" => {
+                self.cmd_cmdpack(session_id, "render_pack_camera_inspect", args)
+            }
+            "render_pack_shadow_inspect" => {
+                self.cmd_cmdpack(session_id, "render_pack_shadow_inspect", args)
+            }
+            "render_pack_settings_apply" => {
+                self.cmd_cmdpack(session_id, "render_pack_settings_apply", args)
+            }
+            "rig_pack_facial_inspect" => {
+                self.cmd_cmdpack(session_id, "rig_pack_facial_inspect", args)
+            }
+            "rig_pack_retarget_inspect" => {
+                self.cmd_cmdpack(session_id, "rig_pack_retarget_inspect", args)
+            }
+            "rig_pack_control_inspect" => {
+                self.cmd_cmdpack(session_id, "rig_pack_control_inspect", args)
+            }
+            "rig_pack_facial_apply" => self.cmd_cmdpack(session_id, "rig_pack_facial_apply", args),
+            "web_pack_tier_inspect" => self.cmd_cmdpack(session_id, "web_pack_tier_inspect", args),
+            "web_pack_abi_inspect" => self.cmd_cmdpack(session_id, "web_pack_abi_inspect", args),
+            "web_pack_embed_inspect" => {
+                self.cmd_cmdpack(session_id, "web_pack_embed_inspect", args)
+            }
+            "web_pack_quality_apply" => {
+                self.cmd_cmdpack(session_id, "web_pack_quality_apply", args)
+            }
+            "editor_pack_palette_inspect" => {
+                self.cmd_cmdpack(session_id, "editor_pack_palette_inspect", args)
+            }
+            "editor_pack_layout_apply" => {
+                self.cmd_cmdpack(session_id, "editor_pack_layout_apply", args)
+            }
+            "editor_pack_a11y_inspect" => {
+                self.cmd_cmdpack(session_id, "editor_pack_a11y_inspect", args)
+            }
             other => Err(StructuredError::new(
                 "unknown_tool",
                 format!("unknown command '{other}'"),
             )
             .hint("call tools/list for the supported command set")),
         }
+    }
+
+    /// Phase C pack commands (cmdpack_index): capability gate
+    /// from the PackSpec, handler validation + effect plan,
+    /// and — for a non-dry-run apply — recording the validated
+    /// plan in session state (`pack_records`, journaled via
+    /// dispatch_inner when the registry row says so). Inspect
+    /// commands and dry runs record nothing.
+    fn cmd_cmdpack(&mut self, session_id: &str, name: &str, args: &Value) -> SessionResult<Value> {
+        let spec = cmdpack_index::spec_for(name).ok_or_else(|| {
+            StructuredError::new("unknown_tool", format!("unknown pack command '{name}'"))
+        })?;
+        self.require(spec.capability.as_str())?;
+        let mut out = cmdpack_index::handle(name, args)?;
+        if spec.mutating {
+            if out["applied"] == json!(true) {
+                let record = json!({
+                    "command": name,
+                    "pack": spec.pack,
+                    "plan_digest": out["plan_digest"].clone(),
+                    "effects": out["effects"].clone(),
+                    "result": out["result"].clone(),
+                });
+                let session = self.session_mut(session_id);
+                session.pack_records.push(record);
+                let count = session.pack_records.len();
+                out["recorded"] = json!(true);
+                out["pack_record_count"] = json!(count);
+                self.emit(
+                    session_id,
+                    "pack_command_applied",
+                    json!({"command": name, "pack": spec.pack}),
+                );
+            } else {
+                out["recorded"] = json!(false);
+            }
+        }
+        Ok(out)
     }
 
     fn state_json(&self, session: &Session, full: bool) -> SessionResult<Value> {
@@ -941,6 +1122,7 @@ impl SessionManager {
                 "prefabs": project.prefabs.len(),
             },
             "validation": state.validation,
+            "pack_records": session.pack_records,
             "jobs": session.jobs.values().map(|j| {
                 let s = j.snapshot();
                 json!({"job_id": s.job_id, "kind": s.kind, "status": s.status})
@@ -2329,6 +2511,80 @@ mod tests {
         let mut config = SessionConfig::new(repo_root());
         config.force_fallback_adapter = true;
         SessionManager::new(config).expect("manager")
+    }
+
+    #[test]
+    fn cmdpack_dispatch_records_applied_plans_only() {
+        let mut mgr = manager();
+        // Inspect: read capability, no record, no project needed.
+        let out = mgr
+            .dispatch("perf_profiles_inspect", &json!({}))
+            .expect("inspect");
+        assert_eq!(out["pack"], "perf");
+        assert!(out.get("recorded").is_none());
+        // Dry-run apply: plan returned, nothing recorded.
+        let profiles = out["report"]["profiles"]
+            .as_array()
+            .expect("profiles")
+            .clone();
+        let profile = profiles[0]["name"]
+            .as_str()
+            .expect("profile name")
+            .to_string();
+        let dry = mgr
+            .dispatch(
+                "perf_profile_apply",
+                &json!({"profile": profile, "dry_run": true}),
+            )
+            .expect("dry run");
+        assert_eq!(dry["applied"], false);
+        assert_eq!(dry["recorded"], false);
+        // Real apply: recorded in session state, count grows.
+        let applied = mgr
+            .dispatch("perf_profile_apply", &json!({"profile": profile}))
+            .expect("apply");
+        assert_eq!(applied["applied"], true);
+        assert_eq!(applied["recorded"], true);
+        assert_eq!(applied["pack_record_count"], 1);
+        let applied2 = mgr
+            .dispatch(
+                "editor_pack_layout_apply",
+                &json!({"visible_panels": ["viewport", "timeline", "inspector"]}),
+            )
+            .expect("layout apply");
+        assert_eq!(applied2["pack_record_count"], 2);
+        // Unknown args are rejected by the handler schema.
+        let err = mgr
+            .dispatch(
+                "perf_profile_apply",
+                &json!({"profile": profile, "bogus": 1}),
+            )
+            .expect_err("unknown arg");
+        assert_eq!(err.code, "invalid_argument");
+    }
+
+    #[test]
+    fn cmdpack_capability_gate_is_enforced() {
+        let mut config = SessionConfig::new(repo_root());
+        config.capabilities = Capabilities::read_only();
+        let mut mgr = SessionManager::new(config).expect("manager");
+        // Inspect passes with read; write apply is denied.
+        assert!(mgr.dispatch("perf_profiles_inspect", &json!({})).is_ok());
+        let err = mgr
+            .dispatch(
+                "editor_pack_layout_apply",
+                &json!({"visible_panels": ["viewport", "timeline"]}),
+            )
+            .expect_err("write denied");
+        assert_eq!(err.code, "capability_denied");
+        // Export-class apply is denied too (before confirm gate).
+        let err = mgr
+            .dispatch(
+                "production_delivery_apply",
+                &json!({"platform": "youtube", "total_frames": 90, "confirm_delivery": true}),
+            )
+            .expect_err("export denied");
+        assert_eq!(err.code, "capability_denied");
     }
 
     #[test]

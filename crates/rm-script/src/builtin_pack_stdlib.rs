@@ -10,7 +10,13 @@ use crate::pack_stdlib as stdlib;
 use crate::{ErrorKind, ScriptError, ScriptResult, Span, Value};
 use std::collections::BTreeMap;
 
-pub(crate) fn arity(name: &str, args: &[Value], expected: &str, ok: bool, span: Span) -> ScriptResult<()> {
+pub(crate) fn arity(
+    name: &str,
+    args: &[Value],
+    expected: &str,
+    ok: bool,
+    span: Span,
+) -> ScriptResult<()> {
     if ok {
         Ok(())
     } else {
@@ -108,7 +114,10 @@ pub(crate) fn list_nums(value: &Value, what: &str, span: Span) -> ScriptResult<V
         Value::List(items) => items.iter().map(|v| num(v, what, span)).collect(),
         other => Err(ScriptError::new(
             ErrorKind::Type,
-            format!("{what} must be a list of numbers, got {}", other.type_name()),
+            format!(
+                "{what} must be a list of numbers, got {}",
+                other.type_name()
+            ),
             Some(span),
         )),
     }
@@ -119,7 +128,10 @@ pub(crate) fn list_strs(value: &Value, what: &str, span: Span) -> ScriptResult<V
         Value::List(items) => items.iter().map(|v| string(v, what, span)).collect(),
         other => Err(ScriptError::new(
             ErrorKind::Type,
-            format!("{what} must be a list of strings, got {}", other.type_name()),
+            format!(
+                "{what} must be a list of strings, got {}",
+                other.type_name()
+            ),
             Some(span),
         )),
     }
@@ -201,7 +213,10 @@ pub fn dispatch_stdlib(name: &str, args: &[Value], span: Span) -> Option<ScriptR
                 arity(name, args, "2", args.len() == 2, span)?;
                 let places = num(&args[1], "places", span)?;
                 if places.fract() != 0.0 || !(-9.0..=15.0).contains(&places) {
-                    return Err(type_err("places must be an integer in -9..=15".into(), span));
+                    return Err(type_err(
+                        "places must be an integer in -9..=15".into(),
+                        span,
+                    ));
                 }
                 Value::Number(stdlib::round_to(num(&args[0], "x", span)?, places as i32))
             }
@@ -246,15 +261,17 @@ pub fn dispatch_stdlib(name: &str, args: &[Value], span: Span) -> Option<ScriptR
             }
             "vec3_normalize" => {
                 arity(name, args, "1", args.len() == 1, span)?;
-                stdlib::vec3_normalize(vec3(&args[0], "v", span)?)
-                    .map_or(Value::Null, Value::Vec3)
+                stdlib::vec3_normalize(vec3(&args[0], "v", span)?).map_or(Value::Null, Value::Vec3)
             }
             // -- easing / seeded random / noise --
             "easing_eval" => {
                 arity(name, args, "2", args.len() == 2, span)?;
                 let curve = string(&args[0], "curve", span)?;
                 let easing = stdlib::Easing::from_name(&curve).ok_or_else(|| {
-                    type_err(format!("unknown easing '{curve}'; see easing_names()"), span)
+                    type_err(
+                        format!("unknown easing '{curve}'; see easing_names()"),
+                        span,
+                    )
                 })?;
                 Value::Number(easing.eval(num(&args[1], "t", span)?))
             }
@@ -332,9 +349,7 @@ pub fn dispatch_stdlib(name: &str, args: &[Value], span: Span) -> Option<ScriptR
                 arity(name, args, "2", args.len() == 2, span)?;
                 let s = string(&args[0], "s", span)?;
                 let n = uint(&args[1], "n", span)? as usize;
-                Value::String(
-                    stdlib::repeat_str(&s, n, 1_000_000).map_err(|e| type_err(e, span))?,
-                )
+                Value::String(stdlib::repeat_str(&s, n, 1_000_000).map_err(|e| type_err(e, span))?)
             }
             "pad_start" | "pad_end" => {
                 arity(name, args, "2 or 3", (2..=3).contains(&args.len()), span)?;
@@ -381,10 +396,9 @@ pub fn dispatch_stdlib(name: &str, args: &[Value], span: Span) -> Option<ScriptR
             "min_max_list" => {
                 arity(name, args, "1", args.len() == 1, span)?;
                 match stdlib::min_max_f64(&list_nums(&args[0], "xs", span)?) {
-                    Some((lo, hi)) => record(vec![
-                        ("min", Value::Number(lo)),
-                        ("max", Value::Number(hi)),
-                    ]),
+                    Some((lo, hi)) => {
+                        record(vec![("min", Value::Number(lo)), ("max", Value::Number(hi))])
+                    }
                     None => Value::Null,
                 }
             }
@@ -579,18 +593,27 @@ mod tests {
     fn math_extras() {
         assert_num(call("inverse_lerp", vec![n(0.0), n(10.0), n(2.5)]), 0.25);
         assert_null(call("inverse_lerp", vec![n(1.0), n(1.0), n(1.0)]));
-        assert_num(call("remap", vec![n(5.0), n(0.0), n(10.0), n(0.0), n(100.0)]), 50.0);
+        assert_num(
+            call("remap", vec![n(5.0), n(0.0), n(10.0), n(0.0), n(100.0)]),
+            50.0,
+        );
         assert_num(call("sign", vec![n(-3.0)]), -1.0);
         assert_num(call("mod_euclid", vec![n(-1.0), n(3.0)]), 2.0);
         assert_num(call("round_to", vec![n(1.2345), n(2.0)]), 1.23);
-        assert!(matches!(call("approx_eq", vec![n(1.0), n(1.0)]), Value::Bool(true)));
+        assert!(matches!(
+            call("approx_eq", vec![n(1.0), n(1.0)]),
+            Value::Bool(true)
+        ));
     }
 
     #[test]
     fn vec_and_easing() {
         let a = Value::Vec3([1.0, 0.0, 0.0]);
         let b = Value::Vec3([0.0, 1.0, 0.0]);
-        assert!(matches!(call("vec3_cross", vec![a, b]), Value::Vec3([0.0, 0.0, 1.0])));
+        assert!(matches!(
+            call("vec3_cross", vec![a, b]),
+            Value::Vec3([0.0, 0.0, 1.0])
+        ));
         assert_null(call("vec3_normalize", vec![Value::Vec3([0.0, 0.0, 0.0])]));
         assert_num(
             call("easing_eval", vec![Value::String("linear".into()), n(0.5)]),
@@ -631,7 +654,10 @@ mod tests {
             "hello-world",
         );
         assert_str(
-            call("pad_start", vec![Value::String("7".into()), n(3.0), Value::String("0".into())]),
+            call(
+                "pad_start",
+                vec![Value::String("7".into()), n(3.0), Value::String("0".into())],
+            ),
             "007",
         );
     }
@@ -649,7 +675,10 @@ mod tests {
         );
         match call(
             "contrast_ratio",
-            vec![Value::String("#000000".into()), Value::String("#ffffff".into())],
+            vec![
+                Value::String("#000000".into()),
+                Value::String("#ffffff".into()),
+            ],
         ) {
             Value::Number(x) => assert!(x > 20.0, "{x}"),
             other => panic!("{other:?}"),
@@ -658,10 +687,14 @@ mod tests {
 
     #[test]
     fn arity_and_unknown() {
-        assert!(dispatch_stdlib("sign", &[], span()).expect("registered").is_err());
-        assert!(dispatch_stdlib("not_a_builtin", &[], span()).is_none());
-        assert!(dispatch_stdlib("sign", &[Value::String("x".into())], span())
+        assert!(dispatch_stdlib("sign", &[], span())
             .expect("registered")
             .is_err());
+        assert!(dispatch_stdlib("not_a_builtin", &[], span()).is_none());
+        assert!(
+            dispatch_stdlib("sign", &[Value::String("x".into())], span())
+                .expect("registered")
+                .is_err()
+        );
     }
 }
