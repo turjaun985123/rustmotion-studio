@@ -224,7 +224,9 @@ pub fn detect_format(name: &str, bytes: &[u8]) -> String {
             {
                 return "gltf".into();
             }
-            if text.contains("\"layers\"") && (text.contains("\"fr\"") || text.contains("\"ip\"")) {
+            if text.contains("\"layers\"")
+                && (text.contains("\"fr\"") || text.contains("\"ip\"") || text.contains("\"v\""))
+            {
                 return "lottie".into();
             }
         }
@@ -2002,6 +2004,18 @@ pub fn parse_usda(text: &str) -> AssetResult<InterchangeScene> {
             scene
                 .metadata
                 .insert("meters_per_unit".into(), v.to_string());
+            if (*v - 1.0).abs() > f64::EPSILON {
+                let unit = if (*v - 0.01).abs() < f64::EPSILON {
+                    "centimeters"
+                } else if (*v - 0.001).abs() < f64::EPSILON {
+                    "millimeters"
+                } else {
+                    "non-metre units"
+                };
+                scene.warnings.push(format!(
+                    "USD stage units are {unit} (metersPerUnit {v}); normalize on import"
+                ));
+            }
         }
     }
     // Split into prim blocks by `def Type "Name" { ... }` with
@@ -6250,7 +6264,7 @@ def Xform "World"
         let lottie = r#"{"v":"5.7.4","fr":30,"ip":0,"op":90,"w":512,"h":512,"layers":[{"ty":4,"nm":"shape","ks":{"p":{"a":1,"k":[{"t":0,"s":[0,0]},{"t":90,"s":[100,0]}]}},"shapes":[]}]}"#;
         let report = parse_lottie(lottie).unwrap();
         assert_eq!(report["duration_seconds"], 3.0);
-        assert_eq!(report["layers"][0]["animated_transform"], true);
+        assert_eq!(report["layers"][0]["keyframed_transform"], true);
     }
 
     #[test]
