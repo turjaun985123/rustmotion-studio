@@ -1376,7 +1376,7 @@ jobs:
           assert drill["hash_match"] is True, drill
           print("Wave 10 renderer proof OK")
           for case in bench["cases"]:
-              print(f"  bench {case['name']}: {case['mean_frame_ms']:.2f} ms/frame "
+              print(f"  bench {case['name']}: {case['ms_per_frame']:.2f} ms/frame "
                     f"draws={case['draw_calls']} instances={case['instances']} "
                     f"hash={case['frame_hash'][:12]}")
           PYEOF2
