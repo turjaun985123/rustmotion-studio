@@ -42,10 +42,15 @@ impl SemVer {
         // Build metadata (+...) is accepted and ignored for
         // ordering, per semver.
         let core = text.split('+').next().unwrap_or("");
-        let (core, pre) = match core.split_once('-') {
-            Some((c, p)) => (c, p.to_string()),
-            None => (core, String::new()),
+        let (core, pre, had_dash) = match core.split_once('-') {
+            Some((c, p)) => (c, p.to_string(), true),
+            None => (core, String::new(), false),
         };
+        if had_dash && pre.is_empty() {
+            return Err(PluginError::InvalidVersion(format!(
+                "'{text}' has an empty pre-release"
+            )));
+        }
         let parts: Vec<&str> = core.split('.').collect();
         if parts.len() != 3 {
             return Err(PluginError::InvalidVersion(format!(
