@@ -157,8 +157,8 @@ fn type_err(message: String, span: Span) -> ScriptError {
 /// Dispatch one stdlib pack builtin. `None` = not ours; the
 /// caller falls through to the core builtin table / Name error.
 pub fn dispatch_stdlib(name: &str, args: &[Value], span: Span) -> Option<ScriptResult<Value>> {
-    let result = (|| -> ScriptResult<Value> {
-        Ok(match name {
+    let result = (|| -> ScriptResult<Option<Value>> {
+        Ok(Some(match name {
             // -- math extras (B03) --
             "inverse_lerp" => {
                 arity(name, args, "3", args.len() == 3, span)?;
@@ -552,10 +552,10 @@ pub fn dispatch_stdlib(name: &str, args: &[Value], span: Span) -> Option<ScriptR
                         .collect(),
                 )
             }
-            _ => return None,
-        })
+            _ => return Ok(None),
+        }))
     })();
-    Some(result)
+    result.transpose()
 }
 
 #[cfg(test)]

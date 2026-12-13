@@ -57,8 +57,8 @@ fn field_str(
 
 /// Dispatch one scene/tools pack builtin. `None` = not ours.
 pub fn dispatch_scene(name: &str, args: &[Value], span: Span) -> Option<ScriptResult<Value>> {
-    let result = (|| -> ScriptResult<Value> {
-        Ok(match name {
+    let result = (|| -> ScriptResult<Option<Value>> {
+        Ok(Some(match name {
             // -- B04/B07 ids + assets --
             "validate_id" => {
                 arity(name, args, "1", args.len() == 1, span)?;
@@ -474,10 +474,10 @@ pub fn dispatch_scene(name: &str, args: &[Value], span: Span) -> Option<ScriptRe
                     ]),
                 }
             }
-            _ => return None,
-        })
+            _ => return Ok(None),
+        }))
     })();
-    Some(result)
+    result.transpose()
 }
 
 #[cfg(test)]

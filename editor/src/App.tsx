@@ -2751,7 +2751,20 @@ export default function App() {
               />
               <TrustPanel
                 lang={lang}
-                comments={comments}
+                comments={comments.map((c) => ({
+                  id: c.id,
+                  author: c.author,
+                  text: c.body,
+                  atMs: Date.parse(c.createdAt) || 0,
+                  frame: c.frame ?? undefined,
+                  resolved: c.resolvedBy != null,
+                  replies: c.replies.map((r, i) => ({
+                    id: `${c.id}-reply-${i}`,
+                    author: r.author,
+                    text: r.body,
+                    atMs: Date.parse(r.createdAt) || 0,
+                  })),
+                }))}
                 onDispatch={tauri ? packDispatch : undefined}
               />
               <ProofPanel lang={lang} onDispatch={tauri ? packDispatch : undefined} />

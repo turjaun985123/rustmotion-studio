@@ -272,11 +272,11 @@ impl OverheadGuard {
         self.frame_total_us = self.frame_total_us.saturating_add(frame_us);
         self.instrumentation_us = self.instrumentation_us.saturating_add(instrumentation_us);
         if self.frames_seen >= self.window_frames {
-            let share = if self.frame_total_us == 0 {
-                0
-            } else {
-                self.instrumentation_us.saturating_mul(1000) / self.frame_total_us
-            };
+            let share = self
+                .instrumentation_us
+                .saturating_mul(1000)
+                .checked_div(self.frame_total_us)
+                .unwrap_or(0);
             if share > u64::from(self.max_share_permille) {
                 self.enabled = false;
             }
