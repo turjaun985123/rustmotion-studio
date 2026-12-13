@@ -1759,7 +1759,7 @@ impl Renderer {
                 // its geometry at the node transform.
                 let renderable = entry.components.iter().find_map(|c| match c {
                     NodeComponent::Renderable { geometry, material } => {
-                        Some((*geometry, material.clone()))
+                        Some((*geometry, (**material).clone()))
                     }
                     _ => None,
                 });

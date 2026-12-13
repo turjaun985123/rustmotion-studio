@@ -3988,7 +3988,7 @@ impl Project {
         for texture in &self.textures {
             out.push(canonical_asset_path(&texture.path));
         }
-        let mut look_assets = |look: &LookSettings, out: &mut Vec<String>| {
+        let look_assets = |look: &LookSettings, out: &mut Vec<String>| {
             if let Some(path) = look
                 .environment
                 .as_ref()

@@ -326,7 +326,7 @@ describe("material and look edits (Wave 3)", () => {
       tone_mapping: "Aces",
       exposure: 1.4,
       vignette: 0.35,
-      bloom: { enabled: true, threshold: 0.7, intensity: 0.9, radius: 4 },
+      bloom: { enabled: true, threshold: 0.7, intensity: 0.9, radius: 4, quality: "Medium" },
       fog: defaultFog(),
       render_profile: "Film",
     } as const;

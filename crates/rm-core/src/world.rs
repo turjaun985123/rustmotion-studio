@@ -1090,8 +1090,10 @@ pub enum NodeComponent {
     Renderable {
         #[serde(default = "default_cube")]
         geometry: PrimitiveKind,
+        // Boxed: material schema v2 made Material large; serde
+        // shape is unchanged.
         #[serde(default)]
-        material: Material,
+        material: Box<Material>,
     },
     Animatable {
         #[serde(default, skip_serializing_if = "Option::is_none")]

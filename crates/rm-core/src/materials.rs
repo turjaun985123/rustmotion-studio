@@ -990,19 +990,19 @@ pub fn kelvin_to_rgb(kelvin: f32) -> MaterialResult<[f32; 3]> {
     let r = if t <= 66.0 {
         255.0
     } else {
-        329.698_727_446 * (t - 60.0).powf(-0.133_204_759_2)
+        329.698_73 * (t - 60.0).powf(-0.133_204_76)
     };
     let g = if t <= 66.0 {
-        99.470_802_586_1 * t.ln() - 161.119_568_166_1
+        99.470_8 * t.ln() - 161.119_57
     } else {
-        288.122_169_528_3 * (t - 60.0).powf(-0.075_514_849_2)
+        288.122_17 * (t - 60.0).powf(-0.075_514_85)
     };
     let b = if t >= 66.0 {
         255.0
     } else if t <= 19.0 {
         0.0
     } else {
-        138.517_731_223_1 * (t - 10.0).ln() - 305.044_792_730_7
+        138.517_73 * (t - 10.0).ln() - 305.044_8
     };
     let srgb = [
         (r / 255.0).clamp(0.0, 1.0),
@@ -1396,13 +1396,17 @@ impl EnvironmentSettings {
 /// gradient sky/ground plus soft "softbox"/sun blobs, in linear
 /// HDR-ish values (bright blobs exceed 1). Row-major
 /// `width * height` RGB triples; u wraps, v=0 is up (+Y).
+/// (sky, horizon, ground, blobs) recipe for one preset; each
+/// blob is (direction, color, angular size).
+type EnvironmentRecipe = (
+    [f32; 3],
+    [f32; 3],
+    [f32; 3],
+    &'static [([f32; 3], [f32; 3], f32)],
+);
+
 pub fn procedural_environment(preset: EnvironmentPreset, width: u32, height: u32) -> Vec<[f32; 3]> {
-    let (sky, horizon, ground, blobs): (
-        [f32; 3],
-        [f32; 3],
-        [f32; 3],
-        &[([f32; 3], [f32; 3], f32)],
-    ) = match preset {
+    let (sky, horizon, ground, blobs): EnvironmentRecipe = match preset {
         EnvironmentPreset::Studio => (
             [0.32, 0.34, 0.38],
             [0.55, 0.56, 0.58],
@@ -3726,8 +3730,10 @@ mod tests {
             validate_material(&preset.material(), preset.as_str())
                 .unwrap_or_else(|e| panic!("preset {} invalid: {e}", preset.as_str()));
         }
-        let mut m = Material::default();
-        m.clearcoat = 1.5;
+        let m = Material {
+            clearcoat: 1.5,
+            ..Material::default()
+        };
         assert_eq!(
             validate_material(&m, "obj").unwrap_err().code,
             "material_value_out_of_range"
@@ -3738,8 +3744,10 @@ mod tests {
             validate_material(&glass, "obj").unwrap_err().code,
             "material_combination_unsupported"
         );
-        let mut future = Material::default();
-        future.schema_version = MATERIAL_SCHEMA_VERSION + 1;
+        let future = Material {
+            schema_version: MATERIAL_SCHEMA_VERSION + 1,
+            ..Material::default()
+        };
         assert_eq!(
             validate_material(&future, "obj").unwrap_err().code,
             "material_schema_too_new"
@@ -4083,7 +4091,7 @@ mod tests {
 
     #[test]
     fn frame_comparison_and_grain() {
-        let a = vec![0u8, 0, 0, 255].repeat(16);
+        let a = [0u8, 0, 0, 255].repeat(16);
         let same = compare_frames(&a, &a, 4, 4).unwrap();
         assert!(same.identical && same.psnr_db.is_infinite());
         let mut b = a.clone();
