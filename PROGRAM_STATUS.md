@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 268 / 10,000 items closed.**
+**Total: 312 / 10,000 items closed.**
 
 ## Wave log
 
@@ -25,6 +25,7 @@ tested in CI — this ledger never inflates.
 | 10 | Plan 2 renderer, WebGPU & Three.js parity: render graph/contract, adapter scoring, instancing/LOD/culling/cascades, rm-web wasm tier, parity fixtures + migration bridge + product demo | CI green all three jobs (incl. wasm) + parity stills/product demo inspected + bench/hash determinism | **GREEN** — CI run 49049591090 on `d6c2990`, all three jobs; 268 Rust tests + 114 vitest; bench llvmpipe small-legacy 2.26ms, medium-100-advanced 31.69ms, instanced-500 27.53ms/6 draws, instanced-2000 29.39ms/6 draws, hashes stable + parallel=sequential; product/parity/fox stills + editor screenshot inspected (hero pale without IBL — Wave 11). Thirteen fix rounds + two visual fix rounds preceded it |
 | 11 | Plan 2 materials, lighting & post: material schema v2 + instances/presets, texture slots/sampler/UV validation, clearcoat/sheen/transmission/subsurface/iridescence, graph IR, physical units/Kelvin/area lights/mixer, IBL/SH/probes, shadow quality, auto-exposure/grading/LUT, bloom tiers/DOF/velocity motion blur/SSAO/SSR/lens, compositor stack, debug views/pass outputs/A-B/thumbnails/metrics, session/MCP/RMScript/CLI/editor surfaces, material-studio showcase | CI green all three jobs + showcase stills/MP4/pass outputs/thumbnails inspected + golden unchanged | **GREEN** — CI run 49059052891 on `f472fcd`, all three jobs; 316 Rust tests passed across workspace suites + 121 vitest; material-studio MP4 3.00s 960x540 h264 (ffprobe), metrics variants=18 overdraw=0.012 shadow_draws=20 triangles=6182 (llvmpipe software rendering), bench medium-100-advanced 50.48ms, instanced-2000 48.35ms/12 draws; stills/thumbnails/normals pass/editor screenshot inspected (gold metallic no longer pale; glass reads transparent; Bangla conjuncts correct; flaws: dotted artifact on gold sphere, emissive cube near-black, ceramic occluded, glass thumbnail pale). Seventeen fix rounds preceded it |
 | 12 | Plan 2 animation, curves, timeline & state machines: unified typed tracks/tangents/infinity, layers/clips/NLA strips, blend trees, state machines, constraints/drivers/procedural, shots, session/MCP/RMScript/CLI/editor surfaces, animation-showcase | CI green all three jobs + showcase stills/MP4 inspected + pose-hash determinism + golden unchanged | **GREEN** — CI run 49063880431 on `15fbc81`, all three jobs; 305 Rust tests in core unit-test step (28 bridge incl. ignored in editor job) + 154 vitest; animation-showcase MP4 12.00s 960x540 h264 (ffprobe, 4 streams), states Survey/Walk/Run/Walk/Survey verified at frames 30/75/120/165/210/255/330, state-change events exact, pose-hash byte-identical across repeated runs; stills + editor screenshot inspected (Survey standing, Run gallop, transition poses continuous no pops, Bangla conjuncts correct, Animation tab default with layers/curves). Six fix rounds preceded it |
+| 13 | Plan 2 rigging engine & skinning: versioned rig model, roles/profiles, LBS+DQ skinning, weights, limits, constraints, IK (two-bone/FABRIK/CCD/foot-plant/hand), retargeting, builder/auto-rig, health, pose library, sockets, facial/correctives, spring bones, LODs, session/MCP/RMScript/CLI/editor surfaces, rig-showcase | CI green all three jobs + showcase stills/MP4 inspected + golden unchanged | **GREEN** — CI run 49075815305 on `48aa085`, all three jobs; 332 Rust tests in core unit-test step (was 305) + 159 vitest (was 154); rig-showcase MP4 10.00s 960x540 h264+aac+mov_text (ffprobe, 4 streams), foot-plant errors 1.22/~0 model units, paw-reach error ~0, DQ vs LBS max delta 0.091 mean 0.011 (llvmpipe software rendering), retarget Walk 30 frames mapped >=14 roles height_ratio 0.008 (template metres vs fox model units); stills + editor screenshot inspected (hind feet on uneven rocks, Bangla conjuncts correct, Rig tab default with bone tree; flaws: reaching paw/lantern visually merge at chest, orb sits at ear height not paw, body slope from Survey+plants, weight view mostly blue). Fourteen fix rounds + one visual fix round preceded it |
 | 2 | Phase 2 project format v4 + multi-scene: scene/sequence container, stable UIDs, groups, hashed assets, migration, cross-scene transitions, editor scene UI | CI green both jobs + 3-scene MP4 + migration golden proof + MCP conformance | **GREEN** — CI run 49007101654 on `88116d3`, both jobs; 107 Rust tests + 38 vitest; three-scene-story MP4 11.00s h264+aac+mov_text, distributed multi-scene MP4 11.00s, fox-dialogue v3→v4 migration frame hamming 0 vs golden. Five fix rounds preceded it (Copy/uid, sha2 hex, slide slice, clippy, conformance discard) |
 
 ## Wave 1 — items closed (41)
@@ -866,30 +867,154 @@ sign follows fox via look-at constraint, Bangla conjuncts
 (স্কুলে/বিশ্বাস) correct; frame 330 is darkened by the authored
 fade-out. Golden statistics unchanged.
 
+## Wave 13 — items closed (44)
+
+Workstream 08 (rigging engine & skinning, RM-1351..1400),
+evidence: `crates/rm-core/src/rig.rs` (model, solvers,
+templates, health/diff/export + unit tests),
+`crates/rm-character/src/rigging.rs` (glTF->rig, evaluation,
+skinning options), renderer socket/weight-view integration,
+session/MCP/RMScript/CLI/editor surfaces, CI Wave 13 rig
+showcase proof step + `wave13-rig-showcase-proof` artifact
+(stills incl. LBS/DQ/weight-view, MP4 + ffprobe,
+inspect/validate/evaluate/pose/retarget/weights/compare-skin
+JSON), showcase `projects/examples/rig-showcase`,
+`docs/RIGGING.md`, `examples/scripts/rig-fox.rms`.
+Cumulative 312 / 10,000.
+
+- RM-1351 versioned rig model (schema v1, additive `rigs`
+  field; older projects serialize/render unchanged)
+- RM-1352 stable bone IDs, hierarchy validation
+  (cycles/orphans/duplicate IDs+names, bounded untrusted input)
+- RM-1353 local/parent/world/bind transform spaces
+- RM-1354 bind-pose capture/reset/delta
+- RM-1355 naming profiles (Mixamo/Blender/Maya/fox `b_*_NN`)
+  with role-detection confidence
+- RM-1356 humanoid profile (required roles + coverage score)
+- RM-1357 optional finger/toe/tail/wing/hair/accessory roles
+- RM-1358 deterministic LBS, normalized weights (golden
+  statistics unchanged)
+- RM-1359 dual-quaternion skinning option (rigid; joint scale
+  dropped, documented)
+- RM-1360 weight validation (unweighted/excessive/zero/
+  negative/non-normalized, broken bind matrices)
+- RM-1361 joint limits (axis min/max, stiffness overshoot
+  softening) + all six rotation orders, analytic decomposition
+- RM-1362 parent/point/orient/aim/scale constraints, explicit
+  order, cycle detection
+- RM-1363 two-bone IK with pole vectors + stretch limits
+- RM-1365 foot planting + ground alignment (uneven rocks in
+  showcase, errors 1.22/~0 model units in CI)
+- RM-1366 hand IK targets + grip poses (paw reach error ~0)
+- RM-1367 retargeting by role, proportion scaling, root-motion
+  handling (CI: Walk -> quadruped template, 30 frames)
+- RM-1368 rig-builder graph (biped/quadruped/chain templates +
+  bone/socket/IK/spring nodes, cycle rejection)
+- RM-1370 rig health report (hierarchy/weights/profile/
+  diagnostics, score)
+- RM-1371 weight visualization (heat ramp in renderer + editor)
+  + WeightSet exchange format, prune/normalize tools
+- RM-1372 pose libraries (save/apply/blend, timed envelopes,
+  SVG thumbnails)
+- RM-1373 attachment sockets (lantern follows paw socket;
+  position-only drive, documented)
+- RM-1374 facial channels (jaw/viseme/expression tracks,
+  morph + bone driving, viseme weights)
+- RM-1375 corrective blend shapes (pose-driven morph weights;
+  fox has no morphs, proven in unit tests not showcase)
+- RM-1377 rig LODs (simplify + reparent + weight remap)
+- RM-1379 clip validation against rig bones/ranges
+- RM-1380 glTF skeleton/weights/morphs/clips import to rig
+  (`rig inspect --from-asset`, CI-proven on Fox)
+- RM-1381 normalized rig export with documented conventions
+- RM-1382 agent query tools (bones/bind/world/health:
+  session/MCP/CLI/RMScript)
+- RM-1383 agent commands (pose/IK/weight/rig CRUD via typed
+  journaled edits)
+- RM-1384 debug overlay data (segments/axes/limits/sockets/
+  IK targets/constraint lines)
+- RM-1385 unit tests (matrices, skinning, constraints,
+  retargeting, IK, limits, orders)
+- RM-1386 golden rigs (humanoid/quadruped/prop templates)
+- RM-1387 performance tests (deformation cost smoke, 100k skins)
+- RM-1388 untrusted rig bounds + validation (4,096 bones cap)
+- RM-1389 `docs/RIGGING.md` authoring/import/validation/export
+- RM-1390 tutorial (docs + `examples/scripts/rig-fox.rms`,
+  CI-run dry-run)
+- RM-1391 pose-and-retarget acceptance scene (two fox
+  proportions, pose transfer, CI retarget report)
+- RM-1393 rig diffing (core diff + collab project diff entity)
+- RM-1394 rig versioning + migration (schema v0->v1)
+- RM-1396 constraint evaluation-order diagnostics
+- RM-1397 skinning cache invalidation digests (mesh/bone/weight)
+- RM-1398 export verification (round-trip bone/weight totals)
+- RM-1399 reusable humanoid template (limits/IK/sockets/facial/
+  starter poses)
+- RM-1400 `RIG_INVARIANTS` documented + validation-tested
+
+Partially advanced, **not** counted: RM-1364 (FABRIK/CCD
+multi-joint proven; full-body is multi-chain + root-shift
+approximation, not a global optimizer), RM-1369 (auto-rig is
+bounds/landmark heuristic with confidence, not mesh analysis),
+RM-1376 (deterministic spring bones for hair/tail/accessory;
+no cloth simulation), RM-1378 (ragdoll capsule generation +
+recovery envelope; no physics simulation — workstream 10),
+RM-1392 (health diagnostics in project validation + CI
+preflight step; render path itself does not run rig preflight),
+RM-1395 (editor Rig inspector with search/selection; selection
+not synced to viewport).
+
+Limits: CI rendering is llvmpipe software Vulkan; real-GPU
+Vega 7 and real-display verdicts remain the user's. IK targets
+and ground heights are model space. Sockets drive object
+position only. Spring-bone history uses the base pose.
+Authored rigs may omit rest transforms (asset rest fallback).
+Tail FABRIK error stays ~17 model units in the showcase
+because spring bones re-aim the tail after IK — visible as
+secondary motion, recorded honestly.
+Visual inspection: hind feet planted on uneven rocks without
+sliding across frames 30-270, small fox walk natural, no
+skinning collapse at joints, DQ vs LBS stills near-identical
+at this pose (numeric delta in CI), weight view heat-colors
+the front leg, Bangla conjuncts (স্কুলে/বিশ্বাস/ক্ষমা) correct
+with karaoke highlight, editor Rig tab default with populated
+bone tree/roles/limits/weight ramp, no overflow. Flaws:
+reaching paw and lantern cube visually merge at the chest,
+orb sits at ear height rather than at the paw, main fox body
+slopes from Survey pose plus planted hind feet, rocks read
+pale under orb light. Golden statistics unchanged.
+
 ## Next wave
 
-**Wave 13 — Rigging Engine & Skinning** (Plan 2 workstream 08,
-RM-1351..1400): versioned rig model (skeletons, bones, joints,
-bind poses, skin bindings), stable bone IDs + hierarchy
-validation, bone transform spaces, bind-pose tools, naming/
-humanoid profiles, deterministic LBS + dual-quaternion
-skinning, weight validation, joint limits, constraints, IK
-(two-bone/multi-joint/foot planting/hand targets),
-retargeting, rig-builder graph, auto-rigging confidence
-reports, rig health, weight visualization, pose libraries,
-attachment sockets, facial channels, corrective blend shapes,
-simulation hooks, with session/MCP/RMScript/CLI/editor
-surfaces and a rig showcase. Exact scope is the 50 items
-RM-1351..1400 in `analysis/plan-2/roadmap/08-rigging-engine.md`
+**Wave 14 — Character Animation, IK, Retargeting & Facial**
+(Plan 2 workstream 09, RM-1401..1450): locomotion clip set
+and character state machine, blend spaces, root motion,
+foot-planting correction, arm/hand IK gestures, gesture clips,
+interaction anchors, prop attachment, facial blend-shape
+channels, viseme/lip-sync workflows, eye tracking, blink/
+saccade, emotion layers, dialogue timing, crowd variation,
+character LODs, animation compression, retarget profiles,
+import/export with compatibility reports, acting beats,
+camera-aware targets, performance-capture import, audio/
+subtitle-driven layers, agent tools/commands, validation,
+tests, golden scenes, performance, docs, tutorial, acceptance
+scene (walk + speak + gesture + look at camera), preflight
+health checks, sync/eye-contact diagnostics, presets/variants,
+secondary motion, contact shadows, export validation,
+localized variants, regression fixtures, dialogue template,
+acting notes, invariants. Exact scope is the 50 items
+RM-1401..1450 in
+`analysis/plan-2/roadmap/09-character-animation-facial.md`
 (read it first; close only fully implemented + CI-tested
-items, approximations partial). Justification: Wave 12 gives
-motion a trustworthy deterministic timeline and state
-machines; the next dependency layer is the rig those clips
-deform — Wave 12 additive joints, root motion, and glTF clip
-import all assume inspectable bones/weights that today exist
-only inside the imported model. Rigging must land before
-character/facial animation (workstream 09) and physics
-(workstream 10) build on implicit skeletons.
+items, approximations partial). Justification: Wave 12 gave
+deterministic timeline/state machines and Wave 13 gave the
+inspectable rig (IK, retargeting, facial channels, pose
+library) those clips deform; workstream 09 is the acting
+layer that consumes both — locomotion, gestures, lip-sync and
+eye contact cannot be authored credibly until rigs, IK
+targets and facial channels exist as data. Physics
+(workstream 10) then simulates bodies the character layer
+already knows how to pose and recover.
 Gate: CI green all three jobs (core + editor + wasm) +
 showcase stills/MP4 inspected + existing golden statistics
 unchanged (golden changes only after visual inspection, with
