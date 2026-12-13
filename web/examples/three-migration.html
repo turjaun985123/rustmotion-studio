@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RustMotion — Three.js migration</title>
+<style>body{font-family:system-ui,sans-serif;margin:2rem}textarea{width:100%;height:10rem;font-family:monospace}pre{background:#111;color:#eee;padding:1rem;overflow:auto;max-height:20rem}canvas{width:480px;max-width:100%;aspect-ratio:16/9;background:#000}</style>
+</head>
+<body>
+<h1>Three.js scene → RustMotion RON</h1>
+<p>Paste a Three.js scene JSON subset, convert it through the WASM core, inspect
+the conversion report, then load the resulting RON for a preview.</p>
+<textarea id="input">{"type":"Scene","children":[{"type":"Mesh","name":"cube","geometry":{"type":"BoxGeometry","width":1,"height":1,"depth":1},"material":{"type":"MeshStandardMaterial","color":16711680},"position":[0,0,0]}]}</textarea>
+<p><button id="convert">Convert</button> <button id="preview" disabled>Load preview</button> <span id="status"></span></p>
+<pre id="output"></pre>
+<canvas id="stage" width="480" height="270"></canvas>
+<script type="module">
+import { createRuntime } from "../src/rustmotion.js";
+
+const runtime = await createRuntime({
+  canvas: document.getElementById("stage"),
+  wasmUrl: "./rm_web.wasm",
+});
+let lastRon = null;
+document.getElementById("convert").addEventListener("click", () => {
+  const status = document.getElementById("status");
+  try {
+    const scene = JSON.parse(document.getElementById("input").value);
+    const result = runtime.convertThreeScene(scene);
+    lastRon = result.ron;
+    document.getElementById("output").textContent =
+      "converted: " + JSON.stringify(result.report.converted) + "\n" +
+      "skipped:   " + JSON.stringify(result.report.skipped) + "\n\n" + result.ron;
+    document.getElementById("preview").disabled = false;
+    status.textContent = "converted";
+  } catch (error) {
+    status.textContent = "error: " + error.message;
+  }
+});
+document.getElementById("preview").addEventListener("click", async () => {
+  if (!lastRon) return;
+  const info = await runtime.loadProject(lastRon);
+  document.getElementById("status").textContent = "preview: " + info.name;
+  runtime.play();
+});
+</script>
+</body>
+</html>

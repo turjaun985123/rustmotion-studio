@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RustMotion — character scene</title>
+<style>body{font-family:system-ui,sans-serif;margin:2rem}.stage{position:relative}canvas{width:540px;max-width:100%;aspect-ratio:9/16;background:#000}</style>
+</head>
+<body>
+<h1>Character scene (9:16)</h1>
+<div class="stage"><canvas id="stage" width="540" height="960"></canvas></div>
+<p>
+  <button id="play">Play</button>
+  <label>Camera FOV <input id="fov" type="range" min="25" max="90" value="50"></label>
+  <span id="scene"></span>
+</p>
+<script type="module">
+import { createRuntime } from "../src/rustmotion.js";
+
+const runtime = await createRuntime({
+  canvas: document.getElementById("stage"),
+  wasmUrl: "./rm_web.wasm",
+  captions: true,
+  loop: true,
+  onEvent: (event, data) => {
+    if (event === "frame" && data.data) {
+      document.getElementById("scene").textContent =
+        "frame " + data.frame + ", characters " + data.data.stats.characters;
+    }
+  },
+});
+await runtime.loadProject("./character-scene.ron");
+document.getElementById("play").addEventListener("click", () => runtime.play());
+document.getElementById("fov").addEventListener("input", (e) => {
+  runtime.setParameter("camera.fov_degrees", Number(e.target.value));
+  runtime.seek(runtime.frame);
+});
+</script>
+</body>
+</html>

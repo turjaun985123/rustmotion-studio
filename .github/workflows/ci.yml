@@ -2545,7 +2545,7 @@ jobs:
           if-no-files-found: error
 
   web-wasm:
-    name: Web tier (wasm32 WebGPU compile)
+    name: Web runtime (wasm + headless Chrome proof)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -2563,10 +2563,13 @@ jobs:
         with:
           key: web-wasm
 
-      # Compile/link proof only: no browser runtime claim.
-      # rm-web carries the contract/graph/feature-matrix tier
-      # logic plus the wgpu WebGPU backend link; canvas/worker
-      # presentation is protocol-tested natively (docs/RENDERING.md).
+      # Wave 19: real browser runtime proof. Build the wasm
+      # core, export the web-showcase bundle with the CLI,
+      # serve it, and drive headless Chrome: self-test DOM
+      # assertions (load/seek/parameter/captions) plus a
+      # screenshot whose frame-stats must show real structure.
+      # The tier actually used (webgpu/webgl2/canvas2d) is
+      # reported from the page, never assumed.
       - name: Build rm-web + rm-core for wasm32
         run: |
           set -euo pipefail
@@ -2576,3 +2579,74 @@ jobs:
           SIZE=$(stat -c%s target/wasm32-unknown-unknown/release/rm_web.wasm)
           echo "rm_web.wasm bytes: $SIZE"
           test "$SIZE" -gt 10000
+
+      - name: Web package unit tests (node --test)
+        run: node --test web/test/
+
+      - name: Export web bundle + browser self-test + screenshot
+        run: |
+          set -euo pipefail
+          cargo run --locked -p rm-cli -- export-web projects/examples/web-showcase \
+            --output output/web-bundle \
+            --wasm target/wasm32-unknown-unknown/release/rm_web.wasm
+          ls -la output/web-bundle
+          test -f output/web-bundle/manifest.json
+          test -f output/web-bundle/rm_web.wasm
+          python3 -m http.server 4174 --directory output/web-bundle >/tmp/web-http.log 2>&1 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID" EXIT
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:4174/ >/dev/null && break
+            sleep 0.5
+          done
+          CHROME="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser)"
+          echo "Chrome: $CHROME"
+          "$CHROME" --headless=new --no-sandbox \
+            --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader \
+            --window-size=1100,800 --virtual-time-budget=20000 \
+            --dump-dom "http://127.0.0.1:4174/?selftest=1&frame=30" \
+            > output/web-bundle-selftest.html
+          grep -o 'SELFTEST {[^<]*' output/web-bundle-selftest.html | head -1 \
+            > output/web-selftest.json.txt || true
+          cat output/web-selftest.json.txt
+          python3 - <<'PY'
+          import json, pathlib, sys
+          text = pathlib.Path("output/web-selftest.json.txt").read_text().strip()
+          assert text.startswith("SELFTEST "), f"no selftest result: {text!r}"
+          result = json.loads(text[len("SELFTEST "):])
+          print("tier:", result.get("tier"), "hash:", result.get("hash"))
+          print("subtitle:", result.get("subtitle"))
+          assert result["ok"] is True, result
+          assert result["parameterChangedHash"] is True, result
+          assert result["captionsOff"] is True, result
+          assert result["subtitle"], "Bangla subtitle missing at frame 30"
+          assert result["tier"] in ("webgpu", "webgl2", "canvas2d"), result
+          PY
+          "$CHROME" --headless=new --no-sandbox \
+            --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader \
+            --window-size=1100,800 --virtual-time-budget=20000 \
+            --screenshot=output/web-player.png \
+            "http://127.0.0.1:4174/#frame=30&captions=1"
+          ls -la output/web-player.png
+          cargo run --locked -p rm-cli -- frame-stats output/web-player.png \
+            | tee output/web-frame-stats.json
+          python3 - <<'PY'
+          import json, pathlib
+          stats = json.loads(pathlib.Path("output/web-frame-stats.json").read_text().strip().splitlines()[-1])
+          print(stats)
+          # Non-blank structure: real scene pixels, not a flat page.
+          assert max(stats["stddev_rgb"]) > 12, stats
+          assert stats["width"] == 1100 and stats["height"] == 800, stats
+          PY
+
+      - name: Upload web proof artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-runtime-proof
+          path: |
+            output/web-player.png
+            output/web-selftest.json.txt
+            output/web-frame-stats.json
+            output/web-bundle/manifest.json
+          retention-days: 14
+          if-no-files-found: error

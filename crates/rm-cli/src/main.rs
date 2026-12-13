@@ -15,6 +15,7 @@ mod wave13;
 mod wave14;
 mod wave15;
 mod wave18;
+mod wave19;
 mod wave5;
 
 use std::path::{Path, PathBuf};
@@ -509,6 +510,25 @@ enum Command {
     Asset {
         #[command(subcommand)]
         command: wave18::AssetCommand,
+    },
+    /// Export a deployable static web bundle (Wave 19):
+    /// player page + JS runtime + wasm core + project/assets
+    /// + hash manifest.
+    ExportWeb {
+        /// Project directory or .ron file.
+        project: PathBuf,
+        /// Output bundle directory.
+        #[arg(long)]
+        output: PathBuf,
+        /// Path to rm_web.wasm (default: search target/).
+        #[arg(long)]
+        wasm: Option<PathBuf>,
+    },
+    /// Web runtime tools (Wave 19): capabilities, embed-code,
+    /// three-convert.
+    Web {
+        #[command(subcommand)]
+        command: wave19::WebCommand,
     },
 }
 
@@ -2227,6 +2247,12 @@ fn run(cli: Cli) -> Result<(), CliError> {
         Command::Character { command } => wave14::cmd_character(command),
         Command::Sim { command } => wave15::cmd_sim(command),
         Command::Asset { command } => wave18::cmd_asset(command),
+        Command::ExportWeb {
+            project,
+            output,
+            wasm,
+        } => wave19::cmd_export_web(&project, &output, wasm.as_deref()),
+        Command::Web { command } => wave19::cmd_web(command),
         Command::Mcp { args } => {
             let code = rm_mcp::run_stdio_from_args(&args);
             if code == 0 {

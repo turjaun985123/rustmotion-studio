@@ -38,6 +38,7 @@ mod wave13;
 mod wave14;
 mod wave15;
 mod wave18;
+mod wave19;
 mod world;
 
 use std::collections::HashMap;
@@ -676,6 +677,10 @@ impl SessionManager {
             "asset_import_scene" => self.cmd_asset_import_scene(args),
             "asset_pack" => self.cmd_asset_pack(session_id, args),
             "asset_unpack" => self.cmd_asset_unpack(args),
+            // Wave 19: web runtime (src/wave19.rs).
+            "web_capabilities" => self.cmd_web_capabilities(args),
+            "web_bundle_plan" => self.cmd_web_bundle_plan(session_id, args),
+            "web_embed_code" => self.cmd_web_embed_code(args),
             "examples_list" => self.cmd_examples_list(args),
             "edit_apply" => self.cmd_edit_apply(session_id, args, false),
             "edit_apply_batch" => self.cmd_edit_apply(session_id, args, true),

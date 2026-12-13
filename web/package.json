@@ -1,0 +1,29 @@
+{
+    "description": "Browser runtime and player for RustMotion Studio (WebGPU / WebGL2 / Canvas2D over a WASM core)",
+    "exports": {
+        ".": {
+            "import": "./src/rustmotion.js",
+            "types": "./src/rustmotion.d.ts"
+        },
+        "./package.json": "./package.json",
+        "./player": {
+            "import": "./src/player.js",
+            "types": "./src/rustmotion.d.ts"
+        },
+        "./worker": "./src/worker.js"
+    },
+    "files": [
+        "src",
+        "examples",
+        "README.md"
+    ],
+    "license": "MIT",
+    "name": "@rustmotion/web",
+    "scripts": {
+        "test": "node --test test/"
+    },
+    "sideEffects": false,
+    "type": "module",
+    "types": "src/rustmotion.d.ts",
+    "version": "0.1.0"
+}

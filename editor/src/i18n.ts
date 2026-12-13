@@ -189,6 +189,8 @@ export const STRINGS = {
     viseme: "viseme",
     blink: "blink",
     lookAtCamera: "look at camera",
+    // Wave 19: web runtime panel.
+    web: "Web",
     // Wave 17: workflow cockpit.
     cockpit: "Cockpit",
     cockpitLayout: "Layout",
@@ -402,6 +404,8 @@ export const STRINGS = {
     viseme: "ভিসিম",
     blink: "পলক",
     lookAtCamera: "ক্যামেরার দিকে তাকানো",
+    // Wave 19: web runtime panel.
+    web: "ওয়েব",
     // Wave 17: workflow cockpit.
     cockpit: "ককপিট",
     cockpitLayout: "লেআউট",

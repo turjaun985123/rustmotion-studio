@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RustMotion — iframe embed</title>
+<style>body{font-family:system-ui,sans-serif;margin:2rem}iframe{border:0;max-width:100%}</style>
+</head>
+<body>
+<h1>Iframe embed + postMessage control</h1>
+<p>The embedded page runs <code>createPlayer</code> with
+<code>allowedOrigins: [location.origin]</code>. This host page controls it via
+<code>postMessage</code> and listens for <code>rustmotion:event</code> replies.</p>
+<div id="embed"></div>
+<p>
+  <button id="play">Play</button>
+  <button id="pause">Pause</button>
+  <button id="seek">Seek to frame 60</button>
+  <span id="log"></span>
+</p>
+<pre id="code"></pre>
+<script type="module">
+import { embedCode } from "../src/player.js";
+
+const src = new URL("./captioned-explainer.html", location.href).href;
+document.getElementById("embed").innerHTML = embedCode({ src, width: 960, height: 540, title: "Explainer" });
+document.getElementById("code").textContent = embedCode({ src, title: "Explainer" });
+
+const frame = document.querySelector("iframe");
+const control = (action, extra = {}) =>
+  frame.contentWindow.postMessage({ type: "rustmotion:control", action, ...extra }, location.origin);
+document.getElementById("play").addEventListener("click", () => control("play"));
+document.getElementById("pause").addEventListener("click", () => control("pause"));
+document.getElementById("seek").addEventListener("click", () => control("seek", { frame: 60 }));
+window.addEventListener("message", (event) => {
+  if (event.origin !== location.origin) return;
+  if (event.data && event.data.type === "rustmotion:event") {
+    document.getElementById("log").textContent = "event: " + event.data.event;
+  }
+});
+</script>
+</body>
+</html>

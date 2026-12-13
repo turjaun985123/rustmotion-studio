@@ -129,6 +129,7 @@ import {
 } from "./viewport";
 import { VP_ASPECT, ViewportOverlay, ViewportPanel, vpNodes } from "./viewportPanel";
 import { ImportWizardPanel } from "./assetsPanel";
+import { WebPanel } from "./webPanel";
 import { EditorStore, shouldAutosave } from "./store";
 import {
   clampMove,
@@ -451,6 +452,7 @@ export default function App() {
     | "plugins"
     | "script"
     | "viewport"
+    | "web"
   >("assets");
   const [vpState, setVpState] = useState<ViewportState>(() => {
     const base = defaultViewportState();
@@ -2439,6 +2441,7 @@ export default function App() {
                 ["templates", t("templates")],
                 ["plugins", t("plugins")],
                 ["script", t("script")],
+                ["web", t("web")],
                 ["activity", t("activity")],
               ] as const
             ).map(([id, label]) => (
@@ -2483,6 +2486,9 @@ export default function App() {
                 )
               }
             />
+          )}
+          {bottomOpen && bottomTab === "web" && (
+            <WebPanel lang={lang} projectName={state.project.name} />
           )}
           {bottomOpen && bottomTab === "cockpit" && (
             <CockpitPanel

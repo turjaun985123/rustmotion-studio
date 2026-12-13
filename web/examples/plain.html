@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RustMotion — plain example</title>
+<style>body{font-family:system-ui,sans-serif;margin:2rem}canvas{width:960px;max-width:100%;aspect-ratio:16/9;background:#000}</style>
+</head>
+<body>
+<h1>RustMotion plain example</h1>
+<p>Serve this folder over HTTP with <code>rm_web.wasm</code> and <code>project.ron</code> next to it.
+Drag the canvas to orbit, double-click to reset, space to play/pause.</p>
+<canvas id="stage" width="960" height="540"></canvas>
+<p><button id="toggle">Play / pause</button> <span id="status">loading…</span></p>
+<script type="module">
+import { createRuntime } from "../src/rustmotion.js";
+
+const status = document.getElementById("status");
+const runtime = await createRuntime({
+  canvas: document.getElementById("stage"),
+  wasmUrl: "./rm_web.wasm",
+  captions: true,
+  deepLink: true,
+  debug: true,
+  onEvent: (event, data) => {
+    if (event === "tier") status.textContent = "tier: " + data.tier;
+    if (event === "error") status.textContent = "error: " + data.message;
+  },
+});
+const info = await runtime.loadProject("./project.ron");
+status.textContent = info.name + " — " + info.duration_frames + " frames @ " + info.fps + "fps, tier " + runtime.tier;
+document.getElementById("toggle").addEventListener("click", () => {
+  if (runtime.playing) runtime.pause(); else runtime.play();
+});
+</script>
+</body>
+</html>

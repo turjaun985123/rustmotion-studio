@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RustMotion — captioned explainer</title>
+<style>body{font-family:system-ui,sans-serif;margin:2rem}#player{width:960px;max-width:100%;aspect-ratio:16/9}</style>
+</head>
+<body>
+<h1>Captioned explainer</h1>
+<p>Full player UI: seek slider, caption overlay + CC toggle, quality, fullscreen.
+Deep links work: append <code>#frame=90</code> to the URL.</p>
+<div id="player"></div>
+<script type="module">
+import { createPlayer } from "../src/player.js";
+
+const player = createPlayer(document.getElementById("player"), {
+  wasmUrl: "./rm_web.wasm",
+  projectUrl: "./explainer.ron",
+  captions: true,
+  deepLink: true,
+});
+await player.ready;
+</script>
+</body>
+</html>

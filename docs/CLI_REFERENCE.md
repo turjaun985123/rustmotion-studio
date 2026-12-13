@@ -302,3 +302,13 @@ Staged import with dedupe/conflict/quarantine, glTF/OBJ/
 USDA/STL conversion with reimport verification, credits,
 deterministic packing. JSON per line; validation exit 2.
 See [ASSETS.md](ASSETS.md).
+
+## Web runtime (Wave 19)
+
+`rustmotion export-web <project> --output <dir> --wasm
+<rm_web.wasm>` writes a deployable static bundle (player page,
+JS runtime, wasm core, project/assets, hash manifest,
+`_headers`, embed snippet) and prints a size report.
+`rustmotion web capabilities|embed-code|three-convert` reports
+tiers, generates iframe embed code, and converts a Three.js
+scene JSON subset to a project RON. See [WEB.md](WEB.md).

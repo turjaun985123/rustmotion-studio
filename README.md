@@ -162,7 +162,8 @@ Every command and flag: [docs/CLI_REFERENCE.md](docs/CLI_REFERENCE.md).
   [RIGGING](docs/RIGGING.md), [SIMULATION](docs/SIMULATION.md),
   [CAMERA_SYSTEM](docs/CAMERA_SYSTEM.md), [AUDIO](docs/AUDIO.md),
   [SUBTITLES](docs/SUBTITLES.md), [EXPORT](docs/EXPORT.md),
-  [EDITOR](docs/EDITOR.md), [GITHUB_ACTIONS](docs/GITHUB_ACTIONS.md)
+  [EDITOR](docs/EDITOR.md), [WEB](docs/WEB.md),
+  [GITHUB_ACTIONS](docs/GITHUB_ACTIONS.md)
 - [CHANGELOG.md](CHANGELOG.md), [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)
   (exact current state), [ROADMAP.md](ROADMAP.md) (phase plan)
 

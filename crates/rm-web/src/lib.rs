@@ -1,15 +1,17 @@
-//! Wave 10 — WebGPU/WebGL2 web tier (RM-1203, RM-1204,
-//! RM-1231, RM-1232).
+//! Web runtime tier (Wave 10 RM-1203/1204/1231/1232;
+//! Wave 19 RM-1651..1700).
 //!
-//! Honest scope: this crate compiles for `wasm32-unknown-unknown`
-//! in CI with wgpu's WebGPU backend linked, and exposes the
-//! tier-selection, renderer-contract, render-graph, canvas, and
-//! worker-message logic shared with the native renderer.
-//! Browser runtime presentation (canvas/offscreen-canvas frame
-//! production in a real browser) is **not yet proven in CI** —
-//! the feature matrix in `rm_core::render_graph` says so, and
-//! docs/RENDERING.md repeats it. Nothing here claims otherwise.
+//! The shared deterministic evaluation core lives in
+//! [`runtime`]: load a project, evaluate any frame into a
+//! flat-shaded draw list, present it from JS through WebGPU,
+//! WebGL2, or Canvas2D (`web/src/rustmotion.js`). Browser
+//! rendering is proven in CI by headless Chrome screenshot +
+//! self-test DOM assertions (web-wasm job). Character meshes
+//! render as placement proxies in this tier; see docs/WEB.md
+//! for the exact native-vs-web differences.
 #![deny(unsafe_code)]
+
+pub mod runtime;
 
 use rm_core::render_graph::{
     feature_matrix, graph_for_project, select_web_tier, BackendTier, RendererContract,
@@ -17,8 +19,59 @@ use rm_core::render_graph::{
 use rm_core::Project;
 use serde::{Deserialize, Serialize};
 
-/// ABI version of the wasm exports below.
-pub const ABI_VERSION: u32 = 1;
+/// ABI version of the wasm exports below. v2 adds the JSON
+/// command bridge (`rm_alloc`/`rm_free`/`rm_call`).
+pub const ABI_VERSION: u32 = 2;
+
+thread_local! {
+    static RUNTIME: std::cell::RefCell<runtime::WebRuntime> =
+        std::cell::RefCell::new(runtime::WebRuntime::new());
+}
+
+/// Allocate `len` bytes in wasm linear memory for a request.
+/// The host must return the buffer with `rm_free(ptr, len)`.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn rm_alloc(len: u32) -> u32 {
+    let buffer = vec![0u8; len as usize].into_boxed_slice();
+    let ptr = buffer.as_ptr();
+    std::mem::forget(buffer);
+    ptr as u32
+}
+
+/// Free a buffer from `rm_alloc` or a `rm_call` response.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn rm_free(ptr: u32, len: u32) {
+    if ptr == 0 || len == 0 {
+        return;
+    }
+    // SAFETY: ptr/len come from rm_alloc or a rm_call response,
+    // both leaked boxed slices of exactly `len` bytes.
+    unsafe {
+        drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(
+            ptr as *mut u8,
+            len as usize,
+        )));
+    }
+}
+
+/// Run one JSON command (see `runtime::WebRuntime::handle`).
+/// Returns packed `(out_ptr << 32) | out_len`; the host reads
+/// the UTF-8 JSON response and frees it with `rm_free`.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn rm_call(ptr: u32, len: u32) -> u64 {
+    // SAFETY: host wrote `len` initialized bytes at `ptr`.
+    let request = unsafe { std::slice::from_raw_parts(ptr as *const u8, len as usize) };
+    let text = String::from_utf8_lossy(request).into_owned();
+    let response = RUNTIME.with(|runtime| runtime.borrow_mut().handle_json(&text));
+    let bytes = response.into_bytes().into_boxed_slice();
+    let out_len = bytes.len() as u64;
+    let out_ptr = bytes.as_ptr() as u64;
+    std::mem::forget(bytes);
+    (out_ptr << 32) | out_len
+}
 
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
@@ -147,7 +200,7 @@ mod tests {
 
     #[test]
     fn tier_selection_and_abi() {
-        assert_eq!(rm_web_abi_version(), 1);
+        assert_eq!(rm_web_abi_version(), 2);
         assert_eq!(rm_web_select_tier(1, 1), 1);
         assert_eq!(rm_web_select_tier(0, 1), 2);
         assert_eq!(rm_web_select_tier(0, 0), 0);

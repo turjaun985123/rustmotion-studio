@@ -91,6 +91,16 @@ verified on user hardware, not in CI.
   texture/audio/font/video pipelines, `asset` CLI,
   session/MCP/RMScript surfaces, editor import wizard.
   See `docs/ASSETS.md`.
+- **Wave 19 — Web runtime, WASM & embedding.** Deterministic
+  Rust evaluation core compiled to WASM (ABI v2 JSON bridge),
+  dependency-free JS host presenting flat-shaded draw lists
+  via WebGPU/WebGL2/Canvas2D tiers, typed JS/TS API, player
+  component, iframe postMessage + React/Vue/Svelte wrappers,
+  asset fetch/cache/hash verification, `export-web` static
+  bundle with hash manifest, Three.js subset converter,
+  editor Web panel, headless-Chrome browser proof in CI.
+  Character meshes are placement proxies in the web tier.
+  See `docs/WEB.md`.
 
 ### Known limits
 

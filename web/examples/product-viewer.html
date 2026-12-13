@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RustMotion — product viewer</title>
+<style>body{font-family:system-ui,sans-serif;margin:2rem}.stage{position:relative}canvas{width:960px;max-width:100%;aspect-ratio:16/9;background:#111}</style>
+</head>
+<body>
+<h1>Product viewer</h1>
+<p>Drag to orbit the product. Recolour it live with <code>setParameter</code>.</p>
+<div class="stage"><canvas id="stage" width="960" height="540"></canvas></div>
+<p>
+  <button data-color="0.85,0.2,0.2">Red</button>
+  <button data-color="0.2,0.4,0.9">Blue</button>
+  <button data-color="0.2,0.8,0.35">Green</button>
+  <label><input type="checkbox" id="spin" checked> turntable</label>
+</p>
+<script type="module">
+import { createRuntime } from "../src/rustmotion.js";
+
+const runtime = await createRuntime({
+  canvas: document.getElementById("stage"),
+  wasmUrl: "./rm_web.wasm",
+  quality: "high",
+});
+await runtime.loadProject("./product.ron");
+runtime.play(); // the project itself is the turntable animation
+document.getElementById("spin").addEventListener("change", (e) => {
+  if (e.target.checked) runtime.play(); else runtime.pause();
+});
+for (const button of document.querySelectorAll("[data-color]")) {
+  button.addEventListener("click", () => {
+    const rgb = button.dataset.color.split(",").map(Number);
+    runtime.setParameter("object.product.visible", true);
+    runtime.setParameter("object.product.color", rgb);
+    runtime.seek(runtime.frame); // redraw with the new colour
+  });
+}
+</script>
+</body>
+</html>
