@@ -371,7 +371,7 @@ pub fn dispatch_scene(name: &str, args: &[Value], span: Span) -> Option<ScriptRe
                     }
                 }
                 if !unknown.is_empty() {
-                    return Ok(record(vec![
+                    return Ok(Some(record(vec![
                         ("ok", Value::Bool(false)),
                         (
                             "problems",
@@ -382,7 +382,7 @@ pub fn dispatch_scene(name: &str, args: &[Value], span: Span) -> Option<ScriptRe
                                     .collect(),
                             ),
                         ),
-                    ]));
+                    ])));
                 }
                 match GrantSet::new(&caps) {
                     Ok(_) => record(vec![
