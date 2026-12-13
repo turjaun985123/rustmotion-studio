@@ -300,7 +300,7 @@ impl SessionManager {
         if let Err(e) = project.validate() {
             errors.push(json!({"code": "project_invalid", "message": e.to_string()}));
         }
-        if let Err(e) = validate_look_and_lights(&project.look, &project.lights) {
+        if let Err(e) = validate_look_and_lights(&project.look, &project.lights, false, false) {
             errors.push(json!({"code": e.code, "message": e.message}));
         }
         Ok(json!({

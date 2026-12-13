@@ -44,9 +44,6 @@ use crate::{
 const HDR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const OUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
-const MAX_POINT: usize = 8;
-const MAX_SPOT: usize = 8;
-const MAX_AREA: usize = 4;
 
 const SCENE_SHADER: &str = r#"
 struct Uniforms {
@@ -3192,16 +3189,13 @@ fn pack_uniforms(args: &PackUniforms) -> Vec<u8> {
         material.attenuation_color.b,
         0.0,
     );
-    for slot in 0..5 {
-        let uv = item.slots[slot]
-            .as_ref()
-            .map(|binding| binding.uv)
-            .unwrap_or_default();
+    for binding in &item.slots {
+        let uv = binding.as_ref().map(|b| b.uv).unwrap_or_default();
         push4(&mut v, uv.offset.x, uv.offset.y, uv.tiling.x, uv.tiling.y);
     }
-    for slot in 0..5 {
+    for (slot, binding) in item.slots.iter().enumerate() {
         // uv_b: cos(rotation), sin(rotation), present, extra.
-        let binding = item.slots[slot].as_ref();
+        let binding = binding.as_ref();
         let uv = binding.map(|b| b.uv).unwrap_or_default();
         let present = if binding.is_some() || (slot == 0 && item.texture_key.is_some()) {
             1.0

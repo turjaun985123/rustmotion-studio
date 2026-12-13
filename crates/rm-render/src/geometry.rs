@@ -13,15 +13,6 @@ pub struct Vertex {
 }
 
 impl Vertex {
-    pub fn new(position: [f32; 3], normal: [f32; 3]) -> Vertex {
-        Vertex {
-            position,
-            normal,
-            uv: [0.0, 0.0],
-            color: [1.0, 1.0, 1.0, 1.0],
-        }
-    }
-
     pub fn with_uv(position: [f32; 3], normal: [f32; 3], uv: [f32; 2]) -> Vertex {
         Vertex {
             position,

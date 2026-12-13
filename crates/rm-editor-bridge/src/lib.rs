@@ -719,9 +719,12 @@ impl rm_script::ScriptHost for BridgeScriptHost {
                         "code": "project_invalid", "message": e.to_string()
                     }));
                 }
-                if let Err(e) =
-                    rm_core::materials::validate_look_and_lights(&project.look, &project.lights)
-                {
+                if let Err(e) = rm_core::materials::validate_look_and_lights(
+                    &project.look,
+                    &project.lights,
+                    false,
+                    false,
+                ) {
                     errors.push(serde_json::json!({"code": e.code, "message": e.message}));
                 }
                 Ok(serde_json::json!({
@@ -4109,6 +4112,7 @@ mod tests {
                 threshold: 0.7,
                 intensity: 0.9,
                 radius: 4.0,
+                ..BloomSettings::default()
             },
             fog: Some(Fog::default()),
             render_profile: RenderProfile::Film,
@@ -4206,7 +4210,7 @@ mod tests {
         session
             .apply(&Edit::InScene {
                 scene: 1,
-                edit: Box::new(Edit::SetLook { look }),
+                edit: Box::new(Edit::SetLook { look: look.clone() }),
             })
             .expect("in-scene look edit");
         assert_eq!(session.project().scenes[1].look, look);
@@ -4373,10 +4377,12 @@ mod tests {
                 cast_shadow: true,
                 shadow_bias: 0.001,
                 shadow_extent: 10.0,
+                ..DirectionalLight::default()
             }),
             ambient: AmbientLight {
                 color: Color::default(),
                 intensity: 0.3,
+                ..AmbientLight::default()
             },
             point: vec![PointLight {
                 uid: String::new(),
@@ -4385,6 +4391,7 @@ mod tests {
                 color: Color::default(),
                 intensity: 5.0,
                 range: 6.0,
+                ..PointLight::default()
             }],
             spot: vec![SpotLight {
                 uid: String::new(),
@@ -4396,12 +4403,15 @@ mod tests {
                 range: 0.0,
                 inner_cone_degrees: 15.0,
                 outer_cone_degrees: 30.0,
+                ..SpotLight::default()
             }],
             hemisphere: Some(HemisphereLight {
                 sky_color: Color::default(),
                 ground_color: Color::default(),
                 intensity: 0.4,
+                ..HemisphereLight::default()
             }),
+            ..Lights::default()
         };
         let dir = temp_dir("lights").join("film");
         let mut session = EditorSession::create(&dir, "film").expect("create");

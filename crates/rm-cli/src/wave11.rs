@@ -177,7 +177,7 @@ pub fn cmd_material(command: MaterialCommand) -> Result<(), CliError> {
                     "code": "project_invalid", "message": e.to_string()
                 }));
             }
-            if let Err(e) = validate_look_and_lights(&loaded.look, &loaded.lights) {
+            if let Err(e) = validate_look_and_lights(&loaded.look, &loaded.lights, false, false) {
                 errors.push(serde_json::json!({"code": e.code, "message": e.message}));
             }
             let valid = errors.is_empty();

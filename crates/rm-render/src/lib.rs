@@ -683,6 +683,10 @@ pub fn planned_node_draws(project: &Project, frame: u64) -> Vec<String> {
         .collect()
 }
 
+/// Cached environment: equirect view, SH irradiance
+/// coefficients, and prefiltered mip level count.
+type EnvironmentCacheEntry = (wgpu::TextureView, [[f32; 3]; 9], u32);
+
 pub struct Renderer {
     pub(crate) device: wgpu::Device,
     pub(crate) queue: wgpu::Queue,
@@ -703,7 +707,7 @@ pub struct Renderer {
     /// (view + SH coefficients), LUTs by path.
     project_texture_cache: RefCell<HashMap<(String, bool, u64), wgpu::TextureView>>,
     sampler_cache: RefCell<HashMap<String, wgpu::Sampler>>,
-    environment_cache: RefCell<HashMap<String, (wgpu::TextureView, [[f32; 3]; 9], u32)>>,
+    environment_cache: RefCell<HashMap<String, EnvironmentCacheEntry>>,
     lut_cache: RefCell<HashMap<String, wgpu::TextureView>>,
     /// Wave 3 persistent GPU resources: render targets keyed by
     /// (width, height, format tag, samples) and a buffer pool,
@@ -2511,53 +2515,6 @@ pub fn strip_padding(mapped: &[u8], width: u32, height: u32, padded_row: u32) ->
     out
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn row_padding_math() {
-        assert_eq!(padded_row_bytes(64), 256); // 64*4 = 256, already aligned
-        assert_eq!(padded_row_bytes(65), 512); // 260 -> next 256 multiple
-        assert_eq!(padded_row_bytes(640), 2560); // 640*4, aligned
-        assert_eq!(padded_row_bytes(100), 512); // 400 -> 512
-    }
-
-    #[test]
-    fn strip_padding_removes_stride() {
-        // width 2 (8 bytes/row), height 2, padded stride 16.
-        let mut mapped = vec![0u8; 32];
-        mapped[0..8].copy_from_slice(&[1, 2, 3, 4, 5, 6, 7, 8]);
-        mapped[16..24].copy_from_slice(&[9, 10, 11, 12, 13, 14, 15, 16]);
-        let tight = strip_padding(&mapped, 2, 2, 16);
-        assert_eq!(tight, (1..=16).collect::<Vec<u8>>());
-    }
-
-    #[test]
-    fn planned_node_draws_skip_hidden_disabled_and_inactive_layers() {
-        let text = r#"(
-            format_version: 4, name: "n", width: 640, height: 360,
-            fps: 30, duration_frames: 60,
-            active_layers: ["render:main"],
-            nodes: [
-                (name: "set", kind: Group, order: 0),
-                (name: "tower", kind: Mesh(geometry: Cube), parent: Some("set"),
-                 layers: ["render:main"]),
-                (name: "hidden", kind: Mesh(geometry: Cube), visible: false),
-                (name: "ghost", kind: Mesh(geometry: Sphere), render_enabled: false),
-                (name: "off-layer", kind: Mesh(geometry: Cube),
-                 layers: ["render:extra"]),
-                (name: "lamp-1", kind: PrefabInstance(prefab: "lamp"), order: 1),
-            ],
-            prefabs: [(id: "lamp", nodes: [
-                (name: "bulb", kind: Mesh(geometry: Sphere)),
-            ])],
-        )"#;
-        let project = Project::from_ron(text).expect("load");
-        assert_eq!(planned_node_draws(&project, 0), ["tower", "bulb"]);
-    }
-}
-
 /// Material thumbnail through the real engine (RM-1292): a
 /// sphere on a ground plane under the studio environment, an
 /// area softbox and a shadow-casting directional, rendered by
@@ -2622,4 +2579,51 @@ pub fn render_material_thumbnail(
         material_instance: None,
     });
     renderer.render_frame(&project, 0, size, size)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn row_padding_math() {
+        assert_eq!(padded_row_bytes(64), 256); // 64*4 = 256, already aligned
+        assert_eq!(padded_row_bytes(65), 512); // 260 -> next 256 multiple
+        assert_eq!(padded_row_bytes(640), 2560); // 640*4, aligned
+        assert_eq!(padded_row_bytes(100), 512); // 400 -> 512
+    }
+
+    #[test]
+    fn strip_padding_removes_stride() {
+        // width 2 (8 bytes/row), height 2, padded stride 16.
+        let mut mapped = vec![0u8; 32];
+        mapped[0..8].copy_from_slice(&[1, 2, 3, 4, 5, 6, 7, 8]);
+        mapped[16..24].copy_from_slice(&[9, 10, 11, 12, 13, 14, 15, 16]);
+        let tight = strip_padding(&mapped, 2, 2, 16);
+        assert_eq!(tight, (1..=16).collect::<Vec<u8>>());
+    }
+
+    #[test]
+    fn planned_node_draws_skip_hidden_disabled_and_inactive_layers() {
+        let text = r#"(
+            format_version: 4, name: "n", width: 640, height: 360,
+            fps: 30, duration_frames: 60,
+            active_layers: ["render:main"],
+            nodes: [
+                (name: "set", kind: Group, order: 0),
+                (name: "tower", kind: Mesh(geometry: Cube), parent: Some("set"),
+                 layers: ["render:main"]),
+                (name: "hidden", kind: Mesh(geometry: Cube), visible: false),
+                (name: "ghost", kind: Mesh(geometry: Sphere), render_enabled: false),
+                (name: "off-layer", kind: Mesh(geometry: Cube),
+                 layers: ["render:extra"]),
+                (name: "lamp-1", kind: PrefabInstance(prefab: "lamp"), order: 1),
+            ],
+            prefabs: [(id: "lamp", nodes: [
+                (name: "bulb", kind: Mesh(geometry: Sphere)),
+            ])],
+        )"#;
+        let project = Project::from_ron(text).expect("load");
+        assert_eq!(planned_node_draws(&project, 0), ["tower", "bulb"]);
+    }
 }
