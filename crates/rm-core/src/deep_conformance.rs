@@ -24,7 +24,7 @@ use crate::deep_runtime::{
     canonical_a11y, canonical_audit, canonical_capability, canonical_collab, canonical_determinism,
     canonical_memory, canonical_migration, canonical_perf, canonical_spans, canonical_undo,
     check_a11y, check_audit, check_capability, check_collab, check_determinism, check_memory,
-    check_migration, check_perf, check_undo,
+    check_migration, check_observability, check_perf, check_undo,
 };
 use crate::deep_schema::{
     canonical_errors, canonical_graph, canonical_outcome, canonical_schema, check_error_taxonomy,
