@@ -2194,7 +2194,7 @@ impl SessionManager {
                 return Ok(Some((point, Some(node.uid.clone()))));
             }
             if let Some(point) =
-                parse_vec3(args.get(&format!("{key}_point")), &format!("{key}_point"))?
+                parse_vec3(args.get(format!("{key}_point")), &format!("{key}_point"))?
             {
                 return Ok(Some((point, None)));
             }

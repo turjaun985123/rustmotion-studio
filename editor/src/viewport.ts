@@ -41,7 +41,9 @@ export function subVec3(a: Vec3, b: Vec3): Vec3 {
   return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z };
 }
 export function scaleVec3(a: Vec3, s: number): Vec3 {
-  return { x: a.x * s, y: a.y * s, z: a.z * s };
+  // Canonicalize -0 so scaled basis vectors compare cleanly.
+  const clean = (v: number) => (v === 0 ? 0 : v);
+  return { x: clean(a.x * s), y: clean(a.y * s), z: clean(a.z * s) };
 }
 export function dotVec3(a: Vec3, b: Vec3): number {
   return a.x * b.x + a.y * b.y + a.z * b.z;
