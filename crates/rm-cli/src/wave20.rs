@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use clap::Subcommand;
-use image::GenericImageView;
 use rm_compositor::{caption_glyph_issues, subtitles};
 use rm_core::{NodeKind, Project};
 use rm_encoding::finishing::{
@@ -25,6 +24,7 @@ use crate::{
 };
 
 #[derive(Subcommand)]
+#[allow(clippy::large_enum_variant)]
 pub enum FinishCommand {
     /// List delivery profiles/presets as JSON.
     Profiles,
@@ -335,7 +335,7 @@ fn apply_camera_selection(project: &mut Project, selected: &str) {
     if selected == "main" {
         return;
     }
-    let mut apply = |nodes: &mut [rm_core::SceneNode]| {
+    let apply = |nodes: &mut [rm_core::SceneNode]| {
         for node in nodes {
             if let NodeKind::Camera { active, .. } = &mut node.kind {
                 *active = node.name == selected;
@@ -378,6 +378,7 @@ struct ExportOptions {
 
 /// Render frames for a range into `frames_dir`, reusing verified
 /// frames when resuming (hash sidecar). Returns frame hashes.
+#[allow(clippy::too_many_arguments)]
 fn render_range(
     project: &Project,
     file: &Path,

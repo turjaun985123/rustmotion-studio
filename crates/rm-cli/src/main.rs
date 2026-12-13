@@ -116,6 +116,7 @@ impl GovernanceArgs {
 }
 
 #[derive(Subcommand)]
+#[allow(clippy::large_enum_variant)]
 enum Command {
     /// Scaffold a new project directory with a working example scene.
     New {
