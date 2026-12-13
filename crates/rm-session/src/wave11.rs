@@ -818,7 +818,8 @@ mod tests {
         let inspected = manager
             .dispatch("material_inspect", &json!({"object": object_id}))
             .expect("inspect instance");
-        assert_eq!(inspected["material"]["roughness"].as_f64(), Some(0.2));
+        let roughness = inspected["material"]["roughness"].as_f64().unwrap_or(-1.0);
+        assert!((roughness - 0.2).abs() < 1e-6, "{roughness}");
         let validation = manager
             .dispatch("visual_validate", &json!({}))
             .expect("validate");
