@@ -292,7 +292,7 @@ pub fn sample_mouth(keys: &[VisemeKey], time_s: f64, blend_s: f64) -> (f32, f32,
     }
     for pair in keys.windows(2) {
         let (a, b) = (pair[0], pair[1]);
-        if time_s < b.time_s {
+        if time_s <= b.time_s {
             let half = (blend_s / 2.0).max(0.0);
             let boundary = b.time_s;
             if time_s < boundary - half {

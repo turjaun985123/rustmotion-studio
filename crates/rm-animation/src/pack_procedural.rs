@@ -384,6 +384,10 @@ impl<'a> Parser<'a> {
                 if self.peek() == Some('(') {
                     self.pos += 1;
                     let mut args = Vec::new();
+                    if self.peek() == Some(')') {
+                        self.pos += 1;
+                        return apply_function(&name, &args);
+                    }
                     loop {
                         args.push(self.parse_expr()?);
                         match self.peek() {
