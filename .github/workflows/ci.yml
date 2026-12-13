@@ -1377,7 +1377,7 @@ jobs:
           print("Wave 10 renderer proof OK")
           for case in bench["cases"]:
               print(f"  bench {case['name']}: {case['mean_frame_ms']:.2f} ms/frame "
-                    f"draws={case['draw_calls']} instances={case["instances"]}} "
+                    f"draws={case['draw_calls']} instances={case['instances']} "
                     f"hash={case['frame_hash'][:12]}")
           PYEOF2
 
