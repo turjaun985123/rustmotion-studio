@@ -278,7 +278,7 @@ impl Easing {
 /// bisection on x(u)=t — deterministic fixed iteration count.
 pub fn cubic_bezier_ease(x1: f64, y1: f64, x2: f64, y2: f64, t: f64) -> f64 {
     let t = clamp(t, 0.0, 1.0);
-    if t == 0.0 || t == 1.0 {
+    if t == 0.0 || t == 1.0 || (x1 == y1 && x2 == y2) {
         return t;
     }
     let bez = |u: f64, p1: f64, p2: f64| {

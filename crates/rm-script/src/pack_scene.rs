@@ -114,7 +114,10 @@ pub fn validate_id(id: &str) -> Result<(), String> {
     if !first.is_alphanumeric() {
         return Err(format!("id '{id}' must start alphanumeric"));
     }
-    if !chars.all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.')) {
+    // Combining marks (e.g. Bangla virama/matra in দৃশ্য) are not
+    // alphanumeric in Unicode but are part of the written id.
+    let is_mark = |c: char| matches!(c, '\u{0300}'..='\u{036f}' | '\u{0981}'..='\u{09cd}' | '\u{09d7}' | '\u{09e2}'..='\u{09e3}' | '\u{09fe}' | '\u{200c}'..='\u{200d}');
+    if !chars.all(|c| c.is_alphanumeric() || is_mark(c) || matches!(c, '-' | '_' | '.')) {
         return Err(format!("id '{id}' has invalid characters"));
     }
     Ok(())
