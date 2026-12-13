@@ -375,7 +375,7 @@ pub fn cmd_rig(command: RigCommand) -> Result<(), CliError> {
                     model.evaluate_actions(&actions, at_frame, view.fps, root_motion)
                 }
             };
-            let (_, evaluation) = model.apply_rig(&rig, frame, view.fps, &base_pose_at);
+            let (_, evaluation) = model.apply_rig(&rig, frame, view.fps, base_pose_at);
             log_event(serde_json::json!({
                 "event": "rig.evaluate",
                 "frame": frame,

@@ -244,7 +244,7 @@ impl SessionManager {
     ) -> SessionResult<Value> {
         let template = arg_str_opt(args, "template").unwrap_or("humanoid");
         let size = args.get("size").and_then(|v| v.as_f64()).unwrap_or(1.7) as f32;
-        let mut rig = match template {
+        let mut rig = match template.as_str() {
             "humanoid" | "biped" => rig::humanoid_template(size),
             "quadruped" => rig::quadruped_template(size),
             "prop" => rig::prop_template(),
@@ -346,7 +346,7 @@ impl SessionManager {
                 model.evaluate_actions(&actions, at_frame, project.fps, root_motion)
             }
         };
-        let (_, evaluation) = model.apply_rig(&rig, frame, project.fps, &base_pose_at);
+        let (_, evaluation) = model.apply_rig(&rig, frame, project.fps, base_pose_at);
         Ok(json!({
             "frame": frame,
             "rig": rig.id,

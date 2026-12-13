@@ -815,7 +815,7 @@ mod tests {
             grip_pose: None,
         });
         for frame in [0u64, 30, 60, 90] {
-            let (_, evaluation) = model.apply_rig(&rig, frame, 30, &base);
+            let (_, evaluation) = model.apply_rig(&rig, frame, 30, base);
             let error = evaluation.ik_errors[0].1;
             assert!(error < 1.5, "frame {frame} foot error {error}");
             let position = evaluation
@@ -830,8 +830,8 @@ mod tests {
             );
         }
         // Determinism: same frame, same hash.
-        let (_, a) = model.apply_rig(&rig, 45, 30, &base);
-        let (_, b) = model.apply_rig(&rig, 45, 30, &base);
+        let (_, a) = model.apply_rig(&rig, 45, 30, base);
+        let (_, b) = model.apply_rig(&rig, 45, 30, base);
         assert_eq!(a.pose_hash, b.pose_hash);
     }
 
@@ -867,7 +867,7 @@ mod tests {
             foot_offset: 0.0,
             grip_pose: None,
         });
-        let (_, evaluation) = model.apply_rig(&rig, 0, 30, &base);
+        let (_, evaluation) = model.apply_rig(&rig, 0, 30, base);
         assert!(
             evaluation.ik_errors[0].1 < 2.0,
             "{:?}",
@@ -895,7 +895,7 @@ mod tests {
             foot_offset: 0.0,
             grip_pose: None,
         });
-        let (_, evaluation) = model.apply_rig(&rig, 0, 30, &base);
+        let (_, evaluation) = model.apply_rig(&rig, 0, 30, base);
         let tail_error = evaluation
             .ik_errors
             .iter()
@@ -970,10 +970,10 @@ mod tests {
         });
         let walk = model.clip("Walk").unwrap().clone();
         let base = |frame: u64| model.sample_clip(&walk, frame as f32 / 30.0);
-        let (_, a) = model.apply_rig(&rig, 60, 30, &base);
-        let (_, b) = model.apply_rig(&rig, 60, 30, &base);
+        let (_, a) = model.apply_rig(&rig, 60, 30, base);
+        let (_, b) = model.apply_rig(&rig, 60, 30, base);
         assert_eq!(a.pose_hash, b.pose_hash);
-        let (_, plain) = model.apply_rig(&model.to_rig("plain", None), 60, 30, &base);
+        let (_, plain) = model.apply_rig(&model.to_rig("plain", None), 60, 30, base);
         assert_ne!(a.pose_hash, plain.pose_hash, "spring changes the pose");
     }
 }

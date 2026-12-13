@@ -1652,7 +1652,7 @@ impl Renderer {
                     model.evaluate_actions(&actions, at_frame, project.fps, character.root_motion)
                 }
             };
-            let (_, evaluation) = model.apply_rig(rig_def, frame, project.fps, &base_pose_at);
+            let (_, evaluation) = model.apply_rig(rig_def, frame, project.fps, base_pose_at);
             let local =
                 project.apply_animation_transform(&character.id, character.transform, frame);
             let world = project.world_transform(local, character.parent.as_deref());
@@ -1766,7 +1766,7 @@ impl Renderer {
             let (pose, skin_options) = match project.rig_for_character(&character.id) {
                 Some(rig_def) => {
                     let (pose, evaluation) =
-                        model.apply_rig(rig_def, frame, project.fps, &base_pose_at);
+                        model.apply_rig(rig_def, frame, project.fps, base_pose_at);
                     let options = Model::skin_options(rig_def, &evaluation);
                     (pose, options)
                 }

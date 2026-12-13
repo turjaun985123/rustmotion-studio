@@ -2248,7 +2248,7 @@ fn scene_builtin(
         "add_rig_template" => {
             let template = opt_str(&map, "template", "humanoid", span)?;
             let size = opt_num(&map, "size", 1.7, span)? as f32;
-            let mut rig = match template {
+            let mut rig = match template.as_str() {
                 "humanoid" | "biped" => rm_core::rig::humanoid_template(size),
                 "quadruped" => rm_core::rig::quadruped_template(size),
                 "prop" => rm_core::rig::prop_template(),
