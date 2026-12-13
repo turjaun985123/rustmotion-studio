@@ -2122,18 +2122,21 @@ pub fn render_advanced(
             ),
             None => (velocity_view.clone(), None),
         };
-        let attachment =
-            |view: &wgpu::TextureView, resolve: Option<&wgpu::TextureView>, clear: wgpu::Color| {
-                Some(wgpu::RenderPassColorAttachment {
-                    depth_slice: None,
-                    view,
-                    resolve_target: resolve,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(clear),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })
-            };
+        fn attachment<'a>(
+            view: &'a wgpu::TextureView,
+            resolve: Option<&'a wgpu::TextureView>,
+            clear: wgpu::Color,
+        ) -> Option<wgpu::RenderPassColorAttachment<'a>> {
+            Some(wgpu::RenderPassColorAttachment {
+                depth_slice: None,
+                view,
+                resolve_target: resolve,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(clear),
+                    store: wgpu::StoreOp::Store,
+                },
+            })
+        }
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("advanced scene pass"),
             color_attachments: &[
@@ -2559,12 +2562,12 @@ pub fn render_advanced(
     });
     let mut used_buffers: Vec<wgpu::Buffer> = Vec::new();
     let mut post_draws = 0u32;
-    let mut encode_pass = |encoder: &mut wgpu::CommandEncoder,
-                           pipeline: &wgpu::RenderPipeline,
-                           target: &wgpu::TextureView,
-                           source: &wgpu::TextureView,
-                           uniforms: Vec<u8>,
-                           used: &mut Vec<wgpu::Buffer>| {
+    let encode_pass = |encoder: &mut wgpu::CommandEncoder,
+                       pipeline: &wgpu::RenderPipeline,
+                       target: &wgpu::TextureView,
+                       source: &wgpu::TextureView,
+                       uniforms: Vec<u8>,
+                       used: &mut Vec<wgpu::Buffer>| {
         let uniform = renderer.pooled_buffer(
             wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             &uniforms,
