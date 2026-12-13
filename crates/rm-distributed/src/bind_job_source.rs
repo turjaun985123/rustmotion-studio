@@ -189,11 +189,7 @@ pub trait FrameChannel {
         now_ms: u64,
     ) -> Result<u64, String>;
     /// `Ok(None)` = deadline passed with no frame.
-    fn recv_frame(
-        &mut self,
-        timeout: Duration,
-        now_ms: u64,
-    ) -> Result<Option<Frame>, String>;
+    fn recv_frame(&mut self, timeout: Duration, now_ms: u64) -> Result<Option<Frame>, String>;
 }
 
 impl FrameChannel for Connection {
@@ -203,15 +199,10 @@ impl FrameChannel for Connection {
         payload: Vec<u8>,
         now_ms: u64,
     ) -> Result<u64, String> {
-        self.send(kind, payload, now_ms)
-            .map_err(|e| e.to_string())
+        self.send(kind, payload, now_ms).map_err(|e| e.to_string())
     }
 
-    fn recv_frame(
-        &mut self,
-        timeout: Duration,
-        now_ms: u64,
-    ) -> Result<Option<Frame>, String> {
+    fn recv_frame(&mut self, timeout: Duration, now_ms: u64) -> Result<Option<Frame>, String> {
         self.recv(timeout, now_ms).map_err(|e| e.to_string())
     }
 }
@@ -222,21 +213,11 @@ impl FrameChannel for Connection {
 /// before returning); tests record or fail appends.
 pub trait JournalSink {
     /// Append one record; returns its sequence number.
-    fn append_record(
-        &mut self,
-        kind: RecordKind,
-        key: &str,
-        body: Vec<u8>,
-    ) -> Result<u64, String>;
+    fn append_record(&mut self, kind: RecordKind, key: &str, body: Vec<u8>) -> Result<u64, String>;
 }
 
 impl JournalSink for JournalFileHost {
-    fn append_record(
-        &mut self,
-        kind: RecordKind,
-        key: &str,
-        body: Vec<u8>,
-    ) -> Result<u64, String> {
+    fn append_record(&mut self, kind: RecordKind, key: &str, body: Vec<u8>) -> Result<u64, String> {
         self.append(kind, key, body)
             .map(|outcome| outcome.seq)
             .map_err(|e| e.to_string())
@@ -360,9 +341,7 @@ where
             let frame = self
                 .channel
                 .recv_frame(self.response_timeout, now)?
-                .ok_or_else(|| {
-                    format!("timed out waiting for '{op}' response {request_id}")
-                })?;
+                .ok_or_else(|| format!("timed out waiting for '{op}' response {request_id}"))?;
             match frame.kind {
                 MessageKind::Cancel => {
                     let cancel: BindCancel = serde_json::from_slice(&frame.payload)
@@ -376,9 +355,8 @@ where
                     self.pending_cancels.push(cancel);
                 }
                 MessageKind::ClaimGrant => {
-                    let response: BindResponse =
-                        serde_json::from_slice(&frame.payload)
-                            .map_err(|e| format!("bind response decode: {e}"))?;
+                    let response: BindResponse = serde_json::from_slice(&frame.payload)
+                        .map_err(|e| format!("bind response decode: {e}"))?;
                     if response.version != BIND_PROTOCOL_VERSION {
                         return Err(format!(
                             "bind response version {} != {BIND_PROTOCOL_VERSION}",
@@ -523,14 +501,10 @@ where
         }
         for (job_id, _) in &response.renewed {
             if !job_ids.contains(job_id) {
-                return Err(format!(
-                    "heartbeat renewed unrequested job '{job_id}'"
-                ));
+                return Err(format!("heartbeat renewed unrequested job '{job_id}'"));
             }
             if response.lost.contains(job_id) {
-                return Err(format!(
-                    "heartbeat both renewed and lost job '{job_id}'"
-                ));
+                return Err(format!("heartbeat both renewed and lost job '{job_id}'"));
             }
         }
         for job_id in &response.lost {
@@ -829,9 +803,7 @@ mod tests {
         let mut bad = BindResponse::granted(3, "heartbeat", "worker-1");
         bad.renewed = vec![("job-other".to_string(), 99_000)];
         src.channel.queue_response(&bad);
-        assert!(src
-            .heartbeat("worker-1", &["job-1".to_string()])
-            .is_err());
+        assert!(src.heartbeat("worker-1", &["job-1".to_string()]).is_err());
     }
 
     #[test]
@@ -857,10 +829,7 @@ mod tests {
             .queue_response(&BindResponse::granted(99, "claim", "worker-1"));
         assert!(src.claim("worker-1").unwrap_err().contains("desync"));
         // No inbound frame: timeout error, not empty claim.
-        assert!(src
-            .claim("worker-1")
-            .unwrap_err()
-            .contains("timed out"));
+        assert!(src.claim("worker-1").unwrap_err().contains("timed out"));
         // A different worker id cannot use this binding.
         assert!(src.claim("worker-2").is_err());
         assert!(src.register("worker-2").is_err());

@@ -32,11 +32,11 @@ pub mod exec_gpu_plan;
 
 // Phase D wiring: GPU-plan consumer, timestamp plan, render
 // hooks (docs/mega/d-perf-cells.md).
+pub mod evidence_cd_perf_golden;
+pub mod evidence_cd_render;
 pub mod host_gpu_consumer;
 pub mod host_render_hooks;
 pub mod host_timestamp;
-pub mod evidence_cd_perf_golden;
-pub mod evidence_cd_render;
 
 pub use rm_core::render_graph::{
     feature_matrix, feature_set, graph_for_project, select_web_tier, AdapterCandidate,

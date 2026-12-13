@@ -138,12 +138,13 @@ fn validate_receipt(receipt: &ChunkReceipt, chunk: &DeliveryChunk) -> Result<(),
         ));
     }
     if receipt.bytes == 0 {
-        return Err(format!("encoder receipt for chunk {} has 0 bytes", chunk.index));
+        return Err(format!(
+            "encoder receipt for chunk {} has 0 bytes",
+            chunk.index
+        ));
     }
     let digest = &receipt.digest_hex;
-    if digest.is_empty()
-        || digest.len() % 2 != 0
-        || !digest.chars().all(|c| c.is_ascii_hexdigit())
+    if digest.is_empty() || digest.len() % 2 != 0 || !digest.chars().all(|c| c.is_ascii_hexdigit())
     {
         return Err(format!(
             "encoder receipt for chunk {} has a malformed digest",
@@ -247,11 +248,8 @@ where
         let chunk = delivery
             .chunks
             .get(*index as usize)
-            .ok_or_else(|| {
-                format!("resume set names chunk {index} outside the plan")
-            })?;
-        validate_receipt(receipt, chunk)
-            .map_err(|e| format!("resume set rejected: {e}"))?;
+            .ok_or_else(|| format!("resume set names chunk {index} outside the plan"))?;
+        validate_receipt(receipt, chunk).map_err(|e| format!("resume set rejected: {e}"))?;
     }
 
     let total_chunks = delivery.chunks.len();
@@ -281,10 +279,7 @@ where
                 }
             },
             Err(error) => {
-                failure = Some(format!(
-                    "encoder failed on chunk {}: {error}",
-                    chunk.index
-                ));
+                failure = Some(format!("encoder failed on chunk {}: {error}", chunk.index));
                 break;
             }
         }
@@ -387,13 +382,8 @@ mod tests {
             encoded_indexes.push(chunk.index);
             Ok(receipt_for(chunk))
         };
-        let receipt = execute_delivery(
-            &mut delivery,
-            &mut encoder,
-            &resume,
-            &mut |_, _| {},
-        )
-        .unwrap();
+        let receipt =
+            execute_delivery(&mut delivery, &mut encoder, &resume, &mut |_, _| {}).unwrap();
         assert_eq!(encoded_indexes, vec![1, 2]);
         assert_eq!(receipt.resumed, 1);
         assert_eq!(receipt.chunks.len(), 3);
@@ -423,16 +413,9 @@ mod tests {
 
         // Resume from the partial receipt completes the plan.
         let resume = ResumeSet::from_receipts(receipt.chunks.clone());
-        let mut encoder = |_: &DeliveryState, chunk: &DeliveryChunk| {
-            Ok(receipt_for(chunk))
-        };
-        let receipt = execute_delivery(
-            &mut delivery,
-            &mut encoder,
-            &resume,
-            &mut |_, _| {},
-        )
-        .unwrap();
+        let mut encoder = |_: &DeliveryState, chunk: &DeliveryChunk| Ok(receipt_for(chunk));
+        let receipt =
+            execute_delivery(&mut delivery, &mut encoder, &resume, &mut |_, _| {}).unwrap();
         assert_eq!(receipt.status, "encoded");
         assert_eq!(receipt.resumed, 1);
         assert_eq!(receipt.encoded_now, 2);
@@ -462,13 +445,7 @@ mod tests {
         let mut stale = receipt_for(&delivery.chunks[0]);
         stale.frame_count = 50;
         let resume = ResumeSet::from_receipts([stale]);
-        assert!(execute_delivery(
-            &mut delivery,
-            &mut encoder,
-            &resume,
-            &mut |_, _| {}
-        )
-        .is_err());
+        assert!(execute_delivery(&mut delivery, &mut encoder, &resume, &mut |_, _| {}).is_err());
         assert_eq!(delivery.status, "scheduled");
         assert_eq!(calls.get(), 0);
     }

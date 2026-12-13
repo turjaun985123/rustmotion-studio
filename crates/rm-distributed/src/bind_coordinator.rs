@@ -61,8 +61,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::bind_job_source::{
-    BindReport, BindRequest, BindResponse, GrantedJob, JournalSink,
-    BIND_PROTOCOL_VERSION,
+    BindReport, BindRequest, BindResponse, GrantedJob, JournalSink, BIND_PROTOCOL_VERSION,
 };
 use crate::exec_journal::RecordKind;
 use crate::exec_transport::MessageKind;
@@ -193,8 +192,7 @@ where
         key: &str,
         body: &T,
     ) -> Result<u64, String> {
-        let bytes =
-            serde_json::to_vec(body).map_err(|e| format!("coordinator encode: {e}"))?;
+        let bytes = serde_json::to_vec(body).map_err(|e| format!("coordinator encode: {e}"))?;
         self.journal.append_record(kind, key, bytes)
     }
 
@@ -206,9 +204,7 @@ where
         if spec.job_id.trim().is_empty() {
             return Err("job_id must not be empty".to_string());
         }
-        if spec.tenant.trim().is_empty()
-            || spec.tenant.contains('/')
-            || spec.tenant.contains('\\')
+        if spec.tenant.trim().is_empty() || spec.tenant.contains('/') || spec.tenant.contains('\\')
         {
             return Err(format!("invalid job tenant '{}'", spec.tenant));
         }
@@ -316,10 +312,7 @@ where
             return Err("worker_id must not be empty".to_string());
         }
         if let Some(tenant) = &tenant {
-            if tenant.trim().is_empty()
-                || tenant.contains('/')
-                || tenant.contains('\\')
-            {
+            if tenant.trim().is_empty() || tenant.contains('/') || tenant.contains('\\') {
                 return Err(format!("invalid worker tenant '{tenant}'"));
             }
         }
@@ -356,11 +349,7 @@ where
 
     /// Lease the best queued job to a registered worker.
     /// `Ok(None)` = no eligible work right now.
-    pub fn claim(
-        &mut self,
-        worker_id: &str,
-        now_ms: u64,
-    ) -> Result<Option<ClaimedJob>, String> {
+    pub fn claim(&mut self, worker_id: &str, now_ms: u64) -> Result<Option<ClaimedJob>, String> {
         let tenant_scope = self
             .workers
             .get(worker_id)
@@ -383,8 +372,7 @@ where
                     let challenger = &self.jobs[index];
                     let holder = &self.jobs[current];
                     if challenger.spec.priority_points > holder.spec.priority_points
-                        || (challenger.spec.priority_points
-                            == holder.spec.priority_points
+                        || (challenger.spec.priority_points == holder.spec.priority_points
                             && challenger.submit_seq < holder.submit_seq)
                     {
                         index
@@ -500,9 +488,7 @@ where
                 ));
             }
             CoordinatorJobState::Queued => {
-                return Err(format!(
-                    "report for unleased job '{job_id}' refused"
-                ));
+                return Err(format!("report for unleased job '{job_id}' refused"));
             }
             CoordinatorJobState::Leased {
                 worker_id: holder,
@@ -549,11 +535,7 @@ where
     /// Release leases held by this worker back to the queue,
     /// fencing the releaser. Returns released job ids;
     /// jobs not held by this worker are untouched.
-    pub fn release(
-        &mut self,
-        worker_id: &str,
-        job_ids: &[String],
-    ) -> Result<Vec<String>, String> {
+    pub fn release(&mut self, worker_id: &str, job_ids: &[String]) -> Result<Vec<String>, String> {
         if !self.workers.contains_key(worker_id) {
             return Err(format!("worker '{worker_id}' is not registered"));
         }
@@ -618,11 +600,7 @@ where
                     &report.output,
                     now_ms,
                 ) {
-                    Ok(()) => BindResponse::granted(
-                        report.request_id,
-                        "report",
-                        &report.worker_id,
-                    ),
+                    Ok(()) => BindResponse::granted(report.request_id, "report", &report.worker_id),
                     Err(error) => BindResponse::refused(
                         report.request_id,
                         "report",
@@ -650,23 +628,14 @@ where
             )
         };
         match request.op.as_str() {
-            "register" => match self
-                .register_worker(&request.worker_id, request.tenant.clone())
-            {
-                Ok(()) => BindResponse::granted(
-                    request.request_id,
-                    "register",
-                    &request.worker_id,
-                ),
+            "register" => match self.register_worker(&request.worker_id, request.tenant.clone()) {
+                Ok(()) => BindResponse::granted(request.request_id, "register", &request.worker_id),
                 Err(error) => refused(error),
             },
             "claim" => match self.claim(&request.worker_id, now_ms) {
                 Ok(Some(job)) => {
-                    let mut response = BindResponse::granted(
-                        request.request_id,
-                        "claim",
-                        &request.worker_id,
-                    );
+                    let mut response =
+                        BindResponse::granted(request.request_id, "claim", &request.worker_id);
                     response.job = Some(GrantedJob {
                         job_id: job.job_id,
                         lease_expires_ms: job.lease_expires_ms,
@@ -674,25 +643,15 @@ where
                     });
                     response
                 }
-                Ok(None) => BindResponse::refused(
-                    request.request_id,
-                    "claim",
-                    &request.worker_id,
-                    None,
-                ),
+                Ok(None) => {
+                    BindResponse::refused(request.request_id, "claim", &request.worker_id, None)
+                }
                 Err(error) => refused(error),
             },
-            "heartbeat" => match self.heartbeat(
-                &request.worker_id,
-                &request.job_ids,
-                now_ms,
-            ) {
+            "heartbeat" => match self.heartbeat(&request.worker_id, &request.job_ids, now_ms) {
                 Ok((renewed, lost)) => {
-                    let mut response = BindResponse::granted(
-                        request.request_id,
-                        "heartbeat",
-                        &request.worker_id,
-                    );
+                    let mut response =
+                        BindResponse::granted(request.request_id, "heartbeat", &request.worker_id);
                     response.renewed = renewed;
                     response.lost = lost;
                     response
@@ -701,11 +660,8 @@ where
             },
             "release" => match self.release(&request.worker_id, &request.job_ids) {
                 Ok(released) => {
-                    let mut response = BindResponse::granted(
-                        request.request_id,
-                        "release",
-                        &request.worker_id,
-                    );
+                    let mut response =
+                        BindResponse::granted(request.request_id, "release", &request.worker_id);
                     response.released = released;
                     response
                 }
@@ -820,8 +776,9 @@ mod tests {
         coord.register_worker("worker-1", None).unwrap();
         coord.register_worker("worker-2", None).unwrap();
         coord.claim("worker-1", 0).unwrap();
-        let (renewed, lost) =
-            coord.heartbeat("worker-1", &["job-1".to_string()], 30_000).unwrap();
+        let (renewed, lost) = coord
+            .heartbeat("worker-1", &["job-1".to_string()], 30_000)
+            .unwrap();
         assert_eq!(renewed, vec![("job-1".to_string(), 90_000)]);
         assert!(lost.is_empty());
         // Past the renewed expiry the lease is reclaimable
@@ -831,8 +788,9 @@ mod tests {
         assert!(coord
             .report("worker-1", "job-1", true, b"late", 90_002)
             .is_err());
-        let (_, lost) =
-            coord.heartbeat("worker-1", &["job-1".to_string()], 90_002).unwrap();
+        let (_, lost) = coord
+            .heartbeat("worker-1", &["job-1".to_string()], 90_002)
+            .unwrap();
         assert_eq!(lost, vec!["job-1".to_string()]);
         coord
             .report("worker-2", "job-1", true, b"done", 90_003)
@@ -866,10 +824,7 @@ mod tests {
             coord.submit(spec("job-2", "t", 100)).unwrap(),
             SubmitOutcome::RequeuedAfterCancel
         );
-        assert_eq!(
-            coord.claim("worker-1", 5).unwrap().unwrap().job_id,
-            "job-2"
-        );
+        assert_eq!(coord.claim("worker-1", 5).unwrap().unwrap().job_id, "job-2");
     }
 
     #[test]
@@ -892,10 +847,7 @@ mod tests {
         coord.register_worker("worker-1", None).unwrap();
         coord.journal.fail_next = true;
         assert!(coord.claim("worker-1", 0).is_err());
-        assert_eq!(
-            coord.job_state("job-1"),
-            Some(&CoordinatorJobState::Queued)
-        );
+        assert_eq!(coord.job_state("job-1"), Some(&CoordinatorJobState::Queued));
         // Journal failure on report: job stays leased.
         coord.claim("worker-1", 0).unwrap();
         coord.journal.fail_next = true;
@@ -992,10 +944,7 @@ mod tests {
             vec!["job-1".to_string()]
         );
         assert!(coord.report("worker-1", "job-1", true, b"", 1).is_err());
-        assert_eq!(
-            coord.claim("worker-2", 1).unwrap().unwrap().job_id,
-            "job-1"
-        );
+        assert_eq!(coord.claim("worker-2", 1).unwrap().unwrap().job_id, "job-1");
         assert!(coord.claim("ghost", 1).is_err());
     }
 }

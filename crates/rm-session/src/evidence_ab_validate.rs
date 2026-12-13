@@ -76,19 +76,46 @@ pub const KNOWN_AGENT_CODES: &[&str] = &[
 /// change; this function is the single place that reads them.
 pub fn host_schema_versions() -> Vec<(&'static str, String)> {
     vec![
-        ("AGENT_SKILL_SCHEMA_VERSION", AGENT_SKILL_SCHEMA_VERSION.to_string()),
-        ("AGENT_INTENT_SCHEMA_VERSION", AGENT_INTENT_SCHEMA_VERSION.to_string()),
-        ("AGENT_PLAN_SCHEMA_VERSION", AGENT_PLAN_SCHEMA_VERSION.to_string()),
-        ("AGENT_COMMAND_SCHEMA_VERSION", AGENT_COMMAND_SCHEMA_VERSION.to_string()),
-        ("AGENT_GROUNDING_SCHEMA_VERSION", AGENT_GROUNDING_SCHEMA_VERSION.to_string()),
-        ("AGENT_CRITIQUE_SCHEMA_VERSION", AGENT_CRITIQUE_SCHEMA_VERSION.to_string()),
+        (
+            "AGENT_SKILL_SCHEMA_VERSION",
+            AGENT_SKILL_SCHEMA_VERSION.to_string(),
+        ),
+        (
+            "AGENT_INTENT_SCHEMA_VERSION",
+            AGENT_INTENT_SCHEMA_VERSION.to_string(),
+        ),
+        (
+            "AGENT_PLAN_SCHEMA_VERSION",
+            AGENT_PLAN_SCHEMA_VERSION.to_string(),
+        ),
+        (
+            "AGENT_COMMAND_SCHEMA_VERSION",
+            AGENT_COMMAND_SCHEMA_VERSION.to_string(),
+        ),
+        (
+            "AGENT_GROUNDING_SCHEMA_VERSION",
+            AGENT_GROUNDING_SCHEMA_VERSION.to_string(),
+        ),
+        (
+            "AGENT_CRITIQUE_SCHEMA_VERSION",
+            AGENT_CRITIQUE_SCHEMA_VERSION.to_string(),
+        ),
         (
             "AGENT_COORDINATION_SCHEMA_VERSION",
             AGENT_COORDINATION_SCHEMA_VERSION.to_string(),
         ),
-        ("AGENT_APPROVAL_SCHEMA_VERSION", AGENT_APPROVAL_SCHEMA_VERSION.to_string()),
-        ("AGENT_SAFETY_SCHEMA_VERSION", AGENT_SAFETY_SCHEMA_VERSION.to_string()),
-        ("AGENT_EVAL_SCHEMA_VERSION", AGENT_EVAL_SCHEMA_VERSION.to_string()),
+        (
+            "AGENT_APPROVAL_SCHEMA_VERSION",
+            AGENT_APPROVAL_SCHEMA_VERSION.to_string(),
+        ),
+        (
+            "AGENT_SAFETY_SCHEMA_VERSION",
+            AGENT_SAFETY_SCHEMA_VERSION.to_string(),
+        ),
+        (
+            "AGENT_EVAL_SCHEMA_VERSION",
+            AGENT_EVAL_SCHEMA_VERSION.to_string(),
+        ),
         ("LANGUAGE_VERSION", rm_script::LANGUAGE_VERSION.to_string()),
         ("STDLIB_VERSION", rm_script::STDLIB_VERSION.to_string()),
         ("BYTECODE_VERSION", rm_script::BYTECODE_VERSION.to_string()),
@@ -198,7 +225,10 @@ pub fn validate_entry(entry: &EvidenceEntry) -> Vec<String> {
 pub fn validate_catalog() -> Vec<String> {
     let mut issues = Vec::new();
     if EVIDENCE_AB.len() != 40 {
-        issues.push(format!("catalog has {} entries, expected 40", EVIDENCE_AB.len()));
+        issues.push(format!(
+            "catalog has {} entries, expected 40",
+            EVIDENCE_AB.len()
+        ));
     }
     let mut ids = BTreeSet::new();
     let mut bases = BTreeSet::new();
@@ -208,7 +238,10 @@ pub fn validate_catalog() -> Vec<String> {
             issues.push(format!("duplicate workstream {}", entry.workstream));
         }
         if !bases.insert(entry.base) {
-            issues.push(format!("duplicate base {} ({})", entry.base, entry.workstream));
+            issues.push(format!(
+                "duplicate base {} ({})",
+                entry.base, entry.workstream
+            ));
         }
         for dim in entry.claimed_new_dims {
             let cell = crate::evidence_ab_catalog::rm_id(entry.base, *dim);
@@ -219,7 +252,11 @@ pub fn validate_catalog() -> Vec<String> {
         issues.extend(validate_entry(entry));
     }
     for (name, version) in host_schema_versions() {
-        let expected = if name.starts_with("AGENT_") { "1" } else { "1.0" };
+        let expected = if name.starts_with("AGENT_") {
+            "1"
+        } else {
+            "1.0"
+        };
         // BYTECODE_VERSION is numeric and versioned independently;
         // only require it to be present and non-zero.
         if name == "BYTECODE_VERSION" {
@@ -276,11 +313,32 @@ mod tests {
         bad.error_codes = &["agent.no_such_code"];
         bad.claimed_new_dims = &[1, 27, 27];
         let issues = validate_entry(&bad);
-        assert!(issues.iter().any(|i| i.contains("unknown registry command")), "{issues:?}");
-        assert!(issues.iter().any(|i| i.contains("unknown RMScript builtin")), "{issues:?}");
-        assert!(issues.iter().any(|i| i.contains("unknown stable error code")), "{issues:?}");
-        assert!(issues.iter().any(|i| i.contains("double-claims")), "{issues:?}");
-        assert!(issues.iter().any(|i| i.contains("claimed twice")), "{issues:?}");
+        assert!(
+            issues
+                .iter()
+                .any(|i| i.contains("unknown registry command")),
+            "{issues:?}"
+        );
+        assert!(
+            issues
+                .iter()
+                .any(|i| i.contains("unknown RMScript builtin")),
+            "{issues:?}"
+        );
+        assert!(
+            issues
+                .iter()
+                .any(|i| i.contains("unknown stable error code")),
+            "{issues:?}"
+        );
+        assert!(
+            issues.iter().any(|i| i.contains("double-claims")),
+            "{issues:?}"
+        );
+        assert!(
+            issues.iter().any(|i| i.contains("claimed twice")),
+            "{issues:?}"
+        );
     }
 
     #[test]
@@ -292,8 +350,16 @@ mod tests {
         bad.claimed_new_dims = &[10, 27];
         bad.tutorial_runnable = true;
         let issues = validate_entry(&bad);
-        assert!(issues.iter().any(|i| i.contains("no runnable host binding")), "{issues:?}");
-        assert!(issues.iter().any(|i| i.contains("no stable error code")), "{issues:?}");
+        assert!(
+            issues
+                .iter()
+                .any(|i| i.contains("no runnable host binding")),
+            "{issues:?}"
+        );
+        assert!(
+            issues.iter().any(|i| i.contains("no stable error code")),
+            "{issues:?}"
+        );
     }
 
     #[test]

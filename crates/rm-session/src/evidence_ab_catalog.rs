@@ -50,10 +50,17 @@ pub const EVIDENCE_AB: &[EvidenceEntry] = &[
         base: 2001,
         prior_dims: &[1, 2, 3, 9, 10, 26],
         claimed_new_dims: &[27, 50],
-        commands: &["command_registry", "agent_plan_inspect", "agent_skill_apply"],
+        commands: &[
+            "command_registry",
+            "agent_plan_inspect",
+            "agent_skill_apply",
+        ],
         builtins: &[],
         error_codes: &["unknown_tool"],
-        schema_refs: &["agent_routing::SkillDescriptor", "AGENT_SKILL_SCHEMA_VERSION"],
+        schema_refs: &[
+            "agent_routing::SkillDescriptor",
+            "AGENT_SKILL_SCHEMA_VERSION",
+        ],
         tutorial_runnable: true,
     },
     EvidenceEntry {
@@ -65,7 +72,10 @@ pub const EVIDENCE_AB: &[EvidenceEntry] = &[
         commands: &["agent_intent_inspect"],
         builtins: &[],
         error_codes: &["invalid_argument"],
-        schema_refs: &["agent_intent::ProductionIntent", "AGENT_INTENT_SCHEMA_VERSION"],
+        schema_refs: &[
+            "agent_intent::ProductionIntent",
+            "AGENT_INTENT_SCHEMA_VERSION",
+        ],
         tutorial_runnable: true,
     },
     EvidenceEntry {
@@ -88,7 +98,11 @@ pub const EVIDENCE_AB: &[EvidenceEntry] = &[
         claimed_new_dims: &[3, 27, 50],
         commands: &["command_registry", "edit_apply", "edit_apply_batch"],
         builtins: &[],
-        error_codes: &["unknown_tool", "capability_denied", "path_outside_workspace"],
+        error_codes: &[
+            "unknown_tool",
+            "capability_denied",
+            "path_outside_workspace",
+        ],
         schema_refs: &["agent_commands::ToolSpec", "AGENT_COMMAND_SCHEMA_VERSION"],
         tutorial_runnable: true,
     },
@@ -98,10 +112,17 @@ pub const EVIDENCE_AB: &[EvidenceEntry] = &[
         base: 2201,
         prior_dims: &[1, 2, 9, 10, 26],
         claimed_new_dims: &[3, 27, 50],
-        commands: &["agent_script_lint_inspect", "script_diagnostics", "script_run"],
+        commands: &[
+            "agent_script_lint_inspect",
+            "script_diagnostics",
+            "script_run",
+        ],
         builtins: &[],
         error_codes: &["script_error", "parse_error"],
-        schema_refs: &["agent_commands::ScriptDiagnostic", "AGENT_COMMAND_SCHEMA_VERSION"],
+        schema_refs: &[
+            "agent_commands::ScriptDiagnostic",
+            "AGENT_COMMAND_SCHEMA_VERSION",
+        ],
         tutorial_runnable: true,
     },
     EvidenceEntry {
@@ -113,7 +134,10 @@ pub const EVIDENCE_AB: &[EvidenceEntry] = &[
         commands: &["preview_frame", "frame_compare"],
         builtins: &[],
         error_codes: &[],
-        schema_refs: &["agent_grounding::ReferenceConstraint", "AGENT_GROUNDING_SCHEMA_VERSION"],
+        schema_refs: &[
+            "agent_grounding::ReferenceConstraint",
+            "AGENT_GROUNDING_SCHEMA_VERSION",
+        ],
         tutorial_runnable: false,
     },
     EvidenceEntry {
@@ -124,8 +148,15 @@ pub const EVIDENCE_AB: &[EvidenceEntry] = &[
         claimed_new_dims: &[27, 50],
         commands: &["scene_nodes", "scene_summary", "node_query", "node_bounds"],
         builtins: &[],
-        error_codes: &["world_duplicate_uid", "world_broken_reference", "world_cycle"],
-        schema_refs: &["agent_grounding::SceneNodeInfo", "AGENT_GROUNDING_SCHEMA_VERSION"],
+        error_codes: &[
+            "world_duplicate_uid",
+            "world_broken_reference",
+            "world_cycle",
+        ],
+        schema_refs: &[
+            "agent_grounding::SceneNodeInfo",
+            "AGENT_GROUNDING_SCHEMA_VERSION",
+        ],
         tutorial_runnable: true,
     },
     EvidenceEntry {
@@ -137,7 +168,10 @@ pub const EVIDENCE_AB: &[EvidenceEntry] = &[
         commands: &["rig_state", "rig_validate", "rig_inspect"],
         builtins: &["rig_health", "rig_state"],
         error_codes: &[],
-        schema_refs: &["agent_grounding::BoneInfo", "AGENT_GROUNDING_SCHEMA_VERSION"],
+        schema_refs: &[
+            "agent_grounding::BoneInfo",
+            "AGENT_GROUNDING_SCHEMA_VERSION",
+        ],
         tutorial_runnable: true,
     },
     EvidenceEntry {
@@ -149,7 +183,10 @@ pub const EVIDENCE_AB: &[EvidenceEntry] = &[
         commands: &["preview_frame", "frame_compare", "visual_validate"],
         builtins: &["visual_validate"],
         error_codes: &[],
-        schema_refs: &["agent_critique::PreviewMetrics", "AGENT_CRITIQUE_SCHEMA_VERSION"],
+        schema_refs: &[
+            "agent_critique::PreviewMetrics",
+            "AGENT_CRITIQUE_SCHEMA_VERSION",
+        ],
         tutorial_runnable: true,
     },
     EvidenceEntry {
@@ -161,7 +198,10 @@ pub const EVIDENCE_AB: &[EvidenceEntry] = &[
         commands: &["viewport_agent_presence", "job_events"],
         builtins: &[],
         error_codes: &["conflict"],
-        schema_refs: &["agent_coordination::WorkLease", "AGENT_COORDINATION_SCHEMA_VERSION"],
+        schema_refs: &[
+            "agent_coordination::WorkLease",
+            "AGENT_COORDINATION_SCHEMA_VERSION",
+        ],
         tutorial_runnable: true,
     },
     EvidenceEntry {
@@ -173,7 +213,10 @@ pub const EVIDENCE_AB: &[EvidenceEntry] = &[
         commands: &["project_state"],
         builtins: &[],
         error_codes: &["journal_corrupt"],
-        schema_refs: &["agent_coordination::AgentCheckpoint", "AGENT_COORDINATION_SCHEMA_VERSION"],
+        schema_refs: &[
+            "agent_coordination::AgentCheckpoint",
+            "AGENT_COORDINATION_SCHEMA_VERSION",
+        ],
         tutorial_runnable: false,
     },
     EvidenceEntry {
@@ -185,7 +228,10 @@ pub const EVIDENCE_AB: &[EvidenceEntry] = &[
         commands: &["approvals_list", "approval_set", "project_diff"],
         builtins: &[],
         error_codes: &["approval_required"],
-        schema_refs: &["agent_approval::ApprovalRequest", "AGENT_APPROVAL_SCHEMA_VERSION"],
+        schema_refs: &[
+            "agent_approval::ApprovalRequest",
+            "AGENT_APPROVAL_SCHEMA_VERSION",
+        ],
         tutorial_runnable: true,
     },
     EvidenceEntry {
@@ -233,7 +279,10 @@ pub const EVIDENCE_AB: &[EvidenceEntry] = &[
         commands: &["project_validate", "visual_validate"],
         builtins: &["validate", "visual_validate"],
         error_codes: &[],
-        schema_refs: &["agent_critique::QaObservation", "AGENT_CRITIQUE_SCHEMA_VERSION"],
+        schema_refs: &[
+            "agent_critique::QaObservation",
+            "AGENT_CRITIQUE_SCHEMA_VERSION",
+        ],
         tutorial_runnable: true,
     },
     EvidenceEntry {
@@ -281,7 +330,10 @@ pub const EVIDENCE_AB: &[EvidenceEntry] = &[
         commands: &["templates_list", "agent_skill_apply"],
         builtins: &[],
         error_codes: &["unknown_tool"],
-        schema_refs: &["agent_routing::SkillPackageManifest", "AGENT_SKILL_SCHEMA_VERSION"],
+        schema_refs: &[
+            "agent_routing::SkillPackageManifest",
+            "AGENT_SKILL_SCHEMA_VERSION",
+        ],
         tutorial_runnable: true,
     },
     EvidenceEntry {
@@ -328,7 +380,11 @@ pub const EVIDENCE_AB: &[EvidenceEntry] = &[
         claimed_new_dims: &[1, 2, 10, 26, 27, 50],
         commands: &["script_run", "scene_summary", "project_validate"],
         builtins: &["add_scene", "add_object", "validate_id", "set_camera"],
-        error_codes: &["validation_failed", "world_duplicate_uid", "world_broken_reference"],
+        error_codes: &[
+            "validation_failed",
+            "world_duplicate_uid",
+            "world_broken_reference",
+        ],
         schema_refs: &["pack_scene::SceneBuilder", "pack_scene::EditRecord"],
         tutorial_runnable: true,
     },
@@ -339,7 +395,12 @@ pub const EVIDENCE_AB: &[EvidenceEntry] = &[
         prior_dims: &[2],
         claimed_new_dims: &[1, 3, 9, 26, 27, 50],
         commands: &["animation_state", "script_run"],
-        builtins: &["curve_sample", "state_machine_tick", "anim_track", "state_machine"],
+        builtins: &[
+            "curve_sample",
+            "state_machine_tick",
+            "anim_track",
+            "state_machine",
+        ],
         error_codes: &[],
         schema_refs: &["pack_scene::Curve", "pack_scene::StateMachine"],
         tutorial_runnable: true,

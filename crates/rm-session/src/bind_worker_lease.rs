@@ -225,9 +225,7 @@ impl LeaseBook {
             if job.status != PackJobStatus::Queued {
                 continue;
             }
-            if self.leases.contains_key(&job.job_id)
-                || self.outcomes.contains_key(&job.job_id)
-            {
+            if self.leases.contains_key(&job.job_id) || self.outcomes.contains_key(&job.job_id) {
                 continue;
             }
             if !filter.accepts(job) {
@@ -430,8 +428,7 @@ mod tests {
         assert_eq!(leased.job.job_id, "pack-job-c");
         assert_eq!(leased.lease.generation, 1);
         assert_eq!(leased.lease.lease_expires_ms, 61_000);
-        let payload: serde_json::Value =
-            serde_json::from_slice(&leased.payload).unwrap();
+        let payload: serde_json::Value = serde_json::from_slice(&leased.payload).unwrap();
         assert_eq!(payload["kind"], "export");
         // Next lease takes the remaining queued job; then none.
         let leased = book
@@ -448,8 +445,20 @@ mod tests {
     #[test]
     fn tenant_and_kind_filters_scope_leasing() {
         let state = state(vec![
-            job("pack-job-a", "studio-b", "render", 400, PackJobStatus::Queued),
-            job("pack-job-b", "studio-a", "preview", 400, PackJobStatus::Queued),
+            job(
+                "pack-job-a",
+                "studio-b",
+                "render",
+                400,
+                PackJobStatus::Queued,
+            ),
+            job(
+                "pack-job-b",
+                "studio-a",
+                "preview",
+                400,
+                PackJobStatus::Queued,
+            ),
             job("pack-job-c", "studio-a", "render", 0, PackJobStatus::Queued),
         ]);
         let mut book = LeaseBook::new();
@@ -586,13 +595,8 @@ mod tests {
             .lease_next(&state, "worker-1", &LeaseFilter::default(), 0, 10_000)
             .unwrap()
             .unwrap();
-        book.release(
-            "pack-job-a",
-            "worker-1",
-            leased.lease.generation,
-            1_000,
-        )
-        .unwrap();
+        book.release("pack-job-a", "worker-1", leased.lease.generation, 1_000)
+            .unwrap();
         // Released job is leasable again, new generation.
         let again = book
             .lease_next(&state, "worker-2", &LeaseFilter::default(), 1_000, 10_000)
@@ -601,7 +605,13 @@ mod tests {
         assert_eq!(again.lease.generation, leased.lease.generation + 1);
         // Expired lease cannot heartbeat or finish.
         assert!(book
-            .heartbeat("pack-job-a", "worker-2", again.lease.generation, 99_000, 1_000)
+            .heartbeat(
+                "pack-job-a",
+                "worker-2",
+                again.lease.generation,
+                99_000,
+                1_000
+            )
             .is_err());
     }
 }

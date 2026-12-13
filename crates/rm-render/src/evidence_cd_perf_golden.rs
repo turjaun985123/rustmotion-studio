@@ -33,9 +33,7 @@ pub enum CdPerfEnvironment {
 impl CdPerfEnvironment {
     pub fn label(&self) -> &'static str {
         match self {
-            CdPerfEnvironment::Software => {
-                "llvmpipe/software Vulkan - not GPU performance"
-            }
+            CdPerfEnvironment::Software => "llvmpipe/software Vulkan - not GPU performance",
             CdPerfEnvironment::Hardware => "hardware (measured)",
             CdPerfEnvironment::Unknown => "unknown environment - unclaimable",
         }
@@ -205,7 +203,10 @@ pub fn judge_cd_perf(case: &CdPerfCase, s: &CdPerfSamples) -> CdPerfJudgement {
     let mut verdict = CdPerfVerdict::Pass;
     if s.rss_mib > case.rss_cap_mib {
         verdict = CdPerfVerdict::Fail;
-        reasons.push(format!("RSS {} MiB over cap {}", s.rss_mib, case.rss_cap_mib));
+        reasons.push(format!(
+            "RSS {} MiB over cap {}",
+            s.rss_mib, case.rss_cap_mib
+        ));
     }
     if !s.hash_stable {
         verdict = CdPerfVerdict::Fail;
@@ -218,7 +219,10 @@ pub fn judge_cd_perf(case: &CdPerfCase, s: &CdPerfSamples) -> CdPerfJudgement {
         reasons.push("hardware criterion, non-hardware evidence".to_string());
     } else if p95 > case.p95_budget_ms {
         verdict = CdPerfVerdict::Fail;
-        reasons.push(format!("p95 {p95:.2} ms over budget {}", case.p95_budget_ms));
+        reasons.push(format!(
+            "p95 {p95:.2} ms over budget {}",
+            case.p95_budget_ms
+        ));
     }
     CdPerfJudgement {
         verdict,
@@ -318,9 +322,15 @@ mod tests {
             rss_mib: 0,
             hash_stable: true,
         };
-        assert_eq!(judge_cd_perf(case, &empty).verdict, CdPerfVerdict::AwaitingHardware);
+        assert_eq!(
+            judge_cd_perf(case, &empty).verdict,
+            CdPerfVerdict::AwaitingHardware
+        );
         let few = samples(CdPerfEnvironment::Hardware, 1.0, 10);
-        assert_eq!(judge_cd_perf(case, &few).verdict, CdPerfVerdict::InsufficientSamples);
+        assert_eq!(
+            judge_cd_perf(case, &few).verdict,
+            CdPerfVerdict::InsufficientSamples
+        );
     }
 
     #[test]

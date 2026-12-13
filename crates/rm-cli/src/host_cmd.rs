@@ -36,12 +36,12 @@ use rm_core::host_golden::{
 };
 use rm_core::perf_stats::MachineMetadata;
 use rm_core::proof_golden::{FrameStats, GoldenVerdict};
+use rm_distributed::bind_coordinator::{Coordinator, QueuedJobSpec};
+use rm_distributed::bind_job_source::TransportJobSource;
 use rm_distributed::exec_journal::RecordKind;
 use rm_distributed::exec_transport::{Hello, MessageKind, DEFAULT_MAX_FRAME_BYTES};
 use rm_distributed::host_journal::JournalFileHost;
 use rm_distributed::host_transport::{bind_ephemeral_loopback, connect_loopback};
-use rm_distributed::bind_coordinator::{Coordinator, QueuedJobSpec};
-use rm_distributed::bind_job_source::TransportJobSource;
 use rm_distributed::host_worker::{
     ClaimedJob, Clock, LocalQueueSource, RunLimits, SystemClock, ThreadSleeper, WorkerHost,
 };
@@ -218,7 +218,6 @@ fn journal_check(path: &std::path::Path) -> Result<Value, CliError> {
     }))
 }
 
-
 /// Phase E binding consumers, exercised end to end:
 /// coordinator + TransportJobSource over a real loopback
 /// Connection pair with real journal files on both sides,
@@ -230,12 +229,10 @@ fn journal_check(path: &std::path::Path) -> Result<Value, CliError> {
 /// the report says so.
 fn bindings_check() -> Result<Value, CliError> {
     let stamp = std::process::id();
-    let coord_journal_path = std::env::temp_dir().join(format!(
-        "rustmotion-host-check-coordinator-{stamp}.journal"
-    ));
-    let worker_journal_path = std::env::temp_dir().join(format!(
-        "rustmotion-host-check-bind-worker-{stamp}.journal"
-    ));
+    let coord_journal_path =
+        std::env::temp_dir().join(format!("rustmotion-host-check-coordinator-{stamp}.journal"));
+    let worker_journal_path =
+        std::env::temp_dir().join(format!("rustmotion-host-check-bind-worker-{stamp}.journal"));
     let result = bindings_check_inner(&coord_journal_path, &worker_journal_path);
     let _ = std::fs::remove_file(&coord_journal_path);
     let _ = std::fs::remove_file(&worker_journal_path);
@@ -362,7 +359,13 @@ fn bindings_check_inner(
     });
     let mut book = LeaseBook::new();
     let leased = book
-        .lease_next(&state, "host-check-bind-worker", &LeaseFilter::default(), 1_000, 60_000)
+        .lease_next(
+            &state,
+            "host-check-bind-worker",
+            &LeaseFilter::default(),
+            1_000,
+            60_000,
+        )
         .map_err(CliError::verify)?
         .ok_or_else(|| CliError::verify("lease book leased nothing"))?;
     book.heartbeat(

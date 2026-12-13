@@ -12,7 +12,6 @@
 //! the integrator declares it and CI judges it. No measured
 //! performance or look-quality claim is made anywhere here.
 
-
 /// One error-taxonomy entry (dimension D10). Codes that exist in
 /// `docs/ERROR_CODES.md` / module issue enums are referenced as-is;
 /// any other code is a *proposed* subcode for integrator
@@ -131,7 +130,10 @@ pub fn validate_cd_evidence(records: &[CdEvidence], first_base: u32) -> Vec<Stri
     for (i, r) in records.iter().enumerate() {
         let want_base = first_base + (i as u32) * 50;
         if r.cell_base != want_base {
-            problems.push(format!("{} cell_base {} != {}", r.ws, r.cell_base, want_base));
+            problems.push(format!(
+                "{} cell_base {} != {}",
+                r.ws, r.cell_base, want_base
+            ));
         }
         for (field, value) in [
             ("title", r.title),
@@ -175,7 +177,10 @@ pub fn validate_cd_evidence(records: &[CdEvidence], first_base: u32) -> Vec<Stri
         if r.golden.id.is_empty() || r.golden.tolerance.trim().is_empty() {
             problems.push(format!("{} golden spec incomplete", r.ws));
         }
-        if records[..i].iter().any(|p| p.ws == r.ws || p.golden.id == r.golden.id) {
+        if records[..i]
+            .iter()
+            .any(|p| p.ws == r.ws || p.golden.id == r.golden.id)
+        {
             problems.push(format!("{} duplicate ws/golden id", r.ws));
         }
     }
@@ -1245,14 +1250,16 @@ pub const CD_RIG_EVIDENCE: &[CdEvidence] = &[
     },
 ];
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn table_is_structurally_honest() {
-        assert_eq!(validate_cd_evidence(CD_RIG_EVIDENCE, 5001), Vec::<String>::new());
+        assert_eq!(
+            validate_cd_evidence(CD_RIG_EVIDENCE, 5001),
+            Vec::<String>::new()
+        );
     }
 
     #[test]
@@ -1268,7 +1275,10 @@ mod tests {
         let cells = CD_RIG_EVIDENCE[0].claimed_cells();
         assert_eq!(cells[0], 5001);
         assert_eq!(cells[8], 5050);
-        let total: usize = CD_RIG_EVIDENCE.iter().map(|r| r.claimed_cells().len()).sum();
+        let total: usize = CD_RIG_EVIDENCE
+            .iter()
+            .map(|r| r.claimed_cells().len())
+            .sum();
         assert_eq!(total, 180);
     }
 
@@ -1316,7 +1326,12 @@ mod tests {
                 let base = symbol.rsplit("::").next().unwrap_or(symbol);
                 assert!(text.contains(base), "{} {path} lacks {symbol}", record.ws);
             }
-            assert!(root.join(record.docs_ref).exists(), "{} {}", record.ws, record.docs_ref);
+            assert!(
+                root.join(record.docs_ref).exists(),
+                "{} {}",
+                record.ws,
+                record.docs_ref
+            );
             assert!(record.tutorial_steps.len() >= 3, "{}", record.ws);
         }
     }

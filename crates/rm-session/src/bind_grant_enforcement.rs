@@ -316,8 +316,7 @@ pub fn security_allows(state: &PackState, capability: &str, path: &str) -> bool 
 pub fn plugin_allows(state: &PackState, plugin_id: &str, capability: &str) -> bool {
     match state.plugins.get(plugin_id) {
         Some(plugin) => {
-            plugin.lifecycle.as_deref() == Some("enabled")
-                && plugin.grants.contains(capability)
+            plugin.lifecycle.as_deref() == Some("enabled") && plugin.grants.contains(capability)
         }
         None => false,
     }
@@ -335,8 +334,7 @@ pub fn script_allows(state: &PackState, package_id: &str, capability: &str) -> b
                 .capabilities
                 .iter()
                 .any(|cap| SCRIPT_WRITE_CAPABILITIES.contains(&cap.as_str()));
-            derived_write_capable == grant.write_capable
-                && grant.capabilities.contains(capability)
+            derived_write_capable == grant.write_capable && grant.capabilities.contains(capability)
         }
         None => false,
     }
@@ -398,7 +396,11 @@ mod tests {
         }
     }
 
-    fn security_grant(capability: &str, path_prefix: &str, enforcement: &str) -> SecurityGrantState {
+    fn security_grant(
+        capability: &str,
+        path_prefix: &str,
+        enforcement: &str,
+    ) -> SecurityGrantState {
         SecurityGrantState {
             capability: capability.to_string(),
             path_prefix: path_prefix.to_string(),
@@ -520,11 +522,7 @@ mod tests {
         assert!(!plugin_allows(&state, "acme.bad", "network"));
         assert!(!plugin_allows(&state, "acme.missing", "fs_read"));
         for lifecycle in ["installed", "disabled", "quarantined"] {
-            state
-                .plugins
-                .get_mut("acme.lint")
-                .unwrap()
-                .lifecycle = Some(lifecycle.to_string());
+            state.plugins.get_mut("acme.lint").unwrap().lifecycle = Some(lifecycle.to_string());
             assert!(!plugin_allows(&state, "acme.lint", "fs_read"));
         }
         assert!(script_allows(&state, "pkg-a", "read.scene"));

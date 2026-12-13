@@ -131,17 +131,13 @@ pub fn pipeline_job_specs_from_pack_state(input: &Value) -> JobSpecExtraction {
         }
         let status = opt_string(obj, "status").unwrap_or_default();
         if !PACK_JOB_STATUSES.contains(&status.as_str()) {
-            out.rejected.push((
-                job_id,
-                format!("status '{status}' is not queued|cancelled"),
-            ));
+            out.rejected
+                .push((job_id, format!("status '{status}' is not queued|cancelled")));
             continue;
         }
         let Some(start_frame) = obj.get("start_frame").and_then(Value::as_u64) else {
-            out.rejected.push((
-                job_id,
-                "start_frame is not a non-negative integer".into(),
-            ));
+            out.rejected
+                .push((job_id, "start_frame is not a non-negative integer".into()));
             continue;
         };
         let end_frame = match obj.get("end_frame") {
@@ -209,9 +205,7 @@ pub fn plugin_lifecycle_from_pack_state(input: &Value) -> PluginLifecycleExtract
         };
         match obj.get("lifecycle") {
             None | Some(Value::Null) => out.unknown_state.push(id.clone()),
-            Some(Value::String(state))
-                if PLUGIN_LIFECYCLE_STATES.contains(&state.as_str()) =>
-            {
+            Some(Value::String(state)) if PLUGIN_LIFECYCLE_STATES.contains(&state.as_str()) => {
                 out.lifecycle.insert(id.clone(), state.clone());
             }
             Some(other) => out.rejected.push((
@@ -225,9 +219,7 @@ pub fn plugin_lifecycle_from_pack_state(input: &Value) -> PluginLifecycleExtract
 
 /// Project facts from a state_json value, when present.
 /// Returns (name, duration_frames, fps); absent stays None.
-pub fn project_from_state_json(
-    input: &Value,
-) -> (Option<String>, Option<u64>, Option<u64>) {
+pub fn project_from_state_json(input: &Value) -> (Option<String>, Option<u64>, Option<u64>) {
     let Some(obj) = input.as_object() else {
         return (None, None, None);
     };

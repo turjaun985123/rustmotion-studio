@@ -274,7 +274,7 @@ Panel context sources (the other half of this slice) are documented in `docs/meg
 - D26 documentation: `docs/WEB.md` plus this section.
 - D27 tutorial: 1) Load scene via API. 2) seek frame. 3) read structured error for bad parameter.
 - D30 web runtime: ES module surface over WASM ABI; TS mirrors in web/src pack-*.ts.
-- D50 ownership/runbook: owner role `web-api` (named person to assign). Breaking change request: check ApiStability, escalate to web owner before merge.
+- D50 ownership/runbook: owner role `web-api-team` (named person to assign). Breaking change request: check ApiStability, escalate to web owner before merge.
 
 ### F05 Embed/player (RM-7201..7250)
 
@@ -406,7 +406,7 @@ Panel context sources (the other half of this slice) are documented in `docs/meg
 - D26 documentation: `docs/WEB.md` plus this section.
 - D27 tutorial: 1) Open on non-XR browser. 2) read refusal reason. 3) check fallback player.
 - D30 web runtime: WebXR optional tier; no device claim in this evidence.
-- D50 ownership/runbook: owner role `web-xr` (named person to assign). Device issue: capture probe+decision, escalate to web owner; hardware verdict is user's.
+- D50 ownership/runbook: owner role `web-xr-team` (named person to assign). Device issue: capture probe+decision, escalate to web owner; hardware verdict is user's.
 
 ### F17 Web audio/video (RM-7801..7850)
 
@@ -417,7 +417,7 @@ Panel context sources (the other half of this slice) are documented in `docs/meg
 - D26 documentation: `docs/AUDIO.md` plus this section.
 - D27 tutorial: 1) Play captioned scene. 2) toggle BN captions. 3) check drift readout.
 - D30 web runtime: WebAudio clock master; codec matrix proof owed.
-- D50 ownership/runbook: owner role `web-av` (named person to assign). Sync drift: capture drift trace+codec, escalate to audio owner.
+- D50 ownership/runbook: owner role `web-av-team` (named person to assign). Sync drift: capture drift trace+codec, escalate to audio owner.
 
 ### F18 Live streaming (RM-7851..7900)
 

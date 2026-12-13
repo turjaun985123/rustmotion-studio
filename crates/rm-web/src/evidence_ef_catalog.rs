@@ -128,7 +128,7 @@ pub const WORKSTREAM_EVIDENCE: &[WorkstreamEvidence] = &[
     WorkstreamEvidence {
         id: "E07", title: "Rig editor", domain: 'E', range_start: 6301,
         outcome: "Skeleton, weights, constraints and IK are inspectable before animation",
-        non_goal: "No auto-skinning that silently drops influences", target_user: "rigger",
+        non_goal: "No auto-skinning that silently drops influences", target_user: "character rigger",
         schema: "RigModel v1 (bones, parents, weights, constraints)",
         invariants: &["bone parents acyclic", "weights normalise with influence cap"],
         surface: "Rig panel: bone tree, weight table, constraint list, pose reset",
@@ -339,7 +339,7 @@ pub const WORKSTREAM_EVIDENCE: &[WorkstreamEvidence] = &[
         a11y: "API errors are structured text; examples keyboard-runnable", doc: "docs/WEB.md",
         tutorial: &["Load scene via API", "seek frame", "read structured error for bad parameter"],
         web: "ES module surface over WASM ABI; TS mirrors in web/src pack-*.ts",
-        owner_role: "web-api", runbook: "Breaking change request: check ApiStability, escalate to web owner before merge",
+        owner_role: "web-api-team", runbook: "Breaking change request: check ApiStability, escalate to web owner before merge",
     },
     WorkstreamEvidence {
         id: "F05", title: "Embed/player", domain: 'F', range_start: 7201,
@@ -457,7 +457,7 @@ pub const WORKSTREAM_EVIDENCE: &[WorkstreamEvidence] = &[
         invariants: &["teardown idempotent", "double-mount in dev mode safe"],
         surface: "Adapter demo pages per framework with mount/unmount toggle",
         a11y: "Adapter forwards player ARIA props; focus restored on unmount", doc: "docs/WEB.md",
-        tutorial: &["Mount adapter", "unmount", "remount and confirm single canvas"],
+        tutorial: &["Mount adapter", "unmount adapter", "remount and confirm single canvas"],
         web: "Thin wrappers over F04 API; framework code stays outside WASM core",
         owner_role: "web-adapters", runbook: "Leak report: count canvases/listeners after unmount, escalate to web owner",
     },
@@ -483,7 +483,7 @@ pub const WORKSTREAM_EVIDENCE: &[WorkstreamEvidence] = &[
         a11y: "Non-XR fallback identical content; motion comfort settings exposed", doc: "docs/WEB.md",
         tutorial: &["Open on non-XR browser", "read refusal reason", "check fallback player"],
         web: "WebXR optional tier; no device claim in this evidence",
-        owner_role: "web-xr", runbook: "Device issue: capture probe+decision, escalate to web owner; hardware verdict is user's",
+        owner_role: "web-xr-team", runbook: "Device issue: capture probe+decision, escalate to web owner; hardware verdict is user's",
     },
     WorkstreamEvidence {
         id: "F17", title: "Web audio/video", domain: 'F', range_start: 7801,
@@ -495,7 +495,7 @@ pub const WORKSTREAM_EVIDENCE: &[WorkstreamEvidence] = &[
         a11y: "Captions with lang/dir, BN shaping; transcript available; volume keyboard control", doc: "docs/AUDIO.md",
         tutorial: &["Play captioned scene", "toggle BN captions", "check drift readout"],
         web: "WebAudio clock master; codec matrix proof owed",
-        owner_role: "web-av", runbook: "Sync drift: capture drift trace+codec, escalate to audio owner",
+        owner_role: "web-av-team", runbook: "Sync drift: capture drift trace+codec, escalate to audio owner",
     },
     WorkstreamEvidence {
         id: "F18", title: "Live streaming", domain: 'F', range_start: 7851,

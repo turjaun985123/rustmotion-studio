@@ -9,6 +9,7 @@
 pub mod unified;
 
 // Phase B wiring: mega write-all modules (docs/mega/*-cells.md).
+pub mod evidence_cd_rig;
 pub mod pack_compression;
 pub mod pack_crowd;
 pub mod pack_curves;
@@ -18,7 +19,6 @@ pub mod pack_procedural;
 pub mod pack_state;
 pub mod pack_timeline;
 pub mod pack_viseme;
-pub mod evidence_cd_rig;
 
 pub use unified::{
     easing_preset, easing_presets, euler_deg_to_quat, noise1, normalize_quat, quat_mul,
