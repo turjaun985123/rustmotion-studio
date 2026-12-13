@@ -2513,19 +2513,23 @@ impl Renderer {
                 };
                 let mesh = primitive(kind);
                 let transparent = prim.color.a < 0.999;
-                let mut material = Material::default();
-                material.base_color = prim.color;
-                material.emissive = Color {
-                    r: prim.color.r,
-                    g: prim.color.g,
-                    b: prim.color.b,
-                    a: 1.0,
+                let material = Material {
+                    base_color: prim.color,
+                    emissive: Color {
+                        r: prim.color.r,
+                        g: prim.color.g,
+                        b: prim.color.b,
+                        a: 1.0,
+                    },
+                    emissive_intensity: prim.emissive,
+                    roughness: 0.55,
+                    alpha_mode: if transparent {
+                        MaterialAlphaMode::Blend
+                    } else {
+                        MaterialAlphaMode::Opaque
+                    },
+                    ..Material::default()
                 };
-                material.emissive_intensity = prim.emissive;
-                material.roughness = 0.55;
-                if transparent {
-                    material.alpha_mode = MaterialAlphaMode::Blend;
-                }
                 items.push(DrawItem {
                     vertices: mesh.vertices,
                     indices: mesh.indices,
