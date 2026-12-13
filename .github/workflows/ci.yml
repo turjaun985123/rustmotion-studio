@@ -1821,14 +1821,14 @@ jobs:
           for frame in [30, 90, 150, 210, 270]:
               left = bone_pos(frame, "b_LeftFoot01_017")
               right = bone_pos(frame, "b_RightFoot01_021")
-              assert abs(left[1] - 40.0) < 2.0, (frame, left)
-              assert abs(right[1] - 26.0) < 2.0, (frame, right)
+              assert abs(left[1] - 38.0) < 2.0, (frame, left)
+              assert abs(right[1] - 30.0) < 2.0, (frame, right)
               evaluated = load(f"output/wave13/evaluate-{frame}.json")
               errors = {e["chain"]: e["error"] for e in evaluated["ik_errors"]}
               assert errors["plant-left-hind"] < 2.0, (frame, errors)
               assert errors["plant-right-hind"] < 2.0, (frame, errors)
           paw = bone_pos(150, "b_LeftHand_011")
-          dist = math.dist(paw, [138.0, 58.0, 74.0])
+          dist = math.dist(paw, [18.0, 34.0, 36.0])
           assert dist < 3.0, (paw, dist)
           hashes = {load(f"output/wave13/evaluate-{f}.json")["pose_hash"]
                     for f in [30, 90, 150, 210, 270]}

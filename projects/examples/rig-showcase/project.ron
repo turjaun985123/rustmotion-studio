@@ -6,7 +6,7 @@
 // - dual-quaternion skinning (compare with `rig compare-skin`;
 //   CI also renders a LinearBlend + weight-view variant)
 // - IK foot planting: both hind feet planted on uneven rocks
-//   (different model-space ground heights 40 vs 26) while the
+//   (different model-space ground heights 38 vs 30) while the
 //   Survey clip plays underneath — feet hold, body sways
 // - paw-target reach: left front paw reaches to the glowing
 //   orb with IK/FK weight keys and a grip pose
@@ -37,7 +37,7 @@
     background: (r: 0.05, g: 0.08, b: 0.13, a: 1.0),
     camera: (
         position: (x: 0.15, y: 1.05, z: 3.9),
-        look_at: (x: 0.0, y: 0.42, z: -0.25),
+        look_at: (x: -0.1, y: 0.40, z: 0.2),
         fov_degrees: 44.0,
         near: 0.1,
         far: 100.0,
@@ -59,7 +59,7 @@
             (
                 id: "orb-light",
                 label: "Orb light",
-                position: (x: 0.39, y: 0.68, z: -0.83),
+                position: (x: 0.01, y: 0.40, z: 0.37),
                 color: (r: 0.35, g: 0.8, b: 1.0, a: 1.0),
                 intensity: 5.0,
                 range: 6.0,
@@ -84,9 +84,9 @@
             id: "rock-left",
             kind: Cube,
             transform: (
-                position: (x: -0.42, y: 0.15, z: -0.18),
+                position: (x: -0.52, y: 0.19, z: 0.13),
                 rotation_euler_deg: (x: 0.0, y: 18.0, z: 0.0),
-                scale: (x: 0.62, y: 0.30, z: 0.62),
+                scale: (x: 0.55, y: 0.38, z: 0.55),
             ),
             material: (base_color: (r: 0.32, g: 0.30, b: 0.28, a: 1.0)),
         ),
@@ -94,9 +94,9 @@
             id: "rock-right",
             kind: Cube,
             transform: (
-                position: (x: -0.05, y: 0.08, z: -0.42),
+                position: (x: -0.42, y: 0.15, z: 0.36),
                 rotation_euler_deg: (x: 0.0, y: -12.0, z: 0.0),
-                scale: (x: 0.58, y: 0.16, z: 0.58),
+                scale: (x: 0.52, y: 0.30, z: 0.52),
             ),
             material: (base_color: (r: 0.26, g: 0.25, b: 0.24, a: 1.0)),
         ),
@@ -104,7 +104,7 @@
             id: "rock-front",
             kind: Cube,
             transform: (
-                position: (x: 0.30, y: 0.03, z: -0.62),
+                position: (x: -0.13, y: 0.03, z: 0.48),
                 rotation_euler_deg: (x: 0.0, y: 8.0, z: 0.0),
                 scale: (x: 0.70, y: 0.06, z: 0.70),
             ),
@@ -131,7 +131,7 @@
             id: "lantern",
             kind: Cube,
             transform: (
-                position: (x: 0.21, y: 0.39, z: -0.72),
+                position: (x: -0.13, y: 0.19, z: 0.48),
                 rotation_euler_deg: (x: 0.0, y: 20.0, z: 0.0),
                 scale: (x: 0.13, y: 0.17, z: 0.13),
             ),
@@ -351,7 +351,7 @@
                     id: "head-aim",
                     kind: Aim,
                     bone: "b_Head_05",
-                    target_position: Some((138.0, 58.0, 74.0)),
+                    target_position: Some((18.0, 34.0, 36.0)),
                     aim_axis: (1.0, 0.0, 0.0),
                     weight: 0.35,
                     order: 10,
@@ -362,36 +362,36 @@
                     id: "plant-left-hind",
                     kind: FootPlant,
                     bones: ["b_LeftLeg01_015", "b_LeftLeg02_016", "b_LeftFoot01_017"],
-                    target: (73.0, 40.0, -5.0),
-                    pole: Some((40.0, 60.0, -5.0)),
+                    target: (42.0, 38.0, -16.0),
+                    pole: Some((10.0, 75.0, -45.0)),
                     weight: 1.0,
                     stretch_limit: 1.05,
-                    ground_height: Some(40.0),
+                    ground_height: Some(38.0),
                     ground_normal: (0.0, 1.0, 0.0),
                 ),
                 (
                     id: "plant-right-hind",
                     kind: FootPlant,
                     bones: ["b_RightLeg01_019", "b_RightLeg02_020", "b_RightFoot01_021"],
-                    target: (59.0, 26.0, 13.0),
-                    pole: Some((30.0, 50.0, 13.0)),
+                    target: (24.0, 30.0, -10.0),
+                    pole: Some((-10.0, 75.0, -45.0)),
                     weight: 1.0,
                     stretch_limit: 1.05,
-                    ground_height: Some(26.0),
+                    ground_height: Some(30.0),
                     ground_normal: (0.12, 0.99, 0.0),
                 ),
                 (
                     id: "paw-reach",
                     kind: HandTarget,
                     bones: ["b_LeftUpperArm_09", "b_LeftForeArm_010", "b_LeftHand_011"],
-                    target: (127.0, 27.0, 56.0),
+                    target: (7.0, 7.0, 22.0),
                     target_keys: [
-                        (frame: 0, position: (127.0, 27.0, 56.0)),
-                        (frame: 90, position: (138.0, 58.0, 74.0)),
-                        (frame: 210, position: (138.0, 58.0, 74.0)),
-                        (frame: 285, position: (127.0, 27.0, 56.0)),
+                        (frame: 0, position: (7.0, 7.0, 22.0)),
+                        (frame: 90, position: (18.0, 34.0, 36.0)),
+                        (frame: 210, position: (18.0, 34.0, 36.0)),
+                        (frame: 285, position: (7.0, 7.0, 22.0)),
                     ],
-                    pole: Some((95.0, 10.0, 20.0)),
+                    pole: Some((20.0, 5.0, 5.0)),
                     weight: 0.0,
                     weight_keys: [
                         (frame: 30, value: 0.0),
@@ -406,7 +406,7 @@
                     id: "tail-fabrik",
                     kind: Fabrik,
                     bones: ["b_Tail01_012", "b_Tail02_013", "b_Tail03_014"],
-                    target: (8.0, 92.0, 2.0),
+                    target: (6.0, 62.0, -52.0),
                     weight: 0.65,
                     stretch_limit: 1.05,
                     iterations: 24,
