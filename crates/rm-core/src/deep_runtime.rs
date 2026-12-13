@@ -210,7 +210,9 @@ impl ByteLru {
         }
     }
     pub fn used(&self) -> u64 {
-        self.entries.values().fold(0, |a, (b, _)| a.saturating_add(*b))
+        self.entries
+            .values()
+            .fold(0, |a, (b, _)| a.saturating_add(*b))
     }
     /// Insert; evicts least-recently-used until it fits.
     /// Returns evicted keys in eviction order. Oversize items
@@ -324,12 +326,7 @@ pub fn audit_hash(seq: u64, actor: &str, action: &str, input_hash: u64, prev_has
     fnv1a(format!("{seq}|{actor}|{action}|{input_hash}|{prev_hash}").as_bytes())
 }
 
-pub fn append_audit(
-    log: &mut Vec<AuditEntry>,
-    actor: &str,
-    action: &str,
-    input_hash: u64,
-) -> u64 {
+pub fn append_audit(log: &mut Vec<AuditEntry>, actor: &str, action: &str, input_hash: u64) -> u64 {
     let seq = log.len() as u64 + 1;
     let prev_hash = log.last().map_or(0, |e| e.hash);
     let hash = audit_hash(seq, actor, action, input_hash, prev_hash);
@@ -726,17 +723,33 @@ mod tests {
     #[test]
     fn canonical_inputs_pass_for_all_workstreams() {
         for ws in WORKSTREAMS.iter() {
-            assert!(check_determinism(ws, &canonical_determinism(ws)).ok, "{}", ws.code());
+            assert!(
+                check_determinism(ws, &canonical_determinism(ws)).ok,
+                "{}",
+                ws.code()
+            );
             assert!(check_perf(ws, &canonical_perf(ws)).ok, "{}", ws.code());
             assert!(check_memory(ws, &canonical_memory(ws)).ok, "{}", ws.code());
-            assert!(check_capability(ws, &canonical_capability(ws)).ok, "{}", ws.code());
+            assert!(
+                check_capability(ws, &canonical_capability(ws)).ok,
+                "{}",
+                ws.code()
+            );
             assert!(check_audit(ws, &canonical_audit(ws)).ok, "{}", ws.code());
-            assert!(check_observability(ws, &canonical_spans(ws)).ok, "{}", ws.code());
+            assert!(
+                check_observability(ws, &canonical_spans(ws)).ok,
+                "{}",
+                ws.code()
+            );
             assert!(check_a11y(ws, &canonical_a11y(ws)).ok, "{}", ws.code());
             assert!(check_undo(ws, &canonical_undo(ws)).ok, "{}", ws.code());
             let (b, o, t) = canonical_collab(ws);
             assert!(check_collab(ws, &b, &o, &t).ok, "{}", ws.code());
-            assert!(check_migration(ws, &canonical_migration(ws)).ok, "{}", ws.code());
+            assert!(
+                check_migration(ws, &canonical_migration(ws)).ok,
+                "{}",
+                ws.code()
+            );
         }
     }
 

@@ -317,9 +317,7 @@ pub fn validate_fixture_specs(specs: &[GoldenFixtureSpec]) -> Vec<String> {
 /// Coverage accounting that cannot inflate: counts by state,
 /// per domain. SpecOnly/AwaitingVerdict are reported, never
 /// folded into Live.
-pub fn coverage_by_domain(
-    specs: &[GoldenFixtureSpec],
-) -> BTreeMap<char, (usize, usize, usize)> {
+pub fn coverage_by_domain(specs: &[GoldenFixtureSpec]) -> BTreeMap<char, (usize, usize, usize)> {
     let mut coverage: BTreeMap<char, (usize, usize, usize)> = BTreeMap::new();
     for domain in ProofDomain::ALL {
         coverage.insert(domain.code(), (0, 0, 0));

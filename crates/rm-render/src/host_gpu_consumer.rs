@@ -19,8 +19,8 @@
 //! arithmetic from declared formats, labelled estimates.
 
 use crate::exec_gpu_plan::{
-    budget_verdict, plan_gpu_consumption, plan_timestamps, Barrier, DeviceCaps, GpuPlan,
-    PassDecl, PlanError, ResourceDecl, SlotAssignment, TimestampPlan,
+    budget_verdict, plan_gpu_consumption, plan_timestamps, Barrier, DeviceCaps, GpuPlan, PassDecl,
+    PlanError, ResourceDecl, SlotAssignment, TimestampPlan,
 };
 use rm_core::render_graph::{GraphDiagnostics, PassKind, RenderGraph};
 
@@ -352,7 +352,10 @@ mod tests {
 
     #[test]
     fn format_bytes_and_unknown_refusal() {
-        assert_eq!(resource_bytes("Rgba16Float", 640, 360, 1), Some(640 * 360 * 8));
+        assert_eq!(
+            resource_bytes("Rgba16Float", 640, 360, 1),
+            Some(640 * 360 * 8)
+        );
         assert_eq!(resource_bytes("Depth32Float", 10, 10, 4), Some(1600));
         assert_eq!(resource_bytes("Bc7RgbaUnorm", 10, 10, 1), None);
     }
@@ -370,7 +373,10 @@ mod tests {
         assert_eq!(plan.passes[0].timestamp_slots, Some((0, 1)));
         assert_eq!(plan.passes[1].timestamp_slots, Some((2, 3)));
         assert_eq!(plan.passes[2].timestamp_slots, None);
-        assert_eq!(plan.timestamps.unmeasured_passes, vec!["composite".to_string()]);
+        assert_eq!(
+            plan.timestamps.unmeasured_passes,
+            vec!["composite".to_string()]
+        );
         // bloom reads hdr after main wrote it: RAW barrier.
         assert_eq!(plan.passes[1].barriers_before.len(), 1);
         assert!(plan.report_lines()[0].contains("measured_passes=2"));

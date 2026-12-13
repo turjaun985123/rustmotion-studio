@@ -68,7 +68,9 @@ pub enum SubprocessError {
     Denied(String),
     /// ApiGateOnly enforcement requires explicit approval.
     ApprovalRequired,
-    Timeout { timeout_ms: u64 },
+    Timeout {
+        timeout_ms: u64,
+    },
     Protocol(String),
     Plugin(String),
     Host(HostError),
@@ -85,7 +87,10 @@ impl std::fmt::Display for SubprocessError {
                 "subprocess plugins are an API gate, not an OS sandbox: explicit approval required"
             ),
             Self::Timeout { timeout_ms } => {
-                write!(f, "plugin call timed out after {timeout_ms}ms; child killed")
+                write!(
+                    f,
+                    "plugin call timed out after {timeout_ms}ms; child killed"
+                )
             }
             Self::Protocol(m) => write!(f, "plugin protocol: {m}"),
             Self::Plugin(m) => write!(f, "plugin returned error: {m}"),
@@ -209,7 +214,11 @@ impl SubprocessHost {
             return Err(invalid(errors.join("; ")));
         }
         for cap in granted.iter() {
-            if !manifest.capabilities.iter().any(|declared| declared.covers(cap)) {
+            if !manifest
+                .capabilities
+                .iter()
+                .any(|declared| declared.covers(cap))
+            {
                 return Err(SubprocessError::Denied(format!(
                     "grant {} exceeds declared capabilities",
                     capability_grant_string(cap)
@@ -226,8 +235,7 @@ impl SubprocessHost {
                 config.project_root.display()
             )));
         }
-        let grant_strings: BTreeSet<String> =
-            granted.iter().map(capability_grant_string).collect();
+        let grant_strings: BTreeSet<String> = granted.iter().map(capability_grant_string).collect();
         let session = PluginSession::new(&manifest.id, grant_strings, config.budgets)?;
 
         let mut cmd = Command::new(&command[0]);
@@ -243,7 +251,10 @@ impl SubprocessHost {
             }
         }
         let mut child = cmd.spawn()?;
-        let stdin = child.stdin.take().ok_or_else(|| invalid("no child stdin"))?;
+        let stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| invalid("no child stdin"))?;
         let stdout = child
             .stdout
             .take()
@@ -402,9 +413,7 @@ impl SubprocessHost {
             }
         };
         if response.get("id").and_then(Value::as_u64) != Some(id) {
-            let e = SubprocessError::Protocol(format!(
-                "response id mismatch: expected {id}"
-            ));
+            let e = SubprocessError::Protocol(format!("response id mismatch: expected {id}"));
             self.session
                 .record_fault(FaultKind::Trap, now_ms, &e.to_string());
             self.kill_child();
@@ -416,8 +425,7 @@ impl SubprocessHost {
                 .and_then(Value::as_str)
                 .unwrap_or("plugin reported failure")
                 .to_string();
-            self.session
-                .finish_call(wall_ms, line.len() as u64, now_ms);
+            self.session.finish_call(wall_ms, line.len() as u64, now_ms);
             self.session
                 .record_fault(FaultKind::ReturnedError, now_ms, &message);
             return Err(SubprocessError::Plugin(message));
@@ -473,38 +481,41 @@ impl SubprocessHost {
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string();
-        let attempted = match name.as_str() {
-            "read_file" => action.get("path").and_then(Value::as_str).map(|path| {
-                AttemptedAction::ReadFile {
-                    path: path.to_string(),
-                }
-            }),
-            "write_file" => action.get("path").and_then(Value::as_str).map(|path| {
-                AttemptedAction::WriteFile {
-                    path: path.to_string(),
-                }
-            }),
-            "network_fetch" => action.get("host").and_then(Value::as_str).map(|host| {
-                AttemptedAction::NetworkFetch {
-                    host: host.to_string(),
-                }
-            }),
-            "read_env" => action.get("name").and_then(Value::as_str).map(|env| {
-                AttemptedAction::ReadEnv {
-                    name: env.to_string(),
-                }
-            }),
-            "spawn_process" => {
-                action.get("program").and_then(Value::as_str).map(|program| {
-                    AttemptedAction::SpawnProcess {
-                        program: program.to_string(),
+        let attempted =
+            match name.as_str() {
+                "read_file" => action.get("path").and_then(Value::as_str).map(|path| {
+                    AttemptedAction::ReadFile {
+                        path: path.to_string(),
                     }
-                })
-            }
-            "clipboard_read" => Some(AttemptedAction::ClipboardRead),
-            "clipboard_write" => Some(AttemptedAction::ClipboardWrite),
-            _ => None,
-        };
+                }),
+                "write_file" => action.get("path").and_then(Value::as_str).map(|path| {
+                    AttemptedAction::WriteFile {
+                        path: path.to_string(),
+                    }
+                }),
+                "network_fetch" => action.get("host").and_then(Value::as_str).map(|host| {
+                    AttemptedAction::NetworkFetch {
+                        host: host.to_string(),
+                    }
+                }),
+                "read_env" => {
+                    action
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .map(|env| AttemptedAction::ReadEnv {
+                            name: env.to_string(),
+                        })
+                }
+                "spawn_process" => action
+                    .get("program")
+                    .and_then(Value::as_str)
+                    .map(|program| AttemptedAction::SpawnProcess {
+                        program: program.to_string(),
+                    }),
+                "clipboard_read" => Some(AttemptedAction::ClipboardRead),
+                "clipboard_write" => Some(AttemptedAction::ClipboardWrite),
+                _ => None,
+            };
         let Some(attempted) = attempted else {
             self.note_violation(now_ms, "sandbox_unknown_action");
             return ActionOutcome {
@@ -677,8 +688,7 @@ mod tests {
         // Reply ok with one allowed read and one escape attempt.
         let script = "read line; printf '%s\\n' '{\"id\":1,\"ok\":true,\"result\":{\"echo\":true},\"actions\":[{\"action\":\"read_file\",\"path\":\"assets/note.txt\"},{\"action\":\"read_file\",\"path\":\"../secret.txt\"},{\"action\":\"spawn_process\",\"program\":\"rm\"}]}'";
         let m = manifest(script);
-        let mut host =
-            SubprocessHost::spawn(&m, grants(), sandbox(), config(&root, true)).unwrap();
+        let mut host = SubprocessHost::spawn(&m, grants(), sandbox(), config(&root, true)).unwrap();
         assert_eq!(host.enforcement(), EnforcementLevel::ApiGateOnly);
         assert!(!host.enforcement().is_real_confinement());
         host.activate(0).unwrap();
@@ -732,8 +742,7 @@ mod tests {
         let script =
             "read line; printf '%s\\n' '{\"id\":1,\"ok\":false,\"error\":\"lint failed\"}'";
         let m = manifest(script);
-        let mut host =
-            SubprocessHost::spawn(&m, grants(), sandbox(), config(&root, true)).unwrap();
+        let mut host = SubprocessHost::spawn(&m, grants(), sandbox(), config(&root, true)).unwrap();
         host.activate(0).unwrap();
         let err = host.call(&Capability::SessionRead, "lint", json!({}), 1);
         assert!(matches!(err, Err(SubprocessError::Plugin(_))));

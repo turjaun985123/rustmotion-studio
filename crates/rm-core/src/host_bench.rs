@@ -38,9 +38,7 @@ pub enum BenchEnvironment {
 impl BenchEnvironment {
     pub fn label(self) -> &'static str {
         match self {
-            BenchEnvironment::SoftwareRenderer => {
-                "llvmpipe/software Vulkan — not GPU performance"
-            }
+            BenchEnvironment::SoftwareRenderer => "llvmpipe/software Vulkan — not GPU performance",
             BenchEnvironment::HardwareGpu => "hardware GPU (caller-measured)",
             BenchEnvironment::Browser => "browser runtime (caller-measured)",
             BenchEnvironment::Unknown => "unknown adapter — unclaimable",
@@ -57,7 +55,11 @@ impl BenchEnvironment {
 /// Software markers win over everything; an empty name is
 /// Unknown, never silently Hardware.
 pub fn classify_environment(name: &str, device_type: &str) -> BenchEnvironment {
-    let haystack = format!("{} {}", name.to_ascii_lowercase(), device_type.to_ascii_lowercase());
+    let haystack = format!(
+        "{} {}",
+        name.to_ascii_lowercase(),
+        device_type.to_ascii_lowercase()
+    );
     if ["llvmpipe", "lavapipe", "swiftshader", "software", "cpu"]
         .iter()
         .any(|marker| haystack.contains(marker))
@@ -152,12 +154,20 @@ pub struct BenchRunInput {
 pub enum BenchVerdict {
     /// Correctness/RSS/hash gates passed. On software
     /// rendering this is explicitly not a performance claim.
-    Pass { label: String },
-    Fail { reasons: Vec<String> },
+    Pass {
+        label: String,
+    },
+    Fail {
+        reasons: Vec<String>,
+    },
     /// Hardware criterion, non-hardware evidence: the honest
     /// state until the user's PC runs it.
-    AwaitingHardware { reason: String },
-    Invalid { reasons: Vec<String> },
+    AwaitingHardware {
+        reason: String,
+    },
+    Invalid {
+        reasons: Vec<String>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -211,7 +221,10 @@ impl JudgedBench {
 pub fn judge_bench_run(case: &CiBenchCase, input: &BenchRunInput) -> JudgedBench {
     let mut invalid = Vec::new();
     if input.case_id != case.id {
-        invalid.push(format!("case id mismatch: {} vs {}", input.case_id, case.id));
+        invalid.push(format!(
+            "case id mismatch: {} vs {}",
+            input.case_id, case.id
+        ));
     }
     if let Err(error) = input.machine.validate() {
         invalid.push(error);
@@ -219,9 +232,7 @@ pub fn judge_bench_run(case: &CiBenchCase, input: &BenchRunInput) -> JudgedBench
     if input.machine.software_renderer != input.environment.is_software()
         && input.environment != BenchEnvironment::Unknown
     {
-        invalid.push(
-            "machine.software_renderer disagrees with classified environment".to_string(),
-        );
+        invalid.push("machine.software_renderer disagrees with classified environment".to_string());
     }
     if input.frame_ms.iter().any(|ms| !ms.is_finite() || *ms < 0.0) {
         invalid.push("frame samples contain negative or non-finite values".to_string());
@@ -284,7 +295,10 @@ pub fn judge_bench_run(case: &CiBenchCase, input: &BenchRunInput) -> JudgedBench
         // software rendering it is reported, never gated,
         // because llvmpipe speed says nothing about the GPU.
         if !input.environment.is_software() && summary.p95_ms > budget {
-            reasons.push(format!("p95 {:.2}ms > budget {:.2}ms", summary.p95_ms, budget));
+            reasons.push(format!(
+                "p95 {:.2}ms > budget {:.2}ms",
+                summary.p95_ms, budget
+            ));
         }
     }
     if let (Some(budget_mb), Some(rss_mb)) = (case.rss_budget_mb, input.peak_rss_mb) {
@@ -391,7 +405,10 @@ mod tests {
             classify_environment("Mesa lavapipe", "Cpu"),
             BenchEnvironment::SoftwareRenderer
         );
-        assert_eq!(classify_environment("", "DiscreteGpu"), BenchEnvironment::Unknown);
+        assert_eq!(
+            classify_environment("", "DiscreteGpu"),
+            BenchEnvironment::Unknown
+        );
         assert_eq!(
             classify_environment("Some GPU", "IntegratedGpu"),
             BenchEnvironment::HardwareGpu
@@ -423,8 +440,14 @@ mod tests {
             .into_iter()
             .find(|c| c.requires_hardware)
             .unwrap();
-        let judged = judge_bench_run(&case, &input(&case, BenchEnvironment::SoftwareRenderer, 5.0));
-        assert!(matches!(judged.verdict, BenchVerdict::AwaitingHardware { .. }));
+        let judged = judge_bench_run(
+            &case,
+            &input(&case, BenchEnvironment::SoftwareRenderer, 5.0),
+        );
+        assert!(matches!(
+            judged.verdict,
+            BenchVerdict::AwaitingHardware { .. }
+        ));
         assert!(judged.summary.is_none());
     }
 

@@ -129,7 +129,10 @@ pub fn enqueue_job(effect: &Value, state: &mut PackState) -> SessionResult<Effec
 }
 
 pub fn cancel_job(effect: &Value, state: &mut PackState) -> SessionResult<EffectActuation> {
-    let obj = effect_obj(effect, &["job_id", "revoke_leases", "preserve_verified_artifacts"])?;
+    let obj = effect_obj(
+        effect,
+        &["job_id", "revoke_leases", "preserve_verified_artifacts"],
+    )?;
     let job_id = req_str(obj, "job_id")?.to_string();
     let revoke_leases = req_bool(obj, "revoke_leases")?;
     let preserve = req_bool(obj, "preserve_verified_artifacts")?;

@@ -1096,7 +1096,10 @@ impl SessionManager {
                     "result": out["result"].clone(),
                 });
                 let session = self.session_mut(session_id);
-                let project = session.editor.as_ref().map(|editor| editor.project().clone());
+                let project = session
+                    .editor
+                    .as_ref()
+                    .map(|editor| editor.project().clone());
                 let plan = actuator_common::plan_actuation(
                     &session.pack_state,
                     &record,

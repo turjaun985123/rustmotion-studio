@@ -34,8 +34,8 @@ use crate::capability::{Capability, CapabilitySet};
 use crate::contributions::Widget;
 use crate::exec_host::{FaultKind, HostBudgets, HostError, PluginSession, SessionState};
 use crate::exec_sandbox::{
-    enforcement_for, evaluate, AttemptedAction, EnforcementLevel, Escalation,
-    PluginExecutionKind, SandboxGrants, Verdict, ViolationTracker,
+    enforcement_for, evaluate, AttemptedAction, EnforcementLevel, Escalation, PluginExecutionKind,
+    SandboxGrants, Verdict, ViolationTracker,
 };
 use crate::manifest::{EntryPoint, Manifest, PluginKind};
 
@@ -49,7 +49,10 @@ pub enum DeclarativeError {
     ApprovalRequired(String),
     Schema(String),
     Host(HostError),
-    Io { path: String, source: std::io::Error },
+    Io {
+        path: String,
+        source: std::io::Error,
+    },
 }
 
 impl std::fmt::Display for DeclarativeError {
@@ -126,9 +129,18 @@ pub struct AgentToolDispatch {
 /// One host-rendered widget with state resolved.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RenderedWidget {
-    Label { text: String },
-    Button { label: String, command: String },
-    Toggle { label: String, bind: String, value: bool },
+    Label {
+        text: String,
+    },
+    Button {
+        label: String,
+        command: String,
+    },
+    Toggle {
+        label: String,
+        bind: String,
+        value: bool,
+    },
     Slider {
         label: String,
         bind: String,
@@ -136,8 +148,15 @@ pub enum RenderedWidget {
         max: f64,
         value: f64,
     },
-    TextInput { label: String, bind: String, value: String },
-    List { bind: String, items: Vec<String> },
+    TextInput {
+        label: String,
+        bind: String,
+        value: String,
+    },
+    List {
+        bind: String,
+        items: Vec<String>,
+    },
     Divider,
 }
 
@@ -194,15 +213,18 @@ impl DeclarativeHost {
             return Err(invalid(errors.join("; ")));
         }
         for cap in granted.iter() {
-            if !manifest.capabilities.iter().any(|declared| declared.covers(cap)) {
+            if !manifest
+                .capabilities
+                .iter()
+                .any(|declared| declared.covers(cap))
+            {
                 return Err(DeclarativeError::Denied(format!(
                     "grant {} exceeds declared capabilities",
                     capability_grant_string(cap)
                 )));
             }
         }
-        let grant_strings: BTreeSet<String> =
-            granted.iter().map(capability_grant_string).collect();
+        let grant_strings: BTreeSet<String> = granted.iter().map(capability_grant_string).collect();
         let session = PluginSession::new(&manifest.id, grant_strings, budgets)?;
         Ok(Self {
             manifest,
@@ -233,7 +255,8 @@ impl DeclarativeHost {
         if has(&Capability::EditorCommand) {
             plan.commands = c.commands.iter().map(|x| x.id.clone()).collect();
         } else {
-            plan.withheld.extend(c.commands.iter().map(|x| x.id.clone()));
+            plan.withheld
+                .extend(c.commands.iter().map(|x| x.id.clone()));
         }
         if has(&Capability::EditorUi) {
             plan.panels = c.panels.iter().map(|x| x.id.clone()).collect();
@@ -241,13 +264,16 @@ impl DeclarativeHost {
             plan.overlays = c.overlays.iter().map(|x| x.id.clone()).collect();
         } else {
             plan.withheld.extend(c.panels.iter().map(|x| x.id.clone()));
-            plan.withheld.extend(c.inspectors.iter().map(|x| x.id.clone()));
-            plan.withheld.extend(c.overlays.iter().map(|x| x.id.clone()));
+            plan.withheld
+                .extend(c.inspectors.iter().map(|x| x.id.clone()));
+            plan.withheld
+                .extend(c.overlays.iter().map(|x| x.id.clone()));
         }
         if has(&Capability::AgentTool) {
             plan.agent_tools = c.agent_tools.iter().map(|x| x.id.clone()).collect();
         } else {
-            plan.withheld.extend(c.agent_tools.iter().map(|x| x.id.clone()));
+            plan.withheld
+                .extend(c.agent_tools.iter().map(|x| x.id.clone()));
         }
         if has(&Capability::AssetAdapter) {
             plan.asset_adapters = c.asset_adapters.iter().map(|x| x.id.clone()).collect();
@@ -258,7 +284,8 @@ impl DeclarativeHost {
         if has(&Capability::RenderHook) {
             plan.render_hooks = c.render_hooks.iter().map(|x| x.id.clone()).collect();
         } else {
-            plan.withheld.extend(c.render_hooks.iter().map(|x| x.id.clone()));
+            plan.withheld
+                .extend(c.render_hooks.iter().map(|x| x.id.clone()));
         }
         // Templates need no surface capability; reading one
         // still passes the sandbox mount gate at read time.
@@ -312,8 +339,7 @@ impl DeclarativeHost {
             args,
         };
         let output = serde_json::to_vec(&dispatch.args).map_or(0, |v| v.len());
-        self.session
-            .finish_call(elapsed_ms, output as u64, now_ms);
+        self.session.finish_call(elapsed_ms, output as u64, now_ms);
         Ok(dispatch)
     }
 
@@ -341,8 +367,7 @@ impl DeclarativeHost {
         validate_args(&tool.input_schema, &args)?;
         self.session.admit_call("agent_tool", now_ms)?;
         let output = serde_json::to_vec(&args).map_or(0, |v| v.len());
-        self.session
-            .finish_call(elapsed_ms, output as u64, now_ms);
+        self.session.finish_call(elapsed_ms, output as u64, now_ms);
         Ok(AgentToolDispatch {
             tool_id: tool.id.clone(),
             args,
@@ -738,8 +763,7 @@ mod tests {
     fn host() -> DeclarativeHost {
         let manifest = Manifest::from_json(MANIFEST).unwrap();
         let mut h =
-            DeclarativeHost::load(manifest, grants(), sandbox(), HostBudgets::default())
-                .unwrap();
+            DeclarativeHost::load(manifest, grants(), sandbox(), HostBudgets::default()).unwrap();
         let plan = h.activate(0).unwrap();
         assert_eq!(plan.commands, vec!["acme.decl.greet".to_string()]);
         assert!(plan.withheld.is_empty());

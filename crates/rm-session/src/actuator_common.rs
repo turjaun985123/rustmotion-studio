@@ -56,10 +56,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::cmdpack_common::plan_digest;
-use crate::{SessionResult, StructuredError};
 use crate::{
     actuator_agent, actuator_grants, actuator_pipeline, actuator_production, actuator_project,
 };
+use crate::{SessionResult, StructuredError};
 
 // ----------------------------------------------------------------
 // Typed session-side state (the state pack applies mutate)
@@ -419,11 +419,27 @@ pub const ACTUATOR_TABLE: &[(&str, &str, &str)] = &[
     ("security_grant_apply", "security", "grant_capability"),
     ("plugin_lifecycle_apply", "plugin", "plugin_lifecycle"),
     ("plugin_grant_apply", "plugin", "grant_plugin_capabilities"),
-    ("trust_license_decision_apply", "trust", "record_license_decision"),
+    (
+        "trust_license_decision_apply",
+        "trust",
+        "record_license_decision",
+    ),
     ("proof_claim_apply", "proof", "record_proof_claim"),
-    ("production_delivery_apply", "production", "schedule_delivery"),
-    ("script_pack_sandbox_apply", "script", "grant_script_capabilities"),
-    ("render_pack_settings_apply", "render", "set_render_pack_settings"),
+    (
+        "production_delivery_apply",
+        "production",
+        "schedule_delivery",
+    ),
+    (
+        "script_pack_sandbox_apply",
+        "script",
+        "grant_script_capabilities",
+    ),
+    (
+        "render_pack_settings_apply",
+        "render",
+        "set_render_pack_settings",
+    ),
     ("rig_pack_facial_apply", "rig", "set_facial_pose"),
     ("web_pack_quality_apply", "web", "set_web_quality"),
     ("editor_pack_layout_apply", "editor", "set_editor_layout"),
@@ -504,9 +520,10 @@ pub fn plan_actuation(
             e.get("dedupe_key")
                 .and_then(Value::as_str)
                 .is_some_and(|dedupe| {
-                    state.jobs.iter().any(|j| {
-                        j.dedupe_key == dedupe && j.status == PackJobStatus::Cancelled
-                    })
+                    state
+                        .jobs
+                        .iter()
+                        .any(|j| j.dedupe_key == dedupe && j.status == PackJobStatus::Cancelled)
                 })
         }),
         "pipeline_job_cancel_apply" => record.effects.iter().any(|e| {
@@ -610,9 +627,7 @@ fn dispatch_effect(
         "grant_plugin_capabilities" => actuator_grants::grant_plugin_capabilities(effect, state),
         "grant_script_capabilities" => actuator_grants::grant_script_capabilities(effect, state),
         "record_license_decision" => actuator_grants::record_license_decision(effect, state),
-        "set_render_pack_settings" => {
-            actuator_project::set_render_pack_settings(effect, project)
-        }
+        "set_render_pack_settings" => actuator_project::set_render_pack_settings(effect, project),
         "set_facial_pose" => actuator_project::set_facial_pose(effect, state, project),
         "set_editor_layout" => actuator_project::set_editor_layout(effect, state),
         "set_perf_profile" => actuator_project::set_perf_profile(effect, state),
@@ -694,9 +709,13 @@ pub fn plan_undo(state: &PackState) -> Option<UndoPlan> {
             Inverse::RestoreLook { scene, prior } => Some(match scene {
                 Some(index) => Edit::InScene {
                     scene: *index,
-                    edit: Box::new(Edit::SetLook { look: prior.clone() }),
+                    edit: Box::new(Edit::SetLook {
+                        look: prior.clone(),
+                    }),
                 },
-                None => Edit::SetLook { look: prior.clone() },
+                None => Edit::SetLook {
+                    look: prior.clone(),
+                },
             }),
             _ => None,
         })
@@ -836,7 +855,10 @@ pub fn blocked(message: impl Into<String>) -> StructuredError {
 /// The effect as an object with exactly the allowed fields
 /// (plus `op`). Unknown fields refuse: a plan this build does
 /// not understand must not partially execute.
-pub fn effect_obj<'a>(effect: &'a Value, allowed: &[&str]) -> SessionResult<&'a Map<String, Value>> {
+pub fn effect_obj<'a>(
+    effect: &'a Value,
+    allowed: &[&str],
+) -> SessionResult<&'a Map<String, Value>> {
     let obj = effect
         .as_object()
         .ok_or_else(|| blocked("effect must be a JSON object"))?;
@@ -1068,7 +1090,11 @@ mod tests {
             "pipeline_job_cancel_apply",
             json!({"job_id": job_id}),
         );
-        run(&mut state, "perf_profile_apply", json!({"profile": "laptop"}));
+        run(
+            &mut state,
+            "perf_profile_apply",
+            json!({"profile": "laptop"}),
+        );
         run(
             &mut state,
             "security_grant_apply",
@@ -1130,11 +1156,13 @@ mod tests {
         );
         assert_eq!(actuated.len(), ACTUATOR_TABLE.len());
         for (command, _, _) in ACTUATOR_TABLE {
-            assert!(actuated.iter().any(|c| c == command), "{command} not actuated");
+            assert!(
+                actuated.iter().any(|c| c == command),
+                "{command} not actuated"
+            );
         }
         assert_eq!(state.undo_stack.len(), ACTUATOR_TABLE.len());
         while commit_undo(&mut state).is_some() {}
         assert_eq!(state, PackState::default());
     }
-
 }

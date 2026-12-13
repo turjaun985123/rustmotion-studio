@@ -210,7 +210,11 @@ impl FrameHooks {
             ));
         }
         self.frame_instrumented = self.guard.enabled()
-            && should_sample("loop.frame", self.frame_index, self.config.sample_rate_permille);
+            && should_sample(
+                "loop.frame",
+                self.frame_index,
+                self.config.sample_rate_permille,
+            );
         self.frame_started_us = Some(now_us);
         self.finished.clear();
         if self.frame_instrumented {
@@ -429,7 +433,9 @@ mod tests {
         let mut hooks = FrameHooks::new(HookConfig::default());
         hooks.begin_frame(0).unwrap();
         hooks.record_phase_us(LoopPhase::GpuPost, 0, 250).unwrap();
-        hooks.record_phase_us(LoopPhase::GpuOpaque, 250, 750).unwrap();
+        hooks
+            .record_phase_us(LoopPhase::GpuOpaque, 250, 750)
+            .unwrap();
         hooks.end_frame(1000, 0).unwrap();
         let hottest = hooks.hottest(1);
         assert_eq!(hottest[0].0, "loop.frame");

@@ -23,7 +23,13 @@ pub fn schedule_delivery(
 ) -> SessionResult<EffectActuation> {
     let obj = effect_obj(
         effect,
-        &["platform", "total_frames", "fps", "chunk_frames", "chunk_count"],
+        &[
+            "platform",
+            "total_frames",
+            "fps",
+            "chunk_frames",
+            "chunk_count",
+        ],
     )?;
     let platform = req_str(obj, "platform")?.to_string();
     let total_frames = req_u64(obj, "total_frames")?;
@@ -125,10 +131,7 @@ fn evidence_name(kind: EvidenceKind) -> String {
     out
 }
 
-pub fn record_proof_claim(
-    effect: &Value,
-    state: &mut PackState,
-) -> SessionResult<EffectActuation> {
+pub fn record_proof_claim(effect: &Value, state: &mut PackState) -> SessionResult<EffectActuation> {
     let obj = effect_obj(effect, &["claim_kind", "claim", "evidence"])?;
     let claim_kind_text = req_str(obj, "claim_kind")?.to_string();
     let claim_kind = parse_claim_kind(&claim_kind_text)?;

@@ -108,12 +108,7 @@ impl DeepSession {
 
     // D38: approval queue. Self-approval is refused; expiry
     // is evaluated against the injected tick.
-    pub fn request_approval(
-        &mut self,
-        cell: u32,
-        requester: &str,
-        expires_tick: u64,
-    ) -> u64 {
+    pub fn request_approval(&mut self, cell: u32, requester: &str, expires_tick: u64) -> u64 {
         let id = self.alloc_id();
         self.approvals.push(Approval {
             id,
@@ -159,9 +154,7 @@ impl DeepSession {
 
     pub fn has_approval(&self, cell: u32, now_tick: u64) -> bool {
         self.approvals.iter().any(|a| {
-            a.cell == cell
-                && a.state == ApprovalState::Approved
-                && now_tick < a.expires_tick
+            a.cell == cell && a.state == ApprovalState::Approved && now_tick < a.expires_tick
         })
     }
 
@@ -170,9 +163,8 @@ impl DeepSession {
     pub fn record(&mut self, cell: u32, actor: &str, action: &str, state_hash: u64) -> u64 {
         let seq = self.journal.len() as u64 + 1;
         let prev_hash = self.journal.last().map_or(0, |e| e.hash);
-        let hash = fnv1a(
-            format!("{seq}|{cell}|{actor}|{action}|{state_hash}|{prev_hash}").as_bytes(),
-        );
+        let hash =
+            fnv1a(format!("{seq}|{cell}|{actor}|{action}|{state_hash}|{prev_hash}").as_bytes());
         self.journal.push(JournalEntry {
             seq,
             cell,
@@ -256,8 +248,7 @@ impl DeepSession {
                 return Err(format!("locked_by:{existing}"));
             }
         }
-        self.locks
-            .insert(cell, (holder.to_string(), expires_tick));
+        self.locks.insert(cell, (holder.to_string(), expires_tick));
         Ok(())
     }
 

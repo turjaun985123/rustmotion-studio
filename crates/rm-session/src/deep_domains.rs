@@ -58,12 +58,7 @@ fn metric_range(rec: &GateRecord, key: &str, min: i64, max: i64, issues: &mut Ve
 /// Domain gate for one (domain, workstream, dimension)
 /// operation. `dimension` selects cross-cutting checks on
 /// top of the domain's standing rules.
-pub fn domain_gate(
-    domain: char,
-    workstream: u8,
-    dimension: u8,
-    rec: &GateRecord,
-) -> GateVerdict {
+pub fn domain_gate(domain: char, workstream: u8, dimension: u8, rec: &GateRecord) -> GateVerdict {
     let cell = cell_id(domain, workstream, dimension).unwrap_or(0);
     let mut issues = Vec::new();
     if cell == 0 {
@@ -84,7 +79,10 @@ pub fn domain_gate(
             require(rec, "source_hash", &mut issues);
             require(rec, "capability_set", &mut issues);
             let caps = rec.field("capability_set").unwrap_or("");
-            if caps.split(',').any(|c| matches!(c, "network" | "process" | "env")) {
+            if caps
+                .split(',')
+                .any(|c| matches!(c, "network" | "process" | "env"))
+            {
                 issues.push("forbidden_capability".to_string());
             }
             metric_range(rec, "instruction_budget", 1, 10_000_000, &mut issues);
@@ -93,8 +91,7 @@ pub fn domain_gate(
             require(rec, "color_space", &mut issues);
             require(rec, "quality_tier", &mut issues);
             metric_range(rec, "triangles", 0, 50_000_000, &mut issues);
-            if rec.field("quality_tier") == Some("final")
-                && rec.metric("samples").unwrap_or(0) < 4
+            if rec.field("quality_tier") == Some("final") && rec.metric("samples").unwrap_or(0) < 4
             {
                 issues.push("final_tier_undersampled".to_string());
             }
@@ -239,8 +236,8 @@ mod tests {
     use super::*;
 
     const TARGET: [u8; 31] = [
-        1, 2, 3, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 31, 32, 33, 34, 35, 36, 37,
-        38, 39, 40, 41, 42, 43, 44, 45, 46,
+        1, 2, 3, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 31, 32, 33, 34, 35, 36, 37, 38, 39,
+        40, 41, 42, 43, 44, 45, 46,
     ];
 
     #[test]

@@ -66,7 +66,10 @@ pub fn create_task_plan(
     for task in &tasks {
         for dep in &task.depends_on {
             if dep == &task.id {
-                return Err(blocked(format!("plan task '{}' depends on itself", task.id)));
+                return Err(blocked(format!(
+                    "plan task '{}' depends on itself",
+                    task.id
+                )));
             }
             if !ids.contains(dep) {
                 return Err(blocked(format!(

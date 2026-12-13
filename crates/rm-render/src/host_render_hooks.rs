@@ -195,7 +195,11 @@ impl RenderHooks {
             .increment("draw_calls", u64::from(diagnostics.total_draw_calls));
         self.metrics
             .increment("instances_drawn", u64::from(diagnostics.instances_drawn));
-        let culled: u64 = diagnostics.culled.values().map(|count| u64::from(*count)).sum();
+        let culled: u64 = diagnostics
+            .culled
+            .values()
+            .map(|count| u64::from(*count))
+            .sum();
         self.metrics.increment("culled", culled);
         let cost = FrameCostPlan {
             draw_calls: diagnostics.total_draw_calls,
@@ -251,7 +255,9 @@ impl RenderHooks {
             frame_index: self.frame_index,
             frame_us,
             breakdown,
-            draw_calls: diagnostics.map(|d| u64::from(d.total_draw_calls)).unwrap_or(0),
+            draw_calls: diagnostics
+                .map(|d| u64::from(d.total_draw_calls))
+                .unwrap_or(0),
             instances_drawn: diagnostics
                 .map(|d| u64::from(d.instances_drawn))
                 .unwrap_or(0),
@@ -364,7 +370,9 @@ pub fn judge_bench_samples(
             judge_acceptance(
                 &criteria,
                 &AcceptanceEvidence {
-                    p95_ms: summary.map(|summary| summary.p95_ms).unwrap_or(f64::INFINITY),
+                    p95_ms: summary
+                        .map(|summary| summary.p95_ms)
+                        .unwrap_or(f64::INFINITY),
                     within_budget_fraction: within.unwrap_or(0.0),
                     software_renderer,
                     sample_count: samples.len(),

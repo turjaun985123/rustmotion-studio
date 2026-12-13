@@ -94,7 +94,8 @@ pub fn check_schema(ws: &Workstream, schema: &SchemaSpec) -> DeepVerdict {
     let mut seen = BTreeSet::new();
     for f in &schema.fields {
         if f.name.is_empty()
-            || !f.name
+            || !f
+                .name
                 .chars()
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
         {
@@ -410,7 +411,11 @@ mod tests {
     #[test]
     fn canonical_inputs_pass_for_all_workstreams() {
         for ws in WORKSTREAMS.iter() {
-            assert!(check_outcome(ws, &canonical_outcome(ws)).ok, "{}", ws.code());
+            assert!(
+                check_outcome(ws, &canonical_outcome(ws)).ok,
+                "{}",
+                ws.code()
+            );
             assert!(check_schema(ws, &canonical_schema(ws)).ok, "{}", ws.code());
             assert!(check_identity(ws, &canonical_graph(ws)).ok, "{}", ws.code());
             assert!(
@@ -437,16 +442,16 @@ mod tests {
         assert!(!check_schema(ws, &schema).ok);
         let mut graph = canonical_graph(ws);
         let root = graph.edges.keys().next().unwrap().clone();
-        graph.edges.get_mut(&root).unwrap().push("missing-node".into());
+        graph
+            .edges
+            .get_mut(&root)
+            .unwrap()
+            .push("missing-node".into());
         assert!(!check_identity(ws, &graph).ok);
         // Cycle: child -> root.
         let mut graph = canonical_graph(ws);
         let keys: Vec<String> = graph.edges.keys().cloned().collect();
-        graph
-            .edges
-            .get_mut(&keys[1])
-            .unwrap()
-            .push(keys[0].clone());
+        graph.edges.get_mut(&keys[1]).unwrap().push(keys[0].clone());
         assert!(check_identity(ws, &graph)
             .issues
             .iter()

@@ -170,10 +170,7 @@ pub fn set_facial_pose(
     }
 }
 
-pub fn set_editor_layout(
-    effect: &Value,
-    state: &mut PackState,
-) -> SessionResult<EffectActuation> {
+pub fn set_editor_layout(effect: &Value, state: &mut PackState) -> SessionResult<EffectActuation> {
     let obj = effect_obj(effect, &["layout_name", "visible_panels", "hidden_panels"])?;
     let layout_name = opt_str(obj, "layout_name")?.map(str::to_string);
     let visible = req_str_array(obj, "visible_panels")?;
@@ -205,7 +202,9 @@ pub fn set_editor_layout(
         visible_panels: visible,
         hidden_panels: hidden,
     };
-    let inverse = Inverse::RestoreEditorLayout { prior: prior.clone() };
+    let inverse = Inverse::RestoreEditorLayout {
+        prior: prior.clone(),
+    };
     if prior.as_ref() == Some(&layout) {
         return Ok(EffectActuation::noop(
             "set_editor_layout",
@@ -245,7 +244,9 @@ pub fn set_perf_profile(effect: &Value, state: &mut PackState) -> SessionResult<
         profile: profile.to_string(),
         tier: tier.to_string(),
     };
-    let inverse = Inverse::RestorePerfProfile { prior: prior.clone() };
+    let inverse = Inverse::RestorePerfProfile {
+        prior: prior.clone(),
+    };
     if prior.as_ref() == Some(&next) {
         return Ok(EffectActuation::noop(
             "set_perf_profile",
@@ -358,9 +359,7 @@ mod tests {
             )"#,
         )
         .expect("project with character parses");
-        let channel = rm_character::pack_facial::standard_channels()[0]
-            .id
-            .clone();
+        let channel = rm_character::pack_facial::standard_channels()[0].id.clone();
         let mut values = serde_json::Map::new();
         values.insert(channel.clone(), json!(0.5));
         let record = record_for(

@@ -91,14 +91,18 @@ fn hello(peer: &str) -> Hello {
 }
 
 fn transport_check() -> Result<Value, CliError> {
-    let listener = bind_ephemeral_loopback()
-        .map_err(|e| CliError::io(format!("host transport bind: {e}")))?;
+    let listener =
+        bind_ephemeral_loopback().map_err(|e| CliError::io(format!("host transport bind: {e}")))?;
     let addr = listener
         .local_addr()
         .map_err(|e| CliError::io(format!("host transport addr: {e}")))?;
     let server = std::thread::spawn(move || -> Result<Vec<u8>, String> {
         let mut conn = listener
-            .accept_hello(&hello("host-check-server"), &["claim"], Duration::from_secs(10))
+            .accept_hello(
+                &hello("host-check-server"),
+                &["claim"],
+                Duration::from_secs(10),
+            )
             .map_err(|e| e.to_string())?;
         let frame = conn
             .recv(Duration::from_secs(10), 1)
@@ -145,9 +149,9 @@ fn worker_check() -> Result<Value, CliError> {
         lease_expires_ms: u64::MAX,
         payload: format!("payload-{index}").into_bytes(),
     });
-    let executor = |job: &ClaimedJob,
-                    _progress: &mut dyn FnMut(u16)|
-     -> Result<Vec<u8>, String> { Ok(job.payload.clone()) };
+    let executor = |job: &ClaimedJob, _progress: &mut dyn FnMut(u16)| -> Result<Vec<u8>, String> {
+        Ok(job.payload.clone())
+    };
     let mut host = WorkerHost::new(
         "host-check-worker",
         1,
@@ -400,9 +404,7 @@ fn cmd_bench_judge(input_path: &std::path::Path) -> Result<(), CliError> {
     let (name, reasons) = match &judged.verdict {
         BenchVerdict::Pass { label } => ("pass", vec![label.clone()]),
         BenchVerdict::Fail { reasons } => ("fail", reasons.clone()),
-        BenchVerdict::AwaitingHardware { reason } => {
-            ("awaiting_hardware", vec![reason.clone()])
-        }
+        BenchVerdict::AwaitingHardware { reason } => ("awaiting_hardware", vec![reason.clone()]),
         BenchVerdict::Invalid { reasons } => ("invalid", reasons.clone()),
     };
     log_event(json!({

@@ -30,7 +30,10 @@ pub fn check_plugin(ws: &Workstream, spec: &PluginSpec) -> DeepVerdict {
     let parts: Vec<&str> = spec.id.split('.').collect();
     if parts.len() != 2 || parts.iter().any(|p| p.is_empty()) {
         issues.push("bad_plugin_id".to_string());
-    } else if matches!(parts[0], "core" | "rustmotion" | "rm" | "system" | "builtin") {
+    } else if matches!(
+        parts[0],
+        "core" | "rustmotion" | "rm" | "system" | "builtin"
+    ) {
         issues.push("reserved_namespace".to_string());
     }
     if spec.api_version.major != spec.host_api.major {
@@ -57,8 +60,16 @@ pub fn canonical_plugin(ws: &Workstream) -> PluginSpec {
     PluginSpec {
         contributions: vec![format!("{id}.panel")],
         id,
-        api_version: Version { major: 1, minor: 2, patch: 0 },
-        host_api: Version { major: 1, minor: 5, patch: 0 },
+        api_version: Version {
+            major: 1,
+            minor: 2,
+            patch: 0,
+        },
+        host_api: Version {
+            major: 1,
+            minor: 5,
+            patch: 0,
+        },
         declared_capabilities: ["scene.read".to_string()].into_iter().collect(),
         granted_capabilities: ["scene.read".to_string()].into_iter().collect(),
     }
@@ -142,7 +153,12 @@ pub fn check_asset(ws: &Workstream, spec: &AssetSpec) -> DeepVerdict {
     }
     // Relink must be unambiguous: a unique best score >= 80.
     if !spec.relink_candidates.is_empty() {
-        let best = spec.relink_candidates.iter().map(|(_, s)| *s).max().unwrap_or(0);
+        let best = spec
+            .relink_candidates
+            .iter()
+            .map(|(_, s)| *s)
+            .max()
+            .unwrap_or(0);
         let winners = spec
             .relink_candidates
             .iter()
@@ -164,7 +180,10 @@ pub fn canonical_asset(ws: &Workstream) -> AssetSpec {
         content_hash: fnv1a(ws.code().as_bytes()),
         license: "CC0-1.0".to_string(),
         derivatives: vec!["proxy".into(), "thumbnail".into()],
-        relink_candidates: vec![("assets/hero.glb".into(), 100), ("assets/hero2.glb".into(), 40)],
+        relink_candidates: vec![
+            ("assets/hero.glb".into(), 100),
+            ("assets/hero2.glb".into(), 40),
+        ],
     }
 }
 
@@ -278,8 +297,16 @@ pub fn check_compat(ws: &Workstream, spec: &CompatSpec) -> DeepVerdict {
 
 pub fn canonical_compat(ws: &Workstream) -> CompatSpec {
     CompatSpec {
-        api: Version { major: 2, minor: 1, patch: 0 },
-        min_supported: Version { major: 1, minor: 0, patch: 0 },
+        api: Version {
+            major: 2,
+            minor: 1,
+            patch: 0,
+        },
+        min_supported: Version {
+            major: 1,
+            minor: 0,
+            patch: 0,
+        },
         breaking_changes: Vec::new(),
         changelog_entry: format!("{} api 2.1 additive", ws.code()),
     }
@@ -329,8 +356,16 @@ pub fn check_deprecation(ws: &Workstream, spec: &DeprecationSpec) -> DeepVerdict
 pub fn canonical_deprecation(ws: &Workstream) -> DeprecationSpec {
     DeprecationSpec {
         surface: format!("{}_legacy_op", ws.code().to_lowercase()),
-        deprecated_in: Version { major: 2, minor: 1, patch: 0 },
-        removal_in: Version { major: 3, minor: 0, patch: 0 },
+        deprecated_in: Version {
+            major: 2,
+            minor: 1,
+            patch: 0,
+        },
+        removal_in: Version {
+            major: 3,
+            minor: 0,
+            patch: 0,
+        },
         replacement: format!("{}_op", ws.code().to_lowercase()),
         warning_emitted: true,
     }
@@ -345,11 +380,23 @@ mod tests {
     fn canonical_inputs_pass_for_all_workstreams() {
         for ws in WORKSTREAMS.iter() {
             assert!(check_plugin(ws, &canonical_plugin(ws)).ok, "{}", ws.code());
-            assert!(check_interop(ws, &canonical_interop(ws)).ok, "{}", ws.code());
+            assert!(
+                check_interop(ws, &canonical_interop(ws)).ok,
+                "{}",
+                ws.code()
+            );
             assert!(check_asset(ws, &canonical_asset(ws)).ok, "{}", ws.code());
-            assert!(check_privacy(ws, &canonical_privacy(ws)).ok, "{}", ws.code());
+            assert!(
+                check_privacy(ws, &canonical_privacy(ws)).ok,
+                "{}",
+                ws.code()
+            );
             assert!(check_compat(ws, &canonical_compat(ws)).ok, "{}", ws.code());
-            assert!(check_deprecation(ws, &canonical_deprecation(ws)).ok, "{}", ws.code());
+            assert!(
+                check_deprecation(ws, &canonical_deprecation(ws)).ok,
+                "{}",
+                ws.code()
+            );
         }
     }
 
@@ -374,15 +421,35 @@ mod tests {
         compat.breaking_changes.push("removed op".into());
         assert!(!check_compat(ws, &compat).ok);
         assert!(api_runs_on(
-            Version { major: 1, minor: 2, patch: 0 },
-            Version { major: 1, minor: 5, patch: 0 }
+            Version {
+                major: 1,
+                minor: 2,
+                patch: 0
+            },
+            Version {
+                major: 1,
+                minor: 5,
+                patch: 0
+            }
         ));
         assert!(!api_runs_on(
-            Version { major: 2, minor: 0, patch: 0 },
-            Version { major: 1, minor: 5, patch: 0 }
+            Version {
+                major: 2,
+                minor: 0,
+                patch: 0
+            },
+            Version {
+                major: 1,
+                minor: 5,
+                patch: 0
+            }
         ));
         let mut dep = canonical_deprecation(ws);
-        dep.removal_in = Version { major: 2, minor: 2, patch: 0 };
+        dep.removal_in = Version {
+            major: 2,
+            minor: 2,
+            patch: 0,
+        };
         assert!(!check_deprecation(ws, &dep).ok);
     }
 }

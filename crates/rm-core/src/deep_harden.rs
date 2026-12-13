@@ -305,10 +305,30 @@ pub fn check_quality_tiers(ws: &Workstream, tiers: &[TierSpec]) -> DeepVerdict {
 pub fn canonical_tiers(ws: &Workstream) -> Vec<TierSpec> {
     let _ = ws;
     vec![
-        TierSpec { tier: QualityTier::Preview, scale_percent: 25, samples: 1, cost_cents: 1 },
-        TierSpec { tier: QualityTier::Review, scale_percent: 50, samples: 4, cost_cents: 10 },
-        TierSpec { tier: QualityTier::Final, scale_percent: 100, samples: 16, cost_cents: 100 },
-        TierSpec { tier: QualityTier::Archival, scale_percent: 100, samples: 64, cost_cents: 400 },
+        TierSpec {
+            tier: QualityTier::Preview,
+            scale_percent: 25,
+            samples: 1,
+            cost_cents: 1,
+        },
+        TierSpec {
+            tier: QualityTier::Review,
+            scale_percent: 50,
+            samples: 4,
+            cost_cents: 10,
+        },
+        TierSpec {
+            tier: QualityTier::Final,
+            scale_percent: 100,
+            samples: 16,
+            cost_cents: 100,
+        },
+        TierSpec {
+            tier: QualityTier::Archival,
+            scale_percent: 100,
+            samples: 64,
+            cost_cents: 400,
+        },
     ]
 }
 
@@ -564,16 +584,40 @@ mod tests {
     fn canonical_inputs_pass_for_all_workstreams() {
         for ws in WORKSTREAMS.iter() {
             assert!(check_native(ws, &canonical_native(ws)).ok, "{}", ws.code());
-            assert!(check_distributed(ws, &canonical_distributed(ws)).ok, "{}", ws.code());
+            assert!(
+                check_distributed(ws, &canonical_distributed(ws)).ok,
+                "{}",
+                ws.code()
+            );
             let (spec, cache) = canonical_cache(ws);
             assert!(check_cache(ws, &spec, &cache).ok, "{}", ws.code());
-            assert!(check_fallback(ws, &canonical_fallback(ws)).ok, "{}", ws.code());
-            assert!(check_quality_tiers(ws, &canonical_tiers(ws)).ok, "{}", ws.code());
-            assert!(check_telemetry(ws, &canonical_telemetry(ws)).ok, "{}", ws.code());
+            assert!(
+                check_fallback(ws, &canonical_fallback(ws)).ok,
+                "{}",
+                ws.code()
+            );
+            assert!(
+                check_quality_tiers(ws, &canonical_tiers(ws)).ok,
+                "{}",
+                ws.code()
+            );
+            assert!(
+                check_telemetry(ws, &canonical_telemetry(ws)).ok,
+                "{}",
+                ws.code()
+            );
             assert!(check_cost(ws, &canonical_cost(ws)).ok, "{}", ws.code());
-            assert!(check_approval(ws, &canonical_approval(ws)).ok, "{}", ws.code());
+            assert!(
+                check_approval(ws, &canonical_approval(ws)).ok,
+                "{}",
+                ws.code()
+            );
             assert!(check_backup(ws, &canonical_backup(ws)).ok, "{}", ws.code());
-            assert!(check_concurrency(ws, &canonical_concurrency(ws)).ok, "{}", ws.code());
+            assert!(
+                check_concurrency(ws, &canonical_concurrency(ws)).ok,
+                "{}",
+                ws.code()
+            );
         }
     }
 

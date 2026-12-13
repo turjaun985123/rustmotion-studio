@@ -32,9 +32,14 @@ use crate::exec_journal::{
 #[derive(Debug)]
 pub enum HostJournalError {
     Journal(JournalError),
-    Io { path: String, source: io::Error },
+    Io {
+        path: String,
+        source: io::Error,
+    },
     /// Another live host holds the single-writer lock.
-    Locked { path: String },
+    Locked {
+        path: String,
+    },
     Invalid(String),
 }
 
@@ -271,12 +276,7 @@ impl JournalFileHost {
 
     /// Append one record, executing the core sync decision:
     /// `SyncNow` flushes and `sync_all`s before returning.
-    pub fn append(
-        &mut self,
-        kind: RecordKind,
-        key: &str,
-        body: Vec<u8>,
-    ) -> HResult<AppendOutcome> {
+    pub fn append(&mut self, kind: RecordKind, key: &str, body: Vec<u8>) -> HResult<AppendOutcome> {
         let seq = self.writer.next_seq();
         let (bytes, decision) = self.writer.append(kind, key, body)?;
         self.file
@@ -324,15 +324,11 @@ impl JournalFileHost {
     /// must already have made the snapshot durable — see the
     /// module honesty boundary. With no snapshot marker, or
     /// when not due, this is a reported no-op.
-    pub fn compact(
-        &mut self,
-        max_records: usize,
-        max_bytes: usize,
-    ) -> HResult<CompactionOutcome> {
+    pub fn compact(&mut self, max_records: usize, max_bytes: usize) -> HResult<CompactionOutcome> {
         let replayed = self.refresh()?;
         let plan = compaction_plan(&replayed, max_records, max_bytes);
-        let bytes_before = fs::metadata(&self.path)
-            .map_or(replayed.durable_bytes as u64, |m| m.len());
+        let bytes_before =
+            fs::metadata(&self.path).map_or(replayed.durable_bytes as u64, |m| m.len());
         let unchanged = |reason: String| CompactionOutcome {
             compacted: false,
             reason,
@@ -346,8 +342,7 @@ impl JournalFileHost {
         }
         if plan.droppable_records == 0 {
             return Ok(unchanged(
-                "compaction due but no snapshot marker: refusing to drop records"
-                    .to_string(),
+                "compaction due but no snapshot marker: refusing to drop records".to_string(),
             ));
         }
         let kept = &replayed.records[plan.droppable_records - 1..];
@@ -390,16 +385,14 @@ impl JournalFileHost {
             .write(true)
             .open(&self.path)
             .map_err(|e| io_err(&self.path, e))?;
-        file.seek(SeekFrom::End(0)).map_err(|e| io_err(&self.path, e))?;
+        file.seek(SeekFrom::End(0))
+            .map_err(|e| io_err(&self.path, e))?;
         self.file = file;
         // Resume from the verified image: same chain head and
         // next sequence as before compaction, caller's
         // batching thresholds preserved.
-        self.writer = JournalWriter::resume(
-            &verified,
-            self.sync_every_records,
-            self.sync_every_bytes,
-        );
+        self.writer =
+            JournalWriter::resume(&verified, self.sync_every_records, self.sync_every_bytes);
         let bytes_after = image.len() as u64;
         self.replayed = verified;
         Ok(CompactionOutcome {
@@ -435,10 +428,8 @@ mod tests {
 
     fn temp_journal(test: &str) -> PathBuf {
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!(
-            "rm-host-journal-{}-{test}-{n}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("rm-host-journal-{}-{test}-{n}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         dir.join("pipeline.journal")
     }
@@ -561,7 +552,10 @@ mod tests {
         let outcome = host.compact(4, usize::MAX).unwrap();
         assert!(outcome.compacted, "{}", outcome.reason);
         assert_eq!(outcome.records_before, 4);
-        assert_eq!(outcome.records_after, 2, "snapshot marker retained as anchor");
+        assert_eq!(
+            outcome.records_after, 2,
+            "snapshot marker retained as anchor"
+        );
         assert!(outcome.bytes_after < outcome.bytes_before);
         // Appending after compaction continues seq and chain.
         let next = host

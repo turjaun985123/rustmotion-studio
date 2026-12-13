@@ -352,9 +352,7 @@ where
                         && self.inner.current_jobs().is_empty()
                     {
                         self.inner.request_drain();
-                    } else if limits.idle_claim_limit > 0
-                        || limits.max_completed > 0
-                    {
+                    } else if limits.idle_claim_limit > 0 || limits.max_completed > 0 {
                         // Nothing decidable and a bound will end
                         // us: advance via the sleeper rather
                         // than busy-spin.
@@ -676,7 +674,9 @@ mod tests {
     #[test]
     fn max_iterations_bounds_a_never_idle_source() {
         let clock = Rc::new(Cell::new(0));
-        let jobs: Vec<ClaimedJob> = (0..1000).map(|i| job(&format!("job-{i}"), 60_000)).collect();
+        let jobs: Vec<ClaimedJob> = (0..1000)
+            .map(|i| job(&format!("job-{i}"), 60_000))
+            .collect();
         let source = LocalQueueSource::new(jobs);
         let mut h = host(
             source,

@@ -137,9 +137,7 @@ impl LoopbackListener {
                     if !peer.ip().is_loopback() {
                         // Drop the stream: a non-loopback peer
                         // gets no handshake, no error frame.
-                        return Err(invalid(format!(
-                            "refusing non-loopback peer {peer}"
-                        )));
+                        return Err(invalid(format!("refusing non-loopback peer {peer}")));
                     }
                     stream.set_nonblocking(false)?;
                     stream.set_nodelay(true)?;
@@ -269,10 +267,7 @@ impl Connection {
             conn.send_raw(MessageKind::Hello, hello_payload, 0)?;
             let frame = conn.recv_frame(timeout)?;
             if frame.kind != MessageKind::HelloAck {
-                return Err(invalid(format!(
-                    "expected HelloAck, got {:?}",
-                    frame.kind
-                )));
+                return Err(invalid(format!("expected HelloAck, got {:?}", frame.kind)));
             }
             conn.finish_negotiation(local, required, &frame.payload)?;
         } else {
@@ -292,8 +287,8 @@ impl Connection {
         required: &[&str],
         payload: &[u8],
     ) -> HResult<()> {
-        let wire: HelloWire = serde_json::from_slice(payload)
-            .map_err(|e| invalid(format!("hello decode: {e}")))?;
+        let wire: HelloWire =
+            serde_json::from_slice(payload).map_err(|e| invalid(format!("hello decode: {e}")))?;
         let remote: Hello = wire.into();
         self.remote_peer_id = remote.peer_id.clone();
         self.negotiated = negotiate(local, &remote, required)?;
@@ -546,8 +541,7 @@ mod tests {
             ));
         });
         let mut client =
-            connect_loopback(addr, &hello("worker-1"), &["claim"], Duration::from_secs(5))
-                .unwrap();
+            connect_loopback(addr, &hello("worker-1"), &["claim"], Duration::from_secs(5)).unwrap();
         assert_eq!(client.remote_peer_id(), "coordinator");
         client
             .send(MessageKind::ClaimRequest, b"slots=1".to_vec(), 10)
@@ -561,7 +555,10 @@ mod tests {
         assert_eq!(client.in_flight(), 1);
         // Server acks the report; a following recv times out
         // cleanly and the ack has been consumed by then.
-        assert!(client.recv(Duration::from_millis(300), 12).unwrap().is_none());
+        assert!(client
+            .recv(Duration::from_millis(300), 12)
+            .unwrap()
+            .is_none());
         assert_eq!(client.in_flight(), 0);
         client.goodbye(13).unwrap();
         server.join().unwrap();
@@ -572,14 +569,9 @@ mod tests {
         let listener = bind_ephemeral_loopback().unwrap();
         let addr = listener.local_addr().unwrap();
         let server = thread::spawn(move || {
-            listener.accept_hello(
-                &hello("coordinator"),
-                &["teleport"],
-                Duration::from_secs(5),
-            )
+            listener.accept_hello(&hello("coordinator"), &["teleport"], Duration::from_secs(5))
         });
-        let client =
-            connect_loopback(addr, &hello("worker-1"), &[], Duration::from_secs(5));
+        let client = connect_loopback(addr, &hello("worker-1"), &[], Duration::from_secs(5));
         assert!(client.is_err(), "no half-open session on mismatch");
         assert!(server.join().unwrap().is_err());
     }
@@ -608,7 +600,10 @@ mod tests {
                 .unwrap();
             // Only a heartbeat arrives: recv times out, but
             // liveness was refreshed at the injected time.
-            assert!(conn.recv(Duration::from_millis(400), 100_000).unwrap().is_none());
+            assert!(conn
+                .recv(Duration::from_millis(400), 100_000)
+                .unwrap()
+                .is_none());
             assert_eq!(conn.liveness(100_000), Liveness::Alive);
             assert_eq!(conn.liveness(100_000 + 60_000), Liveness::Dead);
         });
