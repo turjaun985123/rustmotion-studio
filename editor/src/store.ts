@@ -495,6 +495,16 @@ export function summarizeEdit(edit: Edit): string {
       return `Add prefab ${edit.prefab.id}`;
     case "deletePrefab":
       return `Delete prefab ${edit.id}`;
+    case "setSimulation":
+      return `Set simulation (${edit.simulation.bodies?.length ?? 0} bodies)`;
+    case "upsertSimBody":
+      return `Upsert sim body ${edit.body.id}`;
+    case "deleteSimBody":
+      return `Delete sim body ${edit.id}`;
+    case "upsertSimJoint":
+      return `Upsert sim joint ${edit.joint.id}`;
+    case "upsertSimEmitter":
+      return `Upsert sim emitter ${edit.emitter.id}`;
     case "setActiveLayers":
       return `Set active layers (${edit.layers.length})`;
     case "setObjectMaterialFull":

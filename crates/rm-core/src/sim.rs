@@ -2857,67 +2857,82 @@ impl Simulator {
         let active: Vec<bool> = (0..self.sys.bodies.len())
             .map(|i| self.body_active(i))
             .collect();
-        // Forces + prediction.
+        // Forces + prediction. State is copied to locals so
+        // force/CCD queries can borrow `self` immutably.
+        let gravity = self.sys.settings.gravity;
+        let force_fields = self.sys.force_fields.clone();
+        let time = self.time;
         for i in 0..self.sys.bodies.len() {
             let def = self.sys.bodies[i].clone();
-            let rt = &mut self.bodies[i];
-            rt.prev_pos = rt.pos;
-            rt.prev_quat = rt.quat;
+            let start_time = self.frame_time(def.start_frame);
+            let mut pos = self.bodies[i].pos;
+            let mut quat = self.bodies[i].quat;
+            let mut vel = self.bodies[i].vel;
+            let mut ang_vel = self.bodies[i].ang_vel;
+            let sleeping = self.bodies[i].sleeping;
+            let mut impulse_done = self.bodies[i].impulse_done;
+            self.bodies[i].prev_pos = pos;
+            self.bodies[i].prev_quat = quat;
             if !active[i] {
-                rt.vel = Vec3::ZERO;
-                rt.ang_vel = Vec3::ZERO;
-                continue;
-            }
-            if !rt.impulse_done && self.time >= self.frame_time(def.start_frame) - 1e-6 {
-                rt.impulse_done = true;
-                if def.kind == BodyKind::Dynamic {
-                    rt.vel = vadd(rt.vel, vscale(def.impulse, 1.0 / def.mass.max(0.01)));
-                    rt.ang_vel = vadd(rt.ang_vel, def.angular_impulse);
+                vel = Vec3::ZERO;
+                ang_vel = Vec3::ZERO;
+            } else {
+                if !impulse_done && time >= start_time - 1e-6 {
+                    impulse_done = true;
+                    if def.kind == BodyKind::Dynamic {
+                        vel = vadd(vel, vscale(def.impulse, 1.0 / def.mass.max(0.01)));
+                        ang_vel = vadd(ang_vel, def.angular_impulse);
+                    }
                 }
-            }
-            match def.kind {
-                BodyKind::Static => {}
-                BodyKind::Kinematic => {
-                    rt.pos = vadd(rt.pos, vscale(def.velocity, dt));
-                    let dq = quat_from_axis_angle(
-                        vnorm(def.angular_velocity),
-                        vlen(def.angular_velocity) * dt,
-                    );
-                    if vlen(def.angular_velocity) > 1e-9 {
-                        rt.quat = quat_norm(quat_mul(dq, rt.quat));
+                match def.kind {
+                    BodyKind::Static => {}
+                    BodyKind::Kinematic => {
+                        pos = vadd(pos, vscale(def.velocity, dt));
+                        if vlen(def.angular_velocity) > 1e-9 {
+                            let dq = quat_from_axis_angle(
+                                vnorm(def.angular_velocity),
+                                vlen(def.angular_velocity) * dt,
+                            );
+                            quat = quat_norm(quat_mul(dq, quat));
+                        }
+                        vel = def.velocity;
+                        ang_vel = def.angular_velocity;
                     }
-                    rt.vel = def.velocity;
-                    rt.ang_vel = def.angular_velocity;
-                }
-                BodyKind::Dynamic => {
-                    if rt.sleeping {
-                        continue;
-                    }
-                    let mut accel = vscale(self.sys.settings.gravity, def.gravity_scale);
-                    for field in &self.sys.force_fields {
-                        accel = vadd(accel, field.force_at(rt.pos, self.time));
-                    }
-                    rt.vel = vadd(rt.vel, vscale(accel, dt));
-                    let damp = (1.0 - def.linear_damping * dt).clamp(0.0, 1.0);
-                    rt.vel = vscale(rt.vel, damp);
-                    let adamp = (1.0 - def.angular_damping * dt).clamp(0.0, 1.0);
-                    rt.ang_vel = vscale(rt.ang_vel, adamp);
-                    // CCD: clamp the predicted step at the
-                    // earliest swept-sphere hit (RM-1460).
-                    let mut step_vec = vscale(rt.vel, dt);
-                    if def.ccd {
-                        if let Some(toi) = self.ccd_toi(i, step_vec) {
-                            step_vec = vscale(step_vec, toi);
+                    BodyKind::Dynamic => {
+                        if !sleeping {
+                            let mut accel = vscale(gravity, def.gravity_scale);
+                            for field in &force_fields {
+                                accel = vadd(accel, field.force_at(pos, time));
+                            }
+                            vel = vadd(vel, vscale(accel, dt));
+                            let damp = (1.0 - def.linear_damping * dt).clamp(0.0, 1.0);
+                            vel = vscale(vel, damp);
+                            let adamp = (1.0 - def.angular_damping * dt).clamp(0.0, 1.0);
+                            ang_vel = vscale(ang_vel, adamp);
+                            // CCD: clamp the predicted step at the
+                            // earliest swept-sphere hit (RM-1460).
+                            let mut step_vec = vscale(vel, dt);
+                            if def.ccd {
+                                if let Some(toi) = self.ccd_toi(i, step_vec) {
+                                    step_vec = vscale(step_vec, toi);
+                                }
+                            }
+                            pos = vadd(pos, step_vec);
+                            let ang_speed = vlen(ang_vel);
+                            if ang_speed > 1e-9 {
+                                let dq = quat_from_axis_angle(vnorm(ang_vel), ang_speed * dt);
+                                quat = quat_norm(quat_mul(dq, quat));
+                            }
                         }
                     }
-                    rt.pos = vadd(rt.pos, step_vec);
-                    let ang_speed = vlen(rt.ang_vel);
-                    if ang_speed > 1e-9 {
-                        let dq = quat_from_axis_angle(vnorm(rt.ang_vel), ang_speed * dt);
-                        rt.quat = quat_norm(quat_mul(dq, rt.quat));
-                    }
                 }
             }
+            let rt = &mut self.bodies[i];
+            rt.pos = pos;
+            rt.quat = quat;
+            rt.vel = vel;
+            rt.ang_vel = ang_vel;
+            rt.impulse_done = impulse_done;
         }
         // Broadphase + narrowphase.
         let pairs = self.broadphase_pairs();
@@ -2973,6 +2988,7 @@ impl Simulator {
         if self.workers > 1 && islands.len() > 1 {
             // Deterministic multithreading (RM-1475): islands
             // solve independently, merge in island order.
+            let this = &*self;
             let results: Vec<(Vec<usize>, Vec<BodyRt>, f32, Vec<f32>)> =
                 std::thread::scope(|scope| {
                     let handles: Vec<_> = islands
@@ -2980,8 +2996,9 @@ impl Simulator {
                         .map(|island| {
                             let contacts = &contacts;
                             let active = &active;
+                            let island = island.clone();
                             scope.spawn(move || {
-                                self.solve_island(island, contacts, active, iterations, dt)
+                                this.solve_island(&island, contacts, active, iterations, dt)
                             })
                         })
                         .collect();
@@ -3186,7 +3203,7 @@ impl Simulator {
             }
             x
         }
-        let mut union = |parent: &mut Vec<usize>, a: usize, b: usize| {
+        let union = |parent: &mut Vec<usize>, a: usize, b: usize| {
             let ra = find(parent, a);
             let rb = find(parent, b);
             if ra != rb {
@@ -3673,8 +3690,9 @@ impl Simulator {
             } else {
                 rt.squash_amount *= (1.0 - soft.stiffness * dt * 6.0).clamp(0.0, 1.0);
             }
-            let collided = self.collide_point(rt.pos, soft.radius * 0.7);
-            rt.pos = collided;
+            let pos = rt.pos;
+            let collided = self.collide_point(pos, soft.radius * 0.7);
+            self.softs[index].pos = collided;
         }
     }
 
@@ -3726,8 +3744,10 @@ impl Simulator {
         }
         // Integrate + collide + age. Stable order preserved.
         let mut kept: Vec<ParticleRt> = Vec::with_capacity(self.particles.len());
-        for mut particle in self.particles.drain(..) {
-            let emitter = &self.sys.emitters[particle.emitter];
+        let drained = std::mem::take(&mut self.particles);
+        for mut particle in drained {
+            let emitter = self.sys.emitters[particle.emitter].clone();
+            let emitter = &emitter;
             particle.age += dt;
             if particle.age >= particle.life {
                 continue;
