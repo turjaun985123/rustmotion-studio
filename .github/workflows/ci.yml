@@ -2474,7 +2474,10 @@ jobs:
           $BIN finish sequence projects/examples/fox-dialogue --format exr --range 24-29 --output-dir output/wave20/exr --force-fallback-adapter | tee output/wave20/sequence.json
           $BIN finish encode --frames-dir output/wave20/alpha-frames --start-frame 0 --frame-count 30 --fps 30 --audio output/wave20/audio/mix-finished.wav --output output/wave20/hdr.mp4 --codec hevc --color hdr10 --loudness youtube --title "HDR proof" | tee output/wave20/hdr.json
           $BIN finish encode --frames-dir output/wave20/alpha-frames --start-frame 0 --frame-count 30 --fps 30 --output output/wave20/alpha.webm --codec vp9 --alpha | tee output/wave20/alpha-webm.json
-          $BIN finish verify output/wave20/batch/fox-dialogue-youtube-1080p-bn.mp4 --width 1920 --height 1080 --fps 30 --duration 2 --codec h264 --audio --subtitle-tracks 2 --loudness-lufs -14 | tee output/wave20/verify.json
+          $BIN finish verify output/wave20/batch/fox-dialogue-youtube-1080p-bn.mp4 --width 1920 --height 1080 --fps 30 --duration 2 --codec h264 --audio --subtitle-tracks 1 --loudness-lufs -14 | tee output/wave20/verify.json
+          $BIN finish export projects/examples/fox-dialogue --preset preview --range all --output output/wave20/preview-full.mp4 --force-fallback-adapter | tee output/wave20/preview-full.json
+          $BIN finish verify output/wave20/preview-full.mp4 --width 640 --height 360 --fps 30 --duration 12 --codec h264 --audio --subtitle-tracks 2 | tee output/wave20/verify-full.json
+          ffprobe -v error -show_streams -show_format -of json output/wave20/preview-full.mp4 > output/wave20/preview-full.mp4.probe.json
           $BIN finish package projects/examples/fox-dialogue --video output/wave20/batch/fox-dialogue-youtube-1080p-bn.mp4 --output output/wave20/review-package.tar --notes "Wave 20 CI review package" --approver ci | tee output/wave20/package.json
           tar -tf output/wave20/review-package.tar | tee output/wave20/package-listing.txt
           grep -q 'manifest.json' output/wave20/package-listing.txt
@@ -2494,9 +2497,14 @@ jobs:
           assert (v["codec_name"], v["width"], v["height"]) == ("h264", 1920, 1080), v
           assert stream(yt, "audio")[0]["codec_name"] == "aac"
           subs = stream(yt, "subtitle")
-          assert len(subs) == 2, subs
-          langs = sorted(s.get("tags", {}).get("language", "") for s in subs)
-          assert langs == ["bn", "en"], langs
+          assert len(subs) == 1, subs
+          assert subs[0].get("tags", {}).get("language") == "ben", subs
+          full = probe("output/wave20/preview-full.mp4.probe.json")
+          full_subs = stream(full, "subtitle")
+          assert len(full_subs) == 2, full_subs
+          langs = sorted(s.get("tags", {}).get("language", "") for s in full_subs)
+          assert langs == ["ben", "eng"], langs
+          assert abs(float(full["format"]["duration"]) - 12.0) < 0.1, full["format"]
           assert any(s.get("disposition", {}).get("default") == 1 for s in subs), subs
           assert abs(float(yt["format"]["duration"]) - 2.0) < 0.1, yt["format"]
           reels = probe("output/wave20/batch/fox-dialogue-reels-9x16-bn.mp4.probe.json")
@@ -2511,7 +2519,7 @@ jobs:
           assert v["pix_fmt"].startswith("yuva"), v
           webm = probe("output/wave20/alpha.webm.probe.json")
           v = stream(webm, "video")[0]
-          assert v["codec_name"] == "vp9" and v["pix_fmt"].startswith("yuva"), v
+          assert v["codec_name"] == "vp9" and v.get("tags", {}).get("alpha_mode") == "1", v
           hdr = probe("output/wave20/hdr.mp4.probe.json")
           v = stream(hdr, "video")[0]
           assert v["codec_name"] == "hevc", v

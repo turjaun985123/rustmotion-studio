@@ -951,6 +951,26 @@ pub struct FinishReport {
 /// Build ffmpeg args for one pass. Pure; unit-tested.
 /// `pass` is None (single), Some(1) or Some(2) for two-pass.
 #[allow(clippy::too_many_arguments)]
+/// MP4/MOV language metadata is ISO 639-2; map common 639-1
+/// codes, pass through anything else unchanged.
+fn iso639_2(code: &str) -> &str {
+    match code {
+        "bn" => "ben",
+        "en" => "eng",
+        "hi" => "hin",
+        "ur" => "urd",
+        "ar" => "ara",
+        "es" => "spa",
+        "fr" => "fra",
+        "de" => "deu",
+        "pt" => "por",
+        "ja" => "jpn",
+        "ko" => "kor",
+        "zh" => "zho",
+        _ => code,
+    }
+}
+
 pub fn build_finish_args(
     request: &FinishRequest,
     encoder: &str,
@@ -1185,7 +1205,7 @@ pub fn build_finish_args(
             format!("-c:s:{index}"),
             subtitle_codec.into(),
             format!("-metadata:s:s:{index}"),
-            format!("language={}", track.language),
+            format!("language={}", iso639_2(&track.language)),
         ]);
         if !track.title.is_empty() {
             args.extend([
@@ -1200,14 +1220,9 @@ pub fn build_finish_args(
         if track.forced {
             disposition.push("forced");
         }
-        args.extend([
-            format!("-disposition:s:{index}"),
-            if disposition.is_empty() {
-                "0".to_string()
-            } else {
-                disposition.join("+")
-            },
-        ]);
+        if !disposition.is_empty() {
+            args.extend([format!("-disposition:s:{index}"), disposition.join("+")]);
+        }
     }
     for (key, value) in &request.metadata {
         args.extend(["-metadata".into(), format!("{key}={value}")]);
@@ -1472,7 +1487,17 @@ pub fn verify_output(
             }
             if expectations.alpha {
                 let pix = video.pix_fmt.clone().unwrap_or_default();
-                if !(pix.starts_with("yuva") || pix.starts_with("rgba") || pix.starts_with("bgra"))
+                // WebM VP9 alpha is a side channel: ffprobe
+                // reports yuv420p plus an alpha_mode=1 tag.
+                let webm_alpha = video
+                    .tags
+                    .get("alpha_mode")
+                    .map(|value| value == "1")
+                    .unwrap_or(false);
+                if !(pix.starts_with("yuva")
+                    || pix.starts_with("rgba")
+                    || pix.starts_with("bgra")
+                    || webm_alpha)
                 {
                     failures.push(format!(
                         "alpha output expected but pixel format is '{pix}' (no alpha channel)"
