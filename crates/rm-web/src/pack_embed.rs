@@ -654,7 +654,7 @@ mod tests {
             redact_url("https://user:pass@cdn.example/a.wasm?token=x#y"),
             "https://cdn.example/a.wasm"
         );
-        assert_eq!(error_info("WEBGPU_UNAVAILABLE").retryable, false);
+        assert!(!error_info("WEBGPU_UNAVAILABLE").retryable);
         assert_eq!(error_info("nope").code, "UNKNOWN");
     }
 }

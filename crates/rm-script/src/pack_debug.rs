@@ -676,7 +676,7 @@ mod tests {
     fn testing_framework_model() {
         assert!(assert_eq(2, 2, "two").is_ok());
         assert!(assert_eq(2, 3, "two").is_err());
-        assert!(assert_approx(3.14159, 3.14, 0.01, "pi").is_ok());
+        assert!(assert_approx(std::f64::consts::PI, 3.1416, 0.01, "pi").is_ok());
         assert!(assert_true(false, "nope").is_err());
         assert!(compare_golden("a\nb\n", "a\nb\n").is_ok());
         let err = compare_golden("a\nx\n", "a\nb\n").unwrap_err();

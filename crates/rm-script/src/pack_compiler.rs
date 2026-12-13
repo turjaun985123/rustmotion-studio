@@ -245,7 +245,7 @@ pub fn eval(expr: &Expr, env: &BTreeMap<String, Val>) -> Result<Val, String> {
                 }
                 "clamp" => {
                     need(3)?;
-                    nums[0].clamp(nums[1].min(nums[2]), nums[1].max(nums[2]))
+                    nums[0].max(nums[1]).min(nums[2])
                 }
                 _ => return Err(format!("call '{name}' not evaluable in IR")),
             }))
