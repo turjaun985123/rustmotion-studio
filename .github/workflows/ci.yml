@@ -1840,7 +1840,7 @@ jobs:
           retarget = load("output/wave13/rig-retarget.json")
           assert retarget["frames"] == 30, retarget
           assert len(retarget["report"]["mapped"]) >= 14, retarget["report"]
-          assert retarget["report"]["height_ratio"] > 0, retarget["report"]
+          assert 0 < retarget["report"]["height_ratio"] < 10, retarget["report"]
           weights = load("output/wave13/rig-weights.json")
           assert weights["report"]["unweighted"] == 0, weights
           assert weights["report"]["vertices"] == 1728, weights

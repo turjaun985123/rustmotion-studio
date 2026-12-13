@@ -731,6 +731,26 @@ pub fn retarget_model_clip(
     options: rig::RetargetOptions,
 ) -> Option<(Vec<rig::LocalPose>, rig::RetargetReport)> {
     let clip = source_model.clip(clip_name)?;
+    // Authored rigs may omit rest transforms; fill them from
+    // the asset so proportion scaling uses real bind height.
+    let mut effective_source;
+    let source_rig = if source_rig.bind_height() < 1e-3 {
+        effective_source = source_rig.clone();
+        let derived = source_model.to_rig(&source_rig.id, source_rig.character.as_deref());
+        for bone in &mut effective_source.bones {
+            if let Some(from) = derived.bone(&bone.id) {
+                bone.rest_translation = from.rest_translation;
+                bone.rest_rotation = from.rest_rotation;
+                bone.rest_scale = from.rest_scale;
+                bone.bind_translation = from.bind_translation;
+                bone.bind_rotation = from.bind_rotation;
+                bone.length = from.length;
+            }
+        }
+        &effective_source
+    } else {
+        source_rig
+    };
     let mut poses = Vec::new();
     let mut report = None;
     for frame in 0..frames {
