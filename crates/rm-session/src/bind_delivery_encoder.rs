@@ -144,7 +144,9 @@ fn validate_receipt(receipt: &ChunkReceipt, chunk: &DeliveryChunk) -> Result<(),
         ));
     }
     let digest = &receipt.digest_hex;
-    if digest.is_empty() || !digest.len().is_multiple_of(2) || !digest.chars().all(|c| c.is_ascii_hexdigit())
+    if digest.is_empty()
+        || !digest.len().is_multiple_of(2)
+        || !digest.chars().all(|c| c.is_ascii_hexdigit())
     {
         return Err(format!(
             "encoder receipt for chunk {} has a malformed digest",
