@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 164 / 10,000 items closed.**
+**Total: 199 / 10,000 items closed.**
 
 ## Wave log
 
@@ -22,6 +22,7 @@ tested in CI — this ledger never inflates.
 | 7 | Plan 2 RMScript language core: rm-script lexer/parser/interpreter, scene builtins over typed edits, CLI/MCP/editor surfaces | CI green both jobs + script-built example renders/exports + error-span tests | **GREEN** — CI run 49022691235 on `9dcc8eb`, both jobs; 191 Rust tests + 102 vitest; fox-story.rms builds 3-scene Bangla project (47 edits, one atomic batch), MP4 8.00s h264+aac+mov_text, stills inspected. Five fix rounds preceded it |
 | 8 | Plan 2 RMScript runtime/tooling: bytecode VM + differential tests, capabilities/limits, debugger, profiler, REPL, LSP, packages | CI green both jobs + debugger/LSP/REPL/profile/package scripted proofs | **GREEN** — CI run 49030092150 on `4fe5f07`, both jobs; 225 Rust tests + 102 vitest; VM edits byte-identical to interpreter on fox-story (47 edits), packaged fox story applied+validated, LSP proof OK. Fifteen fix rounds preceded it |
 | 9 | Plan 2 3D scene graph & world model: explicit nodes, prefabs/scene refs, bounds/picking/spatial queries, renderer/editor/session/MCP/RMScript surfaces | CI green both jobs + golden unchanged + scene-graph showcase render/export + world query/pick proof + editor screenshot inspected | **GREEN** — CI run 49039251784 on `6bcb898`, both jobs; 242 Rust tests + 114 vitest; showcase stage 26 authored/40 evaluated, pick hits expanded prefab bulb, MP4 5.00s 640x360 h264, stills + editor screenshot inspected (scene graph tree visible; prefab bulbs render as thin slivers under post scale). Fourteen fix rounds preceded it |
+| 10 | Plan 2 renderer, WebGPU & Three.js parity: render graph/contract, adapter scoring, instancing/LOD/culling/cascades, rm-web wasm tier, parity fixtures + migration bridge + product demo | CI green all three jobs (incl. wasm) + parity stills/product demo inspected + bench/hash determinism | **GREEN** — CI run 49049591090 on `d6c2990`, all three jobs; 268 Rust tests + 114 vitest; bench llvmpipe small-legacy 2.26ms, medium-100-advanced 31.69ms, instanced-500 27.53ms/6 draws, instanced-2000 29.39ms/6 draws, hashes stable + parallel=sequential; product/parity/fox stills + editor screenshot inspected (hero pale without IBL — Wave 11). Thirteen fix rounds + two visual fix rounds preceded it |
 | 2 | Phase 2 project format v4 + multi-scene: scene/sequence container, stable UIDs, groups, hashed assets, migration, cross-scene transitions, editor scene UI | CI green both jobs + 3-scene MP4 + migration golden proof + MCP conformance | **GREEN** — CI run 49007101654 on `88116d3`, both jobs; 107 Rust tests + 38 vitest; three-scene-story MP4 11.00s h264+aac+mov_text, distributed multi-scene MP4 11.00s, fox-dialogue v3→v4 migration frame hamming 0 vs golden. Five fix rounds preceded it (Copy/uid, sha2 hex, slide slice, clippy, conformance discard) |
 
 ## Wave 1 — items closed (41)
@@ -543,33 +544,123 @@ real-GPU Vega 7 and real-display editor verdicts remain the
 user's. CI proof is lavapipe/headless Chrome unless the recorded
 gate says otherwise.
 
+## Wave 10 — items closed (35)
+
+Plan 2 workstream 05 (renderer, WebGPU & Three.js parity),
+evidence: `crates/rm-core/src/render_graph.rs`,
+`crates/rm-render` (advanced/parity), `crates/rm-web`,
+`crates/rm-cli/src/wave10.rs`, session/MCP renderer tools,
+RMScript instanced/look/camera builtins,
+`examples/scripts/product-scene.rms`,
+`examples/three/product-scene.json`, `docs/RENDERING.md`,
+CI Wave 10 renderer proof step + `wave10-renderer-proof`
+artifact + wasm job. Gate: CI run 49049591090 on `d6c2990`,
+all three jobs green (build/test/render, editor, wasm),
+268 Rust tests + 114 vitest. These 35 items bring the ledger
+to 199 / 10,000.
+
+- RM-1201 explicit render graph: shadow/opaque/alpha-tested/
+  transparent/post/composite/readback passes with inputs,
+  outputs, dependencies, transient lifetimes, aliasing plan
+- RM-1202 adapter enumeration, scoring, explicit selection
+  (flags/env), typed no-match error
+- RM-1205 device-loss detection, typed error, restart
+  recovery; CI simulated-loss drill hash-identical
+- RM-1206 bounded per-frame encoding (draw bound enforced)
+  and deterministic pass/submission order
+- RM-1208 texture upload with mip chains, sampler settings,
+  format/size validation
+- RM-1210 pipeline variant cache keyed by samples/transparency/
+  sidedness/premultiplication
+- RM-1213 MSAA options with named fallbacks (8→4, 2→4 on HDR)
+- RM-1214 HDR target, tone mapping at composite boundary
+- RM-1215 explicit sRGB/linear conversion, documented + tested
+- RM-1216 depth test/write rules and transparent ordering
+- RM-1218 frustum/distance/layer/visibility culling with
+  per-reason diagnostics (CI fixture culls offscreen item)
+- RM-1219 stable sorting opaque/alpha-tested/transparent/overlay
+- RM-1220 instanced mesh node, per-instance transform+color,
+  one draw (bench: 2001 instances, 6 draw calls)
+- RM-1221 LOD thresholds with hysteresis
+- RM-1223 directional shadow cascades 1–4 (atlas)
+- RM-1224 transparency modes, premultiplied alpha, sorting
+  diagnostics
+- RM-1226 frame readback/PNG through the final renderer
+- RM-1228 limit-aware fallbacks (resolution/MSAA/shadow) with
+  named diagnostics notes
+- RM-1229 capability report via CLI + session/MCP
+- RM-1230 headless rendering (CI llvmpipe)
+- RM-1233 Three.js parity fixture suite with stills,
+  frame-stats, hashes in CI
+- RM-1234 migration bridge for documented Three.js JSON subset,
+  typed `three_unsupported` errors outside it
+- RM-1235 bounds/ray picking parity (Wave 9 + ray-from-NDC)
+- RM-1236 animation/skinning parity (Fox Survey still)
+- RM-1238 material/texture parity fixtures + color tests
+- RM-1239 perspective + orthographic camera parity
+- RM-1240 light/shadow parity fixture + documented differences
+- RM-1241 bench suite in CI artifact (llvmpipe labeled, RSS
+  measured)
+- RM-1242 deterministic frame hashes, repeat + parallel=
+  sequential proven in CI
+- RM-1245 graph visualization text/JSON + pass diagnostics
+- RM-1246 regression tests for culling/sorting/shadows/
+  transparency/readback
+- RM-1247 renderer docs (`docs/RENDERING.md`)
+- RM-1248 native/WebGPU/WebGL2 compatibility matrix
+- RM-1249 product-scene RMScript demo rendered + inspected
+- RM-1250 renderer contract rejecting unsupported combinations
+  with typed errors
+
+Partially advanced, **not** counted: RM-1203 (rm-web compiles/
+links for wasm32 with wgpu WebGPU in CI; no browser runtime
+render proven), RM-1204 (WebGL2 tier specified + contract-
+enforced; no GL renderer), RM-1207 (vertex/index/uniform/
+instance buffer pool; storage/staging not pooled), RM-1209
+(render targets/depth/resize; no stencil attachment),
+RM-1211/RM-1212 (bind-group validation and uniform packing
+helpers tested; not wired into executor), RM-1217 (stencil
+not implemented), RM-1222 (coarse occlusion helper/diagnostics;
+not a final-frame gate), RM-1225 (post graph nodes; DOF is
+blur-mix and motion blur directional smear approximations),
+RM-1227 (frame pacing helper; web presentation unproven),
+RM-1231/RM-1232 (canvas/worker descriptors + protocol tested;
+no browser presentation), RM-1237 (static glTF morph blending;
+animated morph weights unsupported), RM-1243 (shader diagnostic
+extraction with pass context; not wired to wgpu compilation
+info), RM-1244 (hot-reload decision helper; no live reload).
+
+Limits: CI rendering is llvmpipe software Vulkan; real-GPU
+Vega 7 verdict remains the user's. Metallic hero reads pale
+without IBL/environment (Wave 11). Bench instanced-500 and
+instanced-2000 hashes match because extra instances fall
+outside the framed view; instance counts and draw calls are
+reported separately. Graph scene classes execute in one GPU
+scene pass in graph order (documented, not one pass per node).
+
 ## Next wave
 
-**Wave 10 — Renderer, WebGPU & Three.js parity** (Plan 2
-workstream 05, RM-1201..1250): define the render graph and
-renderer contract; adapter enumeration/scoring/device selection;
-WebGPU backend with capability-aware feature use and WebGL2
-fallback tier where practical; device-loss/restart handling;
-bounded command encoding and deterministic submission order;
-reusable buffers/textures/render targets/pipelines/bind groups;
-camera/lighting uniform packing; MSAA, HDR targets, explicit
-color-space conversion; depth/stencil, culling, stable sorting,
-instancing, LOD, occlusion/coarse visibility; shadow maps with
-cascades; transparency rules; post-processing graph; frame
-readback/PNG through the final renderer; frame pacing and
-presentation; limit-aware fallbacks and capability reports;
-headless, HTML canvas/offscreen-canvas, and worker rendering;
-Three.js parity fixtures and migration bridge; bounds/picking,
-animation/skinning, morph, material/texture, camera/projection,
-and light/shadow parity checks; renderer benchmarks,
-deterministic frame hashes, shader diagnostics/hot reload,
-render-graph visualization/pass timings, regression tests for
-culling/sorting/shadows/transparency/readback, renderer docs and
-native/WebGPU/WebGL2 compatibility matrix, a Three.js-style
-product-scene acceptance demo rebuilt in RMScript, and explicit
-rejection of unsupported renderer combinations. Justification:
-Wave 9 makes the world model the substrate; Wave 10 must make
-the renderer architecture and web/native parity explicit before
-materials/lighting/post, animation, rigging, editor viewport,
-and web-runtime work build further on implicit renderer
-assumptions.
+**Wave 11 — Materials, Lighting & Post-Processing** (Plan 2
+workstream 06, RM-1251..1300): versioned material schema across
+native/web/editor/RMScript; validated metallic-roughness PBR;
+material instances/overrides; texture assets with sampler/UV/
+tiling metadata and color-space/alpha validation; normal/AO
+maps; clearcoat/sheen/anisotropy/transmission/subsurface/
+iridescence as feasible; alpha modes and double-sided rules;
+material graph/IR with shader diagnostics and variant caching;
+physical light units, area lights, color temperature, presets;
+IBL/probes; cascaded shadow quality controls and contact/soft
+shadows; exposure/tone-mapping/grading/LUT; production bloom,
+depth of field, motion blur, SSAO/SSR, vignette/grain/lens
+effects; compositor stack, pass outputs, A/B comparison,
+material thumbnails, environment presets, debug views, golden
+tests, agent material tools, preset library, and documented
+visual invariants with typed rejection of unsupported
+combinations. Justification: Wave 10 makes the renderer graph,
+contract, backends, culling, instancing, and cascades explicit;
+the next dependency layer is production material/lighting/post
+quality on that substrate — including Wave 10 carry-overs that
+belong here (IBL for metallics, depth-based DOF, velocity
+motion blur, shader diagnostics, texture/material parity gaps)
+— before animation/rigging and editor-viewport work build on
+implicit shading assumptions.
