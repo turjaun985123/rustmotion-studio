@@ -11,7 +11,7 @@ use rm_core::assets::{
     asset_reports, credits_manifest, credits_markdown, execute_import, interchange_matrix,
     interchange_to_project, pack_project, parse_scene_bytes, plan_import, probe_asset,
     project_to_interchange, relink_candidates, unpack_project, validate_interchange,
-    verify_round_trip, write_glb, write_obj, write_usda, ImportOptions,
+    verify_round_trip_format, write_glb, write_obj, write_usda, ImportOptions,
 };
 use serde_json::{json, Value};
 
@@ -253,7 +253,7 @@ impl SessionManager {
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_default();
         let verification = match parse_scene_bytes(&name, &bytes) {
-            Ok(back) => verify_round_trip(&scene, &back),
+            Ok(back) => verify_round_trip_format(&scene, &back, &format),
             Err(e) => json!({ "verified": false, "error": e.to_string() }),
         };
         Ok(json!({

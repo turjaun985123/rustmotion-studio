@@ -5991,6 +5991,73 @@ pub fn verify_round_trip(source: &InterchangeScene, reimported: &InterchangeScen
     })
 }
 
+/// Format-aware round-trip verification: only fields the
+/// target format can carry must match; dropped features are
+/// reported, not hidden (OBJ has no cameras/lights/skins).
+pub fn verify_round_trip_format(
+    source: &InterchangeScene,
+    reimported: &InterchangeScene,
+    format: &str,
+) -> Value {
+    let fields: &[&str] = match format {
+        "obj" => &["meshes", "materials", "vertices", "triangles"],
+        "stl" => &["triangles"],
+        "ply" => &["meshes", "vertices", "triangles"],
+        "usda" | "usd" => &[
+            "meshes",
+            "materials",
+            "cameras",
+            "lights",
+            "vertices",
+            "triangles",
+        ],
+        _ => &[
+            "nodes",
+            "meshes",
+            "materials",
+            "cameras",
+            "lights",
+            "skins",
+            "animations",
+            "vertices",
+            "triangles",
+            "morph_targets",
+        ],
+    };
+    let a = source.stats();
+    let b = reimported.stats();
+    let mut diffs = Vec::new();
+    let mut dropped = Vec::new();
+    for key in [
+        "nodes",
+        "meshes",
+        "materials",
+        "cameras",
+        "lights",
+        "skins",
+        "animations",
+        "vertices",
+        "triangles",
+        "morph_targets",
+    ] {
+        if a[key] != b[key] {
+            if fields.contains(&key) {
+                diffs.push(json!({ "field": key, "source": a[key], "reimported": b[key] }));
+            } else {
+                dropped.push(json!({ "field": key, "source": a[key], "reimported": b[key] }));
+            }
+        }
+    }
+    json!({
+        "verified": diffs.is_empty(),
+        "format": format,
+        "differences": diffs,
+        "unsupported_dropped": dropped,
+        "source": a,
+        "reimported": b,
+    })
+}
+
 /// Interchange matrix (RM-1642): format x feature x fidelity.
 pub fn interchange_matrix() -> Value {
     let row = |format: &str,

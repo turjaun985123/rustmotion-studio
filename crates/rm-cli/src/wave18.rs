@@ -11,8 +11,8 @@ use rm_core::assets::{
     execute_import, fetch_remote, font_subset_plan, interchange_matrix, interchange_to_project,
     pack_project, parse_scene_bytes, parse_wav, plan_import, probe_asset, process_audio_import,
     project_to_interchange, proxy_mesh, relink_candidates, unpack_project, validate_interchange,
-    verify_round_trip, write_glb, write_gltf_json, write_ktx2_rgba, write_obj, write_stl_binary,
-    write_usda, write_wav, AssetError, ImportOptions, WavData,
+    verify_round_trip_format, write_glb, write_gltf_json, write_ktx2_rgba, write_obj,
+    write_stl_binary, write_usda, write_wav, AssetError, ImportOptions, WavData,
 };
 use serde_json::json;
 
@@ -310,7 +310,7 @@ pub fn cmd_asset(command: AssetCommand) -> Result<(), CliError> {
             };
             write(&output, &out_bytes)?;
             let verification = match parse_scene_bytes(&file_name(&output), &out_bytes) {
-                Ok(back) => verify_round_trip(&scene, &back),
+                Ok(back) => verify_round_trip_format(&scene, &back, &format),
                 Err(e) => json!({ "verified": false, "error": e.to_string() }),
             };
             log_event(json!({
@@ -348,7 +348,7 @@ pub fn cmd_asset(command: AssetCommand) -> Result<(), CliError> {
             };
             write(&output, &out_bytes)?;
             let verification = match parse_scene_bytes(&file_name(&output), &out_bytes) {
-                Ok(back) => verify_round_trip(&scene, &back),
+                Ok(back) => verify_round_trip_format(&scene, &back, &format),
                 Err(e) => json!({ "verified": false, "error": e.to_string() }),
             };
             log_event(json!({
