@@ -153,11 +153,14 @@ fn material_of(
     } else {
         (MaterialAlphaMode::Opaque, 0.5)
     };
-    let emissive = color(
-        material.get("emissive"),
-        &format!("{path}.material.emissive"),
-    )
-    .unwrap_or(Color::new(0.0, 0.0, 0.0, 1.0));
+    // Missing emissive is black; color(None) defaults grey.
+    let emissive = match material.get("emissive") {
+        Some(_) => color(
+            material.get("emissive"),
+            &format!("{path}.material.emissive"),
+        )?,
+        None => Color::new(0.0, 0.0, 0.0, 1.0),
+    };
     let emissive_intensity = num(material.get("emissiveIntensity")).unwrap_or(1.0);
     Ok(Material {
         base_color: base,
@@ -718,7 +721,7 @@ pub fn product_scene_three_json() -> Value {
              "position": [0, -0.6, 0], "castShadow": true, "receiveShadow": true},
             {"type": "Mesh", "name": "hero",
              "geometry": {"type": "SphereGeometry", "radius": 0.78},
-             "material": {"type": "MeshStandardMaterial", "color": 0xd98a2b, "roughness": 0.22, "metalness": 1.0},
+             "material": {"type": "MeshStandardMaterial", "color": 0xd98a2b, "roughness": 0.32, "metalness": 0.8},
              "position": [0, 0.45, 0], "castShadow": true},
             {"type": "Mesh", "name": "glass-shell",
              "geometry": {"type": "SphereGeometry", "radius": 1.02},
