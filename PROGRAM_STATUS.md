@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 1,294 / 10,000 items closed.**
+**Total: 1,559 / 10,000 items closed.**
 
 ## Wave log
 
@@ -1702,9 +1702,118 @@ promotion needs the wiring/proof each map names.
   CONDUCT/issue templates, installer/container/package-manager
   channels, doc-check CI automation.
 
+## Phase C — surface + execution wiring integration (265 surface instances newly counted)
+
+Four writer branches off main `8d75bbe` (new files only)
+merged into `mega-phase-c` (`c500ab6`), then wired
+centrally (`564f949` + four fix rounds): 53 pack commands
+(`cmdpack_*`) registered in `COMMAND_REGISTRY` (204 -> 257
+commands, 82 -> 95 journaled) with dispatch arms,
+capability gates from each `PackSpec`, confirm gates in the
+handlers, and applied effect plans recorded in session
+state (`pack_records`; dry runs and inspect commands record
+nothing, dry-run applies are not journaled); the same specs
+generate the MCP tools (`rm-mcp::tool_definitions` extended,
+1:1 with the registry) and the CLI surface (`rustmotion
+pack list` / `pack <kebab path|snake_name> [--args json]
+[--dry-run] [--json] [--read-only]`, a generic runner over
+the generated descriptors, exit 2 on validation). 69
+RMScript pack builtins registered (`builtin_pack_*`;
+writer claimed 68, CI counted 69 and the docs were
+corrected): bound in interpreter/VM environments via
+`all_builtin_names()`, dispatched by `call_builtin`
+fallthrough, recognised by analysis/lint/completions/docs.
+25 web pack commands dispatched through
+`WebRuntime::handle` fallthrough with TS mirror exports
+(`@rustmotion/web/register-pack-commands`,
+`./register-pack-player`) and a node test wired into CI;
+the `pack_api::KNOWN_COMMANDS` mismatch was reconciled to
+the eight live bridge commands (player-level
+seek/play/pause are not bridge commands) and `CommandGate`
+now also accepts pack commands. 12 editor pack panels
+mounted in a new Packs bottom tab: Tauri mode wires
+`onDispatch` through a new `pack_command` Tauri command
+into an rm-session manager (faithful translations only —
+pipeline cancel and RMScript run/dry-run; other panel
+actions report honestly instead of faking a mutation),
+browser demo keeps panels as labelled read-only previews.
+Eight exec decision cores wired into their crates
+(`exec_transport/journal/worker`, `exec_host/sandbox`,
+`exec_perf/product`, `exec_gpu_plan`). Product promotion:
+root `SECURITY.md`, `CODE_OF_CONDUCT.md`,
+`.github/ISSUE_TEMPLATE/{bug_report,feature_request}.md`
+and `.github/pull_request_template.md` promoted from
+`docs/mega/product-community-governance.md`, gated by a CI
+test against `exec_product` required sections.
+**GREEN — CI run 49163068914 on `7ae73f5`, all three jobs**
+(core build/test/render, editor Tauri+React, web wasm);
+1,374 Rust test results in the core job, 28 editor-bridge,
+425 vitest, 24 node web tests. Four fix rounds preceded it
+(pack dispatch `Option` transpose, `checked_div`,
+TrustPanel comment mapping, clippy bool-assert, catalog
+count 68 -> 69); no gate loosened, golden unchanged.
+
+### Counting method (conservative, surface instances)
+
+Newly counted: **265 surface instances**, each wired and
+CI-tested on the green run above, in dimensions Phase B
+counted as zero (no double count with its 724):
+
+| Surface | Instances | Evidence |
+| --- | ---: | --- |
+| D04 session commands | 53 | registry rows + dispatch arms + handler tests; registry/dispatch/journal parity tests |
+| D07 MCP tools | 53 | generated from the same specs; MCP/registry 1:1 test |
+| D29 CLI | 53 | descriptors resolvable by kebab path and snake name; runner resolution test |
+| D06 editor panels | 12 | mounted in App.tsx Packs tab; SSR panel tests + typecheck/vitest/build/screenshot in editor job |
+| D05 RMScript builtins | 69 | catalog validation + script-level call test (interpreter; VM env seeded identically) |
+| D04/D30 web commands | 25 | runtime-handle dispatch test for every catalog entry; TS mirror node tests |
+
+1,294 + 265 = **1,559 / 10,000**. These are surface
+instances, not whole-workstream closure: a command/panel/
+builtin existing and dispatching does not close its
+workstream's other dimensions, and the surfaces pack's
+1,600 descriptor cells remain `model_only` except where a
+real surface above now exists.
+
+Counted as **zero** in this round, deliberately: the eight
+exec decision cores (transport/journal/worker/plugin
+host+sandbox/perf hooks/GPU plan/product gate — wired and
+unit-tested, but no socket listener, journal file writer,
+worker process, WASM/OS confinement, measured baseline, or
+wgpu plan consumer exists yet); product root files
+(promoted and gate-tested, but README rewrite, channels
+and doc-check automation remain); Plan 2 WS16–20 whole
+items RM-1751..2000 (still partial); per-workstream richer
+surfaces beyond the inspect/apply floor; panel actions
+without a faithful session-command translation.
+
+### Remaining / blocked
+
+- Execution hosts: pipeline socket/pipe transport +
+  journal file host + worker process, plugin WASM runtime
+  / OS confinement (subprocess/native is an API gate, not
+  an OS sandbox), perf hooks in eval/render loops + wgpu
+  timestamp queries, GPU renderer consuming `exec_gpu_plan`.
+- Effect-plan actuators: pack applies record validated
+  plans in session state; domain execution (delivery
+  scheduling, grants, layout, facial pose, quality) still
+  lands per pack. Panel dispatch translations beyond
+  pipeline-cancel/script-run.
+- Real-device/external proof (user's): Vega 7 real-GPU
+  render and performance numbers, real-display Tauri
+  editor verdict (incl. the new Packs tab), WebGPU pixels,
+  XR/mobile/thermal, screen-reader pass.
+- External services: signing keys/first tagged release (no
+  release tagged in Phase C), marketplace/registry, CDN/
+  hosted services, DCC bridges (Blender absent on runner),
+  encoders for KTX2/Basis/ASTC.
+- Product promotion remainder: README rewrite,
+  installer/container/package-manager channels, doc-check
+  CI automation beyond the promotion-gate test.
+
 ## Next
 
-Surface + execution wiring domain by domain (each merge CI-green
-all jobs + honest ledger promotion per dimension), then
-real-device proof on user hardware. Main stays green; golden
-statistics unchanged through Phase B.
+Execution hosts + effect-plan actuators domain by domain
+(each merge CI-green all jobs + honest ledger promotion per
+dimension), then real-device proof on user hardware. Main
+stays green; golden statistics unchanged through Phase C.

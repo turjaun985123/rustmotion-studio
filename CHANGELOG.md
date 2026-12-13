@@ -16,6 +16,29 @@ verified on user hardware, not in CI.
 
 ### Added
 
+- **Phase C surface + execution wiring.** Four writer
+  branches merged and wired centrally: 53 pack commands as
+  session commands (registry 204 -> 257, journaled 82 ->
+  95), MCP tools and a `rustmotion pack` CLI runner
+  generated from the same specs, with capability/confirm
+  gates and applied effect plans recorded in session state;
+  69 RMScript pack builtins callable from scripts; 25 web
+  pack commands dispatched through the runtime bridge with
+  TypeScript mirror exports and node tests (KNOWN_COMMANDS
+  reconciled to the live bridge surface); 12 editor pack
+  panels mounted in a Packs tab (Tauri dispatch via a new
+  `pack_command` into rm-session, demo stays read-only);
+  eight exec decision cores (transport/journal/worker,
+  plugin host/sandbox, perf hooks, GPU plan, product gate)
+  wired into their crates; root `SECURITY.md`,
+  `CODE_OF_CONDUCT.md` and issue/PR templates promoted and
+  gate-tested. CI green all three jobs (run 49163068914;
+  1,374 core Rust test results, 425 vitest, 24 node web
+  tests). Ledger: 1,294 -> 1,559 / 10,000 by the surface-
+  instance method in `PROGRAM_STATUS.md` (265 counted;
+  exec hosts and product remainder counted zero). No
+  release tagged.
+
 - **Mega write-all + Phase B integration.** All remaining
   program code written first (202 files), then wired domain by
   domain: 122 new Rust modules across every crate plus the new
