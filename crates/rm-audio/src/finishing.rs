@@ -767,7 +767,7 @@ pub fn wav_bytes_depth(
     out.extend_from_slice(&channels.to_le_bytes());
     out.extend_from_slice(&sample_rate.to_le_bytes());
     out.extend_from_slice(&byte_rate.to_le_bytes());
-    out.extend_from_slice(&block_align.to_le_bytes());
+    out.extend_from_slice(&(block_align as u16).to_le_bytes());
     out.extend_from_slice(&bits.to_le_bytes());
     out.extend_from_slice(b"data");
     out.extend_from_slice(&data_len.to_le_bytes());
@@ -903,8 +903,11 @@ mod tests {
             .find(|(bus, _)| *bus == Bus::Music)
             .unwrap()
             .1;
-        // Music stem ducked well below its raw 0.5 level.
-        let music_peak = music_stem.iter().fold(0.0f32, |p, s| p.max(s.abs()));
+        // Music stem ducked well below its raw 0.5 level once the
+        // sidechain envelope has engaged (attack window excluded).
+        let music_peak = music_stem[music_stem.len() / 2..]
+            .iter()
+            .fold(0.0f32, |p, s| p.max(s.abs()));
         assert!(music_peak < 0.3, "music peak {music_peak}");
         assert!(
             finished.qa.true_peak_dbtp <= -0.9,
