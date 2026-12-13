@@ -179,7 +179,7 @@ impl SessionManager {
         std::fs::rename(&tmp, &target)
             .map_err(|e| StructuredError::new("asset_io", e.to_string()))?;
         let mut next = project.clone();
-        let hash = rm_core::assets::sha256_hex(&bytes);
+        let hash = rm_core::sha256_hex(&bytes);
         if let Some(entry) = next.assets.iter_mut().find(|a| a.path == asset_path) {
             entry.sha256 = Some(hash.clone());
             if let Some(meta) = &mut entry.metadata {

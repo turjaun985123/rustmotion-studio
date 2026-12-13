@@ -459,7 +459,7 @@ pub fn cmd_asset(command: AssetCommand) -> Result<(), CliError> {
                 if let Some((path, score, _reason)) = candidates.first() {
                     let bytes = read(path)?;
                     write(&dir.join(&asset), &bytes)?;
-                    let hash = rm_core::assets::sha256_hex(&bytes);
+                    let hash = rm_core::sha256_hex(&bytes);
                     if let Some(entry) = model.assets.iter_mut().find(|a| a.path == asset) {
                         entry.sha256 = Some(hash.clone());
                     }
@@ -496,7 +496,7 @@ pub fn cmd_asset(command: AssetCommand) -> Result<(), CliError> {
                 )));
             }
             write(&dir.join(&asset), &bytes)?;
-            let hash = rm_core::assets::sha256_hex(&bytes);
+            let hash = rm_core::sha256_hex(&bytes);
             if let Some(entry) = model.assets.iter_mut().find(|a| a.path == asset) {
                 entry.sha256 = Some(hash.clone());
                 if let Some(meta) = &mut entry.metadata {
@@ -591,7 +591,7 @@ pub fn cmd_asset(command: AssetCommand) -> Result<(), CliError> {
                     // Deterministic color-card thumbnail from the
                     // content hash (mesh/font/scene placeholder
                     // with real stats in the JSON report).
-                    let hash = rm_core::assets::sha256_hex(&bytes);
+                    let hash = rm_core::sha256_hex(&bytes);
                     let seed = u32::from_str_radix(&hash[..8], 16).unwrap_or(0);
                     let color =
                         image::Rgba([(seed >> 16) as u8, (seed >> 8) as u8, seed as u8, 255]);
@@ -723,7 +723,7 @@ pub fn cmd_asset(command: AssetCommand) -> Result<(), CliError> {
                 "event": "asset.remote",
                 "url": url,
                 "bytes": bytes.len(),
-                "sha256": rm_core::assets::sha256_hex(&bytes),
+                "sha256": rm_core::sha256_hex(&bytes),
                 "imported": imported.iter().map(|a| a.path.clone()).collect::<Vec<_>>(),
                 "report": report,
             }));

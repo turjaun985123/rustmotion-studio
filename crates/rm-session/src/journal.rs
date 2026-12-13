@@ -81,8 +81,8 @@ pub const JOURNAL_COMMANDS: &[&str] = &journaled_names();
 /// full dispatch command set; a registry test asserts it.
 pub const EXCLUDED_COMMANDS: &[(&str, &str)] = &excluded_names();
 
-const fn journaled_names() -> [&'static str; 80] {
-    let mut names = [""; 80];
+const fn journaled_names() -> [&'static str; 82] {
+    let mut names = [""; 82];
     let mut index = 0;
     let mut i = 0;
     while i < crate::registry::COMMAND_REGISTRY.len() {
@@ -96,8 +96,8 @@ const fn journaled_names() -> [&'static str; 80] {
     names
 }
 
-const fn excluded_names() -> [(&'static str, &'static str); 100] {
-    let mut names = [("", ""); 100];
+const fn excluded_names() -> [(&'static str, &'static str); 112] {
+    let mut names = [("", ""); 112];
     let mut index = 0;
     let mut i = 0;
     while i < crate::registry::COMMAND_REGISTRY.len() {
