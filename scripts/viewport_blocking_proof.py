@@ -97,13 +97,23 @@ def main():
         summary["framed"] = framed
         camera = framed["camera"]
 
-        pick = client.tool(
-            "viewport_pick", {"ndc": [0, 0], "camera": camera, "select": True}
-        )
+        # The framed scene center can fall in a gap between nodes;
+        # frame each candidate node and pick its center instead —
+        # the real blocking flow (frame selected, then click).
+        pick = None
+        for candidate in framed.get("uids", []):
+            one = client.tool("viewport_frame", {"uids": [candidate]})
+            attempt = client.tool(
+                "viewport_pick",
+                {"ndc": [0, 0], "camera": one["camera"], "select": True},
+            )
+            if attempt.get("hit"):
+                pick = attempt
+                camera = one["camera"]
+                break
         summary["pick"] = pick
-        hit = pick.get("hit")
-        assert hit and hit.get("uid"), pick
-        uid = hit["uid"]
+        assert pick and pick["hit"].get("uid"), pick
+        uid = pick["hit"]["uid"]
 
         marquee = client.tool(
             "viewport_marquee",

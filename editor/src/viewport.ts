@@ -31,29 +31,35 @@ export const AXIS_X: Vec3 = { x: 1, y: 0, z: 0 };
 export const AXIS_Y: Vec3 = { x: 0, y: 1, z: 0 };
 export const AXIS_Z: Vec3 = { x: 0, y: 0, z: 1 };
 
+/** Canonicalize -0 so computed vectors compare cleanly. */
+function cleanZero(v: number): number {
+  return v === 0 ? 0 : v;
+}
+function cleanVec3(v: Vec3): Vec3 {
+  return { x: cleanZero(v.x), y: cleanZero(v.y), z: cleanZero(v.z) };
+}
+
 export function vec3(x = 0, y = 0, z = 0): Vec3 {
-  return { x, y, z };
+  return cleanVec3({ x, y, z });
 }
 export function addVec3(a: Vec3, b: Vec3): Vec3 {
-  return { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z };
+  return cleanVec3({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
 }
 export function subVec3(a: Vec3, b: Vec3): Vec3 {
-  return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z };
+  return cleanVec3({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 }
 export function scaleVec3(a: Vec3, s: number): Vec3 {
-  // Canonicalize -0 so scaled basis vectors compare cleanly.
-  const clean = (v: number) => (v === 0 ? 0 : v);
-  return { x: clean(a.x * s), y: clean(a.y * s), z: clean(a.z * s) };
+  return cleanVec3({ x: a.x * s, y: a.y * s, z: a.z * s });
 }
 export function dotVec3(a: Vec3, b: Vec3): number {
   return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 export function crossVec3(a: Vec3, b: Vec3): Vec3 {
-  return {
+  return cleanVec3({
     x: a.y * b.z - a.z * b.y,
     y: a.z * b.x - a.x * b.z,
     z: a.x * b.y - a.y * b.x,
-  };
+  });
 }
 export function lengthVec3(a: Vec3): number {
   return Math.hypot(a.x, a.y, a.z);
