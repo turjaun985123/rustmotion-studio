@@ -584,7 +584,7 @@ pub fn validate_catalog() -> Vec<String> {
             Some(start) if start == e.range_start => {}
             _ => issues.push(format!("{}: bad range_start {}", e.id, e.range_start)),
         }
-        if e.id.chars().next() != Some(e.domain) {
+        if !e.id.starts_with(e.domain) {
             issues.push(format!("{}: domain mismatch", e.id));
         }
         for (field, text) in [
