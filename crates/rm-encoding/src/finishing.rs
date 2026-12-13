@@ -2226,7 +2226,7 @@ mod tests {
         assert!(args.contains("-pix_fmt yuva444p10le"), "{args}");
         assert!(args.contains("-profile:v 4"), "{args}");
         assert!(args.contains("-c:s:0 mov_text"), "{args}");
-        assert!(args.contains("language=bn"), "{args}");
+        assert!(args.contains("language=ben"), "{args}");
         assert!(args.contains("-disposition:s:0 default+forced"), "{args}");
         assert!(args.contains("-metadata title=Fox"), "{args}");
         let _ = std::fs::remove_file(&srt);
