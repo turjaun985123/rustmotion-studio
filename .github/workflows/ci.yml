@@ -2601,13 +2601,12 @@ jobs:
           done
           CHROME="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser)"
           echo "Chrome: $CHROME"
-          "$CHROME" --headless=new --no-sandbox \
-            --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader \
-            --window-size=1100,800 --timeout=90000 \
-            --dump-dom "http://127.0.0.1:4174/?selftest=1&frame=30" \
-            > output/web-bundle-selftest.html
-          grep -o 'SELFTEST {[^<]*' output/web-bundle-selftest.html | head -1 \
-            > output/web-selftest.json.txt || true
+          # CDP driver polls the DOM in real time until the
+          # self-test finishes, then screenshots the player.
+          # (virtual-time-budget proved flaky with wasm fetch.)
+          node scripts/web-proof.mjs "$CHROME" \
+            "http://127.0.0.1:4174/?selftest=1&frame=30" \
+            output/web-player.png output/web-selftest.json.txt
           cat output/web-selftest.json.txt
           python3 - <<'PY'
           import json, pathlib, sys
@@ -2622,11 +2621,6 @@ jobs:
           assert result["subtitle"], "Bangla subtitle missing at frame 30"
           assert result["tier"] in ("webgpu", "webgl2", "canvas2d"), result
           PY
-          "$CHROME" --headless=new --no-sandbox \
-            --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader \
-            --window-size=1100,800 --timeout=90000 \
-            --screenshot=output/web-player.png \
-            "http://127.0.0.1:4174/?selftest=1&frame=30"
           ls -la output/web-player.png
           cargo run --locked -p rm-cli -- frame-stats output/web-player.png \
             | tee output/web-frame-stats.json
