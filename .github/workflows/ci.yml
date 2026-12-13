@@ -1787,6 +1787,12 @@ jobs:
           done
           python3 - <<'PYEOF5'
           import json, math, os
+          for frame in [30, 150]:
+              evaluated = json.load(open(f"output/wave13/evaluate-{frame}.json"))
+              print(f"frame {frame} ik_errors:", evaluated["ik_errors"])
+              for bone in evaluated["bone_positions"]:
+                  if "Leg" in bone["bone"] or "Foot" in bone["bone"] or "Hand" in bone["bone"] or "Hip" in bone["bone"]:
+                      print(f"  {bone['bone']}: {bone['position']}")
           load = lambda p: json.load(open(p))
           validate = load("output/wave13/rig-validate.json")
           assert validate["valid"] is True, validate
