@@ -254,7 +254,13 @@ export function flattenLayerTracks(
 
 // ---- AnimValue helpers -------------------------------------------
 
-export type AnimValueKind = keyof AnimValue;
+export type AnimValueKind =
+  | "Scalar"
+  | "Vec3"
+  | "Quat"
+  | "Color"
+  | "Bool"
+  | "Discrete";
 
 export function valueKind(value: AnimValue): AnimValueKind {
   if ("Scalar" in value) return "Scalar";

@@ -538,7 +538,7 @@ impl Project {
                 machine.at_frame(&self.animation.parameters, frame, self.duration_frames)
             {
                 let mut clips = Vec::new();
-                let mut push_state =
+                let push_state =
                     |state_id: &str, entered: u64, weight: f32, clips: &mut Vec<PoseClipWeight>| {
                         if weight <= 0.0 {
                             return;
