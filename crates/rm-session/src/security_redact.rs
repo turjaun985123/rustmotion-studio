@@ -150,7 +150,7 @@ pub fn scan_text(text: &str) -> Vec<Finding> {
                 // Short values ("token: none") are prose, and an
                 // already-redacted value needs no second pass.
                 let value = &text[value_start..cursor];
-                let already = value.trim_start_matches('[').starts_with("redacted]");
+                let already = value.trim_start_matches('[').starts_with("redacted");
                 if cursor - value_start >= 8 && value != REDACTED && !already {
                     findings.push(Finding {
                         kind: SecretKind::Assignment,
