@@ -2517,7 +2517,7 @@ impl Simulator {
                     a,
                     Some(b),
                     corner,
-                    vsub(corner, vscale(best_axis, min_overlap)),
+                    vadd(corner, vscale(best_axis, min_overlap)),
                     best_axis,
                 ));
             }
@@ -2527,7 +2527,7 @@ impl Simulator {
                 out.push(self.make_contact(
                     a,
                     Some(b),
-                    vadd(corner, vscale(best_axis, min_overlap)),
+                    vsub(corner, vscale(best_axis, min_overlap)),
                     corner,
                     best_axis,
                 ));
@@ -2538,8 +2538,8 @@ impl Simulator {
             out.push(self.make_contact(
                 a,
                 Some(b),
-                vadd(mid, vscale(best_axis, min_overlap * 0.5)),
                 vsub(mid, vscale(best_axis, min_overlap * 0.5)),
+                vadd(mid, vscale(best_axis, min_overlap * 0.5)),
                 best_axis,
             ));
         }
