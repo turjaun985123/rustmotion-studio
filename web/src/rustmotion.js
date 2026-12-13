@@ -715,7 +715,7 @@ function drawOverlays(ctx, frame, w, h, captionsEnabled) {
       ctx.fillRect(overlay.x * w, overlay.y * h, overlay.w * w, overlay.h * h);
     } else if (overlay.kind === "text") {
       const size = Math.max(10, (overlay.size || 0.04) * h);
-      ctx.font = size + "px system-ui, sans-serif";
+      ctx.font = size + "px 'Noto Sans Bengali', system-ui, sans-serif";
       ctx.textAlign = overlay.align === "left" ? "left" : overlay.align === "right" ? "right" : "center";
       ctx.textBaseline = "middle";
       ctx.fillStyle = rgbaCss(overlay.color, "#fff");
@@ -724,7 +724,7 @@ function drawOverlays(ctx, frame, w, h, captionsEnabled) {
   }
   if (captionsEnabled && frame.subtitle && frame.subtitle.text) {
     const size = Math.max(14, h * 0.035);
-    ctx.font = "600 " + size + "px system-ui, sans-serif";
+    ctx.font = "600 " + size + "px 'Noto Sans Bengali', system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "bottom";
     const text = String(frame.subtitle.text);
@@ -845,6 +845,9 @@ export async function createRuntime(opts = {}) {
     lastFrameData: null,
     parameters: {},
     captions: opts.captions !== false,
+    // Host opt-out (player DOM captions) is sticky: forwarding
+    // captions.enabled to the core must not re-enable burn-in.
+    burnCaptionsAllowed: opts.captions !== false,
     quality: opts.quality || "auto",
     orbit: { yaw: 0, pitch: 0 },
     disposed: false,
@@ -1268,7 +1271,7 @@ export async function createRuntime(opts = {}) {
       const response = bridge.call({ cmd: "set_parameter", name, value });
       state.parameters = response.parameters || state.parameters;
       if (name === "captions.enabled") {
-        state.captions = !!value;
+        state.captions = state.burnCaptionsAllowed && !!value;
         if (state.lastFrameData) draw(state.lastFrameData);
       }
       if (name === "quality" && typeof value === "string") {

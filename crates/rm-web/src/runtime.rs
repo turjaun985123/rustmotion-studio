@@ -237,17 +237,18 @@ fn view_matrix(position: Vec3, look_at: Vec3) -> [f32; 16] {
     let forward = normalize(sub(look_at, position));
     let right = normalize(cross(forward, Vec3::new(0.0, 1.0, 0.0)));
     let up = cross(right, forward);
+    // Column-major: columns are right, up, -forward, translation.
     [
         right.x,
-        up.x,
-        -forward.x,
-        0.0,
         right.y,
-        up.y,
-        -forward.y,
-        0.0,
         right.z,
+        0.0,
+        up.x,
+        up.y,
         up.z,
+        0.0,
+        -forward.x,
+        -forward.y,
         -forward.z,
         0.0,
         -dot(right, position),
@@ -1035,6 +1036,19 @@ mod tests {
             (start_frame: 10, end_frame: 80, text: "আমি স্কুলে যাচ্ছি", language: "bn"),
         ],
     )"#;
+
+    #[test]
+    fn view_matrix_maps_look_at_to_negative_z() {
+        let view = view_matrix(Vec3::new(3.4, 2.1, 5.2), Vec3::new(0.0, 0.4, 0.0));
+        // Column-major transform of the look-at point.
+        let p = [0.0f32, 0.4, 0.0];
+        let x = view[0] * p[0] + view[4] * p[1] + view[8] * p[2] + view[12];
+        let y = view[1] * p[0] + view[5] * p[1] + view[9] * p[2] + view[13];
+        let z = view[2] * p[0] + view[6] * p[1] + view[10] * p[2] + view[14];
+        assert!(x.abs() < 1e-4, "x={x}");
+        assert!(y.abs() < 1e-4, "y={y}");
+        assert!(z < -5.0, "z={z} (in front of camera)");
+    }
 
     #[test]
     fn load_evaluate_deterministic_with_subtitle() {

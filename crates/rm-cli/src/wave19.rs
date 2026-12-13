@@ -14,6 +14,10 @@ const RUSTMOTION_JS: &str = include_str!("../../../web/src/rustmotion.js");
 const PLAYER_JS: &str = include_str!("../../../web/src/player.js");
 const WORKER_JS: &str = include_str!("../../../web/src/worker.js");
 const TYPES_DTS: &str = include_str!("../../../web/src/rustmotion.d.ts");
+/// OFL Noto Sans Bengali so Bangla captions never tofu on
+/// systems without a Bengali font (same face as native burn-in).
+const BENGALI_FONT: &[u8] =
+    include_bytes!("../../rm-compositor/assets/fonts/NotoSansBengali-Regular.ttf");
 
 #[derive(Subcommand)]
 pub enum WebCommand {
@@ -119,7 +123,8 @@ fn index_html(name: &str) -> String {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{escaped} — RustMotion web player</title>
 <style>
-  body {{ margin:0; background:#0b0e14; color:#e8ecf4; font-family:system-ui,sans-serif; }}
+  @font-face {{ font-family:'Noto Sans Bengali'; src:url('fonts/NotoSansBengali-Regular.ttf') format('truetype'); font-display:swap; }}
+  body {{ margin:0; background:#0b0e14; color:#e8ecf4; font-family:'Noto Sans Bengali',system-ui,sans-serif; }}
   #app {{ max-width:960px; margin:0 auto; padding:16px; }}
   canvas {{ width:100%; height:auto; display:block; background:#000; }}
   #selftest-results {{ white-space:pre-wrap; font-size:12px; }}
@@ -304,6 +309,7 @@ pub fn cmd_export_web(
     write("player.js", PLAYER_JS.as_bytes())?;
     write("worker.js", WORKER_JS.as_bytes())?;
     write("rustmotion.d.ts", TYPES_DTS.as_bytes())?;
+    write("fonts/NotoSansBengali-Regular.ttf", BENGALI_FONT)?;
     write("_headers", HEADERS.as_bytes())?;
     write("README-DEPLOY.md", DEPLOY_README.as_bytes())?;
     write(
