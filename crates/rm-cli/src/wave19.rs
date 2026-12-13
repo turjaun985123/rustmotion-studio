@@ -126,7 +126,7 @@ fn index_html(name: &str) -> String {
   @font-face {{ font-family:'Noto Sans Bengali'; src:url('fonts/NotoSansBengali-Regular.ttf') format('truetype'); font-display:swap; }}
   body {{ margin:0; background:#0b0e14; color:#e8ecf4; font-family:'Noto Sans Bengali',system-ui,sans-serif; }}
   #app {{ max-width:960px; margin:0 auto; padding:16px; }}
-  canvas {{ width:100%; height:auto; display:block; background:#000; }}
+  canvas {{ width:100%; height:auto; display:block; }}
   #selftest-results {{ white-space:pre-wrap; font-size:12px; }}
 </style>
 </head>
