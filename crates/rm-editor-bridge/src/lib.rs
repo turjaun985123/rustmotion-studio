@@ -805,7 +805,8 @@ impl rm_script::ScriptHost for BridgeScriptHost {
                 }))
             }
             "scene_nodes" | "node_query" | "scene_stats" | "animation_state"
-            | "animation_evaluate" | "rig_state" | "rig_health" => {
+            | "animation_evaluate" | "rig_state" | "rig_health" | "character_state"
+            | "character_inspect" | "character_health" | "character_lipsync" => {
                 self.query_with_args(name, &serde_json::json!({}))
             }
             other => Err(format!("unknown script query '{other}'")),
@@ -919,6 +920,72 @@ impl rm_script::ScriptHost for BridgeScriptHost {
                     .unwrap_or(serde_json::Value::Null)
                 }).collect::<Vec<_>>(),
             })),
+            "character_state" => Ok(serde_json::json!({
+                "profiles": view.acting.profiles.iter().map(|profile| serde_json::json!({
+                    "id": profile.id,
+                    "character": profile.character,
+                    "gestures": profile.gestures.len(),
+                    "props": profile.props.len(),
+                    "facial_channels": profile.facial.channels.len(),
+                })).collect::<Vec<_>>(),
+                "crowd_instances": view.acting.crowd_groups.iter().map(|g| g.count).sum::<u32>(),
+                "clip_library": view.acting.clip_library.len(),
+                "diagnostics": view.validate_acting(),
+                "invariants": rm_core::acting::ACTING_INVARIANTS,
+            })),
+            "character_inspect" => {
+                let character = args
+                    .get("character")
+                    .and_then(|v| v.as_str())
+                    .map(str::to_string)
+                    .or_else(|| {
+                        view.acting
+                            .profiles
+                            .first()
+                            .map(|profile| profile.character.clone())
+                    })
+                    .ok_or_else(|| "no acting profiles".to_string())?;
+                let evaluation = view
+                    .acting_evaluation(&character, frame)
+                    .ok_or_else(|| format!("no acting profile for '{character}'"))?;
+                Ok(serde_json::json!({
+                    "character": character,
+                    "frame": frame,
+                    "evaluation": evaluation,
+                    "crowd": view.acting_crowd_instances(&character, frame),
+                }))
+            }
+            "character_health" => Ok(view.acting_health()),
+            "character_lipsync" => {
+                let character = args
+                    .get("character")
+                    .and_then(|v| v.as_str())
+                    .map(str::to_string)
+                    .or_else(|| {
+                        view.acting
+                            .profiles
+                            .first()
+                            .map(|profile| profile.character.clone())
+                    })
+                    .ok_or_else(|| "no acting profiles".to_string())?;
+                let mut sequence: Vec<String> = Vec::new();
+                let mut speaking = 0u64;
+                for at in 0..view.duration_frames {
+                    if let Some(evaluation) = view.acting_evaluation(&character, at) {
+                        if evaluation.dialogue_state == "speaking" {
+                            speaking += 1;
+                            if sequence.last() != Some(&evaluation.viseme) {
+                                sequence.push(evaluation.viseme);
+                            }
+                        }
+                    }
+                }
+                Ok(serde_json::json!({
+                    "character": character,
+                    "speaking_frames": speaking,
+                    "viseme_sequence": sequence,
+                }))
+            }
             other => Err(format!("unknown script query '{other}'")),
         }
     }
