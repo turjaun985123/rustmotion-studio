@@ -14,7 +14,7 @@ use rm_render::parity::{
     convert_three_scene, fox_parity_project, product_scene_three_json, render_fox_parity,
     render_parity_fixtures, run_bench,
 };
-use rm_render::{enumerate_adapters, frame_hash, Renderer};
+use rm_render::{enumerate_adapters, frame_hash, LoadedAssets, Renderer};
 
 use crate::{load_project, log_event, project_dir, CliError};
 
@@ -337,14 +337,15 @@ pub fn cmd_renderer(command: RendererCommand) -> Result<(), CliError> {
             force_fallback_adapter,
         } => {
             let (loaded, file) = load_project(&project)?;
-            let _ = project_dir(&file);
+            let assets = LoadedAssets::load(&loaded, &project_dir(&file))
+                .map_err(|e| CliError::validation(e.to_string()))?;
             let mut renderer = Renderer::new(force_fallback_adapter).map_err(render_error)?;
             let before = renderer
-                .render_frame(&loaded, 0, 320, 180)
+                .render_frame_with_assets(&loaded, &assets, 0, 320, 180)
                 .map_err(render_error)?;
             let hash_before = frame_hash(&before);
             renderer.simulate_device_loss();
-            let lost = renderer.render_frame(&loaded, 0, 320, 180);
+            let lost = renderer.render_frame_with_assets(&loaded, &assets, 0, 320, 180);
             let lost_code = match &lost {
                 Err(error) => error.to_string(),
                 Ok(_) => {
@@ -355,7 +356,7 @@ pub fn cmd_renderer(command: RendererCommand) -> Result<(), CliError> {
             };
             renderer.restart().map_err(render_error)?;
             let after = renderer
-                .render_frame(&loaded, 0, 320, 180)
+                .render_frame_with_assets(&loaded, &assets, 0, 320, 180)
                 .map_err(render_error)?;
             let hash_after = frame_hash(&after);
             log_event(serde_json::json!({
