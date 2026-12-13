@@ -1287,7 +1287,6 @@ dependencies = [
  "rm-core",
  "serde",
  "serde_json",
- "wgpu",
 ]
 
 [[package]]

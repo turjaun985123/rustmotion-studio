@@ -183,16 +183,10 @@ pub fn feature_matrix_json() -> String {
     serde_json::to_string(&feature_matrix()).unwrap_or_else(|_| "{}".into())
 }
 
-/// Create a wgpu instance on the WebGPU backend (wasm32 only).
-/// This is the backend entry point the canvas presentation
-/// layer will drive once browser proof lands; compiling it in
-/// CI proves the WebGPU backend links against our contract.
-#[cfg(target_arch = "wasm32")]
-pub fn webgpu_instance() -> wgpu::Instance {
-    let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
-    desc.backends = wgpu::Backends::BROWSER_WEBGPU;
-    wgpu::Instance::new(desc)
-}
+// Presentation is the JS host's job (WebGPU/WebGL2/Canvas2D in
+// web/src/rustmotion.js). The wasm core deliberately has no
+// wgpu/wasm-bindgen dependency: raw ABI, zero imports, small
+// bundle, instantiates anywhere.
 
 #[cfg(test)]
 mod tests {

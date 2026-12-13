@@ -15,8 +15,6 @@ rm-core = { path = "../rm-core" }
 serde.workspace = true
 serde_json.workspace = true
 
-# wgpu's WebGPU backend only exists on wasm32; native builds of
-# this crate expose the tier/contract logic without GPU deps so
-# the workspace test job stays headless.
-[target.'cfg(target_arch = "wasm32")'.dependencies]
-wgpu = { version = "30.0.2", default-features = false, features = ["webgpu", "wgsl"] }
+# No wgpu/wasm-bindgen: the JS host presents draw lists via
+# WebGPU/WebGL2/Canvas2D; the core is a zero-import raw-ABI
+# wasm module (Wave 19).
