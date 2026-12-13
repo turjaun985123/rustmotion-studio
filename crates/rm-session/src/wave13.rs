@@ -244,7 +244,7 @@ impl SessionManager {
     ) -> SessionResult<Value> {
         let template = arg_str_opt(args, "template").unwrap_or("humanoid");
         let size = args.get("size").and_then(|v| v.as_f64()).unwrap_or(1.7) as f32;
-        let mut rig = match template.as_str() {
+        let mut rig = match template {
             "humanoid" | "biped" => rig::humanoid_template(size),
             "quadruped" => rig::quadruped_template(size),
             "prop" => rig::prop_template(),
@@ -258,8 +258,13 @@ impl SessionManager {
             rig.character = Some(character.to_string());
         }
         // Thumbnails for library poses.
-        for pose in &mut rig.poses {
-            pose.thumbnail_svg = Some(rig::pose_thumbnail_svg(&rig, pose));
+        let thumbnails: Vec<String> = rig
+            .poses
+            .iter()
+            .map(|pose| rig::pose_thumbnail_svg(&rig, pose))
+            .collect();
+        for (pose, thumbnail) in rig.poses.iter_mut().zip(thumbnails) {
+            pose.thumbnail_svg = Some(thumbnail);
         }
         let report = rig::profile_report(&rig, &rig.profile.clone());
         let state =
