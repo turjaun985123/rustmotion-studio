@@ -63,6 +63,7 @@ pub struct DeliveryProfile {
     pub description: &'static str,
 }
 
+#[allow(clippy::too_many_arguments)]
 const fn profile(
     name: &'static str,
     kind: &'static str,
