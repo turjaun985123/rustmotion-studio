@@ -12,8 +12,8 @@
 //! no PNG is ever a fixture (repo law).
 
 use crate::proof_golden::{
-    judge_audio, judge_frame, judge_text, AudioGolden, FrameStats,
-    FrameTolerances, GoldenFrame, GoldenVerdict,
+    judge_audio, judge_frame, judge_text, AudioGolden, FrameStats, FrameTolerances, GoldenFrame,
+    GoldenVerdict,
 };
 use std::collections::BTreeMap;
 

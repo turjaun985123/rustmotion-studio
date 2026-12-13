@@ -6,9 +6,7 @@
 //! cell's engine passes here, and no prior-claimed or
 //! excluded cell is in the claimed set (see `deep_catalog`).
 
-use crate::deep_catalog::{
-    canonical_record, deep_claimed, verdict, DeepVerdict, Workstream,
-};
+use crate::deep_catalog::{canonical_record, deep_claimed, verdict, DeepVerdict, Workstream};
 use crate::deep_extend::{
     canonical_asset, canonical_compat, canonical_deprecation, canonical_interop, canonical_plugin,
     canonical_privacy, check_asset, check_compat, check_deprecation, check_interop, check_plugin,
