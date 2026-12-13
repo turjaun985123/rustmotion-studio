@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 237 / 10,000 items closed.**
+**Total: 268 / 10,000 items closed.**
 
 ## Wave log
 
@@ -24,6 +24,7 @@ tested in CI — this ledger never inflates.
 | 9 | Plan 2 3D scene graph & world model: explicit nodes, prefabs/scene refs, bounds/picking/spatial queries, renderer/editor/session/MCP/RMScript surfaces | CI green both jobs + golden unchanged + scene-graph showcase render/export + world query/pick proof + editor screenshot inspected | **GREEN** — CI run 49039251784 on `6bcb898`, both jobs; 242 Rust tests + 114 vitest; showcase stage 26 authored/40 evaluated, pick hits expanded prefab bulb, MP4 5.00s 640x360 h264, stills + editor screenshot inspected (scene graph tree visible; prefab bulbs render as thin slivers under post scale). Fourteen fix rounds preceded it |
 | 10 | Plan 2 renderer, WebGPU & Three.js parity: render graph/contract, adapter scoring, instancing/LOD/culling/cascades, rm-web wasm tier, parity fixtures + migration bridge + product demo | CI green all three jobs (incl. wasm) + parity stills/product demo inspected + bench/hash determinism | **GREEN** — CI run 49049591090 on `d6c2990`, all three jobs; 268 Rust tests + 114 vitest; bench llvmpipe small-legacy 2.26ms, medium-100-advanced 31.69ms, instanced-500 27.53ms/6 draws, instanced-2000 29.39ms/6 draws, hashes stable + parallel=sequential; product/parity/fox stills + editor screenshot inspected (hero pale without IBL — Wave 11). Thirteen fix rounds + two visual fix rounds preceded it |
 | 11 | Plan 2 materials, lighting & post: material schema v2 + instances/presets, texture slots/sampler/UV validation, clearcoat/sheen/transmission/subsurface/iridescence, graph IR, physical units/Kelvin/area lights/mixer, IBL/SH/probes, shadow quality, auto-exposure/grading/LUT, bloom tiers/DOF/velocity motion blur/SSAO/SSR/lens, compositor stack, debug views/pass outputs/A-B/thumbnails/metrics, session/MCP/RMScript/CLI/editor surfaces, material-studio showcase | CI green all three jobs + showcase stills/MP4/pass outputs/thumbnails inspected + golden unchanged | **GREEN** — CI run 49059052891 on `f472fcd`, all three jobs; 316 Rust tests passed across workspace suites + 121 vitest; material-studio MP4 3.00s 960x540 h264 (ffprobe), metrics variants=18 overdraw=0.012 shadow_draws=20 triangles=6182 (llvmpipe software rendering), bench medium-100-advanced 50.48ms, instanced-2000 48.35ms/12 draws; stills/thumbnails/normals pass/editor screenshot inspected (gold metallic no longer pale; glass reads transparent; Bangla conjuncts correct; flaws: dotted artifact on gold sphere, emissive cube near-black, ceramic occluded, glass thumbnail pale). Seventeen fix rounds preceded it |
+| 12 | Plan 2 animation, curves, timeline & state machines: unified typed tracks/tangents/infinity, layers/clips/NLA strips, blend trees, state machines, constraints/drivers/procedural, shots, session/MCP/RMScript/CLI/editor surfaces, animation-showcase | CI green all three jobs + showcase stills/MP4 inspected + pose-hash determinism + golden unchanged | **GREEN** — CI run 49063880431 on `15fbc81`, all three jobs; 305 Rust tests in core unit-test step (28 bridge incl. ignored in editor job) + 154 vitest; animation-showcase MP4 12.00s 960x540 h264 (ffprobe, 4 streams), states Survey/Walk/Run/Walk/Survey verified at frames 30/75/120/165/210/255/330, state-change events exact, pose-hash byte-identical across repeated runs; stills + editor screenshot inspected (Survey standing, Run gallop, transition poses continuous no pops, Bangla conjuncts correct, Animation tab default with layers/curves). Six fix rounds preceded it |
 | 2 | Phase 2 project format v4 + multi-scene: scene/sequence container, stable UIDs, groups, hashed assets, migration, cross-scene transitions, editor scene UI | CI green both jobs + 3-scene MP4 + migration golden proof + MCP conformance | **GREEN** — CI run 49007101654 on `88116d3`, both jobs; 107 Rust tests + 38 vitest; three-scene-story MP4 11.00s h264+aac+mov_text, distributed multi-scene MP4 11.00s, fox-dialogue v3→v4 migration frame hamming 0 vs golden. Five fix rounds preceded it (Copy/uid, sha2 hex, slide slice, clippy, conformance discard) |
 
 ## Wave 1 — items closed (41)
@@ -758,26 +759,137 @@ RMScript `set_environment`/`set_post` are whole-look edits
 (same semantics as `set_look`). Vignette lives in the lens
 stage; bypassing Lens removes it.
 
+## Wave 12 — items closed (31)
+
+Workstream 07 (animation, curves, timeline & state machines,
+RM-1301..1350), evidence: `crates/rm-animation/src/unified.rs`
+(model + evaluation + unit tests), `crates/rm-core/src/animation.rs`
+(property-path application, pose plans, ducking, timeline ops,
+diff/export), `crates/rm-character` pose-plan blending,
+session/MCP/RMScript/CLI/editor surfaces, CI Wave 12 animation
+showcase proof step + `wave12-animation-showcase-proof`
+artifact (stills, MP4 + ffprobe, evaluate/events/pose-hash/
+bake/export/glTF-import JSON), showcase
+`projects/examples/animation-showcase`, `docs/ANIMATION.md`.
+Cumulative 268 / 10,000.
+
+- RM-1301 unified animation model for scenes, nodes, objects,
+  characters, materials, lights, camera, look, background,
+  effects (additive `animation` field, empty skipped in RON)
+- RM-1302 scalar/vec3/quaternion/color/bool/discrete tracks
+- RM-1303 keyframes with stable IDs, times, interpolation,
+  tangent metadata (handles + handle times)
+- RM-1306 curve editor model: multi-track selection,
+  normalization, zoom-independent transforms (editor
+  `animation.ts`, unit-tested)
+- RM-1307 easing presets (17) + curve assets
+- RM-1308 layers replace/add/multiply/mask, weight/mute/solo
+- RM-1309 additive layers + additive joint overlays
+  (breathing/secondary/procedural overlays)
+- RM-1310 named clips with ranges, loop modes, events, owner
+- RM-1311 1D blend trees, weights sum to 1, deterministic
+- RM-1312 state machines with conditions + inspectable
+  runtime state (pose plan, segments, evaluate queries)
+- RM-1313 transition interruption rules, blend duration,
+  state-change events
+- RM-1314 cue events (authored, clip, strip-placed,
+  state-change) with range queries
+- RM-1316 root-motion extraction/application controls
+  (extract, XZ/Y/rotation) in renderer
+- RM-1317 constraints parent/position/rotation/scale/aim/
+  look-at applied after tracks
+- RM-1318 drivers: speed, distance, audio level, parameter,
+  script value with scale/offset/clamp
+- RM-1319 procedural noise/wiggle/spring/damped, seeded and
+  frame-exact
+- RM-1322 shot ranges + camera assignment inside sequences
+- RM-1324 strip time-remapping (ramps, reverse playback)
+- RM-1326 sampling with explicit rate + tolerance
+- RM-1328 glTF clip import to unified tracks (CLI
+  `anim import-gltf`, CI-proven on Fox Walk)
+- RM-1329 animation JSON export/import with metadata + diff
+- RM-1332 subtitle/dialogue timing sync (showcase Bangla
+  dialogue + karaoke words over state-machine motion)
+- RM-1337 timeline zoom, fit-range, playhead-follow (editor)
+- RM-1341 agent queries: tracks/clips/evaluated values/state/
+  events/pose hashes at a frame (session/MCP/CLI/RMScript)
+- RM-1342 agent commands: track/clip/strip/state-machine/
+  parameter/event CRUD + timeline ops via typed edits
+- RM-1343 semantic animation diff (layers/clips/machines/
+  parameters/events)
+- RM-1344 tests for interpolation, tangents, infinity,
+  blending, looping, retiming, state machines, export
+- RM-1346 dense-keyframe performance smoke (10,000 keys)
+- RM-1347 event debugging + animation diagnostics with stable
+  codes (`anim events/validate`, session state)
+- RM-1348 `docs/ANIMATION.md` semantics + evaluation order
+- RM-1350 `ANIMATION_INVARIANTS` + structural validation
+
+Partially advanced, **not** counted: RM-1304 (stepped/linear/
+cubic/bezier native + editor mirror + wasm compile; browser
+runtime playback not proven), RM-1305 (bezier handles +
+broken/aligned/auto/flat in model/eval/editor math; panel
+dragging not wired to edits), RM-1315 (markers/regions exist;
+loop points/named anchors not modeled), RM-1320 (camera/
+effects/script-cue tracks + existing audio/subtitle timeline;
+no unified video track), RM-1321 (nested sequences modeled
+with local-frame mapping; not render-wired), RM-1323 (shot
+transition kinds modeled/reported; compositor transition
+rendering not implemented), RM-1325 (retiming + ripple/roll/
+slip; slip has no source-window offset, audio sync not
+proven), RM-1327 (bake + comparison diff; reversible source
+link not stored), RM-1330 (loop value/velocity/quaternion
+report; audio continuity not checked), RM-1331 (frame-accurate
+cues + ducking; sample-accurate sync not claimed), RM-1333
+(RMScript animation builtins/queries; event callbacks/hooks
+not implemented), RM-1334 (editor mirror + native frame-exact;
+web runtime determinism compile-only), RM-1335 (no selective
+scrub invalidation), RM-1336 (active shot + playhead in
+Animation panel; selection sync partial), RM-1338 (snapping
+helpers tested; no timeline snap indicator), RM-1339
+(multi-select/batch edit pure functions tested; not wired),
+RM-1340 (no animation thumbnails/pose previews), RM-1345
+(pose-hash tests + CI determinism; no golden fixture file),
+RM-1349 (showcase is 12s, not the 30s acceptance scene).
+
+Limits: CI rendering is llvmpipe software Vulkan; real-GPU
+Vega 7 and real-display verdicts remain the user's. Editor
+Animation panel is read-mostly (visibility toggles work;
+key/tangent dragging not wired). State-machine simulation is
+O(frame) per evaluation — deterministic but not cached.
+Node-sourced drivers/constraints read authored node transform
++ unified values (full node evaluation would recurse).
+Visual inspection: Survey standing pose, Walk/Run gait,
+transition frames continuous with no pops, additive head-look
+present, lantern cycle glow + beacon strip pulse visible,
+sign follows fox via look-at constraint, Bangla conjuncts
+(স্কুলে/বিশ্বাস) correct; frame 330 is darkened by the authored
+fade-out. Golden statistics unchanged.
+
 ## Next wave
 
-**Wave 12 — Animation, Curves, Timeline & State Machines** (Plan 2 workstream 07,
-RM-1301..1350): unified animation model for scenes, nodes,
-materials, cameras, rigs, and effects; scalar/vector/
-quaternion/color/boolean/discrete tracks; keyframes with
-stable IDs and tangents; stepped/linear/cubic/bezier
-interpolation; curves, state machines, and the editor/
-session/MCP/RMScript animation surfaces, with a showcase
-proving deterministic frame-exact motion. Exact
-scope is the 50 items RM-1301..1350 in
-`analysis/plan-2/roadmap/07-animation-timeline.md` (read it
-first; close only fully implemented + CI-tested items,
-approximations partial). Justification: Wave 11 makes
-materials, lighting, and post production-grade and
-controllable; the next dependency layer is the motion system
-that animates those surfaces over time — velocity motion
-blur, DOF focus pull, and material/light animation all assume
-a trustworthy timeline — before rigging/character and
-editor-viewport work build on implicit timing assumptions.
+**Wave 13 — Rigging Engine & Skinning** (Plan 2 workstream 08,
+RM-1351..1400): versioned rig model (skeletons, bones, joints,
+bind poses, skin bindings), stable bone IDs + hierarchy
+validation, bone transform spaces, bind-pose tools, naming/
+humanoid profiles, deterministic LBS + dual-quaternion
+skinning, weight validation, joint limits, constraints, IK
+(two-bone/multi-joint/foot planting/hand targets),
+retargeting, rig-builder graph, auto-rigging confidence
+reports, rig health, weight visualization, pose libraries,
+attachment sockets, facial channels, corrective blend shapes,
+simulation hooks, with session/MCP/RMScript/CLI/editor
+surfaces and a rig showcase. Exact scope is the 50 items
+RM-1351..1400 in `analysis/plan-2/roadmap/08-rigging-engine.md`
+(read it first; close only fully implemented + CI-tested
+items, approximations partial). Justification: Wave 12 gives
+motion a trustworthy deterministic timeline and state
+machines; the next dependency layer is the rig those clips
+deform — Wave 12 additive joints, root motion, and glTF clip
+import all assume inspectable bones/weights that today exist
+only inside the imported model. Rigging must land before
+character/facial animation (workstream 09) and physics
+(workstream 10) build on implicit skeletons.
 Gate: CI green all three jobs (core + editor + wasm) +
 showcase stills/MP4 inspected + existing golden statistics
 unchanged (golden changes only after visual inspection, with
