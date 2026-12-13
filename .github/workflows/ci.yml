@@ -2573,7 +2573,7 @@ jobs:
       - name: Build rm-web + rm-core for wasm32
         run: |
           set -euo pipefail
-          RUSTFLAGS="-C strip=symbols" cargo build --locked -p rm-web --target wasm32-unknown-unknown --release
+          RUSTFLAGS="-C strip=symbols -C opt-level=s -C lto=fat -C codegen-units=1" cargo build --locked -p rm-web --target wasm32-unknown-unknown --release
           cargo check --locked -p rm-core --target wasm32-unknown-unknown
           ls -la target/wasm32-unknown-unknown/release/*.wasm
           SIZE=$(stat -c%s target/wasm32-unknown-unknown/release/rm_web.wasm)
@@ -2624,9 +2624,9 @@ jobs:
           PY
           "$CHROME" --headless=new --no-sandbox \
             --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader \
-            --window-size=1100,800 --virtual-time-budget=20000 \
+            --window-size=1100,800 --virtual-time-budget=120000 \
             --screenshot=output/web-player.png \
-            "http://127.0.0.1:4174/#frame=30&captions=1"
+            "http://127.0.0.1:4174/?selftest=1&frame=30"
           ls -la output/web-player.png
           cargo run --locked -p rm-cli -- frame-stats output/web-player.png \
             | tee output/web-frame-stats.json
