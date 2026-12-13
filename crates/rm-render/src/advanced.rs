@@ -430,11 +430,11 @@ fn fs_main(input: VertexOutput, @builtin(front_facing) front: bool) -> FragmentO
     }
     // Tangent frame from screen-space derivatives (tangent
     // fallback, RM-1258): no authored tangents required.
-    let dpdx = dpdx(input.world_pos);
-    let dpdy = dpdy(input.world_pos);
+    let dpos_dx = dpdx(input.world_pos);
+    let dpos_dy = dpdy(input.world_pos);
     let duvdx = dpdx(input.uv);
     let duvdy = dpdy(input.uv);
-    var tangent = normalize(dpdx * duvdy.y - dpdy * duvdx.y + vec3<f32>(1e-6));
+    var tangent = normalize(dpos_dx * duvdy.y - dpos_dy * duvdx.y + vec3<f32>(1e-6));
     if (length(tangent) < 0.5 || any(tangent != tangent)) {
         tangent = normalize(cross(vec3<f32>(0.0, 1.0, 0.0), normal) + vec3<f32>(1e-6));
     }
