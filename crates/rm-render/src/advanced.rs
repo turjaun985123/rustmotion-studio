@@ -27,21 +27,18 @@ use std::sync::mpsc;
 
 use std::time::Instant;
 
-use rm_core::materials::{
-    kelvin_to_rgb, physical_scale, resolve_post_stack, LightUnitKind, PostEffectKind,
-};
+use rm_core::materials::{kelvin_to_rgb, resolve_post_stack, PostEffectKind};
 use rm_core::render_graph::{
     cull_candidates, stable_sort, transparency_diagnostics, CullCandidate, Frustum,
     GraphDiagnostics, PassKind, PassTiming, SortItem,
 };
-use rm_core::{Color, DebugView, FogMode, LightUnits, Lights, Project, ToneMapping, Vec3};
+use rm_core::{Color, DebugView, Lights, Project, Vec3};
 
 use crate::geometry::Vertex;
-use crate::math::{cross, normalize, Mat4};
+use crate::math::Mat4;
 use crate::{
-    camera_projection, dist2, empty_slots, f16_to_f32, padded_row_bytes, resolve_limits,
-    strip_padding, BackendTier, DrawItem, LoadedAssets, RenderError, RenderedFrame, Renderer,
-    SlotBinding,
+    camera_projection, dist2, empty_slots, f16_to_f32, resolve_limits, BackendTier, DrawItem,
+    LoadedAssets, RenderError, RenderedFrame, Renderer,
 };
 
 const HDR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -2554,7 +2551,7 @@ pub fn render_advanced(
     let lut_view = look
         .lut
         .as_ref()
-        .and_then(|lut| renderer.lut_texture_view(assets, lut))
+        .and_then(|lut| renderer.lut_texture_view(assets, &lut.path))
         .unwrap_or_else(|| pipelines.dummy_lut_view.clone());
 
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -2795,12 +2792,26 @@ pub fn render_advanced(
     if scale != 1.0 || inner_w != width || inner_h != height {
         pixels = resize_nearest(&pixels, inner_w, inner_h, width, height);
     }
+    *renderer.diagnostics.borrow_mut() = diagnostics;
     Ok(RenderedFrame {
         width,
         height,
-        pixels,
-        diagnostics,
+        rgba: pixels,
     })
+}
+
+/// Nearest-neighbour RGBA8 resize for render-profile scaling.
+fn resize_nearest(pixels: &[u8], src_w: u32, src_h: u32, dst_w: u32, dst_h: u32) -> Vec<u8> {
+    let mut out = Vec::with_capacity((dst_w * dst_h * 4) as usize);
+    for y in 0..dst_h {
+        let sy = (y as u64 * src_h as u64 / dst_h.max(1) as u64) as u32;
+        for x in 0..dst_w {
+            let sx = (x as u64 * src_w as u64 / dst_w.max(1) as u64) as u32;
+            let start = ((sy * src_w + sx) * 4) as usize;
+            out.extend_from_slice(&pixels[start..start + 4]);
+        }
+    }
+    out
 }
 
 struct PackUniforms<'a> {
@@ -2851,7 +2862,7 @@ fn pack_uniforms(args: &PackUniforms) -> Vec<u8> {
     let item = args.item;
     let material = &item.material;
     let mut v: Vec<f32> = Vec::with_capacity(612);
-    let mut push4 = |v: &mut Vec<f32>, x: f32, y: f32, z: f32, w: f32| {
+    let push4 = |v: &mut Vec<f32>, x: f32, y: f32, z: f32, w: f32| {
         v.extend_from_slice(&[x, y, z, w]);
     };
     v.extend_from_slice(&(args.view_projection * item.model).0);
@@ -3270,7 +3281,7 @@ fn pack_post(args: &PackPost) -> Vec<u8> {
     let look = &args.project.look;
     let post_on = args.post_on;
     let mut v: Vec<f32> = Vec::with_capacity(88);
-    let mut push4 = |v: &mut Vec<f32>, x: f32, y: f32, z: f32, w: f32| {
+    let push4 = |v: &mut Vec<f32>, x: f32, y: f32, z: f32, w: f32| {
         v.extend_from_slice(&[x, y, z, w]);
     };
     // Preview profile bypasses grading/tone mapping/bloom

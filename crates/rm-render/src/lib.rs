@@ -38,8 +38,8 @@ use rm_core::materials::{
 pub(crate) use rm_core::render_graph::resolve_limits;
 use rm_core::render_graph::{generate_mip_chain, score_adapter, select_adapter, select_lod};
 use rm_core::{
-    Camera, CameraProjection, Color, DebugView, Material, MaterialAlphaMode, NodeComponent,
-    NodeKind, PrimitiveKind, Project, SceneNode, TextureColorSpace, Vec3,
+    Camera, CameraProjection, Color, Material, MaterialAlphaMode, NodeComponent, NodeKind,
+    PrimitiveKind, Project, SceneNode, TextureColorSpace, Vec3,
 };
 use serde::Serialize;
 

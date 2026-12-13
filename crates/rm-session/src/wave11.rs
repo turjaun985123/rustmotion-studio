@@ -616,7 +616,7 @@ impl SessionManager {
             "width": frame.width,
             "height": frame.height,
             "adapter": renderer.capability_report().selected,
-            "diagnostics": frame.diagnostics,
+            "diagnostics": renderer.last_diagnostics(),
         }))
     }
 

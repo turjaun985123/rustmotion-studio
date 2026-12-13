@@ -259,7 +259,7 @@ pub fn cmd_material(command: MaterialCommand) -> Result<(), CliError> {
                 "height": frame.height,
                 "hash": rm_render::frame_hash(&frame),
                 "adapter": renderer.capability_report().selected,
-                "diagnostics": frame.diagnostics,
+                "diagnostics": renderer.last_diagnostics(),
             }));
             Ok(())
         }
@@ -410,7 +410,7 @@ pub fn cmd_material(command: MaterialCommand) -> Result<(), CliError> {
                 "frame": frame,
                 "hash": rm_render::frame_hash(&rendered),
                 "adapter": renderer.capability_report().selected,
-                "diagnostics": rendered.diagnostics,
+                "diagnostics": renderer.last_diagnostics(),
             }));
             Ok(())
         }
