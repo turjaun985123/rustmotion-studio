@@ -719,7 +719,10 @@ mod tests {
     use crate::{Capabilities, SessionConfig};
 
     fn manager_with_project() -> (SessionManager, std::path::PathBuf) {
-        let dir = std::env::temp_dir().join(format!("rm-wave11-session-{}", std::process::id()));
+        static COUNTER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let dir =
+            std::env::temp_dir().join(format!("rm-wave11-session-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("temp dir");
         let mut manager = SessionManager::new(SessionConfig {
@@ -747,7 +750,7 @@ mod tests {
         assert_eq!(presets["presets"].as_array().map(|a| a.len()), Some(9));
         // Scaffold objects: find one id from state.
         let state = manager
-            .dispatch("project_state", &json!({"full": true}))
+            .dispatch("project_state", &json!({"mode": "full"}))
             .expect("state");
         let object_id = state["project"]["objects"][0]["id"]
             .as_str()
