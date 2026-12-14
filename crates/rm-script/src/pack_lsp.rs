@@ -25,7 +25,16 @@ pub struct Position {
 
 /// Byte offset -> LSP position. Columns count UTF-16 units so
 /// editors agree even with Bangla/emoji before the cursor.
+fn floor_char_boundary(source: &str, mut offset: usize) -> usize {
+    offset = offset.min(source.len());
+    while offset > 0 && !source.is_char_boundary(offset) {
+        offset -= 1;
+    }
+    offset
+}
+
 pub fn byte_to_position(source: &str, byte_offset: usize) -> Position {
+    let byte_offset = floor_char_boundary(source, byte_offset);
     let mut line = 0u32;
     let mut line_start = 0usize;
     for (i, c) in source.char_indices() {
@@ -66,6 +75,9 @@ pub fn position_to_byte(source: &str, pos: Position) -> usize {
 
 /// Word at a byte offset (identifier chars, Unicode-aware).
 pub fn word_at_byte(source: &str, byte_offset: usize) -> Option<(String, usize, usize)> {
+    // A cursor inside a multi-byte char (Bangla/emoji)
+    // floors to that char's start instead of panicking.
+    let byte_offset = floor_char_boundary(source, byte_offset);
     let bytes = source.as_bytes();
     let mut start = byte_offset.min(bytes.len());
     while start > 0 {

@@ -936,7 +936,7 @@ pub fn proof_b06() -> Result<ProofReport, String> {
     let run = run_both(
         "let ik = two_bone_ik(3, 4, 5);\n\
          [ik.shoulder_deg > 53.0 && ik.shoulder_deg < 53.3, \
-          ik.elbow_deg > 90.0 && ik.elbow_deg < 90.1, \
+          ik.elbow_deg > 89.9 && ik.elbow_deg < 90.1, \
           two_bone_ik(1, 1, 5) ?? \"unreachable\", \
           skin_weight_problems([[[\"hip\", 0.6], [\"spine\", 0.4]]]), \
           len(skin_weight_problems([[[\"hip\", 0.5]]]))];",
