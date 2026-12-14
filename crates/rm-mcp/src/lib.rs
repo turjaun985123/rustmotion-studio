@@ -25,6 +25,10 @@ use serde_json::{json, Value};
 
 pub mod adopt_b_surfaces;
 pub mod adopt_c_surfaces;
+pub mod adopt_e_surfaces;
+pub mod adopt_f_surfaces;
+pub mod adopt_g_surfaces;
+pub mod adopt_h_surfaces;
 pub mod http;
 
 /// MCP protocol revisions this server speaks. Negotiation echoes
