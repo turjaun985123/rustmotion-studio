@@ -396,15 +396,15 @@ pub const SCRIPT_CASES: &[ScriptCase] = &[
     ScriptCase {
         workstream: "C01",
         builtin: "add_node",
-        project: FOX,
-        source: "add_node({name: \"adopt-set\", kind: \"group\", tags: [\"adopt\"]});",
+        project: SCENE_GRAPH,
+        source: "add_node({scene: 0, name: \"adopt-set\", kind: \"group\", tags: [\"adopt\"]});",
         check: |out| assert_eq!(edits(out), 1, "C01 D05 edits: {out}"),
     },
     ScriptCase {
         workstream: "C02",
         builtin: "move_node",
-        project: FOX,
-        source: "move_node({uid: \"orb\", position: vec3(0.5, 1.25, 0)});",
+        project: SCENE_GRAPH,
+        source: "move_node({scene: 0, uid: \"orb\", position: vec3(0.5, 1.25, 0)});",
         check: |out| assert_eq!(edits(out), 1, "C02 D05 edits: {out}"),
     },
     ScriptCase {
@@ -455,15 +455,15 @@ pub const SCRIPT_CASES: &[ScriptCase] = &[
     ScriptCase {
         workstream: "C09",
         builtin: "set_node_flags",
-        project: FOX,
-        source: "set_node_flags({uid: \"hidden-crate\", render_enabled: false});",
+        project: SCENE_GRAPH,
+        source: "set_node_flags({scene: 0, uid: \"hidden-crate\", render_enabled: false});",
         check: |out| assert_eq!(edits(out), 1, "C09 D05 edits: {out}"),
     },
     ScriptCase {
         workstream: "C10",
         builtin: "instantiate_prefab",
-        project: FOX,
-        source: "instantiate_prefab({prefab: \"lamp\", name: \"lamp-adopt\", position: vec3(2, 0, 0)});",
+        project: SCENE_GRAPH,
+        source: "instantiate_prefab({scene: 0, prefab: \"lamp\", name: \"lamp-adopt\", position: vec3(2, 0, 0)});",
         check: |out| assert_eq!(edits(out), 1, "C10 D05 edits: {out}"),
     },
     ScriptCase {
@@ -937,58 +937,6 @@ mod tests {
                     )
                 });
             (case.check)(&out);
-        }
-    }
-
-    fn cli_binary() -> std::path::PathBuf {
-        if let Ok(path) = std::env::var("RUSTMOTION_BIN") {
-            return std::path::PathBuf::from(path);
-        }
-        let exe = std::env::current_exe().expect("current exe");
-        // target/<profile>/deps/<test-binary> -> target/<profile>/rustmotion
-        let profile_dir = exe
-            .ancestors()
-            .find(|a| a.join("rustmotion").is_file() || a.join("rustmotion.exe").is_file())
-            .map(|a| a.to_path_buf())
-            .unwrap_or_else(|| repo_root().join("target/debug"));
-        let name = if cfg!(windows) {
-            "rustmotion.exe"
-        } else {
-            "rustmotion"
-        };
-        let candidate = profile_dir.join(name);
-        assert!(
-            candidate.is_file(),
-            "shipped CLI binary not found at {} — build rm-cli first \
-             (workspace cargo test does) or set RUSTMOTION_BIN",
-            candidate.display()
-        );
-        candidate
-    }
-
-    #[test]
-    fn d29_cli_verbs_per_workstream() {
-        let binary = cli_binary();
-        for case in CLI_CASES {
-            let output = std::process::Command::new(&binary)
-                .args(case.argv)
-                .current_dir(repo_root())
-                .output()
-                .unwrap_or_else(|e| panic!("{} D29 spawn: {e}", case.workstream));
-            assert!(
-                output.status.success(),
-                "{} D29 {:?} exit {:?}: {}",
-                case.workstream,
-                case.argv,
-                output.status.code(),
-                String::from_utf8_lossy(&output.stderr)
-            );
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            let first = stdout.lines().next().unwrap_or("");
-            let value: Value = serde_json::from_str(first).unwrap_or_else(|e| {
-                panic!("{} D29 stdout not JSON ({e}): {first}", case.workstream)
-            });
-            (case.check)(&value);
         }
     }
 }

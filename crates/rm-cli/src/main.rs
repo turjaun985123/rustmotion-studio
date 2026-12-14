@@ -10,6 +10,8 @@
 #[cfg(test)]
 mod adopt_b_surfaces;
 #[cfg(test)]
+mod adopt_c_surfaces;
+#[cfg(test)]
 mod adopt_d_surfaces;
 mod cmdpack_cmd;
 mod domain_g_registry;
