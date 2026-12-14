@@ -37,6 +37,11 @@ pub mod evidence3_ef_remaining;
 pub mod register_pack_commands;
 pub mod register_pack_player;
 
+// Fix phase Domain C wiring: Phase H E+F enforcement slice
+// merged whole with mega/h-cdef; wired but UNCOUNTED pending
+// the Domain E/F audits (docs/mega/fix-c-audit.md).
+pub mod proof_cdef_enforce;
+
 use rm_core::render_graph::{
     feature_matrix, graph_for_project, select_web_tier, BackendTier, RendererContract,
 };

@@ -33,7 +33,12 @@ pub fn write_c_capabilities(role: WriteCRole) -> Vec<&'static str> {
         WriteCRole::Viewer => vec!["render:read"],
         WriteCRole::Editor => vec!["render:read", "render:author", "render:tune"],
         WriteCRole::Publisher => {
-            vec!["render:read", "render:author", "render:tune", "render:publish"]
+            vec![
+                "render:read",
+                "render:author",
+                "render:tune",
+                "render:publish",
+            ]
         }
         WriteCRole::Admin => vec!["render:admin"],
     }
@@ -63,10 +68,26 @@ pub struct WriteCMetric {
 pub fn write_c_metrics(ws: &WriteCWs) -> Vec<WriteCMetric> {
     let slug = ws.slug.replace('-', "_");
     vec![
-        WriteCMetric { name: format!("render_{slug}_commands_total"), kind: "counter", unit: "commands" },
-        WriteCMetric { name: format!("render_{slug}_entities"), kind: "gauge", unit: ws.unit },
-        WriteCMetric { name: format!("render_{slug}_frame_ms"), kind: "histogram", unit: "ms" },
-        WriteCMetric { name: format!("render_{slug}_errors_total"), kind: "counter", unit: "errors" },
+        WriteCMetric {
+            name: format!("render_{slug}_commands_total"),
+            kind: "counter",
+            unit: "commands",
+        },
+        WriteCMetric {
+            name: format!("render_{slug}_entities"),
+            kind: "gauge",
+            unit: ws.unit,
+        },
+        WriteCMetric {
+            name: format!("render_{slug}_frame_ms"),
+            kind: "histogram",
+            unit: "ms",
+        },
+        WriteCMetric {
+            name: format!("render_{slug}_errors_total"),
+            kind: "counter",
+            unit: "errors",
+        },
     ]
 }
 
@@ -117,7 +138,11 @@ pub fn write_c_contrast_ratio(fg: [u8; 3], bg: [u8; 3]) -> f64 {
     fn lum(c: [u8; 3]) -> f64 {
         let f = |v: u8| {
             let s = f64::from(v) / 255.0;
-            if s <= 0.03928 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
+            if s <= 0.03928 {
+                s / 12.92
+            } else {
+                ((s + 0.055) / 1.055).powf(2.4)
+            }
         };
         0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2])
     }
@@ -193,7 +218,11 @@ impl WriteCJournal {
     }
     pub fn serialize(&self) -> String {
         let body = self.entries.join("\n");
-        format!("write-c-journal v1 cursor={} fnv={:016x}\n{body}", self.cursor, fnv(&body))
+        format!(
+            "write-c-journal v1 cursor={} fnv={:016x}\n{body}",
+            self.cursor,
+            fnv(&body)
+        )
     }
     pub fn restore(text: &str) -> Result<Self, String> {
         let (head, body) = text.split_once('\n').ok_or("missing journal header")?;
@@ -210,8 +239,11 @@ impl WriteCJournal {
         if check != Some(fnv(body)) {
             return Err("journal checksum mismatch (torn write)".to_string());
         }
-        let entries: Vec<String> =
-            if body.is_empty() { Vec::new() } else { body.lines().map(str::to_string).collect() };
+        let entries: Vec<String> = if body.is_empty() {
+            Vec::new()
+        } else {
+            body.lines().map(str::to_string).collect()
+        };
         let cursor = cursor.ok_or("missing cursor")?.min(entries.len());
         Ok(Self { entries, cursor })
     }
@@ -226,17 +258,16 @@ pub struct WriteCDiff {
     pub changed: Vec<(String, f64, f64)>,
 }
 
-pub fn write_c_diff(
-    before: &BTreeMap<String, f64>,
-    after: &BTreeMap<String, f64>,
-) -> WriteCDiff {
-    let mut d = WriteCDiff { added: Vec::new(), removed: Vec::new(), changed: Vec::new() };
+pub fn write_c_diff(before: &BTreeMap<String, f64>, after: &BTreeMap<String, f64>) -> WriteCDiff {
+    let mut d = WriteCDiff {
+        added: Vec::new(),
+        removed: Vec::new(),
+        changed: Vec::new(),
+    };
     for (k, v) in after {
         match before.get(k) {
             None => d.added.push(k.clone()),
-            Some(old) if (old - v).abs() > f64::EPSILON => {
-                d.changed.push((k.clone(), *old, *v))
-            }
+            Some(old) if (old - v).abs() > f64::EPSILON => d.changed.push((k.clone(), *old, *v)),
             _ => {}
         }
     }
@@ -319,7 +350,11 @@ pub fn write_c_apply_preset(
         .into_iter()
         .find(|p| p.name == preset_name)
         .ok_or_else(|| format!("unknown preset {preset_name} for {}", ws.code))?;
-    let amount = preset.params.iter().find(|(k, _)| *k == "amount").map(|(_, v)| *v);
+    let amount = preset
+        .params
+        .iter()
+        .find(|(k, _)| *k == "amount")
+        .map(|(_, v)| *v);
     let applied = write_c_apply(
         session,
         ws.code,
@@ -345,12 +380,22 @@ pub struct WriteCTelemetry {
 
 impl WriteCTelemetry {
     pub fn new(capacity: usize) -> Self {
-        Self { opted_in: false, queue: Vec::new(), capacity, dropped: 0 }
+        Self {
+            opted_in: false,
+            queue: Vec::new(),
+            capacity,
+            dropped: 0,
+        }
     }
     /// Only allowlisted feature/health events, only after opt-in.
     /// Scene/user content keys are rejected, not redacted-after.
     pub fn record(&mut self, event: &str, fields: &[(&str, &str)]) -> bool {
-        const ALLOWED: &[&str] = &["feature_used", "render_finished", "error_code", "tier_selected"];
+        const ALLOWED: &[&str] = &[
+            "feature_used",
+            "render_finished",
+            "error_code",
+            "tier_selected",
+        ];
         const FORBIDDEN: &[&str] = &["scene", "project", "path", "user", "text", "title"];
         if !self.opted_in || !ALLOWED.contains(&event) {
             return false;
@@ -362,8 +407,7 @@ impl WriteCTelemetry {
             self.dropped += 1;
             return false;
         }
-        let rendered: Vec<String> =
-            fields.iter().map(|(k, v)| format!("{k}={v}")).collect();
+        let rendered: Vec<String> = fields.iter().map(|(k, v)| format!("{k}={v}")).collect();
         self.queue.push(format!("{event} {}", rendered.join(" ")));
         true
     }
@@ -387,7 +431,11 @@ pub struct WriteCCost {
 /// Cost estimate from the workstream budget: units are charged
 /// at budget-per-1000-units; approval is required above the cap.
 pub fn write_c_estimate_cost(ws: &WriteCWs, units: f64, cap_ms: f64) -> WriteCCost {
-    let units = if units.is_finite() && units > 0.0 { units } else { 0.0 };
+    let units = if units.is_finite() && units > 0.0 {
+        units
+    } else {
+        0.0
+    };
     let estimate_ms = units / 1000.0 * ws.budget_ms;
     WriteCCost {
         ws: ws.code,
@@ -422,12 +470,19 @@ impl WriteCApproval {
             WriteCActionKind::Destructive | WriteCActionKind::Expensive => 1,
             WriteCActionKind::External | WriteCActionKind::Publish => 2,
         };
-        Self { kind, approvers: Vec::new(), required }
+        Self {
+            kind,
+            approvers: Vec::new(),
+            required,
+        }
     }
     /// Distinct approvers only; the requester cannot self-approve
     /// a gated action.
     pub fn approve(&mut self, requester: &str, approver: &str) -> bool {
-        if approver.is_empty() || approver == requester || self.approvers.iter().any(|a| a == approver) {
+        if approver.is_empty()
+            || approver == requester
+            || self.approvers.iter().any(|a| a == approver)
+        {
             return false;
         }
         self.approvers.push(approver.to_string());
@@ -446,7 +501,11 @@ pub fn write_c_snapshot(session: &WriteCSession) -> String {
         let en = session.enabled.get(k).copied().unwrap_or(true);
         body.push_str(&format!("{k} {v} {en}\n"));
     }
-    format!("write-c-snapshot v1 rev={} fnv={:016x}\n{body}", session.revision, fnv(&body))
+    format!(
+        "write-c-snapshot v1 rev={} fnv={:016x}\n{body}",
+        session.revision,
+        fnv(&body)
+    )
 }
 
 pub fn write_c_restore_snapshot(text: &str) -> Result<WriteCSession, String> {
@@ -464,7 +523,10 @@ pub fn write_c_restore_snapshot(text: &str) -> Result<WriteCSession, String> {
     if check != Some(fnv(body)) {
         return Err("snapshot checksum mismatch (corrupt backup)".to_string());
     }
-    let mut session = WriteCSession { revision, ..Default::default() };
+    let mut session = WriteCSession {
+        revision,
+        ..Default::default()
+    };
     for line in body.lines() {
         let mut p = line.split_whitespace();
         if let (Some(k), Some(a), Some(e)) = (p.next(), p.next(), p.next()) {
@@ -487,7 +549,12 @@ pub struct WriteCLeases {
 
 impl WriteCLeases {
     /// Acquire or renew; a live lease held by someone else blocks.
-    pub fn acquire(&mut self, key: &str, holder: &str, expected_version: u64) -> Result<u64, String> {
+    pub fn acquire(
+        &mut self,
+        key: &str,
+        holder: &str,
+        expected_version: u64,
+    ) -> Result<u64, String> {
         if let Some((h, v, _)) = self.held.get(key) {
             if h != holder {
                 return Err(format!("{key} leased by {h}"));
@@ -498,7 +565,8 @@ impl WriteCLeases {
         }
         self.clock += 1;
         let version = expected_version + 1;
-        self.held.insert(key.to_string(), (holder.to_string(), version, self.clock));
+        self.held
+            .insert(key.to_string(), (holder.to_string(), version, self.clock));
         Ok(version)
     }
     pub fn release(&mut self, key: &str, holder: &str) -> bool {
@@ -534,7 +602,10 @@ pub fn write_c_register_hook(
         return Err("plugin API major mismatch".to_string());
     }
     if !granted.contains(&hook.capability) {
-        return Err(format!("capability {} not granted to plugin", hook.capability));
+        return Err(format!(
+            "capability {} not granted to plugin",
+            hook.capability
+        ));
     }
     if hook.capability == "render:publish" || hook.capability == "render:admin" {
         return Err("plugins cannot hold publish/admin capability".to_string());
@@ -640,11 +711,21 @@ pub struct WriteCReleaseGate {
 impl WriteCReleaseGate {
     pub fn blockers(&self) -> Vec<&'static str> {
         let mut out = Vec::new();
-        if !self.tests_green { out.push("tests not green"); }
-        if !self.security_reviewed { out.push("security not reviewed"); }
-        if !self.docs_updated { out.push("docs not updated"); }
-        if !self.migration_fixture { out.push("no migration fixture"); }
-        if !self.rollback_plan { out.push("no rollback plan"); }
+        if !self.tests_green {
+            out.push("tests not green");
+        }
+        if !self.security_reviewed {
+            out.push("security not reviewed");
+        }
+        if !self.docs_updated {
+            out.push("docs not updated");
+        }
+        if !self.migration_fixture {
+            out.push("no migration fixture");
+        }
+        if !self.rollback_plan {
+            out.push("no rollback plan");
+        }
         out
     }
     pub fn releasable(&self) -> bool {
@@ -662,7 +743,11 @@ pub fn write_c_acceptance_demo(ws: &WriteCWs) -> Result<Vec<String>, String> {
     let mut log = Vec::new();
     log.push(write_c_apply_preset(&mut session, ws, ws.preset)?);
     let key = format!("{}/{}", ws.code, ws.preset);
-    let before = session.amounts.get(&key).copied().ok_or("preset did not land")?;
+    let before = session
+        .amounts
+        .get(&key)
+        .copied()
+        .ok_or("preset did not land")?;
     let applied = write_c_apply(
         &mut session,
         ws.code,
@@ -683,7 +768,10 @@ pub fn write_c_acceptance_demo(ws: &WriteCWs) -> Result<Vec<String>, String> {
     if (restored - before).abs() > 1e-9 {
         return Err(format!("{} demo undo did not restore", ws.code));
     }
-    log.push(format!("{} demo ok: {} preset verified in {}", ws.code, ws.preset, ws.unit));
+    log.push(format!(
+        "{} demo ok: {} preset verified in {}",
+        ws.code, ws.preset, ws.unit
+    ));
     Ok(log)
 }
 
@@ -716,7 +804,10 @@ pub fn write_c_owner(ws: &WriteCWs) -> WriteCOwner {
 
 /// D50 counts only with a named person and a drilled runbook.
 pub fn write_c_owner_countable(owner: &WriteCOwner, drilled: bool) -> bool {
-    owner.owner_person.as_deref().is_some_and(|p| !p.trim().is_empty())
+    owner
+        .owner_person
+        .as_deref()
+        .is_some_and(|p| !p.trim().is_empty())
         && drilled
         && owner.runbook.len() >= 3
 }
@@ -745,7 +836,10 @@ mod tests {
         let mut st = WriteCStatus::default();
         st.record("C07", true, 2.0);
         st.record("C07", false, 9.0);
-        assert_eq!(st.summary("C07"), "C07 commands=2 errors=1 last_frame_ms=9.000");
+        assert_eq!(
+            st.summary("C07"),
+            "C07 commands=2 errors=1 last_frame_ms=9.000"
+        );
         assert!(st.over_budget(write_c_ws("C07").unwrap()));
     }
 
@@ -803,7 +897,9 @@ mod tests {
             let restored = write_c_restore_snapshot(&write_c_snapshot(&s)).unwrap();
             assert_eq!(restored.amounts, s.amounts);
         }
-        assert!(write_c_restore_snapshot("write-c-snapshot v1 rev=1 fnv=0000000000000000\nx").is_err());
+        assert!(
+            write_c_restore_snapshot("write-c-snapshot v1 rev=1 fnv=0000000000000000\nx").is_err()
+        );
     }
 
     #[test]
@@ -856,10 +952,19 @@ mod tests {
             derivatives: vec!["mip-chain".into()],
         };
         assert!(write_c_asset_ok(&asset).is_ok());
-        assert_eq!(write_c_relink(&[asset], 42).map(|a| a.id.as_str()), Some("tex-1"));
-        assert_eq!(write_c_redact("token=abc ok gho_xyz"), "[redacted] ok [redacted]");
+        assert_eq!(
+            write_c_relink(&[asset], 42).map(|a| a.id.as_str()),
+            Some("tex-1")
+        );
+        assert_eq!(
+            write_c_redact("token=abc ok gho_xyz"),
+            "[redacted] ok [redacted]"
+        );
         assert!(write_c_retention_expired(
-            &WriteCRetention { keep_days: 30, delete_on_request: true },
+            &WriteCRetention {
+                keep_days: 30,
+                delete_on_request: true
+            },
             31
         ));
     }
@@ -868,7 +973,10 @@ mod tests {
     fn deprecation_release_gate_and_owner_blocked() {
         assert!(write_c_deprecation_warning(WriteCDeprecation::Active, 10).is_none());
         let w = write_c_deprecation_warning(
-            WriteCDeprecation::Deprecated { since_day: 1, remove_day: 90 },
+            WriteCDeprecation::Deprecated {
+                since_day: 1,
+                remove_day: 90,
+            },
             10,
         )
         .unwrap();

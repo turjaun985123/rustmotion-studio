@@ -47,6 +47,15 @@ pub mod host_gpu_consumer;
 pub mod host_render_hooks;
 pub mod host_timestamp;
 
+// Fix phase Domain C wiring: write-all runtime/domain pack,
+// Phase H C+D proof slice (D slice wired uncounted pending
+// its domain audit), and the domain registry
+// (docs/mega/fix-c-audit.md).
+pub mod domain_c_registry;
+pub mod proof_cdef_cd;
+pub mod write_c_domain;
+pub mod write_c_runtime;
+
 pub use rm_core::render_graph::{
     feature_matrix, feature_set, graph_for_project, select_web_tier, AdapterCandidate,
     AdapterLimits, AdapterPreference, BackendTier, ContractError, DrawClass, EffectiveLimits,

@@ -52,7 +52,13 @@ pub fn write_c_commands(ws: &WriteCWs) -> Vec<WriteCCommand> {
             ws: ws.code,
             name,
             args: vec![
-                WriteCArg { name: "id", kind: WriteCArgKind::Id, required: true, min: 0.0, max: 0.0 },
+                WriteCArg {
+                    name: "id",
+                    kind: WriteCArgKind::Id,
+                    required: true,
+                    min: 0.0,
+                    max: 0.0,
+                },
                 WriteCArg {
                     name: "amount",
                     kind: WriteCArgKind::Number,
@@ -60,10 +66,20 @@ pub fn write_c_commands(ws: &WriteCWs) -> Vec<WriteCCommand> {
                     min: 0.0,
                     max: ws.budget_ms * 1000.0,
                 },
-                WriteCArg { name: "enabled", kind: WriteCArgKind::Toggle, required: false, min: 0.0, max: 1.0 },
+                WriteCArg {
+                    name: "enabled",
+                    kind: WriteCArgKind::Toggle,
+                    required: false,
+                    min: 0.0,
+                    max: 1.0,
+                },
             ],
             undoable: true,
-            capability: if i == 0 { "render:author" } else { "render:tune" },
+            capability: if i == 0 {
+                "render:author"
+            } else {
+                "render:tune"
+            },
             destructive: *name == "trim_memory" || *name == "compact_draws",
         })
         .collect()
@@ -99,8 +115,14 @@ pub enum WriteCError {
     UnknownCommand(String),
     MissingArg(&'static str),
     BadId,
-    OutOfRange { arg: &'static str, min: String, max: String },
-    CapabilityDenied { need: &'static str },
+    OutOfRange {
+        arg: &'static str,
+        min: String,
+        max: String,
+    },
+    CapabilityDenied {
+        need: &'static str,
+    },
     Parse(String),
 }
 
@@ -121,7 +143,9 @@ impl std::fmt::Display for WriteCError {
 fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 64
-        && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
         && !id.starts_with('-')
 }
 
@@ -136,12 +160,14 @@ pub fn write_c_apply(
     enabled: Option<bool>,
     held: &[&str],
 ) -> Result<WriteCApplied, WriteCError> {
-    let ws = write_c_ws(ws_code)
-        .ok_or_else(|| WriteCError::UnknownWorkstream(ws_code.to_string()))?;
+    let ws =
+        write_c_ws(ws_code).ok_or_else(|| WriteCError::UnknownWorkstream(ws_code.to_string()))?;
     let spec = write_c_command(ws_code, command)
         .ok_or_else(|| WriteCError::UnknownCommand(command.to_string()))?;
     if !held.contains(&spec.capability) && !held.contains(&"render:admin") {
-        return Err(WriteCError::CapabilityDenied { need: spec.capability });
+        return Err(WriteCError::CapabilityDenied {
+            need: spec.capability,
+        });
     }
     if !valid_id(id) {
         return Err(WriteCError::BadId);
@@ -169,7 +195,10 @@ pub fn write_c_apply(
     };
     session.revision += 1;
     Ok(WriteCApplied {
-        event: format!("{}.{} {} amount={} {}", ws.code, spec.name, id, amount, ws.unit),
+        event: format!(
+            "{}.{} {} amount={} {}",
+            ws.code, spec.name, id, amount, ws.unit
+        ),
         revision: session.revision,
         undo_amount,
         undo_enabled,
@@ -214,9 +243,7 @@ pub fn write_c_script_call(ws_code: &str, command: &str, id: &str, amount: f64) 
 
 /// Parse the script form back; rejects unknown workstreams and
 /// commands so scripts fail at parse time, not mid-render.
-pub fn write_c_parse_script_call(
-    text: &str,
-) -> Result<(String, String, String, f64), WriteCError> {
+pub fn write_c_parse_script_call(text: &str) -> Result<(String, String, String, f64), WriteCError> {
     let body = text
         .trim()
         .strip_prefix("render.")
@@ -290,7 +317,11 @@ pub fn write_c_panel(ws: &WriteCWs, index: usize) -> WriteCPanel {
 }
 
 pub fn write_c_panels() -> Vec<WriteCPanel> {
-    WRITE_C_WS.iter().enumerate().map(|(i, w)| write_c_panel(w, i)).collect()
+    WRITE_C_WS
+        .iter()
+        .enumerate()
+        .map(|(i, w)| write_c_panel(w, i))
+        .collect()
 }
 
 // ---- D07 MCP tool surface -------------------------------------
@@ -360,7 +391,9 @@ pub fn write_c_import_manifest(
     text: &str,
 ) -> Result<(String, BTreeMap<String, (f64, bool)>), WriteCError> {
     let mut lines = text.lines();
-    let head = lines.next().ok_or_else(|| WriteCError::Parse("empty manifest".into()))?;
+    let head = lines
+        .next()
+        .ok_or_else(|| WriteCError::Parse("empty manifest".into()))?;
     let ws_code = head
         .strip_prefix("write-c-manifest v1 ")
         .ok_or_else(|| WriteCError::Parse("bad manifest header".into()))?
@@ -397,7 +430,9 @@ pub fn write_c_parse_cli(
     argv: &[&str],
 ) -> Result<(String, String, String, f64, bool), WriteCError> {
     if argv.len() < 3 || argv[0] != "render" {
-        return Err(WriteCError::Parse("usage: render <ws> <command> --id X --amount N".into()));
+        return Err(WriteCError::Parse(
+            "usage: render <ws> <command> --id X --amount N".into(),
+        ));
     }
     let ws_code = argv[1].to_ascii_uppercase();
     let command = argv[2];
@@ -493,14 +528,15 @@ pub struct WriteCVersion {
     pub patch: u32,
 }
 
-pub const WRITE_C_API_VERSION: WriteCVersion = WriteCVersion { major: 1, minor: 0, patch: 0 };
+pub const WRITE_C_API_VERSION: WriteCVersion = WriteCVersion {
+    major: 1,
+    minor: 0,
+    patch: 0,
+};
 
 /// A change is breaking if a command disappears, an arg becomes
 /// required, or an arg range narrows. Additions are compatible.
-pub fn write_c_breaking_changes(
-    old: &[WriteCCommand],
-    new: &[WriteCCommand],
-) -> Vec<String> {
+pub fn write_c_breaking_changes(old: &[WriteCCommand], new: &[WriteCCommand]) -> Vec<String> {
     let mut out = Vec::new();
     for o in old {
         match new.iter().find(|n| n.ws == o.ws && n.name == o.name) {
@@ -511,10 +547,16 @@ pub fn write_c_breaking_changes(
                         None => out.push(format!("{}.{} arg {} removed", o.ws, o.name, oa.name)),
                         Some(na) => {
                             if na.required && !oa.required {
-                                out.push(format!("{}.{} arg {} became required", o.ws, o.name, oa.name));
+                                out.push(format!(
+                                    "{}.{} arg {} became required",
+                                    o.ws, o.name, oa.name
+                                ));
                             }
                             if na.min > oa.min || na.max < oa.max {
-                                out.push(format!("{}.{} arg {} range narrowed", o.ws, o.name, oa.name));
+                                out.push(format!(
+                                    "{}.{} arg {} range narrowed",
+                                    o.ws, o.name, oa.name
+                                ));
                             }
                         }
                     }
@@ -526,11 +568,7 @@ pub fn write_c_breaking_changes(
 }
 
 /// Semver gate: a breaking change requires a major bump.
-pub fn write_c_version_ok(
-    old: WriteCVersion,
-    new: WriteCVersion,
-    breaking: &[String],
-) -> bool {
+pub fn write_c_version_ok(old: WriteCVersion, new: WriteCVersion, breaking: &[String]) -> bool {
     if breaking.is_empty() {
         new >= old
     } else {
@@ -549,9 +587,16 @@ mod tests {
         for ws in &WRITE_C_WS {
             let mut s = WriteCSession::default();
             for cmd in write_c_commands(ws) {
-                let applied =
-                    write_c_apply(&mut s, ws.code, cmd.name, "main", Some(2.0), Some(true), HELD)
-                        .unwrap();
+                let applied = write_c_apply(
+                    &mut s,
+                    ws.code,
+                    cmd.name,
+                    "main",
+                    Some(2.0),
+                    Some(true),
+                    HELD,
+                )
+                .unwrap();
                 assert_eq!(s.amounts.get(&applied.key), Some(&2.0));
                 write_c_undo(&mut s, &applied);
             }
@@ -568,11 +613,27 @@ mod tests {
         ));
         // C07 budget 3ms -> amount cap 3000.
         assert!(matches!(
-            write_c_apply(&mut s, "C07", "set_cascades", "sun", Some(3001.0), None, HELD),
+            write_c_apply(
+                &mut s,
+                "C07",
+                "set_cascades",
+                "sun",
+                Some(3001.0),
+                None,
+                HELD
+            ),
             Err(WriteCError::OutOfRange { .. })
         ));
         assert!(matches!(
-            write_c_apply(&mut s, "C07", "set_cascades", "Bad Id", Some(4.0), None, HELD),
+            write_c_apply(
+                &mut s,
+                "C07",
+                "set_cascades",
+                "Bad Id",
+                Some(4.0),
+                None,
+                HELD
+            ),
             Err(WriteCError::BadId)
         ));
         assert!(matches!(
@@ -587,10 +648,22 @@ mod tests {
             let cmd = ws.commands[0];
             let text = write_c_script_call(ws.code, cmd, "main", 2.5);
             let (code, name, id, amount) = write_c_parse_script_call(&text).unwrap();
-            assert_eq!((code.as_str(), name.as_str(), id.as_str()), (ws.code, cmd, "main"));
+            assert_eq!(
+                (code.as_str(), name.as_str(), id.as_str()),
+                (ws.code, cmd, "main")
+            );
             assert!((amount - 2.5).abs() < 1e-9);
             let lower = ws.code.to_ascii_lowercase();
-            let argv = ["render", lower.as_str(), cmd, "--id", "main", "--amount", "2.5", "--json"];
+            let argv = [
+                "render",
+                lower.as_str(),
+                cmd,
+                "--id",
+                "main",
+                "--amount",
+                "2.5",
+                "--json",
+            ];
             let (code, _, _, _, json) = write_c_parse_cli(&argv).unwrap();
             assert_eq!(code, ws.code);
             assert!(json);
@@ -604,7 +677,10 @@ mod tests {
         let panels = write_c_panels();
         assert_eq!(panels.len(), 20);
         for p in &panels {
-            assert_eq!(panels.iter().filter(|x| x.shortcut == p.shortcut).count(), 1);
+            assert_eq!(
+                panels.iter().filter(|x| x.shortcut == p.shortcut).count(),
+                1
+            );
         }
         let destructive = write_c_command("C19", "trim_memory").unwrap();
         assert!(write_c_mcp_tool(&destructive).contains("\"approval\":true"));
@@ -615,7 +691,16 @@ mod tests {
     #[test]
     fn manifest_round_trip_and_losses_named() {
         let mut s = WriteCSession::default();
-        write_c_apply(&mut s, "C04", "set_pbr", "clay", Some(0.5), Some(false), HELD).unwrap();
+        write_c_apply(
+            &mut s,
+            "C04",
+            "set_pbr",
+            "clay",
+            Some(0.5),
+            Some(false),
+            HELD,
+        )
+        .unwrap();
         let text = write_c_export_manifest(&s, "C04");
         let (code, rows) = write_c_import_manifest(&text).unwrap();
         assert_eq!(code, "C04");
@@ -625,8 +710,12 @@ mod tests {
             let ex = write_c_exchange(ws);
             assert!(!ex.import_format.is_empty() && !ex.dcc_node.is_empty());
         }
-        assert!(!write_c_exchange(write_c_ws("C04").unwrap()).losses.is_empty());
-        assert!(write_c_exchange(write_c_ws("C01").unwrap()).losses.is_empty());
+        assert!(!write_c_exchange(write_c_ws("C04").unwrap())
+            .losses
+            .is_empty());
+        assert!(write_c_exchange(write_c_ws("C01").unwrap())
+            .losses
+            .is_empty());
     }
 
     #[test]
@@ -637,7 +726,10 @@ mod tests {
                 assert_ne!(plan.web_loss, "none at WebGPU tier");
             }
         }
-        assert_eq!(write_c_surface_plan(write_c_ws("C16").unwrap()).web_tier, WriteCTier::Cpu);
+        assert_eq!(
+            write_c_surface_plan(write_c_ws("C16").unwrap()).web_tier,
+            WriteCTier::Cpu
+        );
     }
 
     #[test]
@@ -649,8 +741,24 @@ mod tests {
         narrowed[0].args[1].max /= 2.0;
         let breaking = write_c_breaking_changes(&old, &narrowed);
         assert_eq!(breaking.len(), 1);
-        assert!(!write_c_version_ok(WRITE_C_API_VERSION, WriteCVersion { major: 1, minor: 1, patch: 0 }, &breaking));
-        assert!(write_c_version_ok(WRITE_C_API_VERSION, WriteCVersion { major: 2, minor: 0, patch: 0 }, &breaking));
+        assert!(!write_c_version_ok(
+            WRITE_C_API_VERSION,
+            WriteCVersion {
+                major: 1,
+                minor: 1,
+                patch: 0
+            },
+            &breaking
+        ));
+        assert!(write_c_version_ok(
+            WRITE_C_API_VERSION,
+            WriteCVersion {
+                major: 2,
+                minor: 0,
+                patch: 0
+            },
+            &breaking
+        ));
         let removed = &old[1..];
         assert_eq!(write_c_breaking_changes(&old, removed).len(), 1);
     }

@@ -70,14 +70,19 @@ pub enum WriteCPerfVerdict {
 }
 
 pub fn write_c_p95(samples: &[f64]) -> Option<f64> {
-    let mut sorted: Vec<f64> =
-        samples.iter().copied().filter(|s| s.is_finite() && *s >= 0.0).collect();
+    let mut sorted: Vec<f64> = samples
+        .iter()
+        .copied()
+        .filter(|s| s.is_finite() && *s >= 0.0)
+        .collect();
     if sorted.is_empty() {
         return None;
     }
     sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     let idx = ((sorted.len() as f64) * 0.95).ceil() as usize;
-    sorted.get(idx.saturating_sub(1).min(sorted.len() - 1)).copied()
+    sorted
+        .get(idx.saturating_sub(1).min(sorted.len() - 1))
+        .copied()
 }
 
 /// Judge measured samples against the workstream budget.
@@ -102,7 +107,13 @@ pub fn write_c_judge_perf(
     } else {
         WriteCPerfVerdict::Fail
     };
-    Some(WriteCPerfReport { ws, budget_ms, p95_ms: p95, samples: samples_ms.len(), verdict })
+    Some(WriteCPerfReport {
+        ws,
+        budget_ms,
+        p95_ms: p95,
+        samples: samples_ms.len(),
+        verdict,
+    })
 }
 
 // ---- D13 memory budget ----------------------------------------
@@ -132,7 +143,10 @@ impl WriteCMemory {
     }
     pub fn allocate(&mut self, key: &str, bytes: u64) -> Result<Vec<String>, String> {
         if bytes > self.budget_bytes {
-            return Err(format!("allocation {bytes} exceeds budget {}", self.budget_bytes));
+            return Err(format!(
+                "allocation {bytes} exceeds budget {}",
+                self.budget_bytes
+            ));
         }
         if let Some((old, _)) = self.entries.remove(key) {
             self.used_bytes -= old;
@@ -248,7 +262,13 @@ pub fn write_c_chunk_plan(code: &str, total: u64, max_per_chunk: u64) -> Vec<Wri
     let mut start = 0u64;
     while start < total {
         let count = max_per_chunk.min(total - start);
-        chunks.push(WriteCChunk { ws, index: chunks.len(), start, count, attempt: 0 });
+        chunks.push(WriteCChunk {
+            ws,
+            index: chunks.len(),
+            start,
+            count,
+            attempt: 0,
+        });
         start += count;
     }
     chunks
@@ -289,7 +309,13 @@ pub struct WriteCCache {
 
 impl WriteCCache {
     pub fn new(capacity: usize) -> Self {
-        Self { capacity, version: 1, entries: BTreeMap::new(), hits: 0, misses: 0 }
+        Self {
+            capacity,
+            version: 1,
+            entries: BTreeMap::new(),
+            hits: 0,
+            misses: 0,
+        }
     }
     pub fn get(&mut self, key: &str) -> Option<u64> {
         match self.entries.get(key) {
@@ -343,26 +369,87 @@ pub fn write_c_fallback(code: &str) -> Option<WriteCFallback> {
     let (tier, losses, scale): (&str, Vec<&str>, &str) = match ws {
         "C01" => ("cpu", vec!["prefab variants flattened"], "n/a"),
         "C02" => ("cpu", vec!["world matrices baked per frame"], "n/a"),
-        "C03" => ("webgl2", vec!["tangents recomputed, morph targets capped at 4"], "lod+1"),
-        "C04" => ("webgl2", vec!["clearcoat lobe off, variant count capped"], "n/a"),
-        "C05" => ("webgl2", vec!["anisotropy 4x, BC7->ETC2/ASTC by device"], "mip+1"),
-        "C06" => ("webgl2", vec!["area lights approximated as spots, probe count halved"], "n/a"),
-        "C07" => ("webgl2", vec!["PCSS off, cascades 4->2, shadow map half-res"], "0.5x"),
+        "C03" => (
+            "webgl2",
+            vec!["tangents recomputed, morph targets capped at 4"],
+            "lod+1",
+        ),
+        "C04" => (
+            "webgl2",
+            vec!["clearcoat lobe off, variant count capped"],
+            "n/a",
+        ),
+        "C05" => (
+            "webgl2",
+            vec!["anisotropy 4x, BC7->ETC2/ASTC by device"],
+            "mip+1",
+        ),
+        "C06" => (
+            "webgl2",
+            vec!["area lights approximated as spots, probe count halved"],
+            "n/a",
+        ),
+        "C07" => (
+            "webgl2",
+            vec!["PCSS off, cascades 4->2, shadow map half-res"],
+            "0.5x",
+        ),
         "C08" => ("cpu", vec!["DOF preview off"], "n/a"),
-        "C09" => ("cpu", vec!["occlusion queries off, frustum+distance only"], "n/a"),
-        "C10" => ("webgl2", vec!["indirect draw off, per-batch draws"], "instance cap halved"),
-        "C11" => ("webgl2", vec!["transient aliasing off, passes fused"], "n/a"),
-        "C12" => ("webgl2", vec!["compute passes to fragment, storage buffers capped"], "0.75x"),
+        "C09" => (
+            "cpu",
+            vec!["occlusion queries off, frustum+distance only"],
+            "n/a",
+        ),
+        "C10" => (
+            "webgl2",
+            vec!["indirect draw off, per-batch draws"],
+            "instance cap halved",
+        ),
+        "C11" => (
+            "webgl2",
+            vec!["transient aliasing off, passes fused"],
+            "n/a",
+        ),
+        "C12" => (
+            "webgl2",
+            vec!["compute passes to fragment, storage buffers capped"],
+            "0.75x",
+        ),
         "C13" => ("cpu", vec!["software rasterizer, flat materials"], "0.5x"),
-        "C14" => ("webgl2", vec!["SSR/SSAO off, bloom half-res, DOF taps halved"], "0.75x"),
-        "C15" => ("cpu", vec!["LUT 32^3, gamut clamp instead of soft-clamp"], "n/a"),
+        "C14" => (
+            "webgl2",
+            vec!["SSR/SSAO off, bloom half-res, DOF taps halved"],
+            "0.75x",
+        ),
+        "C15" => (
+            "cpu",
+            vec!["LUT 32^3, gamut clamp instead of soft-clamp"],
+            "n/a",
+        ),
         "C16" => ("cpu", vec!["particle cap 10k, trails shortened"], "n/a"),
         "C17" => ("webgl2", vec!["splat layers 8->4, terrain lod+1"], "lod+1"),
-        "C18" => ("cpu", vec!["glyph atlas 1024, no subpixel positioning"], "n/a"),
-        "C19" => ("cpu", vec!["timestamp queries off, budget from CPU timers"], "n/a"),
-        _ => ("cpu", vec!["backend matrix reduced to native+webgl2"], "n/a"),
+        "C18" => (
+            "cpu",
+            vec!["glyph atlas 1024, no subpixel positioning"],
+            "n/a",
+        ),
+        "C19" => (
+            "cpu",
+            vec!["timestamp queries off, budget from CPU timers"],
+            "n/a",
+        ),
+        _ => (
+            "cpu",
+            vec!["backend matrix reduced to native+webgl2"],
+            "n/a",
+        ),
     };
-    Some(WriteCFallback { ws, tier, losses, scale })
+    Some(WriteCFallback {
+        ws,
+        tier,
+        losses,
+        scale,
+    })
 }
 
 // ---- D35 quality tiers ----------------------------------------
@@ -387,16 +474,32 @@ pub struct WriteCQualitySettings {
 pub fn write_c_quality(tier: WriteCQuality) -> WriteCQualitySettings {
     match tier {
         WriteCQuality::Preview => WriteCQualitySettings {
-            tier, resolution_scale: 0.5, samples: 1, shadow_map: 512, budget_multiplier: 0.25,
+            tier,
+            resolution_scale: 0.5,
+            samples: 1,
+            shadow_map: 512,
+            budget_multiplier: 0.25,
         },
         WriteCQuality::Review => WriteCQualitySettings {
-            tier, resolution_scale: 0.75, samples: 2, shadow_map: 1024, budget_multiplier: 0.6,
+            tier,
+            resolution_scale: 0.75,
+            samples: 2,
+            shadow_map: 1024,
+            budget_multiplier: 0.6,
         },
         WriteCQuality::Final => WriteCQualitySettings {
-            tier, resolution_scale: 1.0, samples: 4, shadow_map: 2048, budget_multiplier: 1.0,
+            tier,
+            resolution_scale: 1.0,
+            samples: 4,
+            shadow_map: 2048,
+            budget_multiplier: 1.0,
         },
         WriteCQuality::Archival => WriteCQualitySettings {
-            tier, resolution_scale: 2.0, samples: 16, shadow_map: 4096, budget_multiplier: 4.0,
+            tier,
+            resolution_scale: 2.0,
+            samples: 16,
+            shadow_map: 4096,
+            budget_multiplier: 4.0,
         },
     }
 }
@@ -432,24 +535,33 @@ mod tests {
     #[test]
     fn perf_judge_pass_fail_and_hardware_gate() {
         let fast = vec![0.5f64; 60];
-        let r = write_c_judge_perf("C07", &fast, WriteCSampleKind::Software, "ci commit abc").unwrap();
+        let r =
+            write_c_judge_perf("C07", &fast, WriteCSampleKind::Software, "ci commit abc").unwrap();
         assert_eq!(r.verdict, WriteCPerfVerdict::Pass);
         let slow = vec![9.0f64; 60];
         assert_eq!(
-            write_c_judge_perf("C07", &slow, WriteCSampleKind::Software, "ci").unwrap().verdict,
+            write_c_judge_perf("C07", &slow, WriteCSampleKind::Software, "ci")
+                .unwrap()
+                .verdict,
             WriteCPerfVerdict::Fail
         );
         // C19 software sample can never count, however fast.
         assert!(matches!(
-            write_c_judge_perf("C19", &fast, WriteCSampleKind::Software, "ci").unwrap().verdict,
+            write_c_judge_perf("C19", &fast, WriteCSampleKind::Software, "ci")
+                .unwrap()
+                .verdict,
             WriteCPerfVerdict::NotCountable(_)
         ));
         assert_eq!(
-            write_c_judge_perf("C19", &fast, WriteCSampleKind::Hardware, "hardware: vega7").unwrap().verdict,
+            write_c_judge_perf("C19", &fast, WriteCSampleKind::Hardware, "hardware: vega7")
+                .unwrap()
+                .verdict,
             WriteCPerfVerdict::Pass
         );
         assert!(matches!(
-            write_c_judge_perf("C07", &[0.1; 5], WriteCSampleKind::Software, "ci").unwrap().verdict,
+            write_c_judge_perf("C07", &[0.1; 5], WriteCSampleKind::Software, "ci")
+                .unwrap()
+                .verdict,
             WriteCPerfVerdict::NotCountable(_)
         ));
         assert!(write_c_judge_perf("C99", &fast, WriteCSampleKind::Software, "ci").is_none());
@@ -488,15 +600,27 @@ mod tests {
             environment: "ci-software".into(),
             approved_table_hash: None,
         };
-        assert!(matches!(write_c_judge_table_golden(&g), WriteCGoldenVerdict::Pending(_)));
+        assert!(matches!(
+            write_c_judge_table_golden(&g),
+            WriteCGoldenVerdict::Pending(_)
+        ));
         g.image_hash = Some(222);
         g.reviewer = Some("named-reviewer".into());
-        assert!(matches!(write_c_judge_table_golden(&g), WriteCGoldenVerdict::Pending(_)));
+        assert!(matches!(
+            write_c_judge_table_golden(&g),
+            WriteCGoldenVerdict::Pending(_)
+        ));
         g.environment = "hardware: vega7".into();
         g.approved_table_hash = Some(999);
-        assert!(matches!(write_c_judge_table_golden(&g), WriteCGoldenVerdict::Pending(_)));
+        assert!(matches!(
+            write_c_judge_table_golden(&g),
+            WriteCGoldenVerdict::Pending(_)
+        ));
         g.approved_table_hash = Some(111);
-        assert_eq!(write_c_judge_table_golden(&g), WriteCGoldenVerdict::Approved);
+        assert_eq!(
+            write_c_judge_table_golden(&g),
+            WriteCGoldenVerdict::Approved
+        );
     }
 
     #[test]

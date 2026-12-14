@@ -54,9 +54,13 @@ pub fn write_c_normal_matrix(m: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
     let cof = |r: usize, c: usize| {
         let rows: Vec<usize> = (0..3).filter(|x| *x != r).collect();
         let cols: Vec<usize> = (0..3).filter(|x| *x != c).collect();
-        let minor = m[rows[0]][cols[0]] * m[rows[1]][cols[1]]
-            - m[rows[0]][cols[1]] * m[rows[1]][cols[0]];
-        if (r + c) % 2 == 0 { minor } else { -minor }
+        let minor =
+            m[rows[0]][cols[0]] * m[rows[1]][cols[1]] - m[rows[0]][cols[1]] * m[rows[1]][cols[0]];
+        if (r + c) % 2 == 0 {
+            minor
+        } else {
+            -minor
+        }
     };
     Some([
         [cof(0, 0) / det, cof(0, 1) / det, cof(0, 2) / det],
@@ -69,7 +73,11 @@ pub fn write_c_normal_matrix(m: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
 pub fn write_c_morph_blend(base: [f64; 3], targets: &[[f64; 3]], weights: &[f64]) -> [f64; 3] {
     let mut out = base;
     for (t, w) in targets.iter().zip(weights.iter()) {
-        let w = if w.is_finite() { w.clamp(0.0, 1.0) } else { 0.0 };
+        let w = if w.is_finite() {
+            w.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         for i in 0..3 {
             out[i] += (t[i] - base[i]) * w;
         }
@@ -137,8 +145,8 @@ pub fn write_c_compile_graph(nodes: &[WriteCGraphNode]) -> Result<Vec<String>, S
 // C05 textures: block-compression size estimate incl. mip tail.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WriteCCompression {
-    Bc7,  // 16 bytes per 4x4 block
-    Etc2, // 8 bytes per 4x4 (RGB) 
+    Bc7,     // 16 bytes per 4x4 block
+    Etc2,    // 8 bytes per 4x4 (RGB)
     Astc6x6, // 16 bytes per 6x6 block
     Rgba8,
 }
@@ -180,9 +188,18 @@ pub fn write_c_sh_irradiance(coeffs: [[f64; 3]; 4], normal: [f64; 3]) -> [f64; 3
     }
     let n = [normal[0] / len, normal[1] / len, normal[2] / len];
     // Cosine-lobe convolution constants for bands 0 and 1.
-    let basis = [0.282_095, 0.488_603 * n[1], 0.488_603 * n[2], 0.488_603 * n[0]];
-    let band = [std::f64::consts::PI, 2.0 * std::f64::consts::PI / 3.0,
-                2.0 * std::f64::consts::PI / 3.0, 2.0 * std::f64::consts::PI / 3.0];
+    let basis = [
+        0.282_095,
+        0.488_603 * n[1],
+        0.488_603 * n[2],
+        0.488_603 * n[0],
+    ];
+    let band = [
+        std::f64::consts::PI,
+        2.0 * std::f64::consts::PI / 3.0,
+        2.0 * std::f64::consts::PI / 3.0,
+        2.0 * std::f64::consts::PI / 3.0,
+    ];
     let mut out = [0.0; 3];
     for i in 0..4 {
         for c in 0..3 {
@@ -220,7 +237,11 @@ pub fn write_c_contact_shadow(
 
 // C08 cameras: anamorphic squeeze + tilt-shift blur band.
 pub fn write_c_anamorphic_fov_x(fov_y_deg: f64, aspect: f64, squeeze: f64) -> f64 {
-    let squeeze = if squeeze.is_finite() && squeeze > 0.0 { squeeze } else { 1.0 };
+    let squeeze = if squeeze.is_finite() && squeeze > 0.0 {
+        squeeze
+    } else {
+        1.0
+    };
     let half_y = (fov_y_deg.to_radians() / 2.0).tan();
     2.0 * (half_y * aspect * squeeze).atan().to_degrees()
 }
@@ -375,10 +396,8 @@ pub fn write_c_apply_calibration(rgb: [f64; 3], m: [[f64; 3]; 3]) -> [f64; 3] {
 }
 
 pub fn write_c_delta_e(lab_a: [f64; 3], lab_b: [f64; 3]) -> f64 {
-    ((lab_a[0] - lab_b[0]).powi(2)
-        + (lab_a[1] - lab_b[1]).powi(2)
-        + (lab_a[2] - lab_b[2]).powi(2))
-    .sqrt()
+    ((lab_a[0] - lab_b[0]).powi(2) + (lab_a[1] - lab_b[1]).powi(2) + (lab_a[2] - lab_b[2]).powi(2))
+        .sqrt()
 }
 
 // C16 particles: back-to-front depth sort for transparency.
@@ -395,8 +414,10 @@ pub fn write_c_sort_by_depth(depths: &[f64]) -> Vec<usize> {
 
 // C17 terrain: splat weight normalization + LOD morph factor.
 pub fn write_c_normalize_splat(weights: &[f64]) -> Vec<f64> {
-    let clean: Vec<f64> =
-        weights.iter().map(|w| if w.is_finite() && *w > 0.0 { *w } else { 0.0 }).collect();
+    let clean: Vec<f64> = weights
+        .iter()
+        .map(|w| if w.is_finite() && *w > 0.0 { *w } else { 0.0 })
+        .collect();
     let sum: f64 = clean.iter().sum();
     if sum <= 0.0 {
         // No signal: first layer fully, never NaN weights.
@@ -508,10 +529,13 @@ mod tests {
 
     #[test]
     fn c01_variant_reports_unknown_keys() {
-        let defaults: BTreeMap<String, f64> =
-            [("hp".into(), 10.0), ("speed".into(), 2.0)].into_iter().collect();
+        let defaults: BTreeMap<String, f64> = [("hp".into(), 10.0), ("speed".into(), 2.0)]
+            .into_iter()
+            .collect();
         let variant = WriteCPrefabVariant {
-            overrides: [("hp".into(), 20.0), ("mana".into(), 5.0)].into_iter().collect(),
+            overrides: [("hp".into(), 20.0), ("mana".into(), 5.0)]
+                .into_iter()
+                .collect(),
             removed: vec!["speed".into(), "ghost".into()],
         };
         let (out, issues) = write_c_apply_variant(&defaults, &variant);
@@ -544,26 +568,53 @@ mod tests {
     #[test]
     fn c04_graph_compile_order_and_cycle() {
         let nodes = vec![
-            WriteCGraphNode { name: "out".into(), inputs: vec!["mix".into()] },
-            WriteCGraphNode { name: "mix".into(), inputs: vec!["tex".into(), "color".into()] },
-            WriteCGraphNode { name: "tex".into(), inputs: vec![] },
-            WriteCGraphNode { name: "color".into(), inputs: vec![] },
+            WriteCGraphNode {
+                name: "out".into(),
+                inputs: vec!["mix".into()],
+            },
+            WriteCGraphNode {
+                name: "mix".into(),
+                inputs: vec!["tex".into(), "color".into()],
+            },
+            WriteCGraphNode {
+                name: "tex".into(),
+                inputs: vec![],
+            },
+            WriteCGraphNode {
+                name: "color".into(),
+                inputs: vec![],
+            },
         ];
         let order = write_c_compile_graph(&nodes).unwrap();
         assert!(order.iter().position(|n| n == "tex") < order.iter().position(|n| n == "mix"));
         assert_eq!(order.last().map(String::as_str), Some("out"));
         let cyclic = vec![
-            WriteCGraphNode { name: "a".into(), inputs: vec!["b".into()] },
-            WriteCGraphNode { name: "b".into(), inputs: vec!["a".into()] },
+            WriteCGraphNode {
+                name: "a".into(),
+                inputs: vec!["b".into()],
+            },
+            WriteCGraphNode {
+                name: "b".into(),
+                inputs: vec!["a".into()],
+            },
         ];
         assert!(write_c_compile_graph(&cyclic).is_err());
     }
 
     #[test]
     fn c05_compression_sizes() {
-        assert_eq!(write_c_compressed_bytes(4, 4, WriteCCompression::Bc7, false), 16);
-        assert_eq!(write_c_compressed_bytes(4, 4, WriteCCompression::Etc2, false), 8);
-        assert_eq!(write_c_compressed_bytes(6, 6, WriteCCompression::Astc6x6, false), 16);
+        assert_eq!(
+            write_c_compressed_bytes(4, 4, WriteCCompression::Bc7, false),
+            16
+        );
+        assert_eq!(
+            write_c_compressed_bytes(4, 4, WriteCCompression::Etc2, false),
+            8
+        );
+        assert_eq!(
+            write_c_compressed_bytes(6, 6, WriteCCompression::Astc6x6, false),
+            16
+        );
         let with_mips = write_c_compressed_bytes(256, 256, WriteCCompression::Bc7, true);
         let without = write_c_compressed_bytes(256, 256, WriteCCompression::Bc7, false);
         assert!(with_mips > without);
@@ -600,22 +651,34 @@ mod tests {
         let draws = write_c_compact_indirect(&[(36, 10), (36, 0), (12, 5)]);
         assert_eq!(draws.len(), 2);
         assert_eq!(draws[1].first_instance, 10);
-        let color = WriteCPassShape { writes_depth: false, reads_depth: false, fullscreen: false, side_effects: false };
-        let post = WriteCPassShape { writes_depth: false, reads_depth: false, fullscreen: true, side_effects: false };
+        let color = WriteCPassShape {
+            writes_depth: false,
+            reads_depth: false,
+            fullscreen: false,
+            side_effects: false,
+        };
+        let post = WriteCPassShape {
+            writes_depth: false,
+            reads_depth: false,
+            fullscreen: true,
+            side_effects: false,
+        };
         assert!(write_c_can_fuse(color, post));
-        let depth_writer = WriteCPassShape { writes_depth: true, ..color };
-        let depth_reader = WriteCPassShape { reads_depth: true, ..post };
+        let depth_writer = WriteCPassShape {
+            writes_depth: true,
+            ..color
+        };
+        let depth_reader = WriteCPassShape {
+            reads_depth: true,
+            ..post
+        };
         assert!(!write_c_can_fuse(depth_writer, depth_reader));
     }
 
     #[test]
     fn c12_c13_negotiation_and_downgrade() {
-        let ok = write_c_negotiate_features(
-            &["compute", "subgroup"],
-            &["compute"],
-            &["compute"],
-        )
-        .unwrap();
+        let ok = write_c_negotiate_features(&["compute", "subgroup"], &["compute"], &["compute"])
+            .unwrap();
         assert_eq!(ok, vec!["compute".to_string()]);
         assert!(write_c_negotiate_features(&[], &[], &["compute"]).is_err());
         let (kept, losses) = write_c_webgl2_downgrade(&["compute", "texture-float"]);
@@ -632,7 +695,10 @@ mod tests {
         assert!(write_c_ssr_steps(10.0, 0.1, 1.5, 64) < 64);
         assert_eq!(write_c_ssr_steps(0.0, 0.1, 1.5, 64), 0);
         let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-        assert_eq!(write_c_apply_calibration([0.2, 0.4, 0.6], identity), [0.2, 0.4, 0.6]);
+        assert_eq!(
+            write_c_apply_calibration([0.2, 0.4, 0.6], identity),
+            [0.2, 0.4, 0.6]
+        );
         assert!((write_c_delta_e([50.0, 0.0, 0.0], [53.0, 4.0, 0.0]) - 5.0).abs() < 1e-12);
         assert_eq!(write_c_sort_by_depth(&[1.0, 9.0, 5.0]), vec![1, 2, 0]);
     }

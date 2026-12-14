@@ -251,13 +251,7 @@ impl SurfaceGate {
         let (_migrated, migrated_hash) =
             migrate_surface_evidence(ws, 2, d20_cell, &plan_hash).map_err(|e| vec![e])?;
         // D13 bounded cache of the real plan.
-        let cache_key = format!(
-            "{}|{}|{}|{}",
-            ws,
-            host_label(env.host),
-            env.tier,
-            env.lang
-        );
+        let cache_key = format!("{}|{}|{}|{}", ws, host_label(env.host), env.tier, env.lang);
         if !self.cache.put(&cache_key, &canonical, payload_bytes) {
             self.denied += 1;
             return Err(vec![format!(
@@ -427,7 +421,10 @@ pub fn run_ef_tutorial(ws: &str) -> Result<TutorialReport, String> {
     steps.push((
         "D15 provenance chain verifies".to_string(),
         verify_provenance_chain(&gate.provenance_chain()).is_empty(),
-        format!("index={} hash={}", enforced.provenance_index, enforced.provenance_hash),
+        format!(
+            "index={} hash={}",
+            enforced.provenance_index, enforced.provenance_hash
+        ),
     ));
     steps.push((
         "D20 evidence migrated v2 -> v3 bound to plan".to_string(),
@@ -450,7 +447,10 @@ pub fn run_ef_tutorial(ws: &str) -> Result<TutorialReport, String> {
             .export
             .iter()
             .all(|(k, v)| k != "sceneText" && k != "path" && v != "secret"),
-        format!("export keys={:?}", enforced.export.iter().map(|(k, _)| k).collect::<Vec<_>>()),
+        format!(
+            "export keys={:?}",
+            enforced.export.iter().map(|(k, _)| k).collect::<Vec<_>>()
+        ),
     ));
     let over = gate.enforce_surface(ws, &env, "tutorial", usize::MAX / 2, 42, &[]);
     steps.push((
@@ -594,7 +594,9 @@ mod tests {
     #[test]
     fn unknown_workstream_has_no_side_effects() {
         let mut gate = SurfaceGate::new(true);
-        assert!(gate.enforce_surface("Z99", &tauri(), "t", 0, 1, &[]).is_err());
+        assert!(gate
+            .enforce_surface("Z99", &tauri(), "t", 0, 1, &[])
+            .is_err());
         assert_eq!(gate.cache_stats().entries, 0);
         assert_eq!(gate.provenance_chain().len(), 0);
         assert_eq!(gate.telemetry_queued(), 0);
@@ -604,7 +606,8 @@ mod tests {
     fn telemetry_opt_in_queue_flush_retry_and_bound() {
         let mut gate = SurfaceGate::new(true);
         for _ in 0..3 {
-            gate.enforce_surface("E01", &tauri(), "t", 0, 5, &[]).unwrap();
+            gate.enforce_surface("E01", &tauri(), "t", 0, 5, &[])
+                .unwrap();
         }
         let first = gate.flush_telemetry(&mut |_| false);
         assert_eq!((first.delivered, first.retained), (0, 3));
@@ -612,12 +615,15 @@ mod tests {
         assert_eq!((second.delivered, second.retained), (3, 0));
         // Queue bound: oldest drop, counted, never unbounded.
         for _ in 0..(TELEMETRY_QUEUE_CAP + 5) {
-            gate.enforce_surface("E01", &tauri(), "t", 0, 5, &[]).unwrap();
+            gate.enforce_surface("E01", &tauri(), "t", 0, 5, &[])
+                .unwrap();
         }
         assert_eq!(gate.telemetry_queued(), TELEMETRY_QUEUE_CAP);
         assert_eq!(gate.telemetry_dropped(), 5);
         let mut quiet = SurfaceGate::new(false);
-        quiet.enforce_surface("E01", &tauri(), "t", 0, 5, &[]).unwrap();
+        quiet
+            .enforce_surface("E01", &tauri(), "t", 0, 5, &[])
+            .unwrap();
         assert_eq!(quiet.flush_telemetry(&mut |_| true).delivered, 0);
     }
 
@@ -640,11 +646,11 @@ mod tests {
                 ],
             )
             .unwrap();
-        assert!(done.export.iter().all(|(_, v)| v != "FORGED" && v != "secret"));
         assert!(done
             .export
             .iter()
-            .any(|(k, v)| k == "ws" && v == "E09"));
+            .all(|(_, v)| v != "FORGED" && v != "secret"));
+        assert!(done.export.iter().any(|(k, v)| k == "ws" && v == "E09"));
     }
 
     #[test]
@@ -659,8 +665,10 @@ mod tests {
     #[test]
     fn provenance_tamper_and_reorder_detected() {
         let mut gate = SurfaceGate::new(false);
-        gate.enforce_surface("E01", &tauri(), "t", 0, 5, &[]).unwrap();
-        gate.enforce_surface("E02", &tauri(), "t", 0, 5, &[]).unwrap();
+        gate.enforce_surface("E01", &tauri(), "t", 0, 5, &[])
+            .unwrap();
+        gate.enforce_surface("E02", &tauri(), "t", 0, 5, &[])
+            .unwrap();
         let mut chain = gate.provenance_chain();
         chain[0].input_hash = "tampered".to_string();
         assert!(!verify_provenance_chain(&chain).is_empty());

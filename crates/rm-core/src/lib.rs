@@ -72,6 +72,12 @@ pub mod host_bench;
 pub mod host_golden;
 pub mod host_perf_hooks;
 
+// Fix phase Domain C wiring: write-all remaining-cell pack
+// (docs/mega/w-c-cells.md, audit docs/mega/fix-c-audit.md).
+pub mod write_c_catalog;
+pub mod write_c_govern;
+pub mod write_c_surfaces;
+
 pub use materials::{
     AlphaSemantics, AreaLight, AutoExposureSettings, BloomQuality, CompiledGraph, CubeLut,
     DebugView, DofSettings, EnvironmentPreset, EnvironmentSettings, FilterMode, FrameComparison,
