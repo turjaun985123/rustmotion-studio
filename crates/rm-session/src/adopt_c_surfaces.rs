@@ -39,6 +39,7 @@
 
 use serde_json::{json, Value};
 
+#[cfg(test)]
 use crate::{SessionConfig, SessionManager};
 
 /// One D04/D07 adoption case: a distinct registry command
