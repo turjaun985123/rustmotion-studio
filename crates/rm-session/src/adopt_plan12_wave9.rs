@@ -3060,7 +3060,7 @@ fn eng_project(variant: &str, s: &Subject) -> Report {
             let (num, den) = (30000u64, 1001u64);
             let frame_time = |f: u64| (f * den, num); // seconds as fraction
             let (n, d) = frame_time(30000);
-            let exact = n * 1001 == 30000 * 1001 && d == 30000;
+            let exact = n == 30000 * 1001 && d == 30000;
             let project_fps = (s.project.fps as u64, 1u64);
             report(
                 variant,
