@@ -322,7 +322,7 @@ mod tests {
     #[test]
     fn run_script_evaluates_pure_rmscript() {
         let out = run_script(
-            &json!({"source": "let total = 0; for i in range(10) { total += i; } total"}),
+            &json!({"source": "let total = 0; for i in range(10) { total += i; } total;"}),
             None,
         );
         assert_eq!(out["ok"], true, "{out}");
@@ -333,12 +333,12 @@ mod tests {
     #[test]
     fn run_script_queries_loaded_project() {
         let out = run_script(
-            &json!({"source": "let s = scene_summary(); s.name"}),
+            &json!({"source": "let s = scene_summary(); s.name;"}),
             Some(project()),
         );
         assert_eq!(out["ok"], true, "{out}");
         assert_eq!(out["output"], "web-script");
-        let nodes = run_script(&json!({"source": "scene_nodes().count"}), Some(project()));
+        let nodes = run_script(&json!({"source": "scene_nodes().count;"}), Some(project()));
         assert_eq!(nodes["ok"], true, "{nodes}");
         assert_eq!(nodes["output"].as_f64(), Some(1.0));
     }
@@ -348,7 +348,7 @@ mod tests {
         // Query builtins need the query grant; narrowing the
         // caller list to nothing must refuse, not silently run.
         let out = run_script(
-            &json!({"source": "scene_summary()", "capabilities": []}),
+            &json!({"source": "scene_summary();", "capabilities": []}),
             Some(project()),
         );
         assert_eq!(out["ok"], false, "{out}");
@@ -361,7 +361,7 @@ mod tests {
     fn run_script_step_limit_stops_runaway() {
         let out = run_script(
             &json!({
-                "source": "let x = 0; while true { x += 1; } x",
+                "source": "let x = 0; while true { x += 1; } x;",
                 "limits": {"max_steps": 1000, "deadline_ms": 5000}
             }),
             None,
@@ -372,7 +372,7 @@ mod tests {
 
     #[test]
     fn check_script_reports_syntax_without_running() {
-        let good = check_script(&json!({"source": "let x = 1; x + 2"}));
+        let good = check_script(&json!({"source": "let x = 1; x + 2;"}));
         assert_eq!(good["valid"], true, "{good}");
         assert!(good["ast_nodes"].as_u64().unwrap_or(0) > 0);
         let bad = check_script(&json!({"source": "let x = ;"}));
