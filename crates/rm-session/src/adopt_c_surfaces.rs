@@ -235,7 +235,7 @@ pub const SURFACE_CASES: &[SurfaceCase] = &[
             assert_eq!(out["project_name"], "material-studio", "C11 project");
             let passes = out["graph"]["passes"].as_array().expect("C11 passes");
             assert!(passes.len() > 3, "C11 declared passes: {}", passes.len());
-            assert!(out["text"].as_str().unwrap_or("").contains("pass"));
+            assert!(passes.iter().all(|p| p["name"].is_string()));
         },
     },
     SurfaceCase {
