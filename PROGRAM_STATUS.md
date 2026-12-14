@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 9,688 / 10,000 items closed.**
+**Total: 9,709 / 10,000 items closed.**
 
 ## Wave log
 
@@ -2554,3 +2554,22 @@ ledger units. Enumerated remaining: Plan1/2 155
 discrepancy documented in adopt-plan12-wave8.md.
 All remaining are blocked-human/external/shared-file
 product work — no CI-closable cells left.
+
+## Final product-work wave — shared-file pool
+
+CI run 49406602819 success on `d8a0a1f`, all three jobs;
+golden unchanged. The 21 zeroed-shared Plan 1/2 items
+closed (build verb, rm-sdk, GPU timestamps, shader
+hot-reload, multi-camera, compositor parity, encoder
+preview, perf breakdown, device benchmark, CPU/GPU
+comparison, vuln policy, README x3, RMScript WASM,
+canvas/offscreen, video import, browser editor, binary
+sizes, WASM budgets, WASM plugins) + Wave 8 shared-surface
+live wiring steps 2-8 (already counted, now live).
+Newly counted: **21**. 9,688 + 21 = **9,709 / 10,000**.
+Remaining: 291 ledger units; enumerated Plan 1/2 134
+(blocked 64, external 70) + A-H 346 (blocked 304,
+external 42); 189 instance-unit discrepancy documented.
+Audit: docs/mega/final-product-wave.md. Everything left
+needs user decisions, hardware verdicts, or external
+services — no CI-closable cells remain.
