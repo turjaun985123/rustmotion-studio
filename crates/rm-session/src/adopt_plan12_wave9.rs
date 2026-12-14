@@ -2034,7 +2034,7 @@ fn eng_cli(variant: &str, s: &Subject) -> Report {
             report(
                 variant,
                 s,
-                json!({"all_shells": [bash.len(), zsh.len(), fish.len(), ps.len()].iter().all(|n| *n > 20),
+                json!({"all_shells": ([bash.len(), zsh.len(), fish.len(), ps.len()].iter().all(|n| *n > 20)),
                        "verbs_covered": verbs.iter().all(|v| bash.contains(v) && fish.contains(v))}),
                 json!({"verbs": verbs.len()}),
             )
@@ -5172,8 +5172,8 @@ fn eng_anim(variant: &str, s: &Subject) -> Report {
                 variant,
                 s,
                 json!({"modes_distinct": stepped != linear && linear != cubic,
-                       "all_bounded": [stepped, linear, cubic, bezier]
-                           .iter().all(|v| (0.0..=10.0).contains(v))}),
+                       "all_bounded": ([stepped, linear, cubic, bezier]
+                           .iter().all(|v| (0.0..=10.0).contains(v)))}),
                 json!({"stepped": stepped, "linear": linear, "cubic": cubic, "bezier": bezier}),
             )
         }
