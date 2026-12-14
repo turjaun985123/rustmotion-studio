@@ -229,7 +229,7 @@ pub fn experiment_problems(e: &Experiment) -> Vec<String> {
             e.id
         ));
     }
-    if e.spent_days > e.budget_days && e.decision.is_none() {
+    if e.spent_days >= e.budget_days && e.decision.is_none() {
         p.push(format!("{}: budget spent without a decision", e.id));
     }
     if e.decision == Some(ResearchDecision::Ship) && e.target_met != Some(true) {
