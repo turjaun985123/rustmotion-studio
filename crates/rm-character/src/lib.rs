@@ -25,6 +25,16 @@ pub mod pack_retarget;
 pub mod pack_skeleton;
 pub mod pack_skinning;
 
+// Domain D fix wiring: write-all remaining-cell pack
+// (docs/mega/w-d-cells.md, audit docs/mega/fix-d-audit.md).
+pub mod domain_d_registry;
+pub mod write_d_d01_skeleton;
+pub mod write_d_d02_skinning;
+pub mod write_d_d03_control_rig;
+pub mod write_d_d04_autorig;
+pub mod write_d_d06_retarget;
+pub mod write_d_d07_facial;
+
 use std::path::Path;
 
 use rm_animation::LoopMode;

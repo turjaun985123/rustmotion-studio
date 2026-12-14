@@ -28,7 +28,10 @@ use std::collections::BTreeMap;
 pub const WORKSTREAM: &str = "D09";
 pub const CELL_BASE: u32 = 5401;
 /// Dimensions uncounted for D09 after Phases B/E/F/G.
-pub const REMAINING_DIMENSIONS: &[u32] = &[4, 5, 6, 7, 8, 12, 13, 14, 15, 17, 18, 19, 20, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 50];
+pub const REMAINING_DIMENSIONS: &[u32] = &[
+    4, 5, 6, 7, 8, 12, 13, 14, 15, 17, 18, 19, 20, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39,
+    40, 41, 42, 43, 44, 45, 46, 47, 48, 50,
+];
 pub const UNIT: &str = "agents";
 pub const SCHEMA_VERSION: u32 = 2;
 pub const API_MAJOR: u32 = 1;
@@ -140,11 +143,36 @@ pub struct CommandSpec {
 }
 
 pub const COMMANDS: &[CommandSpec] = &[
-    CommandSpec { name: "set_speed", args: &["character_id", "speed_mps"], mutating: true, destructive: false },
-    CommandSpec { name: "turn_in_place", args: &["character_id", "degrees"], mutating: true, destructive: false },
-    CommandSpec { name: "set_slope", args: &["character_id", "slope_deg"], mutating: true, destructive: false },
-    CommandSpec { name: "stop_locomotion", args: &["character_id"], mutating: true, destructive: true },
-    CommandSpec { name: "inspect_gait", args: &["character_id"], mutating: false, destructive: false },
+    CommandSpec {
+        name: "set_speed",
+        args: &["character_id", "speed_mps"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "turn_in_place",
+        args: &["character_id", "degrees"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "set_slope",
+        args: &["character_id", "slope_deg"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "stop_locomotion",
+        args: &["character_id"],
+        mutating: true,
+        destructive: true,
+    },
+    CommandSpec {
+        name: "inspect_gait",
+        args: &["character_id"],
+        mutating: false,
+        destructive: false,
+    },
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,7 +218,9 @@ pub fn dispatch_command(
     Ok(CommandOutcome {
         command: name.to_string(),
         mutating: spec.mutating,
-        undo_token: spec.mutating.then(|| format!("undo:{name}:{}", fnv1a(name))),
+        undo_token: spec
+            .mutating
+            .then(|| format!("undo:{name}:{}", fnv1a(name))),
     })
 }
 
@@ -204,11 +234,22 @@ pub struct ScriptFn {
 }
 
 pub const SCRIPT_FNS: &[ScriptFn] = &[
-    ScriptFn { name: "loco_speed", capability: "write", example: "loco_speed(hero, 2.4)" },
-    ScriptFn { name: "loco_phase", capability: "read", example: "loco_phase(hero)" },
+    ScriptFn {
+        name: "loco_speed",
+        capability: "write",
+        example: "loco_speed(hero, 2.4)",
+    },
+    ScriptFn {
+        name: "loco_phase",
+        capability: "read",
+        example: "loco_phase(hero)",
+    },
 ];
 
-pub fn check_script_call(name: &str, granted: &[&str]) -> Result<&'static ScriptFn, LocomotionError> {
+pub fn check_script_call(
+    name: &str,
+    granted: &[&str],
+) -> Result<&'static ScriptFn, LocomotionError> {
     let func = SCRIPT_FNS
         .iter()
         .find(|f| f.name == name)
@@ -237,7 +278,12 @@ pub const EDITOR_SURFACE: EditorSurface = EditorSurface {
     panel_id: "locomotion-pad",
     title_en: "Locomotion",
     title_bn: "চলাচল",
-    controls: &["speed_dial", "gait_blend_readout", "footstep_markers", "slope_slider"],
+    controls: &[
+        "speed_dial",
+        "gait_blend_readout",
+        "footstep_markers",
+        "slope_slider",
+    ],
     keyboard: "Alt+9",
 };
 
@@ -282,8 +328,16 @@ pub struct FormatSpec {
 }
 
 pub const FORMATS: &[FormatSpec] = &[
-    FormatSpec { name: "glTF animation clips", direction: "import/export", lossy: &["root_motion_curve"] },
-    FormatSpec { name: "FBX locomotion set", direction: "import", lossy: &["turn_clips"] },
+    FormatSpec {
+        name: "glTF animation clips",
+        direction: "import/export",
+        lossy: &["root_motion_curve"],
+    },
+    FormatSpec {
+        name: "FBX locomotion set",
+        direction: "import",
+        lossy: &["turn_clips"],
+    },
 ];
 
 /// Features the caller uses that `format` cannot carry.
@@ -396,7 +450,9 @@ pub fn provenance_append(
     actor: &str,
     record: &LocomotionRecord,
 ) -> ProvenanceRecord {
-    let prev_hash = prev.map(|p| p.hash.clone()).unwrap_or_else(|| "genesis".to_string());
+    let prev_hash = prev
+        .map(|p| p.hash.clone())
+        .unwrap_or_else(|| "genesis".to_string());
     let input_hash = record.content_hash();
     let hash = fnv1a(&format!("{prev_hash}|{actor}|{input_hash}"));
     ProvenanceRecord {
@@ -427,7 +483,11 @@ pub fn verify_provenance(chain: &[ProvenanceRecord]) -> bool {
 
 // ---------- D16 observability ----------
 
-pub const METRICS: &[&str] = &["loco_agents_total", "loco_foot_slide_milli", "loco_turns_total"];
+pub const METRICS: &[&str] = &[
+    "loco_agents_total",
+    "loco_foot_slide_milli",
+    "loco_turns_total",
+];
 
 /// Agent-readable status: known metrics only, missing read as 0.
 pub fn status_snapshot(counts: &BTreeMap<String, u64>) -> Vec<(String, u64)> {
@@ -838,10 +898,30 @@ pub struct TierSpec {
 }
 
 pub const QUALITY_TIERS: &[TierSpec] = &[
-    TierSpec { name: "preview", param: "gait_rate_hz", value: "30", budget_multiplier: 1 },
-    TierSpec { name: "review", param: "gait_rate_hz", value: "60", budget_multiplier: 2 },
-    TierSpec { name: "final", param: "gait_rate_hz", value: "120", budget_multiplier: 4 },
-    TierSpec { name: "archival", param: "gait_rate_hz", value: "120", budget_multiplier: 4 },
+    TierSpec {
+        name: "preview",
+        param: "gait_rate_hz",
+        value: "30",
+        budget_multiplier: 1,
+    },
+    TierSpec {
+        name: "review",
+        param: "gait_rate_hz",
+        value: "60",
+        budget_multiplier: 2,
+    },
+    TierSpec {
+        name: "final",
+        param: "gait_rate_hz",
+        value: "120",
+        budget_multiplier: 4,
+    },
+    TierSpec {
+        name: "archival",
+        param: "gait_rate_hz",
+        value: "120",
+        budget_multiplier: 4,
+    },
 ];
 
 pub fn quality_tier(name: &str) -> Option<&'static TierSpec> {
@@ -887,7 +967,11 @@ pub fn estimate_cost_credits(units: u64, tier_name: &str) -> Result<u64, Locomot
     Ok(base.saturating_mul(u64::from(tier.budget_multiplier)))
 }
 
-pub fn cost_within_cap(units: u64, tier_name: &str, cap_credits: u64) -> Result<bool, LocomotionError> {
+pub fn cost_within_cap(
+    units: u64,
+    tier_name: &str,
+    cap_credits: u64,
+) -> Result<bool, LocomotionError> {
     Ok(estimate_cost_credits(units, tier_name)? <= cap_credits)
 }
 
@@ -986,8 +1070,16 @@ pub struct InteropMapping {
 }
 
 pub const INTEROP: &[InteropMapping] = &[
-    InteropMapping { external: "UE5 blend space", internal: "gait_blend", lossy: true },
-    InteropMapping { external: "glTF clip", internal: "gait_clip", lossy: false },
+    InteropMapping {
+        external: "UE5 blend space",
+        internal: "gait_blend",
+        lossy: true,
+    },
+    InteropMapping {
+        external: "glTF clip",
+        internal: "gait_clip",
+        lossy: false,
+    },
 ];
 
 pub fn interop_lossy_mappings() -> Vec<&'static InteropMapping> {
@@ -1010,7 +1102,11 @@ pub fn relink_score(old_name: &str, new_name: &str) -> u32 {
         .zip(new_name.chars())
         .take_while(|(a, b)| a == b)
         .count();
-    let longest = old_name.chars().count().max(new_name.chars().count()).max(1);
+    let longest = old_name
+        .chars()
+        .count()
+        .max(new_name.chars().count())
+        .max(1);
     ((common * 80) / longest) as u32
 }
 
@@ -1042,9 +1138,10 @@ pub fn api_compat(client_major: u32, client_minor: u32) -> &'static str {
 
 // ---------- D46 deprecation ----------
 
-pub const DEPRECATED: &[(&str, &str)] = &[
-    ("time_driven_phase", "phase is distance-driven; time phase is rejected"),
-];
+pub const DEPRECATED: &[(&str, &str)] = &[(
+    "time_driven_phase",
+    "phase is distance-driven; time phase is rejected",
+)];
 
 pub fn deprecation_hint(name: &str) -> Option<&'static str> {
     DEPRECATED
@@ -1087,20 +1184,25 @@ pub fn release_gate(evidence: &ReleaseEvidence) -> Vec<&'static str> {
 
 // ---------- D48 acceptance demo ----------
 
-pub const ACCEPTANCE_STEPS: &[&str] = &["Locomotion acceptance scene", "Idle/walk/run blend continuous", "Footstep events at phase wraps", "Slope probe"];
+pub const ACCEPTANCE_STEPS: &[&str] = &[
+    "Locomotion acceptance scene",
+    "Idle/walk/run blend continuous",
+    "Footstep events at phase wraps",
+    "Slope probe",
+];
 pub const ACCEPTANCE_PROBE_RANGE: (f64, f64) = (1.25, 1.5);
 
 /// Acceptance probe: a real locomotion quantity from
 /// the fixture in `ACCEPTANCE_STEPS`, not a hash of a seed.
 pub fn acceptance_probe() -> f64 {
-    let stride=0.72_f64; let cadence=1.9_f64; stride*cadence
+    let stride = 0.72_f64;
+    let cadence = 1.9_f64;
+    stride * cadence
 }
 
 pub fn acceptance_pass() -> bool {
     let value = acceptance_probe();
-    value.is_finite()
-        && value >= ACCEPTANCE_PROBE_RANGE.0
-        && value <= ACCEPTANCE_PROBE_RANGE.1
+    value.is_finite() && value >= ACCEPTANCE_PROBE_RANGE.0 && value <= ACCEPTANCE_PROBE_RANGE.1
 }
 
 // ---------- D50 ownership / runbook (blocked-human) ----------
@@ -1159,7 +1261,10 @@ mod tests {
         let outcome = dispatch_command("set_speed", &input).expect("dispatch");
         assert_eq!(outcome.command, "set_speed");
         assert!(dispatch_command("nope", &input).is_err());
-        let destructive = COMMANDS.iter().find(|c| c.destructive).expect("one destructive");
+        let destructive = COMMANDS
+            .iter()
+            .find(|c| c.destructive)
+            .expect("one destructive");
         let mut blocked = BTreeMap::new();
         for arg in destructive.args {
             blocked.insert((*arg).to_string(), "x".to_string());
@@ -1267,7 +1372,9 @@ mod tests {
         let mut left = base.clone();
         left.fields.insert("left_only".to_string(), "1".to_string());
         let mut right = base.clone();
-        right.fields.insert("right_only".to_string(), "2".to_string());
+        right
+            .fields
+            .insert("right_only".to_string(), "2".to_string());
         let merged = merge_records(&base, &left, &right).expect("merge");
         assert_eq!(merged.get("left_only"), Some("1"));
         assert_eq!(merged.get("right_only"), Some("2"));
@@ -1284,13 +1391,19 @@ mod tests {
         let mut v1 = BTreeMap::new();
         v1.insert("speed".to_string(), "legacy".to_string());
         let migrated = migrate_fields(1, v1).expect("migrate");
-        assert_eq!(migrated.get("speed_mps").map(String::as_str), Some("legacy"));
+        assert_eq!(
+            migrated.get("speed_mps").map(String::as_str),
+            Some("legacy")
+        );
         assert!(migrated.contains_key("root_motion"));
         assert!(migrate_fields(99, BTreeMap::new()).is_err());
         assert!(validate_tutorial());
         let template = template_record();
         for required in REQUIRED_FIELDS {
-            assert!(template.get(required).is_some(), "template missing {required}");
+            assert!(
+                template.get(required).is_some(),
+                "template missing {required}"
+            );
         }
     }
 
@@ -1331,8 +1444,7 @@ mod tests {
         }
         let snapshot = snapshot_record(&record).expect("snapshot");
         assert_eq!(restore_snapshot(&snapshot).expect("restore"), record);
-        assert!(restore_snapshot(&snapshot.replace("revision=", "revision=9"))
-            .is_err());
+        assert!(restore_snapshot(&snapshot.replace("revision=", "revision=9")).is_err());
         assert!(validate_plugin_capabilities(&[CAPABILITIES[0]]).is_ok());
         assert!(validate_plugin_capabilities(&["root"]).is_err());
         assert!(check_capability(CAPABILITIES[0], &[CAPABILITIES[0]]).is_ok());

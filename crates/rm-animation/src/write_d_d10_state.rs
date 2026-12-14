@@ -28,7 +28,10 @@ use std::collections::BTreeMap;
 pub const WORKSTREAM: &str = "D10";
 pub const CELL_BASE: u32 = 5451;
 /// Dimensions uncounted for D10 after Phases B/E/F/G.
-pub const REMAINING_DIMENSIONS: &[u32] = &[4, 5, 6, 7, 8, 12, 13, 14, 15, 17, 18, 19, 20, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 50];
+pub const REMAINING_DIMENSIONS: &[u32] = &[
+    4, 5, 6, 7, 8, 12, 13, 14, 15, 17, 18, 19, 20, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39,
+    40, 41, 42, 43, 44, 45, 46, 47, 48, 50,
+];
 pub const UNIT: &str = "states";
 pub const SCHEMA_VERSION: u32 = 2;
 pub const API_MAJOR: u32 = 1;
@@ -92,7 +95,10 @@ pub struct StateMachineRecord {
 impl StateMachineRecord {
     pub fn new(id: &str, fields: BTreeMap<String, String>) -> Result<Self, StateMachineError> {
         if id.trim().is_empty() {
-            return Err(err("EMPTY_ID", "State machines record id must not be empty"));
+            return Err(err(
+                "EMPTY_ID",
+                "State machines record id must not be empty",
+            ));
         }
         for required in REQUIRED_FIELDS {
             match fields.get(*required) {
@@ -140,11 +146,36 @@ pub struct CommandSpec {
 }
 
 pub const COMMANDS: &[CommandSpec] = &[
-    CommandSpec { name: "add_state", args: &["machine_id", "state_id", "clip_id"], mutating: true, destructive: false },
-    CommandSpec { name: "add_transition", args: &["machine_id", "from", "to", "condition"], mutating: true, destructive: false },
-    CommandSpec { name: "set_parameter", args: &["machine_id", "name", "value"], mutating: true, destructive: false },
-    CommandSpec { name: "delete_state", args: &["machine_id", "state_id"], mutating: true, destructive: true },
-    CommandSpec { name: "trace_machine", args: &["machine_id", "frames"], mutating: false, destructive: false },
+    CommandSpec {
+        name: "add_state",
+        args: &["machine_id", "state_id", "clip_id"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "add_transition",
+        args: &["machine_id", "from", "to", "condition"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "set_parameter",
+        args: &["machine_id", "name", "value"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "delete_state",
+        args: &["machine_id", "state_id"],
+        mutating: true,
+        destructive: true,
+    },
+    CommandSpec {
+        name: "trace_machine",
+        args: &["machine_id", "frames"],
+        mutating: false,
+        destructive: false,
+    },
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -161,10 +192,12 @@ pub fn dispatch_command(
     name: &str,
     args: &BTreeMap<String, String>,
 ) -> Result<CommandOutcome, StateMachineError> {
-    let spec = COMMANDS
-        .iter()
-        .find(|c| c.name == name)
-        .ok_or_else(|| err("UNKNOWN_COMMAND", format!("no State machines command {name}")))?;
+    let spec = COMMANDS.iter().find(|c| c.name == name).ok_or_else(|| {
+        err(
+            "UNKNOWN_COMMAND",
+            format!("no State machines command {name}"),
+        )
+    })?;
     for required in spec.args {
         if !args.contains_key(*required) {
             return Err(err(
@@ -190,7 +223,9 @@ pub fn dispatch_command(
     Ok(CommandOutcome {
         command: name.to_string(),
         mutating: spec.mutating,
-        undo_token: spec.mutating.then(|| format!("undo:{name}:{}", fnv1a(name))),
+        undo_token: spec
+            .mutating
+            .then(|| format!("undo:{name}:{}", fnv1a(name))),
     })
 }
 
@@ -204,11 +239,22 @@ pub struct ScriptFn {
 }
 
 pub const SCRIPT_FNS: &[ScriptFn] = &[
-    ScriptFn { name: "state_set", capability: "write", example: "state_set(hero_fsm, \"speed\", 2.4)" },
-    ScriptFn { name: "state_current", capability: "read", example: "state_current(hero_fsm)" },
+    ScriptFn {
+        name: "state_set",
+        capability: "write",
+        example: "state_set(hero_fsm, \"speed\", 2.4)",
+    },
+    ScriptFn {
+        name: "state_current",
+        capability: "read",
+        example: "state_current(hero_fsm)",
+    },
 ];
 
-pub fn check_script_call(name: &str, granted: &[&str]) -> Result<&'static ScriptFn, StateMachineError> {
+pub fn check_script_call(
+    name: &str,
+    granted: &[&str],
+) -> Result<&'static ScriptFn, StateMachineError> {
     let func = SCRIPT_FNS
         .iter()
         .find(|f| f.name == name)
@@ -237,7 +283,12 @@ pub const EDITOR_SURFACE: EditorSurface = EditorSurface {
     panel_id: "state-graph",
     title_en: "State machines",
     title_bn: "স্টেট মেশিন",
-    controls: &["state_nodes", "transition_list", "parameter_board", "trace_lane"],
+    controls: &[
+        "state_nodes",
+        "transition_list",
+        "parameter_board",
+        "trace_lane",
+    ],
     keyboard: "Alt+0",
 };
 
@@ -282,8 +333,16 @@ pub struct FormatSpec {
 }
 
 pub const FORMATS: &[FormatSpec] = &[
-    FormatSpec { name: "State machine RON", direction: "import/export", lossy: &[] },
-    FormatSpec { name: "glTF animation", direction: "export", lossy: &["transitions", "parameters"] },
+    FormatSpec {
+        name: "State machine RON",
+        direction: "import/export",
+        lossy: &[],
+    },
+    FormatSpec {
+        name: "glTF animation",
+        direction: "export",
+        lossy: &["transitions", "parameters"],
+    },
 ];
 
 /// Features the caller uses that `format` cannot carry.
@@ -396,7 +455,9 @@ pub fn provenance_append(
     actor: &str,
     record: &StateMachineRecord,
 ) -> ProvenanceRecord {
-    let prev_hash = prev.map(|p| p.hash.clone()).unwrap_or_else(|| "genesis".to_string());
+    let prev_hash = prev
+        .map(|p| p.hash.clone())
+        .unwrap_or_else(|| "genesis".to_string());
     let input_hash = record.content_hash();
     let hash = fnv1a(&format!("{prev_hash}|{actor}|{input_hash}"));
     ProvenanceRecord {
@@ -427,7 +488,11 @@ pub fn verify_provenance(chain: &[ProvenanceRecord]) -> bool {
 
 // ---------- D16 observability ----------
 
-pub const METRICS: &[&str] = &["state_machines_total", "state_transitions_total", "state_unreachable_states"];
+pub const METRICS: &[&str] = &[
+    "state_machines_total",
+    "state_transitions_total",
+    "state_unreachable_states",
+];
 
 /// Agent-readable status: known metrics only, missing read as 0.
 pub fn status_snapshot(counts: &BTreeMap<String, u64>) -> Vec<(String, u64)> {
@@ -479,7 +544,10 @@ impl EditRecord {
     }
 }
 
-pub fn apply_edit(record: &mut StateMachineRecord, edit: &EditRecord) -> Result<(), StateMachineError> {
+pub fn apply_edit(
+    record: &mut StateMachineRecord,
+    edit: &EditRecord,
+) -> Result<(), StateMachineError> {
     if record.id != edit.record_id {
         return Err(err(
             "EDIT_TARGET_MISMATCH",
@@ -838,10 +906,30 @@ pub struct TierSpec {
 }
 
 pub const QUALITY_TIERS: &[TierSpec] = &[
-    TierSpec { name: "preview", param: "trace_frames", value: "0", budget_multiplier: 1 },
-    TierSpec { name: "review", param: "trace_frames", value: "240", budget_multiplier: 2 },
-    TierSpec { name: "final", param: "trace_frames", value: "240", budget_multiplier: 2 },
-    TierSpec { name: "archival", param: "trace_frames", value: "960", budget_multiplier: 3 },
+    TierSpec {
+        name: "preview",
+        param: "trace_frames",
+        value: "0",
+        budget_multiplier: 1,
+    },
+    TierSpec {
+        name: "review",
+        param: "trace_frames",
+        value: "240",
+        budget_multiplier: 2,
+    },
+    TierSpec {
+        name: "final",
+        param: "trace_frames",
+        value: "240",
+        budget_multiplier: 2,
+    },
+    TierSpec {
+        name: "archival",
+        param: "trace_frames",
+        value: "960",
+        budget_multiplier: 3,
+    },
 ];
 
 pub fn quality_tier(name: &str) -> Option<&'static TierSpec> {
@@ -887,7 +975,11 @@ pub fn estimate_cost_credits(units: u64, tier_name: &str) -> Result<u64, StateMa
     Ok(base.saturating_mul(u64::from(tier.budget_multiplier)))
 }
 
-pub fn cost_within_cap(units: u64, tier_name: &str, cap_credits: u64) -> Result<bool, StateMachineError> {
+pub fn cost_within_cap(
+    units: u64,
+    tier_name: &str,
+    cap_credits: u64,
+) -> Result<bool, StateMachineError> {
     Ok(estimate_cost_credits(units, tier_name)? <= cap_credits)
 }
 
@@ -986,8 +1078,16 @@ pub struct InteropMapping {
 }
 
 pub const INTEROP: &[InteropMapping] = &[
-    InteropMapping { external: "Unity Animator state", internal: "state_id", lossy: true },
-    InteropMapping { external: "UE5 AnimBP state", internal: "state_id", lossy: true },
+    InteropMapping {
+        external: "Unity Animator state",
+        internal: "state_id",
+        lossy: true,
+    },
+    InteropMapping {
+        external: "UE5 AnimBP state",
+        internal: "state_id",
+        lossy: true,
+    },
 ];
 
 pub fn interop_lossy_mappings() -> Vec<&'static InteropMapping> {
@@ -1010,7 +1110,11 @@ pub fn relink_score(old_name: &str, new_name: &str) -> u32 {
         .zip(new_name.chars())
         .take_while(|(a, b)| a == b)
         .count();
-    let longest = old_name.chars().count().max(new_name.chars().count()).max(1);
+    let longest = old_name
+        .chars()
+        .count()
+        .max(new_name.chars().count())
+        .max(1);
     ((common * 80) / longest) as u32
 }
 
@@ -1042,9 +1146,10 @@ pub fn api_compat(client_major: u32, client_minor: u32) -> &'static str {
 
 // ---------- D46 deprecation ----------
 
-pub const DEPRECATED: &[(&str, &str)] = &[
-    ("implicit_any_state", "any-state transitions must be explicit with priority"),
-];
+pub const DEPRECATED: &[(&str, &str)] = &[(
+    "implicit_any_state",
+    "any-state transitions must be explicit with priority",
+)];
 
 pub fn deprecation_hint(name: &str) -> Option<&'static str> {
     DEPRECATED
@@ -1087,20 +1192,24 @@ pub fn release_gate(evidence: &ReleaseEvidence) -> Vec<&'static str> {
 
 // ---------- D48 acceptance demo ----------
 
-pub const ACCEPTANCE_STEPS: &[&str] = &["Trace fixture Survey/Walk/Run", "No pop at crossfade midpoint probe", "Unreachable state flagged", "Priority resolves conflicts"];
+pub const ACCEPTANCE_STEPS: &[&str] = &[
+    "Trace fixture Survey/Walk/Run",
+    "No pop at crossfade midpoint probe",
+    "Unreachable state flagged",
+    "Priority resolves conflicts",
+];
 pub const ACCEPTANCE_PROBE_RANGE: (f64, f64) = (0.99, 1.01);
 
 /// Acceptance probe: a real state machines quantity from
 /// the fixture in `ACCEPTANCE_STEPS`, not a hash of a seed.
 pub fn acceptance_probe() -> f64 {
-    let w=[0.25_f64,0.5,0.25]; w.iter().sum::<f64>()
+    let w = [0.25_f64, 0.5, 0.25];
+    w.iter().sum::<f64>()
 }
 
 pub fn acceptance_pass() -> bool {
     let value = acceptance_probe();
-    value.is_finite()
-        && value >= ACCEPTANCE_PROBE_RANGE.0
-        && value <= ACCEPTANCE_PROBE_RANGE.1
+    value.is_finite() && value >= ACCEPTANCE_PROBE_RANGE.0 && value <= ACCEPTANCE_PROBE_RANGE.1
 }
 
 // ---------- D50 ownership / runbook (blocked-human) ----------
@@ -1172,7 +1281,10 @@ mod tests {
         let outcome = dispatch_command("add_state", &input).expect("dispatch");
         assert_eq!(outcome.command, "add_state");
         assert!(dispatch_command("nope", &input).is_err());
-        let destructive = COMMANDS.iter().find(|c| c.destructive).expect("one destructive");
+        let destructive = COMMANDS
+            .iter()
+            .find(|c| c.destructive)
+            .expect("one destructive");
         let mut blocked = BTreeMap::new();
         for arg in destructive.args {
             blocked.insert((*arg).to_string(), "x".to_string());
@@ -1280,7 +1392,9 @@ mod tests {
         let mut left = base.clone();
         left.fields.insert("left_only".to_string(), "1".to_string());
         let mut right = base.clone();
-        right.fields.insert("right_only".to_string(), "2".to_string());
+        right
+            .fields
+            .insert("right_only".to_string(), "2".to_string());
         let merged = merge_records(&base, &left, &right).expect("merge");
         assert_eq!(merged.get("left_only"), Some("1"));
         assert_eq!(merged.get("right_only"), Some("2"));
@@ -1297,13 +1411,19 @@ mod tests {
         let mut v1 = BTreeMap::new();
         v1.insert("initial".to_string(), "legacy".to_string());
         let migrated = migrate_fields(1, v1).expect("migrate");
-        assert_eq!(migrated.get("initial_state").map(String::as_str), Some("legacy"));
+        assert_eq!(
+            migrated.get("initial_state").map(String::as_str),
+            Some("legacy")
+        );
         assert!(migrated.contains_key("crossfade_s"));
         assert!(migrate_fields(99, BTreeMap::new()).is_err());
         assert!(validate_tutorial());
         let template = template_record();
         for required in REQUIRED_FIELDS {
-            assert!(template.get(required).is_some(), "template missing {required}");
+            assert!(
+                template.get(required).is_some(),
+                "template missing {required}"
+            );
         }
     }
 
@@ -1344,8 +1464,7 @@ mod tests {
         }
         let snapshot = snapshot_record(&record).expect("snapshot");
         assert_eq!(restore_snapshot(&snapshot).expect("restore"), record);
-        assert!(restore_snapshot(&snapshot.replace("revision=", "revision=9"))
-            .is_err());
+        assert!(restore_snapshot(&snapshot.replace("revision=", "revision=9")).is_err());
         assert!(validate_plugin_capabilities(&[CAPABILITIES[0]]).is_ok());
         assert!(validate_plugin_capabilities(&["root"]).is_err());
         assert!(check_capability(CAPABILITIES[0], &[CAPABILITIES[0]]).is_ok());

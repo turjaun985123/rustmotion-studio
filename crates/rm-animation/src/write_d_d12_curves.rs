@@ -28,7 +28,10 @@ use std::collections::BTreeMap;
 pub const WORKSTREAM: &str = "D12";
 pub const CELL_BASE: u32 = 5551;
 /// Dimensions uncounted for D12 after Phases B/E/F/G.
-pub const REMAINING_DIMENSIONS: &[u32] = &[4, 6, 7, 8, 12, 13, 14, 15, 16, 17, 18, 19, 20, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 50];
+pub const REMAINING_DIMENSIONS: &[u32] = &[
+    4, 6, 7, 8, 12, 13, 14, 15, 16, 17, 18, 19, 20, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38,
+    39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 50,
+];
 pub const UNIT: &str = "keys";
 pub const SCHEMA_VERSION: u32 = 2;
 pub const API_MAJOR: u32 = 1;
@@ -140,11 +143,36 @@ pub struct CommandSpec {
 }
 
 pub const COMMANDS: &[CommandSpec] = &[
-    CommandSpec { name: "set_key", args: &["track_id", "frame", "value"], mutating: true, destructive: false },
-    CommandSpec { name: "set_tangent", args: &["track_id", "frame", "mode"], mutating: true, destructive: false },
-    CommandSpec { name: "simplify_curve", args: &["track_id", "tolerance"], mutating: true, destructive: false },
-    CommandSpec { name: "delete_keys", args: &["track_id", "from_frame", "to_frame"], mutating: true, destructive: true },
-    CommandSpec { name: "sample_curve", args: &["track_id", "frame"], mutating: false, destructive: false },
+    CommandSpec {
+        name: "set_key",
+        args: &["track_id", "frame", "value"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "set_tangent",
+        args: &["track_id", "frame", "mode"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "simplify_curve",
+        args: &["track_id", "tolerance"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "delete_keys",
+        args: &["track_id", "from_frame", "to_frame"],
+        mutating: true,
+        destructive: true,
+    },
+    CommandSpec {
+        name: "sample_curve",
+        args: &["track_id", "frame"],
+        mutating: false,
+        destructive: false,
+    },
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,7 +218,9 @@ pub fn dispatch_command(
     Ok(CommandOutcome {
         command: name.to_string(),
         mutating: spec.mutating,
-        undo_token: spec.mutating.then(|| format!("undo:{name}:{}", fnv1a(name))),
+        undo_token: spec
+            .mutating
+            .then(|| format!("undo:{name}:{}", fnv1a(name))),
     })
 }
 
@@ -204,8 +234,16 @@ pub struct ScriptFn {
 }
 
 pub const SCRIPT_FNS: &[ScriptFn] = &[
-    ScriptFn { name: "curve_set", capability: "write", example: "curve_set(hero_x, 30, 1.5)" },
-    ScriptFn { name: "curve_sample", capability: "read", example: "curve_sample(hero_x, 45)" },
+    ScriptFn {
+        name: "curve_set",
+        capability: "write",
+        example: "curve_set(hero_x, 30, 1.5)",
+    },
+    ScriptFn {
+        name: "curve_sample",
+        capability: "read",
+        example: "curve_sample(hero_x, 45)",
+    },
 ];
 
 pub fn check_script_call(name: &str, granted: &[&str]) -> Result<&'static ScriptFn, CurveError> {
@@ -237,7 +275,12 @@ pub const EDITOR_SURFACE: EditorSurface = EditorSurface {
     panel_id: "curve-editor",
     title_en: "Curve editor",
     title_bn: "কার্ভ এডিটর",
-    controls: &["key_canvas", "tangent_handles", "layer_list", "easing_library"],
+    controls: &[
+        "key_canvas",
+        "tangent_handles",
+        "layer_list",
+        "easing_library",
+    ],
     keyboard: "Alt+C",
 };
 
@@ -282,9 +325,21 @@ pub struct FormatSpec {
 }
 
 pub const FORMATS: &[FormatSpec] = &[
-    FormatSpec { name: "glTF animation sampler", direction: "import/export", lossy: &["tangent_modes", "layers"] },
-    FormatSpec { name: "FBX curve", direction: "import", lossy: &["override_layers"] },
-    FormatSpec { name: "Curve RON", direction: "import/export", lossy: &[] },
+    FormatSpec {
+        name: "glTF animation sampler",
+        direction: "import/export",
+        lossy: &["tangent_modes", "layers"],
+    },
+    FormatSpec {
+        name: "FBX curve",
+        direction: "import",
+        lossy: &["override_layers"],
+    },
+    FormatSpec {
+        name: "Curve RON",
+        direction: "import/export",
+        lossy: &[],
+    },
 ];
 
 /// Features the caller uses that `format` cannot carry.
@@ -397,7 +452,9 @@ pub fn provenance_append(
     actor: &str,
     record: &CurveRecord,
 ) -> ProvenanceRecord {
-    let prev_hash = prev.map(|p| p.hash.clone()).unwrap_or_else(|| "genesis".to_string());
+    let prev_hash = prev
+        .map(|p| p.hash.clone())
+        .unwrap_or_else(|| "genesis".to_string());
     let input_hash = record.content_hash();
     let hash = fnv1a(&format!("{prev_hash}|{actor}|{input_hash}"));
     ProvenanceRecord {
@@ -428,7 +485,11 @@ pub fn verify_provenance(chain: &[ProvenanceRecord]) -> bool {
 
 // ---------- D16 observability ----------
 
-pub const METRICS: &[&str] = &["curve_keys_total", "curve_sample_us", "curve_simplify_error_milli"];
+pub const METRICS: &[&str] = &[
+    "curve_keys_total",
+    "curve_sample_us",
+    "curve_simplify_error_milli",
+];
 
 /// Agent-readable status: known metrics only, missing read as 0.
 pub fn status_snapshot(counts: &BTreeMap<String, u64>) -> Vec<(String, u64)> {
@@ -596,7 +657,10 @@ pub fn migrate_fields(
 pub const TUTORIAL_STEPS: &[(&str, &str)] = &[
     ("sample_curve", "Sample the curve mid-segment"),
     ("set_key", "Add a key at frame 30"),
-    ("simplify_curve", "Simplify within tolerance and read the error"),
+    (
+        "simplify_curve",
+        "Simplify within tolerance and read the error",
+    ),
 ];
 
 /// Every tutorial step must name a real command (D04 table).
@@ -839,10 +903,30 @@ pub struct TierSpec {
 }
 
 pub const QUALITY_TIERS: &[TierSpec] = &[
-    TierSpec { name: "preview", param: "bake_rate_hz", value: "30", budget_multiplier: 1 },
-    TierSpec { name: "review", param: "bake_rate_hz", value: "60", budget_multiplier: 2 },
-    TierSpec { name: "final", param: "bake_rate_hz", value: "120", budget_multiplier: 4 },
-    TierSpec { name: "archival", param: "bake_rate_hz", value: "240", budget_multiplier: 8 },
+    TierSpec {
+        name: "preview",
+        param: "bake_rate_hz",
+        value: "30",
+        budget_multiplier: 1,
+    },
+    TierSpec {
+        name: "review",
+        param: "bake_rate_hz",
+        value: "60",
+        budget_multiplier: 2,
+    },
+    TierSpec {
+        name: "final",
+        param: "bake_rate_hz",
+        value: "120",
+        budget_multiplier: 4,
+    },
+    TierSpec {
+        name: "archival",
+        param: "bake_rate_hz",
+        value: "240",
+        budget_multiplier: 8,
+    },
 ];
 
 pub fn quality_tier(name: &str) -> Option<&'static TierSpec> {
@@ -987,8 +1071,16 @@ pub struct InteropMapping {
 }
 
 pub const INTEROP: &[InteropMapping] = &[
-    InteropMapping { external: "Maya animCurve", internal: "track", lossy: true },
-    InteropMapping { external: "glTF sampler", internal: "track", lossy: true },
+    InteropMapping {
+        external: "Maya animCurve",
+        internal: "track",
+        lossy: true,
+    },
+    InteropMapping {
+        external: "glTF sampler",
+        internal: "track",
+        lossy: true,
+    },
 ];
 
 pub fn interop_lossy_mappings() -> Vec<&'static InteropMapping> {
@@ -1011,7 +1103,11 @@ pub fn relink_score(old_name: &str, new_name: &str) -> u32 {
         .zip(new_name.chars())
         .take_while(|(a, b)| a == b)
         .count();
-    let longest = old_name.chars().count().max(new_name.chars().count()).max(1);
+    let longest = old_name
+        .chars()
+        .count()
+        .max(new_name.chars().count())
+        .max(1);
     ((common * 80) / longest) as u32
 }
 
@@ -1043,9 +1139,8 @@ pub fn api_compat(client_major: u32, client_minor: u32) -> &'static str {
 
 // ---------- D46 deprecation ----------
 
-pub const DEPRECATED: &[(&str, &str)] = &[
-    ("step_tangent_default", "new keys default to auto tangents"),
-];
+pub const DEPRECATED: &[(&str, &str)] =
+    &[("step_tangent_default", "new keys default to auto tangents")];
 
 pub fn deprecation_hint(name: &str) -> Option<&'static str> {
     DEPRECATED
@@ -1088,20 +1183,27 @@ pub fn release_gate(evidence: &ReleaseEvidence) -> Vec<&'static str> {
 
 // ---------- D48 acceptance demo ----------
 
-pub const ACCEPTANCE_STEPS: &[&str] = &["Curve golden states", "Hermite midpoint probe", "Simplify error bounded", "Layer override/additive compose"];
+pub const ACCEPTANCE_STEPS: &[&str] = &[
+    "Curve golden states",
+    "Hermite midpoint probe",
+    "Simplify error bounded",
+    "Layer override/additive compose",
+];
 pub const ACCEPTANCE_PROBE_RANGE: (f64, f64) = (0.9, 1.3);
 
 /// Acceptance probe: a real curve editor quantity from
 /// the fixture in `ACCEPTANCE_STEPS`, not a hash of a seed.
 pub fn acceptance_probe() -> f64 {
-    let t=0.5_f64; let h00=2.0*t*t*t-3.0*t*t+1.0; let h10=t*t*t-2.0*t*t+t; let h01=-2.0*t*t*t+3.0*t*t; h00*0.0+h10*1.0+h01*2.0
+    let t = 0.5_f64;
+    let h00 = 2.0 * t * t * t - 3.0 * t * t + 1.0;
+    let h10 = t * t * t - 2.0 * t * t + t;
+    let h01 = -2.0 * t * t * t + 3.0 * t * t;
+    h00 * 0.0 + h10 * 1.0 + h01 * 2.0
 }
 
 pub fn acceptance_pass() -> bool {
     let value = acceptance_probe();
-    value.is_finite()
-        && value >= ACCEPTANCE_PROBE_RANGE.0
-        && value <= ACCEPTANCE_PROBE_RANGE.1
+    value.is_finite() && value >= ACCEPTANCE_PROBE_RANGE.0 && value <= ACCEPTANCE_PROBE_RANGE.1
 }
 
 // ---------- D50 ownership / runbook (blocked-human) ----------
@@ -1128,7 +1230,9 @@ pub fn runbook() -> Runbook {
 
 /// Clamp a tangent handle length to the segment span.
 pub fn clamp_handle(handle: f64, segment_span: f64) -> f64 {
-    if segment_span <= 0.0 { return 0.0; }
+    if segment_span <= 0.0 {
+        return 0.0;
+    }
     handle.clamp(-segment_span, segment_span)
 }
 
@@ -1162,7 +1266,10 @@ mod tests {
         let outcome = dispatch_command("set_key", &input).expect("dispatch");
         assert_eq!(outcome.command, "set_key");
         assert!(dispatch_command("nope", &input).is_err());
-        let destructive = COMMANDS.iter().find(|c| c.destructive).expect("one destructive");
+        let destructive = COMMANDS
+            .iter()
+            .find(|c| c.destructive)
+            .expect("one destructive");
         let mut blocked = BTreeMap::new();
         for arg in destructive.args {
             blocked.insert((*arg).to_string(), "x".to_string());
@@ -1270,7 +1377,9 @@ mod tests {
         let mut left = base.clone();
         left.fields.insert("left_only".to_string(), "1".to_string());
         let mut right = base.clone();
-        right.fields.insert("right_only".to_string(), "2".to_string());
+        right
+            .fields
+            .insert("right_only".to_string(), "2".to_string());
         let merged = merge_records(&base, &left, &right).expect("merge");
         assert_eq!(merged.get("left_only"), Some("1"));
         assert_eq!(merged.get("right_only"), Some("2"));
@@ -1287,13 +1396,19 @@ mod tests {
         let mut v1 = BTreeMap::new();
         v1.insert("tangents".to_string(), "legacy".to_string());
         let migrated = migrate_fields(1, v1).expect("migrate");
-        assert_eq!(migrated.get("tangent_mode").map(String::as_str), Some("legacy"));
+        assert_eq!(
+            migrated.get("tangent_mode").map(String::as_str),
+            Some("legacy")
+        );
         assert!(migrated.contains_key("layers"));
         assert!(migrate_fields(99, BTreeMap::new()).is_err());
         assert!(validate_tutorial());
         let template = template_record();
         for required in REQUIRED_FIELDS {
-            assert!(template.get(required).is_some(), "template missing {required}");
+            assert!(
+                template.get(required).is_some(),
+                "template missing {required}"
+            );
         }
     }
 
@@ -1334,8 +1449,7 @@ mod tests {
         }
         let snapshot = snapshot_record(&record).expect("snapshot");
         assert_eq!(restore_snapshot(&snapshot).expect("restore"), record);
-        assert!(restore_snapshot(&snapshot.replace("revision=", "revision=9"))
-            .is_err());
+        assert!(restore_snapshot(&snapshot.replace("revision=", "revision=9")).is_err());
         assert!(validate_plugin_capabilities(&[CAPABILITIES[0]]).is_ok());
         assert!(validate_plugin_capabilities(&["root"]).is_err());
         assert!(check_capability(CAPABILITIES[0], &[CAPABILITIES[0]]).is_ok());

@@ -78,6 +78,14 @@ pub mod write_c_catalog;
 pub mod write_c_govern;
 pub mod write_c_surfaces;
 
+// Domain D fix wiring: write-all remaining-cell pack
+// (docs/mega/w-d-cells.md, audit docs/mega/fix-d-audit.md).
+pub mod write_d_d15_rigid;
+pub mod write_d_d16_cloth;
+pub mod write_d_d17_particles;
+pub mod write_d_d18_sim_cache;
+pub mod write_d_d20_validation;
+
 pub use materials::{
     AlphaSemantics, AreaLight, AutoExposureSettings, BloomQuality, CompiledGraph, CubeLut,
     DebugView, DofSettings, EnvironmentPreset, EnvironmentSettings, FilterMode, FrameComparison,

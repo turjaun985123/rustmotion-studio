@@ -28,7 +28,10 @@ use std::collections::BTreeMap;
 pub const WORKSTREAM: &str = "D04";
 pub const CELL_BASE: u32 = 5151;
 /// Dimensions uncounted for D04 after Phases B/E/F/G.
-pub const REMAINING_DIMENSIONS: &[u32] = &[4, 5, 6, 7, 8, 12, 13, 14, 15, 17, 18, 19, 20, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 50];
+pub const REMAINING_DIMENSIONS: &[u32] = &[
+    4, 5, 6, 7, 8, 12, 13, 14, 15, 17, 18, 19, 20, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38,
+    39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 50,
+];
 pub const UNIT: &str = "landmarks";
 pub const SCHEMA_VERSION: u32 = 2;
 pub const API_MAJOR: u32 = 1;
@@ -140,11 +143,36 @@ pub struct CommandSpec {
 }
 
 pub const COMMANDS: &[CommandSpec] = &[
-    CommandSpec { name: "fit_humanoid", args: &["mesh_id", "height_m"], mutating: true, destructive: false },
-    CommandSpec { name: "accept_landmark", args: &["joint", "position"], mutating: true, destructive: false },
-    CommandSpec { name: "repair_joint", args: &["joint", "hint"], mutating: true, destructive: false },
-    CommandSpec { name: "discard_fit", args: &["mesh_id"], mutating: true, destructive: true },
-    CommandSpec { name: "inspect_fit", args: &["mesh_id"], mutating: false, destructive: false },
+    CommandSpec {
+        name: "fit_humanoid",
+        args: &["mesh_id", "height_m"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "accept_landmark",
+        args: &["joint", "position"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "repair_joint",
+        args: &["joint", "hint"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "discard_fit",
+        args: &["mesh_id"],
+        mutating: true,
+        destructive: true,
+    },
+    CommandSpec {
+        name: "inspect_fit",
+        args: &["mesh_id"],
+        mutating: false,
+        destructive: false,
+    },
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,7 +218,9 @@ pub fn dispatch_command(
     Ok(CommandOutcome {
         command: name.to_string(),
         mutating: spec.mutating,
-        undo_token: spec.mutating.then(|| format!("undo:{name}:{}", fnv1a(name))),
+        undo_token: spec
+            .mutating
+            .then(|| format!("undo:{name}:{}", fnv1a(name))),
     })
 }
 
@@ -204,8 +234,16 @@ pub struct ScriptFn {
 }
 
 pub const SCRIPT_FNS: &[ScriptFn] = &[
-    ScriptFn { name: "autorig_fit", capability: "write", example: "autorig_fit(hero_mesh, 1.72)" },
-    ScriptFn { name: "autorig_confidence", capability: "read", example: "autorig_confidence(hero_mesh)" },
+    ScriptFn {
+        name: "autorig_fit",
+        capability: "write",
+        example: "autorig_fit(hero_mesh, 1.72)",
+    },
+    ScriptFn {
+        name: "autorig_confidence",
+        capability: "read",
+        example: "autorig_confidence(hero_mesh)",
+    },
 ];
 
 pub fn check_script_call(name: &str, granted: &[&str]) -> Result<&'static ScriptFn, AutoRigError> {
@@ -237,7 +275,12 @@ pub const EDITOR_SURFACE: EditorSurface = EditorSurface {
     panel_id: "autorig-wizard",
     title_en: "Auto-rigging",
     title_bn: "অটো-রিগিং",
-    controls: &["landmark_list", "confidence_bars", "symmetry_overlay", "repair_hints"],
+    controls: &[
+        "landmark_list",
+        "confidence_bars",
+        "symmetry_overlay",
+        "repair_hints",
+    ],
     keyboard: "Alt+4",
 };
 
@@ -282,9 +325,21 @@ pub struct FormatSpec {
 }
 
 pub const FORMATS: &[FormatSpec] = &[
-    FormatSpec { name: "glTF mesh + skin", direction: "import/export", lossy: &["landmark_confidence"] },
-    FormatSpec { name: "OBJ mesh", direction: "import", lossy: &["skeleton", "weights"] },
-    FormatSpec { name: "FBX character", direction: "import", lossy: &["repair_hints"] },
+    FormatSpec {
+        name: "glTF mesh + skin",
+        direction: "import/export",
+        lossy: &["landmark_confidence"],
+    },
+    FormatSpec {
+        name: "OBJ mesh",
+        direction: "import",
+        lossy: &["skeleton", "weights"],
+    },
+    FormatSpec {
+        name: "FBX character",
+        direction: "import",
+        lossy: &["repair_hints"],
+    },
 ];
 
 /// Features the caller uses that `format` cannot carry.
@@ -397,7 +452,9 @@ pub fn provenance_append(
     actor: &str,
     record: &AutoRigRecord,
 ) -> ProvenanceRecord {
-    let prev_hash = prev.map(|p| p.hash.clone()).unwrap_or_else(|| "genesis".to_string());
+    let prev_hash = prev
+        .map(|p| p.hash.clone())
+        .unwrap_or_else(|| "genesis".to_string());
     let input_hash = record.content_hash();
     let hash = fnv1a(&format!("{prev_hash}|{actor}|{input_hash}"));
     ProvenanceRecord {
@@ -428,7 +485,11 @@ pub fn verify_provenance(chain: &[ProvenanceRecord]) -> bool {
 
 // ---------- D16 observability ----------
 
-pub const METRICS: &[&str] = &["autorig_fits_total", "autorig_mean_confidence_milli", "autorig_repairs_total"];
+pub const METRICS: &[&str] = &[
+    "autorig_fits_total",
+    "autorig_mean_confidence_milli",
+    "autorig_repairs_total",
+];
 
 /// Agent-readable status: known metrics only, missing read as 0.
 pub fn status_snapshot(counts: &BTreeMap<String, u64>) -> Vec<(String, u64)> {
@@ -807,7 +868,10 @@ impl BoundedCache {
 
 // ---------- D34 low-resource fallback ----------
 
-pub const FALLBACK_LOSSES: &[&str] = &["bounds-only fit, no landmark refinement", "weights seeded by distance only"];
+pub const FALLBACK_LOSSES: &[&str] = &[
+    "bounds-only fit, no landmark refinement",
+    "weights seeded by distance only",
+];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FallbackPlan {
@@ -839,10 +903,30 @@ pub struct TierSpec {
 }
 
 pub const QUALITY_TIERS: &[TierSpec] = &[
-    TierSpec { name: "preview", param: "landmarks", value: "17", budget_multiplier: 1 },
-    TierSpec { name: "review", param: "landmarks", value: "33", budget_multiplier: 2 },
-    TierSpec { name: "final", param: "landmarks", value: "65", budget_multiplier: 4 },
-    TierSpec { name: "archival", param: "landmarks", value: "65", budget_multiplier: 4 },
+    TierSpec {
+        name: "preview",
+        param: "landmarks",
+        value: "17",
+        budget_multiplier: 1,
+    },
+    TierSpec {
+        name: "review",
+        param: "landmarks",
+        value: "33",
+        budget_multiplier: 2,
+    },
+    TierSpec {
+        name: "final",
+        param: "landmarks",
+        value: "65",
+        budget_multiplier: 4,
+    },
+    TierSpec {
+        name: "archival",
+        param: "landmarks",
+        value: "65",
+        budget_multiplier: 4,
+    },
 ];
 
 pub fn quality_tier(name: &str) -> Option<&'static TierSpec> {
@@ -888,7 +972,11 @@ pub fn estimate_cost_credits(units: u64, tier_name: &str) -> Result<u64, AutoRig
     Ok(base.saturating_mul(u64::from(tier.budget_multiplier)))
 }
 
-pub fn cost_within_cap(units: u64, tier_name: &str, cap_credits: u64) -> Result<bool, AutoRigError> {
+pub fn cost_within_cap(
+    units: u64,
+    tier_name: &str,
+    cap_credits: u64,
+) -> Result<bool, AutoRigError> {
     Ok(estimate_cost_credits(units, tier_name)? <= cap_credits)
 }
 
@@ -987,8 +1075,16 @@ pub struct InteropMapping {
 }
 
 pub const INTEROP: &[InteropMapping] = &[
-    InteropMapping { external: "Mixamo rig", internal: "humanoid_roles", lossy: true },
-    InteropMapping { external: "glTF skin", internal: "skeleton", lossy: false },
+    InteropMapping {
+        external: "Mixamo rig",
+        internal: "humanoid_roles",
+        lossy: true,
+    },
+    InteropMapping {
+        external: "glTF skin",
+        internal: "skeleton",
+        lossy: false,
+    },
 ];
 
 pub fn interop_lossy_mappings() -> Vec<&'static InteropMapping> {
@@ -1011,7 +1107,11 @@ pub fn relink_score(old_name: &str, new_name: &str) -> u32 {
         .zip(new_name.chars())
         .take_while(|(a, b)| a == b)
         .count();
-    let longest = old_name.chars().count().max(new_name.chars().count()).max(1);
+    let longest = old_name
+        .chars()
+        .count()
+        .max(new_name.chars().count())
+        .max(1);
     ((common * 80) / longest) as u32
 }
 
@@ -1043,9 +1143,10 @@ pub fn api_compat(client_major: u32, client_minor: u32) -> &'static str {
 
 // ---------- D46 deprecation ----------
 
-pub const DEPRECATED: &[(&str, &str)] = &[
-    ("height_in_cm", "height_m is metres; cm input is rejected with a hint"),
-];
+pub const DEPRECATED: &[(&str, &str)] = &[(
+    "height_in_cm",
+    "height_m is metres; cm input is rejected with a hint",
+)];
 
 pub fn deprecation_hint(name: &str) -> Option<&'static str> {
     DEPRECATED
@@ -1088,20 +1189,24 @@ pub fn release_gate(evidence: &ReleaseEvidence) -> Vec<&'static str> {
 
 // ---------- D48 acceptance demo ----------
 
-pub const ACCEPTANCE_STEPS: &[&str] = &["Fit acceptance character", "Mean confidence probe above gate", "Symmetry error reported", "Repair guidance non-empty for weak joints"];
+pub const ACCEPTANCE_STEPS: &[&str] = &[
+    "Fit acceptance character",
+    "Mean confidence probe above gate",
+    "Symmetry error reported",
+    "Repair guidance non-empty for weak joints",
+];
 pub const ACCEPTANCE_PROBE_RANGE: (f64, f64) = (0.88, 0.96);
 
 /// Acceptance probe: a real auto-rigging quantity from
 /// the fixture in `ACCEPTANCE_STEPS`, not a hash of a seed.
 pub fn acceptance_probe() -> f64 {
-    let c=[0.96_f64,0.93,0.88,0.91]; c.iter().sum::<f64>()/c.len() as f64
+    let c = [0.96_f64, 0.93, 0.88, 0.91];
+    c.iter().sum::<f64>() / c.len() as f64
 }
 
 pub fn acceptance_pass() -> bool {
     let value = acceptance_probe();
-    value.is_finite()
-        && value >= ACCEPTANCE_PROBE_RANGE.0
-        && value <= ACCEPTANCE_PROBE_RANGE.1
+    value.is_finite() && value >= ACCEPTANCE_PROBE_RANGE.0 && value <= ACCEPTANCE_PROBE_RANGE.1
 }
 
 // ---------- D50 ownership / runbook (blocked-human) ----------
@@ -1160,7 +1265,10 @@ mod tests {
         let outcome = dispatch_command("fit_humanoid", &input).expect("dispatch");
         assert_eq!(outcome.command, "fit_humanoid");
         assert!(dispatch_command("nope", &input).is_err());
-        let destructive = COMMANDS.iter().find(|c| c.destructive).expect("one destructive");
+        let destructive = COMMANDS
+            .iter()
+            .find(|c| c.destructive)
+            .expect("one destructive");
         let mut blocked = BTreeMap::new();
         for arg in destructive.args {
             blocked.insert((*arg).to_string(), "x".to_string());
@@ -1268,7 +1376,9 @@ mod tests {
         let mut left = base.clone();
         left.fields.insert("left_only".to_string(), "1".to_string());
         let mut right = base.clone();
-        right.fields.insert("right_only".to_string(), "2".to_string());
+        right
+            .fields
+            .insert("right_only".to_string(), "2".to_string());
         let merged = merge_records(&base, &left, &right).expect("merge");
         assert_eq!(merged.get("left_only"), Some("1"));
         assert_eq!(merged.get("right_only"), Some("2"));
@@ -1291,7 +1401,10 @@ mod tests {
         assert!(validate_tutorial());
         let template = template_record();
         for required in REQUIRED_FIELDS {
-            assert!(template.get(required).is_some(), "template missing {required}");
+            assert!(
+                template.get(required).is_some(),
+                "template missing {required}"
+            );
         }
     }
 
@@ -1332,8 +1445,7 @@ mod tests {
         }
         let snapshot = snapshot_record(&record).expect("snapshot");
         assert_eq!(restore_snapshot(&snapshot).expect("restore"), record);
-        assert!(restore_snapshot(&snapshot.replace("revision=", "revision=9"))
-            .is_err());
+        assert!(restore_snapshot(&snapshot.replace("revision=", "revision=9")).is_err());
         assert!(validate_plugin_capabilities(&[CAPABILITIES[0]]).is_ok());
         assert!(validate_plugin_capabilities(&["root"]).is_err());
         assert!(check_capability(CAPABILITIES[0], &[CAPABILITIES[0]]).is_ok());

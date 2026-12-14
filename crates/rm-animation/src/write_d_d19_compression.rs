@@ -28,7 +28,10 @@ use std::collections::BTreeMap;
 pub const WORKSTREAM: &str = "D19";
 pub const CELL_BASE: u32 = 5901;
 /// Dimensions uncounted for D19 after Phases B/E/F/G.
-pub const REMAINING_DIMENSIONS: &[u32] = &[4, 5, 6, 7, 13, 14, 15, 17, 18, 19, 20, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 50];
+pub const REMAINING_DIMENSIONS: &[u32] = &[
+    4, 5, 6, 7, 13, 14, 15, 17, 18, 19, 20, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
+    41, 42, 43, 44, 45, 46, 47, 48, 50,
+];
 pub const UNIT: &str = "keys";
 pub const SCHEMA_VERSION: u32 = 2;
 pub const API_MAJOR: u32 = 1;
@@ -92,7 +95,10 @@ pub struct CompressionRecord {
 impl CompressionRecord {
     pub fn new(id: &str, fields: BTreeMap<String, String>) -> Result<Self, CompressionError> {
         if id.trim().is_empty() {
-            return Err(err("EMPTY_ID", "Animation compression and export record id must not be empty"));
+            return Err(err(
+                "EMPTY_ID",
+                "Animation compression and export record id must not be empty",
+            ));
         }
         for required in REQUIRED_FIELDS {
             match fields.get(*required) {
@@ -100,7 +106,9 @@ impl CompressionRecord {
                 _ => {
                     return Err(err(
                         "MISSING_FIELD",
-                        format!("Animation compression and export record requires field {required}"),
+                        format!(
+                            "Animation compression and export record requires field {required}"
+                        ),
                     ))
                 }
             }
@@ -140,11 +148,36 @@ pub struct CommandSpec {
 }
 
 pub const COMMANDS: &[CommandSpec] = &[
-    CommandSpec { name: "reduce_keys", args: &["clip_id", "max_error"], mutating: true, destructive: false },
-    CommandSpec { name: "quantize_clip", args: &["clip_id", "bits"], mutating: true, destructive: false },
-    CommandSpec { name: "bake_clip", args: &["clip_id", "rate_hz"], mutating: true, destructive: false },
-    CommandSpec { name: "discard_compressed", args: &["clip_id"], mutating: true, destructive: true },
-    CommandSpec { name: "fidelity_report", args: &["clip_id"], mutating: false, destructive: false },
+    CommandSpec {
+        name: "reduce_keys",
+        args: &["clip_id", "max_error"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "quantize_clip",
+        args: &["clip_id", "bits"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "bake_clip",
+        args: &["clip_id", "rate_hz"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "discard_compressed",
+        args: &["clip_id"],
+        mutating: true,
+        destructive: true,
+    },
+    CommandSpec {
+        name: "fidelity_report",
+        args: &["clip_id"],
+        mutating: false,
+        destructive: false,
+    },
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -161,10 +194,12 @@ pub fn dispatch_command(
     name: &str,
     args: &BTreeMap<String, String>,
 ) -> Result<CommandOutcome, CompressionError> {
-    let spec = COMMANDS
-        .iter()
-        .find(|c| c.name == name)
-        .ok_or_else(|| err("UNKNOWN_COMMAND", format!("no Animation compression and export command {name}")))?;
+    let spec = COMMANDS.iter().find(|c| c.name == name).ok_or_else(|| {
+        err(
+            "UNKNOWN_COMMAND",
+            format!("no Animation compression and export command {name}"),
+        )
+    })?;
     for required in spec.args {
         if !args.contains_key(*required) {
             return Err(err(
@@ -190,7 +225,9 @@ pub fn dispatch_command(
     Ok(CommandOutcome {
         command: name.to_string(),
         mutating: spec.mutating,
-        undo_token: spec.mutating.then(|| format!("undo:{name}:{}", fnv1a(name))),
+        undo_token: spec
+            .mutating
+            .then(|| format!("undo:{name}:{}", fnv1a(name))),
     })
 }
 
@@ -204,11 +241,22 @@ pub struct ScriptFn {
 }
 
 pub const SCRIPT_FNS: &[ScriptFn] = &[
-    ScriptFn { name: "anim_reduce", capability: "write", example: "anim_reduce(walk, 0.01)" },
-    ScriptFn { name: "anim_fidelity", capability: "read", example: "anim_fidelity(walk)" },
+    ScriptFn {
+        name: "anim_reduce",
+        capability: "write",
+        example: "anim_reduce(walk, 0.01)",
+    },
+    ScriptFn {
+        name: "anim_fidelity",
+        capability: "read",
+        example: "anim_fidelity(walk)",
+    },
 ];
 
-pub fn check_script_call(name: &str, granted: &[&str]) -> Result<&'static ScriptFn, CompressionError> {
+pub fn check_script_call(
+    name: &str,
+    granted: &[&str],
+) -> Result<&'static ScriptFn, CompressionError> {
     let func = SCRIPT_FNS
         .iter()
         .find(|f| f.name == name)
@@ -282,9 +330,21 @@ pub struct FormatSpec {
 }
 
 pub const FORMATS: &[FormatSpec] = &[
-    FormatSpec { name: "glTF animation", direction: "export", lossy: &["tangent_modes"] },
-    FormatSpec { name: "FBX animation", direction: "export", lossy: &["quantization"] },
-    FormatSpec { name: "Compressed RON", direction: "import/export", lossy: &[] },
+    FormatSpec {
+        name: "glTF animation",
+        direction: "export",
+        lossy: &["tangent_modes"],
+    },
+    FormatSpec {
+        name: "FBX animation",
+        direction: "export",
+        lossy: &["quantization"],
+    },
+    FormatSpec {
+        name: "Compressed RON",
+        direction: "import/export",
+        lossy: &[],
+    },
 ];
 
 /// Features the caller uses that `format` cannot carry.
@@ -397,7 +457,9 @@ pub fn provenance_append(
     actor: &str,
     record: &CompressionRecord,
 ) -> ProvenanceRecord {
-    let prev_hash = prev.map(|p| p.hash.clone()).unwrap_or_else(|| "genesis".to_string());
+    let prev_hash = prev
+        .map(|p| p.hash.clone())
+        .unwrap_or_else(|| "genesis".to_string());
     let input_hash = record.content_hash();
     let hash = fnv1a(&format!("{prev_hash}|{actor}|{input_hash}"));
     ProvenanceRecord {
@@ -428,7 +490,11 @@ pub fn verify_provenance(chain: &[ProvenanceRecord]) -> bool {
 
 // ---------- D16 observability ----------
 
-pub const METRICS: &[&str] = &["compression_keys_in", "compression_keys_out", "compression_max_error_milli"];
+pub const METRICS: &[&str] = &[
+    "compression_keys_in",
+    "compression_keys_out",
+    "compression_max_error_milli",
+];
 
 /// Agent-readable status: known metrics only, missing read as 0.
 pub fn status_snapshot(counts: &BTreeMap<String, u64>) -> Vec<(String, u64)> {
@@ -480,7 +546,10 @@ impl EditRecord {
     }
 }
 
-pub fn apply_edit(record: &mut CompressionRecord, edit: &EditRecord) -> Result<(), CompressionError> {
+pub fn apply_edit(
+    record: &mut CompressionRecord,
+    edit: &EditRecord,
+) -> Result<(), CompressionError> {
     if record.id != edit.record_id {
         return Err(err(
             "EDIT_TARGET_MISMATCH",
@@ -839,10 +908,30 @@ pub struct TierSpec {
 }
 
 pub const QUALITY_TIERS: &[TierSpec] = &[
-    TierSpec { name: "preview", param: "max_error", value: "0.05", budget_multiplier: 1 },
-    TierSpec { name: "review", param: "max_error", value: "0.02", budget_multiplier: 2 },
-    TierSpec { name: "final", param: "max_error", value: "0.01", budget_multiplier: 3 },
-    TierSpec { name: "archival", param: "max_error", value: "0.001", budget_multiplier: 6 },
+    TierSpec {
+        name: "preview",
+        param: "max_error",
+        value: "0.05",
+        budget_multiplier: 1,
+    },
+    TierSpec {
+        name: "review",
+        param: "max_error",
+        value: "0.02",
+        budget_multiplier: 2,
+    },
+    TierSpec {
+        name: "final",
+        param: "max_error",
+        value: "0.01",
+        budget_multiplier: 3,
+    },
+    TierSpec {
+        name: "archival",
+        param: "max_error",
+        value: "0.001",
+        budget_multiplier: 6,
+    },
 ];
 
 pub fn quality_tier(name: &str) -> Option<&'static TierSpec> {
@@ -888,7 +977,11 @@ pub fn estimate_cost_credits(units: u64, tier_name: &str) -> Result<u64, Compres
     Ok(base.saturating_mul(u64::from(tier.budget_multiplier)))
 }
 
-pub fn cost_within_cap(units: u64, tier_name: &str, cap_credits: u64) -> Result<bool, CompressionError> {
+pub fn cost_within_cap(
+    units: u64,
+    tier_name: &str,
+    cap_credits: u64,
+) -> Result<bool, CompressionError> {
     Ok(estimate_cost_credits(units, tier_name)? <= cap_credits)
 }
 
@@ -987,8 +1080,16 @@ pub struct InteropMapping {
 }
 
 pub const INTEROP: &[InteropMapping] = &[
-    InteropMapping { external: "glTF sampler", internal: "clip", lossy: true },
-    InteropMapping { external: "USD timeSamples", internal: "clip", lossy: true },
+    InteropMapping {
+        external: "glTF sampler",
+        internal: "clip",
+        lossy: true,
+    },
+    InteropMapping {
+        external: "USD timeSamples",
+        internal: "clip",
+        lossy: true,
+    },
 ];
 
 pub fn interop_lossy_mappings() -> Vec<&'static InteropMapping> {
@@ -1011,7 +1112,11 @@ pub fn relink_score(old_name: &str, new_name: &str) -> u32 {
         .zip(new_name.chars())
         .take_while(|(a, b)| a == b)
         .count();
-    let longest = old_name.chars().count().max(new_name.chars().count()).max(1);
+    let longest = old_name
+        .chars()
+        .count()
+        .max(new_name.chars().count())
+        .max(1);
     ((common * 80) / longest) as u32
 }
 
@@ -1043,9 +1148,10 @@ pub fn api_compat(client_major: u32, client_minor: u32) -> &'static str {
 
 // ---------- D46 deprecation ----------
 
-pub const DEPRECATED: &[(&str, &str)] = &[
-    ("lossy_without_report", "compression always emits a fidelity report"),
-];
+pub const DEPRECATED: &[(&str, &str)] = &[(
+    "lossy_without_report",
+    "compression always emits a fidelity report",
+)];
 
 pub fn deprecation_hint(name: &str) -> Option<&'static str> {
     DEPRECATED
@@ -1088,20 +1194,25 @@ pub fn release_gate(evidence: &ReleaseEvidence) -> Vec<&'static str> {
 
 // ---------- D48 acceptance demo ----------
 
-pub const ACCEPTANCE_STEPS: &[&str] = &["Export comparison report", "Quantization error probe", "180 to 55 keys class reduction", "Round-trip within max error"];
+pub const ACCEPTANCE_STEPS: &[&str] = &[
+    "Export comparison report",
+    "Quantization error probe",
+    "180 to 55 keys class reduction",
+    "Round-trip within max error",
+];
 pub const ACCEPTANCE_PROBE_RANGE: (f64, f64) = (0.0, 0.001);
 
 /// Acceptance probe: a real animation compression and export quantity from
 /// the fixture in `ACCEPTANCE_STEPS`, not a hash of a seed.
 pub fn acceptance_probe() -> f64 {
-    let range=2.0_f64; let levels=65535.0_f64; range/levels
+    let range = 2.0_f64;
+    let levels = 65535.0_f64;
+    range / levels
 }
 
 pub fn acceptance_pass() -> bool {
     let value = acceptance_probe();
-    value.is_finite()
-        && value >= ACCEPTANCE_PROBE_RANGE.0
-        && value <= ACCEPTANCE_PROBE_RANGE.1
+    value.is_finite() && value >= ACCEPTANCE_PROBE_RANGE.0 && value <= ACCEPTANCE_PROBE_RANGE.1
 }
 
 // ---------- D50 ownership / runbook (blocked-human) ----------
@@ -1128,7 +1239,9 @@ pub fn runbook() -> Runbook {
 
 /// Worst-case quantization error for a value range and bit depth.
 pub fn quantize_max_error(range: f64, bits: u32) -> f64 {
-    if bits == 0 || bits > 32 || range < 0.0 { return f64::INFINITY; }
+    if bits == 0 || bits > 32 || range < 0.0 {
+        return f64::INFINITY;
+    }
     range / ((1u64 << bits) - 1) as f64 / 2.0
 }
 
@@ -1161,7 +1274,10 @@ mod tests {
         let outcome = dispatch_command("reduce_keys", &input).expect("dispatch");
         assert_eq!(outcome.command, "reduce_keys");
         assert!(dispatch_command("nope", &input).is_err());
-        let destructive = COMMANDS.iter().find(|c| c.destructive).expect("one destructive");
+        let destructive = COMMANDS
+            .iter()
+            .find(|c| c.destructive)
+            .expect("one destructive");
         let mut blocked = BTreeMap::new();
         for arg in destructive.args {
             blocked.insert((*arg).to_string(), "x".to_string());
@@ -1269,7 +1385,9 @@ mod tests {
         let mut left = base.clone();
         left.fields.insert("left_only".to_string(), "1".to_string());
         let mut right = base.clone();
-        right.fields.insert("right_only".to_string(), "2".to_string());
+        right
+            .fields
+            .insert("right_only".to_string(), "2".to_string());
         let merged = merge_records(&base, &left, &right).expect("merge");
         assert_eq!(merged.get("left_only"), Some("1"));
         assert_eq!(merged.get("right_only"), Some("2"));
@@ -1286,13 +1404,19 @@ mod tests {
         let mut v1 = BTreeMap::new();
         v1.insert("error".to_string(), "legacy".to_string());
         let migrated = migrate_fields(1, v1).expect("migrate");
-        assert_eq!(migrated.get("max_error").map(String::as_str), Some("legacy"));
+        assert_eq!(
+            migrated.get("max_error").map(String::as_str),
+            Some("legacy")
+        );
         assert!(migrated.contains_key("quantize_bits"));
         assert!(migrate_fields(99, BTreeMap::new()).is_err());
         assert!(validate_tutorial());
         let template = template_record();
         for required in REQUIRED_FIELDS {
-            assert!(template.get(required).is_some(), "template missing {required}");
+            assert!(
+                template.get(required).is_some(),
+                "template missing {required}"
+            );
         }
     }
 
@@ -1333,8 +1457,7 @@ mod tests {
         }
         let snapshot = snapshot_record(&record).expect("snapshot");
         assert_eq!(restore_snapshot(&snapshot).expect("restore"), record);
-        assert!(restore_snapshot(&snapshot.replace("revision=", "revision=9"))
-            .is_err());
+        assert!(restore_snapshot(&snapshot.replace("revision=", "revision=9")).is_err());
         assert!(validate_plugin_capabilities(&[CAPABILITIES[0]]).is_ok());
         assert!(validate_plugin_capabilities(&["root"]).is_err());
         assert!(check_capability(CAPABILITIES[0], &[CAPABILITIES[0]]).is_ok());

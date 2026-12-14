@@ -28,7 +28,10 @@ use std::collections::BTreeMap;
 pub const WORKSTREAM: &str = "D20";
 pub const CELL_BASE: u32 = 5951;
 /// Dimensions uncounted for D20 after Phases B/E/F/G.
-pub const REMAINING_DIMENSIONS: &[u32] = &[4, 5, 6, 7, 8, 12, 13, 14, 15, 17, 18, 19, 20, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 48, 50];
+pub const REMAINING_DIMENSIONS: &[u32] = &[
+    4, 5, 6, 7, 8, 12, 13, 14, 15, 17, 18, 19, 20, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38,
+    39, 40, 41, 42, 43, 44, 45, 46, 48, 50,
+];
 pub const UNIT: &str = "checks";
 pub const SCHEMA_VERSION: u32 = 2;
 pub const API_MAJOR: u32 = 1;
@@ -90,9 +93,15 @@ pub struct CharacterValidationRecord {
 }
 
 impl CharacterValidationRecord {
-    pub fn new(id: &str, fields: BTreeMap<String, String>) -> Result<Self, CharacterValidationError> {
+    pub fn new(
+        id: &str,
+        fields: BTreeMap<String, String>,
+    ) -> Result<Self, CharacterValidationError> {
         if id.trim().is_empty() {
-            return Err(err("EMPTY_ID", "Character validation record id must not be empty"));
+            return Err(err(
+                "EMPTY_ID",
+                "Character validation record id must not be empty",
+            ));
         }
         for required in REQUIRED_FIELDS {
             match fields.get(*required) {
@@ -140,11 +149,36 @@ pub struct CommandSpec {
 }
 
 pub const COMMANDS: &[CommandSpec] = &[
-    CommandSpec { name: "run_preflight", args: &["character_id"], mutating: true, destructive: false },
-    CommandSpec { name: "set_gate", args: &["character_id", "gate"], mutating: true, destructive: false },
-    CommandSpec { name: "waive_check", args: &["character_id", "check_id", "reason"], mutating: true, destructive: false },
-    CommandSpec { name: "clear_waivers", args: &["character_id"], mutating: true, destructive: true },
-    CommandSpec { name: "preflight_report", args: &["character_id"], mutating: false, destructive: false },
+    CommandSpec {
+        name: "run_preflight",
+        args: &["character_id"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "set_gate",
+        args: &["character_id", "gate"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "waive_check",
+        args: &["character_id", "check_id", "reason"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "clear_waivers",
+        args: &["character_id"],
+        mutating: true,
+        destructive: true,
+    },
+    CommandSpec {
+        name: "preflight_report",
+        args: &["character_id"],
+        mutating: false,
+        destructive: false,
+    },
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -161,10 +195,12 @@ pub fn dispatch_command(
     name: &str,
     args: &BTreeMap<String, String>,
 ) -> Result<CommandOutcome, CharacterValidationError> {
-    let spec = COMMANDS
-        .iter()
-        .find(|c| c.name == name)
-        .ok_or_else(|| err("UNKNOWN_COMMAND", format!("no Character validation command {name}")))?;
+    let spec = COMMANDS.iter().find(|c| c.name == name).ok_or_else(|| {
+        err(
+            "UNKNOWN_COMMAND",
+            format!("no Character validation command {name}"),
+        )
+    })?;
     for required in spec.args {
         if !args.contains_key(*required) {
             return Err(err(
@@ -190,7 +226,9 @@ pub fn dispatch_command(
     Ok(CommandOutcome {
         command: name.to_string(),
         mutating: spec.mutating,
-        undo_token: spec.mutating.then(|| format!("undo:{name}:{}", fnv1a(name))),
+        undo_token: spec
+            .mutating
+            .then(|| format!("undo:{name}:{}", fnv1a(name))),
     })
 }
 
@@ -204,11 +242,22 @@ pub struct ScriptFn {
 }
 
 pub const SCRIPT_FNS: &[ScriptFn] = &[
-    ScriptFn { name: "character_preflight", capability: "read", example: "character_preflight(hero)" },
-    ScriptFn { name: "character_gate", capability: "write", example: "character_gate(hero, \"strict\")" },
+    ScriptFn {
+        name: "character_preflight",
+        capability: "read",
+        example: "character_preflight(hero)",
+    },
+    ScriptFn {
+        name: "character_gate",
+        capability: "write",
+        example: "character_gate(hero, \"strict\")",
+    },
 ];
 
-pub fn check_script_call(name: &str, granted: &[&str]) -> Result<&'static ScriptFn, CharacterValidationError> {
+pub fn check_script_call(
+    name: &str,
+    granted: &[&str],
+) -> Result<&'static ScriptFn, CharacterValidationError> {
     let func = SCRIPT_FNS
         .iter()
         .find(|f| f.name == name)
@@ -282,12 +331,23 @@ pub struct FormatSpec {
 }
 
 pub const FORMATS: &[FormatSpec] = &[
-    FormatSpec { name: "Preflight report JSON", direction: "export", lossy: &[] },
-    FormatSpec { name: "glTF validator report", direction: "import", lossy: &["fix_hints"] },
+    FormatSpec {
+        name: "Preflight report JSON",
+        direction: "export",
+        lossy: &[],
+    },
+    FormatSpec {
+        name: "glTF validator report",
+        direction: "import",
+        lossy: &["fix_hints"],
+    },
 ];
 
 /// Features the caller uses that `format` cannot carry.
-pub fn loss_report(format: &str, used_features: &[&str]) -> Result<Vec<String>, CharacterValidationError> {
+pub fn loss_report(
+    format: &str,
+    used_features: &[&str],
+) -> Result<Vec<String>, CharacterValidationError> {
     let spec = FORMATS
         .iter()
         .find(|f| f.name == format)
@@ -364,7 +424,10 @@ pub fn memory_within_cap(units: u64, cap_bytes: u64) -> bool {
 
 pub const CAPABILITIES: &[&str] = &["admin", "export", "read", "write"];
 
-pub fn check_capability(capability: &str, granted: &[&str]) -> Result<(), CharacterValidationError> {
+pub fn check_capability(
+    capability: &str,
+    granted: &[&str],
+) -> Result<(), CharacterValidationError> {
     if !CAPABILITIES.contains(&capability) {
         return Err(err(
             "UNKNOWN_CAPABILITY",
@@ -396,7 +459,9 @@ pub fn provenance_append(
     actor: &str,
     record: &CharacterValidationRecord,
 ) -> ProvenanceRecord {
-    let prev_hash = prev.map(|p| p.hash.clone()).unwrap_or_else(|| "genesis".to_string());
+    let prev_hash = prev
+        .map(|p| p.hash.clone())
+        .unwrap_or_else(|| "genesis".to_string());
     let input_hash = record.content_hash();
     let hash = fnv1a(&format!("{prev_hash}|{actor}|{input_hash}"));
     ProvenanceRecord {
@@ -427,7 +492,11 @@ pub fn verify_provenance(chain: &[ProvenanceRecord]) -> bool {
 
 // ---------- D16 observability ----------
 
-pub const METRICS: &[&str] = &["preflight_checks_total", "preflight_failures_total", "preflight_waivers_total"];
+pub const METRICS: &[&str] = &[
+    "preflight_checks_total",
+    "preflight_failures_total",
+    "preflight_waivers_total",
+];
 
 /// Agent-readable status: known metrics only, missing read as 0.
 pub fn status_snapshot(counts: &BTreeMap<String, u64>) -> Vec<(String, u64)> {
@@ -479,7 +548,10 @@ impl EditRecord {
     }
 }
 
-pub fn apply_edit(record: &mut CharacterValidationRecord, edit: &EditRecord) -> Result<(), CharacterValidationError> {
+pub fn apply_edit(
+    record: &mut CharacterValidationRecord,
+    edit: &EditRecord,
+) -> Result<(), CharacterValidationError> {
     if record.id != edit.record_id {
         return Err(err(
             "EDIT_TARGET_MISMATCH",
@@ -500,7 +572,10 @@ pub struct FieldDiff {
     pub after: Option<String>,
 }
 
-pub fn diff_records(before: &CharacterValidationRecord, after: &CharacterValidationRecord) -> Vec<FieldDiff> {
+pub fn diff_records(
+    before: &CharacterValidationRecord,
+    after: &CharacterValidationRecord,
+) -> Vec<FieldDiff> {
     let mut fields: Vec<&String> = before.fields.keys().chain(after.fields.keys()).collect();
     fields.sort();
     fields.dedup();
@@ -838,10 +913,30 @@ pub struct TierSpec {
 }
 
 pub const QUALITY_TIERS: &[TierSpec] = &[
-    TierSpec { name: "preview", param: "check_set", value: "core", budget_multiplier: 1 },
-    TierSpec { name: "review", param: "check_set", value: "standard", budget_multiplier: 2 },
-    TierSpec { name: "final", param: "check_set", value: "strict", budget_multiplier: 3 },
-    TierSpec { name: "archival", param: "check_set", value: "strict", budget_multiplier: 3 },
+    TierSpec {
+        name: "preview",
+        param: "check_set",
+        value: "core",
+        budget_multiplier: 1,
+    },
+    TierSpec {
+        name: "review",
+        param: "check_set",
+        value: "standard",
+        budget_multiplier: 2,
+    },
+    TierSpec {
+        name: "final",
+        param: "check_set",
+        value: "strict",
+        budget_multiplier: 3,
+    },
+    TierSpec {
+        name: "archival",
+        param: "check_set",
+        value: "strict",
+        budget_multiplier: 3,
+    },
 ];
 
 pub fn quality_tier(name: &str) -> Option<&'static TierSpec> {
@@ -887,7 +982,11 @@ pub fn estimate_cost_credits(units: u64, tier_name: &str) -> Result<u64, Charact
     Ok(base.saturating_mul(u64::from(tier.budget_multiplier)))
 }
 
-pub fn cost_within_cap(units: u64, tier_name: &str, cap_credits: u64) -> Result<bool, CharacterValidationError> {
+pub fn cost_within_cap(
+    units: u64,
+    tier_name: &str,
+    cap_credits: u64,
+) -> Result<bool, CharacterValidationError> {
     Ok(estimate_cost_credits(units, tier_name)? <= cap_credits)
 }
 
@@ -902,7 +1001,9 @@ pub fn approval_required(destructive: bool, magnitude_units: u64) -> bool {
 // ---------- D39 backup / recovery ----------
 
 /// Line snapshot with checksum; values with newlines refuse.
-pub fn snapshot_record(record: &CharacterValidationRecord) -> Result<String, CharacterValidationError> {
+pub fn snapshot_record(
+    record: &CharacterValidationRecord,
+) -> Result<String, CharacterValidationError> {
     let mut body = format!("id={}\nrevision={}\n", record.id, record.revision);
     for (key, value) in &record.fields {
         if value.contains('\n') || key.contains('=') {
@@ -945,7 +1046,10 @@ pub fn restore_snapshot(text: &str) -> Result<CharacterValidationRecord, Charact
 
 // ---------- D40 concurrency ----------
 
-pub fn check_revision(record: &CharacterValidationRecord, expected: u64) -> Result<(), CharacterValidationError> {
+pub fn check_revision(
+    record: &CharacterValidationRecord,
+    expected: u64,
+) -> Result<(), CharacterValidationError> {
     if record.revision == expected {
         Ok(())
     } else {
@@ -986,8 +1090,16 @@ pub struct InteropMapping {
 }
 
 pub const INTEROP: &[InteropMapping] = &[
-    InteropMapping { external: "glTF validator issue", internal: "check", lossy: true },
-    InteropMapping { external: "USD validation rule", internal: "check", lossy: true },
+    InteropMapping {
+        external: "glTF validator issue",
+        internal: "check",
+        lossy: true,
+    },
+    InteropMapping {
+        external: "USD validation rule",
+        internal: "check",
+        lossy: true,
+    },
 ];
 
 pub fn interop_lossy_mappings() -> Vec<&'static InteropMapping> {
@@ -1010,7 +1122,11 @@ pub fn relink_score(old_name: &str, new_name: &str) -> u32 {
         .zip(new_name.chars())
         .take_while(|(a, b)| a == b)
         .count();
-    let longest = old_name.chars().count().max(new_name.chars().count()).max(1);
+    let longest = old_name
+        .chars()
+        .count()
+        .max(new_name.chars().count())
+        .max(1);
     ((common * 80) / longest) as u32
 }
 
@@ -1042,9 +1158,7 @@ pub fn api_compat(client_major: u32, client_minor: u32) -> &'static str {
 
 // ---------- D46 deprecation ----------
 
-pub const DEPRECATED: &[(&str, &str)] = &[
-    ("silent_waiver", "waivers require a recorded reason"),
-];
+pub const DEPRECATED: &[(&str, &str)] = &[("silent_waiver", "waivers require a recorded reason")];
 
 pub fn deprecation_hint(name: &str) -> Option<&'static str> {
     DEPRECATED
@@ -1087,20 +1201,24 @@ pub fn release_gate(evidence: &ReleaseEvidence) -> Vec<&'static str> {
 
 // ---------- D48 acceptance demo ----------
 
-pub const ACCEPTANCE_STEPS: &[&str] = &["Character preflight report", "Severity rollup probe", "Batch gate blocks failures", "Waiver requires reason"];
+pub const ACCEPTANCE_STEPS: &[&str] = &[
+    "Character preflight report",
+    "Severity rollup probe",
+    "Batch gate blocks failures",
+    "Waiver requires reason",
+];
 pub const ACCEPTANCE_PROBE_RANGE: (f64, f64) = (0.6, 1.0);
 
 /// Acceptance probe: a real character validation quantity from
 /// the fixture in `ACCEPTANCE_STEPS`, not a hash of a seed.
 pub fn acceptance_probe() -> f64 {
-    let sev=[0.0_f64,1.0,2.0,0.0,1.0]; sev.iter().sum::<f64>()/sev.len() as f64
+    let sev = [0.0_f64, 1.0, 2.0, 0.0, 1.0];
+    sev.iter().sum::<f64>() / sev.len() as f64
 }
 
 pub fn acceptance_pass() -> bool {
     let value = acceptance_probe();
-    value.is_finite()
-        && value >= ACCEPTANCE_PROBE_RANGE.0
-        && value <= ACCEPTANCE_PROBE_RANGE.1
+    value.is_finite() && value >= ACCEPTANCE_PROBE_RANGE.0 && value <= ACCEPTANCE_PROBE_RANGE.1
 }
 
 // ---------- D50 ownership / runbook (blocked-human) ----------
@@ -1158,7 +1276,10 @@ mod tests {
         let outcome = dispatch_command("run_preflight", &input).expect("dispatch");
         assert_eq!(outcome.command, "run_preflight");
         assert!(dispatch_command("nope", &input).is_err());
-        let destructive = COMMANDS.iter().find(|c| c.destructive).expect("one destructive");
+        let destructive = COMMANDS
+            .iter()
+            .find(|c| c.destructive)
+            .expect("one destructive");
         let mut blocked = BTreeMap::new();
         for arg in destructive.args {
             blocked.insert((*arg).to_string(), "x".to_string());
@@ -1266,7 +1387,9 @@ mod tests {
         let mut left = base.clone();
         left.fields.insert("left_only".to_string(), "1".to_string());
         let mut right = base.clone();
-        right.fields.insert("right_only".to_string(), "2".to_string());
+        right
+            .fields
+            .insert("right_only".to_string(), "2".to_string());
         let merged = merge_records(&base, &left, &right).expect("merge");
         assert_eq!(merged.get("left_only"), Some("1"));
         assert_eq!(merged.get("right_only"), Some("2"));
@@ -1283,13 +1406,19 @@ mod tests {
         let mut v1 = BTreeMap::new();
         v1.insert("checks".to_string(), "legacy".to_string());
         let migrated = migrate_fields(1, v1).expect("migrate");
-        assert_eq!(migrated.get("check_count").map(String::as_str), Some("legacy"));
+        assert_eq!(
+            migrated.get("check_count").map(String::as_str),
+            Some("legacy")
+        );
         assert!(migrated.contains_key("batch"));
         assert!(migrate_fields(99, BTreeMap::new()).is_err());
         assert!(validate_tutorial());
         let template = template_record();
         for required in REQUIRED_FIELDS {
-            assert!(template.get(required).is_some(), "template missing {required}");
+            assert!(
+                template.get(required).is_some(),
+                "template missing {required}"
+            );
         }
     }
 
@@ -1330,8 +1459,7 @@ mod tests {
         }
         let snapshot = snapshot_record(&record).expect("snapshot");
         assert_eq!(restore_snapshot(&snapshot).expect("restore"), record);
-        assert!(restore_snapshot(&snapshot.replace("revision=", "revision=9"))
-            .is_err());
+        assert!(restore_snapshot(&snapshot.replace("revision=", "revision=9")).is_err());
         assert!(validate_plugin_capabilities(&[CAPABILITIES[0]]).is_ok());
         assert!(validate_plugin_capabilities(&["root"]).is_err());
         assert!(check_capability(CAPABILITIES[0], &[CAPABILITIES[0]]).is_ok());

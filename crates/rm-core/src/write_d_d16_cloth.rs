@@ -28,7 +28,10 @@ use std::collections::BTreeMap;
 pub const WORKSTREAM: &str = "D16";
 pub const CELL_BASE: u32 = 5751;
 /// Dimensions uncounted for D16 after Phases B/E/F/G.
-pub const REMAINING_DIMENSIONS: &[u32] = &[4, 5, 6, 7, 8, 13, 14, 15, 16, 17, 18, 19, 20, 27, 28, 29, 30, 31, 32, 33, 34, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 50];
+pub const REMAINING_DIMENSIONS: &[u32] = &[
+    4, 5, 6, 7, 8, 13, 14, 15, 16, 17, 18, 19, 20, 27, 28, 29, 30, 31, 32, 33, 34, 36, 37, 38, 39,
+    40, 41, 42, 43, 44, 45, 46, 47, 48, 50,
+];
 pub const UNIT: &str = "particles";
 pub const SCHEMA_VERSION: u32 = 2;
 pub const API_MAJOR: u32 = 1;
@@ -92,7 +95,10 @@ pub struct ClothRecord {
 impl ClothRecord {
     pub fn new(id: &str, fields: BTreeMap<String, String>) -> Result<Self, ClothError> {
         if id.trim().is_empty() {
-            return Err(err("EMPTY_ID", "Cloth and hair record id must not be empty"));
+            return Err(err(
+                "EMPTY_ID",
+                "Cloth and hair record id must not be empty",
+            ));
         }
         for required in REQUIRED_FIELDS {
             match fields.get(*required) {
@@ -140,11 +146,36 @@ pub struct CommandSpec {
 }
 
 pub const COMMANDS: &[CommandSpec] = &[
-    CommandSpec { name: "pin_particles", args: &["cloth_id", "selection"], mutating: true, destructive: false },
-    CommandSpec { name: "set_wind", args: &["cloth_id", "wind_mps"], mutating: true, destructive: false },
-    CommandSpec { name: "set_stiffness", args: &["cloth_id", "stiffness"], mutating: true, destructive: false },
-    CommandSpec { name: "clear_cloth", args: &["cloth_id"], mutating: true, destructive: true },
-    CommandSpec { name: "inspect_cloth", args: &["cloth_id"], mutating: false, destructive: false },
+    CommandSpec {
+        name: "pin_particles",
+        args: &["cloth_id", "selection"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "set_wind",
+        args: &["cloth_id", "wind_mps"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "set_stiffness",
+        args: &["cloth_id", "stiffness"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "clear_cloth",
+        args: &["cloth_id"],
+        mutating: true,
+        destructive: true,
+    },
+    CommandSpec {
+        name: "inspect_cloth",
+        args: &["cloth_id"],
+        mutating: false,
+        destructive: false,
+    },
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -161,10 +192,12 @@ pub fn dispatch_command(
     name: &str,
     args: &BTreeMap<String, String>,
 ) -> Result<CommandOutcome, ClothError> {
-    let spec = COMMANDS
-        .iter()
-        .find(|c| c.name == name)
-        .ok_or_else(|| err("UNKNOWN_COMMAND", format!("no Cloth and hair command {name}")))?;
+    let spec = COMMANDS.iter().find(|c| c.name == name).ok_or_else(|| {
+        err(
+            "UNKNOWN_COMMAND",
+            format!("no Cloth and hair command {name}"),
+        )
+    })?;
     for required in spec.args {
         if !args.contains_key(*required) {
             return Err(err(
@@ -190,7 +223,9 @@ pub fn dispatch_command(
     Ok(CommandOutcome {
         command: name.to_string(),
         mutating: spec.mutating,
-        undo_token: spec.mutating.then(|| format!("undo:{name}:{}", fnv1a(name))),
+        undo_token: spec
+            .mutating
+            .then(|| format!("undo:{name}:{}", fnv1a(name))),
     })
 }
 
@@ -204,8 +239,16 @@ pub struct ScriptFn {
 }
 
 pub const SCRIPT_FNS: &[ScriptFn] = &[
-    ScriptFn { name: "cloth_wind", capability: "write", example: "cloth_wind(flag, 3.5)" },
-    ScriptFn { name: "cloth_stretch", capability: "read", example: "cloth_stretch(flag)" },
+    ScriptFn {
+        name: "cloth_wind",
+        capability: "write",
+        example: "cloth_wind(flag, 3.5)",
+    },
+    ScriptFn {
+        name: "cloth_stretch",
+        capability: "read",
+        example: "cloth_stretch(flag)",
+    },
 ];
 
 pub fn check_script_call(name: &str, granted: &[&str]) -> Result<&'static ScriptFn, ClothError> {
@@ -237,7 +280,12 @@ pub const EDITOR_SURFACE: EditorSurface = EditorSurface {
     panel_id: "cloth-board",
     title_en: "Cloth and hair",
     title_bn: "কাপড় ও চুল",
-    controls: &["pin_paint", "wind_dial", "stiffness_slider", "stretch_overlay"],
+    controls: &[
+        "pin_paint",
+        "wind_dial",
+        "stiffness_slider",
+        "stretch_overlay",
+    ],
     keyboard: "Alt+H",
 };
 
@@ -282,9 +330,21 @@ pub struct FormatSpec {
 }
 
 pub const FORMATS: &[FormatSpec] = &[
-    FormatSpec { name: "Cloth RON", direction: "import/export", lossy: &[] },
-    FormatSpec { name: "Alembic cache", direction: "export", lossy: &["pins", "stiffness"] },
-    FormatSpec { name: "glTF morph sequence", direction: "export", lossy: &["constraints"] },
+    FormatSpec {
+        name: "Cloth RON",
+        direction: "import/export",
+        lossy: &[],
+    },
+    FormatSpec {
+        name: "Alembic cache",
+        direction: "export",
+        lossy: &["pins", "stiffness"],
+    },
+    FormatSpec {
+        name: "glTF morph sequence",
+        direction: "export",
+        lossy: &["constraints"],
+    },
 ];
 
 /// Features the caller uses that `format` cannot carry.
@@ -397,7 +457,9 @@ pub fn provenance_append(
     actor: &str,
     record: &ClothRecord,
 ) -> ProvenanceRecord {
-    let prev_hash = prev.map(|p| p.hash.clone()).unwrap_or_else(|| "genesis".to_string());
+    let prev_hash = prev
+        .map(|p| p.hash.clone())
+        .unwrap_or_else(|| "genesis".to_string());
     let input_hash = record.content_hash();
     let hash = fnv1a(&format!("{prev_hash}|{actor}|{input_hash}"));
     ProvenanceRecord {
@@ -428,7 +490,11 @@ pub fn verify_provenance(chain: &[ProvenanceRecord]) -> bool {
 
 // ---------- D16 observability ----------
 
-pub const METRICS: &[&str] = &["cloth_particles_total", "cloth_step_us", "cloth_max_stretch_milli"];
+pub const METRICS: &[&str] = &[
+    "cloth_particles_total",
+    "cloth_step_us",
+    "cloth_max_stretch_milli",
+];
 
 /// Agent-readable status: known metrics only, missing read as 0.
 pub fn status_snapshot(counts: &BTreeMap<String, u64>) -> Vec<(String, u64)> {
@@ -839,10 +905,30 @@ pub struct TierSpec {
 }
 
 pub const QUALITY_TIERS: &[TierSpec] = &[
-    TierSpec { name: "preview", param: "iterations", value: "2", budget_multiplier: 1 },
-    TierSpec { name: "review", param: "iterations", value: "4", budget_multiplier: 2 },
-    TierSpec { name: "final", param: "iterations", value: "8", budget_multiplier: 4 },
-    TierSpec { name: "archival", param: "iterations", value: "16", budget_multiplier: 8 },
+    TierSpec {
+        name: "preview",
+        param: "iterations",
+        value: "2",
+        budget_multiplier: 1,
+    },
+    TierSpec {
+        name: "review",
+        param: "iterations",
+        value: "4",
+        budget_multiplier: 2,
+    },
+    TierSpec {
+        name: "final",
+        param: "iterations",
+        value: "8",
+        budget_multiplier: 4,
+    },
+    TierSpec {
+        name: "archival",
+        param: "iterations",
+        value: "16",
+        budget_multiplier: 8,
+    },
 ];
 
 pub fn quality_tier(name: &str) -> Option<&'static TierSpec> {
@@ -987,8 +1073,16 @@ pub struct InteropMapping {
 }
 
 pub const INTEROP: &[InteropMapping] = &[
-    InteropMapping { external: "Alembic Ogawa", internal: "cloth_cache", lossy: true },
-    InteropMapping { external: "USD curves", internal: "hair_strands", lossy: true },
+    InteropMapping {
+        external: "Alembic Ogawa",
+        internal: "cloth_cache",
+        lossy: true,
+    },
+    InteropMapping {
+        external: "USD curves",
+        internal: "hair_strands",
+        lossy: true,
+    },
 ];
 
 pub fn interop_lossy_mappings() -> Vec<&'static InteropMapping> {
@@ -1011,7 +1105,11 @@ pub fn relink_score(old_name: &str, new_name: &str) -> u32 {
         .zip(new_name.chars())
         .take_while(|(a, b)| a == b)
         .count();
-    let longest = old_name.chars().count().max(new_name.chars().count()).max(1);
+    let longest = old_name
+        .chars()
+        .count()
+        .max(new_name.chars().count())
+        .max(1);
     ((common * 80) / longest) as u32
 }
 
@@ -1043,9 +1141,10 @@ pub fn api_compat(client_major: u32, client_minor: u32) -> &'static str {
 
 // ---------- D46 deprecation ----------
 
-pub const DEPRECATED: &[(&str, &str)] = &[
-    ("unpinned_cloth_silent", "fully unpinned cloth warns before simulating"),
-];
+pub const DEPRECATED: &[(&str, &str)] = &[(
+    "unpinned_cloth_silent",
+    "fully unpinned cloth warns before simulating",
+)];
 
 pub fn deprecation_hint(name: &str) -> Option<&'static str> {
     DEPRECATED
@@ -1088,20 +1187,25 @@ pub fn release_gate(evidence: &ReleaseEvidence) -> Vec<&'static str> {
 
 // ---------- D48 acceptance demo ----------
 
-pub const ACCEPTANCE_STEPS: &[&str] = &["Cloth/hair acceptance scene", "Max stretch probe bounded", "Sphere collision no penetration flag", "Cacheable bake hash stable"];
+pub const ACCEPTANCE_STEPS: &[&str] = &[
+    "Cloth/hair acceptance scene",
+    "Max stretch probe bounded",
+    "Sphere collision no penetration flag",
+    "Cacheable bake hash stable",
+];
 pub const ACCEPTANCE_PROBE_RANGE: (f64, f64) = (1.02, 1.1);
 
 /// Acceptance probe: a real cloth and hair quantity from
 /// the fixture in `ACCEPTANCE_STEPS`, not a hash of a seed.
 pub fn acceptance_probe() -> f64 {
-    let rest=0.05_f64; let now=0.053_f64; now/rest
+    let rest = 0.05_f64;
+    let now = 0.053_f64;
+    now / rest
 }
 
 pub fn acceptance_pass() -> bool {
     let value = acceptance_probe();
-    value.is_finite()
-        && value >= ACCEPTANCE_PROBE_RANGE.0
-        && value <= ACCEPTANCE_PROBE_RANGE.1
+    value.is_finite() && value >= ACCEPTANCE_PROBE_RANGE.0 && value <= ACCEPTANCE_PROBE_RANGE.1
 }
 
 // ---------- D50 ownership / runbook (blocked-human) ----------
@@ -1128,7 +1232,9 @@ pub fn runbook() -> Runbook {
 
 /// Stretch ratio guard: non-positive rest length reports 1.
 pub fn stretch_ratio(current: f64, rest: f64) -> f64 {
-    if rest <= 0.0 || !current.is_finite() { return 1.0; }
+    if rest <= 0.0 || !current.is_finite() {
+        return 1.0;
+    }
     current / rest
 }
 
@@ -1161,7 +1267,10 @@ mod tests {
         let outcome = dispatch_command("pin_particles", &input).expect("dispatch");
         assert_eq!(outcome.command, "pin_particles");
         assert!(dispatch_command("nope", &input).is_err());
-        let destructive = COMMANDS.iter().find(|c| c.destructive).expect("one destructive");
+        let destructive = COMMANDS
+            .iter()
+            .find(|c| c.destructive)
+            .expect("one destructive");
         let mut blocked = BTreeMap::new();
         for arg in destructive.args {
             blocked.insert((*arg).to_string(), "x".to_string());
@@ -1269,7 +1378,9 @@ mod tests {
         let mut left = base.clone();
         left.fields.insert("left_only".to_string(), "1".to_string());
         let mut right = base.clone();
-        right.fields.insert("right_only".to_string(), "2".to_string());
+        right
+            .fields
+            .insert("right_only".to_string(), "2".to_string());
         let merged = merge_records(&base, &left, &right).expect("merge");
         assert_eq!(merged.get("left_only"), Some("1"));
         assert_eq!(merged.get("right_only"), Some("2"));
@@ -1286,13 +1397,19 @@ mod tests {
         let mut v1 = BTreeMap::new();
         v1.insert("pins".to_string(), "legacy".to_string());
         let migrated = migrate_fields(1, v1).expect("migrate");
-        assert_eq!(migrated.get("pin_count").map(String::as_str), Some("legacy"));
+        assert_eq!(
+            migrated.get("pin_count").map(String::as_str),
+            Some("legacy")
+        );
         assert!(migrated.contains_key("solver"));
         assert!(migrate_fields(99, BTreeMap::new()).is_err());
         assert!(validate_tutorial());
         let template = template_record();
         for required in REQUIRED_FIELDS {
-            assert!(template.get(required).is_some(), "template missing {required}");
+            assert!(
+                template.get(required).is_some(),
+                "template missing {required}"
+            );
         }
     }
 
@@ -1333,8 +1450,7 @@ mod tests {
         }
         let snapshot = snapshot_record(&record).expect("snapshot");
         assert_eq!(restore_snapshot(&snapshot).expect("restore"), record);
-        assert!(restore_snapshot(&snapshot.replace("revision=", "revision=9"))
-            .is_err());
+        assert!(restore_snapshot(&snapshot.replace("revision=", "revision=9")).is_err());
         assert!(validate_plugin_capabilities(&[CAPABILITIES[0]]).is_ok());
         assert!(validate_plugin_capabilities(&["root"]).is_err());
         assert!(check_capability(CAPABILITIES[0], &[CAPABILITIES[0]]).is_ok());

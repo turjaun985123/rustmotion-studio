@@ -22,6 +22,18 @@ pub mod pack_state;
 pub mod pack_timeline;
 pub mod pack_viseme;
 
+// Domain D fix wiring: write-all remaining-cell pack
+// (docs/mega/w-d-cells.md, audit docs/mega/fix-d-audit.md).
+pub mod write_d_d05_ik;
+pub mod write_d_d08_viseme;
+pub mod write_d_d09_locomotion;
+pub mod write_d_d10_state;
+pub mod write_d_d11_timeline;
+pub mod write_d_d12_curves;
+pub mod write_d_d13_procedural;
+pub mod write_d_d14_crowd;
+pub mod write_d_d19_compression;
+
 pub use unified::{
     easing_preset, easing_presets, euler_deg_to_quat, noise1, normalize_quat, quat_mul,
     quat_to_euler_deg, sample_track, slerp_quat, AnimClip, AnimConstraint, AnimDiagnostic,

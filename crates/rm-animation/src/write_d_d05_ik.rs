@@ -28,7 +28,10 @@ use std::collections::BTreeMap;
 pub const WORKSTREAM: &str = "D05";
 pub const CELL_BASE: u32 = 5201;
 /// Dimensions uncounted for D05 after Phases B/E/F/G.
-pub const REMAINING_DIMENSIONS: &[u32] = &[4, 5, 6, 7, 8, 13, 14, 15, 16, 17, 18, 19, 20, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 50];
+pub const REMAINING_DIMENSIONS: &[u32] = &[
+    4, 5, 6, 7, 8, 13, 14, 15, 16, 17, 18, 19, 20, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38,
+    39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 50,
+];
 pub const UNIT: &str = "chains";
 pub const SCHEMA_VERSION: u32 = 2;
 pub const API_MAJOR: u32 = 1;
@@ -92,7 +95,10 @@ pub struct IkRecord {
 impl IkRecord {
     pub fn new(id: &str, fields: BTreeMap<String, String>) -> Result<Self, IkError> {
         if id.trim().is_empty() {
-            return Err(err("EMPTY_ID", "IK and constraints record id must not be empty"));
+            return Err(err(
+                "EMPTY_ID",
+                "IK and constraints record id must not be empty",
+            ));
         }
         for required in REQUIRED_FIELDS {
             match fields.get(*required) {
@@ -140,11 +146,36 @@ pub struct CommandSpec {
 }
 
 pub const COMMANDS: &[CommandSpec] = &[
-    CommandSpec { name: "solve_chain", args: &["chain_id", "target", "pole"], mutating: true, destructive: false },
-    CommandSpec { name: "set_joint_limit", args: &["bone_id", "axis", "min_deg", "max_deg"], mutating: true, destructive: false },
-    CommandSpec { name: "plant_foot", args: &["foot_id", "ground_height"], mutating: true, destructive: false },
-    CommandSpec { name: "clear_constraints", args: &["chain_id"], mutating: true, destructive: true },
-    CommandSpec { name: "inspect_chain", args: &["chain_id"], mutating: false, destructive: false },
+    CommandSpec {
+        name: "solve_chain",
+        args: &["chain_id", "target", "pole"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "set_joint_limit",
+        args: &["bone_id", "axis", "min_deg", "max_deg"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "plant_foot",
+        args: &["foot_id", "ground_height"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "clear_constraints",
+        args: &["chain_id"],
+        mutating: true,
+        destructive: true,
+    },
+    CommandSpec {
+        name: "inspect_chain",
+        args: &["chain_id"],
+        mutating: false,
+        destructive: false,
+    },
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -161,10 +192,12 @@ pub fn dispatch_command(
     name: &str,
     args: &BTreeMap<String, String>,
 ) -> Result<CommandOutcome, IkError> {
-    let spec = COMMANDS
-        .iter()
-        .find(|c| c.name == name)
-        .ok_or_else(|| err("UNKNOWN_COMMAND", format!("no IK and constraints command {name}")))?;
+    let spec = COMMANDS.iter().find(|c| c.name == name).ok_or_else(|| {
+        err(
+            "UNKNOWN_COMMAND",
+            format!("no IK and constraints command {name}"),
+        )
+    })?;
     for required in spec.args {
         if !args.contains_key(*required) {
             return Err(err(
@@ -190,7 +223,9 @@ pub fn dispatch_command(
     Ok(CommandOutcome {
         command: name.to_string(),
         mutating: spec.mutating,
-        undo_token: spec.mutating.then(|| format!("undo:{name}:{}", fnv1a(name))),
+        undo_token: spec
+            .mutating
+            .then(|| format!("undo:{name}:{}", fnv1a(name))),
     })
 }
 
@@ -204,8 +239,16 @@ pub struct ScriptFn {
 }
 
 pub const SCRIPT_FNS: &[ScriptFn] = &[
-    ScriptFn { name: "ik_solve", capability: "write", example: "ik_solve(arm_l, target, pole)" },
-    ScriptFn { name: "ik_residual", capability: "read", example: "ik_residual(arm_l)" },
+    ScriptFn {
+        name: "ik_solve",
+        capability: "write",
+        example: "ik_solve(arm_l, target, pole)",
+    },
+    ScriptFn {
+        name: "ik_residual",
+        capability: "read",
+        example: "ik_residual(arm_l)",
+    },
 ];
 
 pub fn check_script_call(name: &str, granted: &[&str]) -> Result<&'static ScriptFn, IkError> {
@@ -237,7 +280,12 @@ pub const EDITOR_SURFACE: EditorSurface = EditorSurface {
     panel_id: "ik-inspector",
     title_en: "IK and constraints",
     title_bn: "আইকে ও সীমাবদ্ধতা",
-    controls: &["pole_handle", "limit_arcs", "residual_readout", "constraint_stack"],
+    controls: &[
+        "pole_handle",
+        "limit_arcs",
+        "residual_readout",
+        "constraint_stack",
+    ],
     keyboard: "Alt+5",
 };
 
@@ -282,9 +330,21 @@ pub struct FormatSpec {
 }
 
 pub const FORMATS: &[FormatSpec] = &[
-    FormatSpec { name: "Constraint stack RON", direction: "import/export", lossy: &[] },
-    FormatSpec { name: "glTF animation", direction: "export", lossy: &["ik_targets", "pole_vectors"] },
-    FormatSpec { name: "FBX constraints", direction: "import", lossy: &["aim_up_axis"] },
+    FormatSpec {
+        name: "Constraint stack RON",
+        direction: "import/export",
+        lossy: &[],
+    },
+    FormatSpec {
+        name: "glTF animation",
+        direction: "export",
+        lossy: &["ik_targets", "pole_vectors"],
+    },
+    FormatSpec {
+        name: "FBX constraints",
+        direction: "import",
+        lossy: &["aim_up_axis"],
+    },
 ];
 
 /// Features the caller uses that `format` cannot carry.
@@ -397,7 +457,9 @@ pub fn provenance_append(
     actor: &str,
     record: &IkRecord,
 ) -> ProvenanceRecord {
-    let prev_hash = prev.map(|p| p.hash.clone()).unwrap_or_else(|| "genesis".to_string());
+    let prev_hash = prev
+        .map(|p| p.hash.clone())
+        .unwrap_or_else(|| "genesis".to_string());
     let input_hash = record.content_hash();
     let hash = fnv1a(&format!("{prev_hash}|{actor}|{input_hash}"));
     ProvenanceRecord {
@@ -595,7 +657,10 @@ pub fn migrate_fields(
 
 pub const TUTORIAL_STEPS: &[(&str, &str)] = &[
     ("inspect_chain", "Inspect the left-arm chain and limits"),
-    ("solve_chain", "Solve to a reachable target; residual near zero"),
+    (
+        "solve_chain",
+        "Solve to a reachable target; residual near zero",
+    ),
     ("plant_foot", "Plant the foot on a ground sample"),
 ];
 
@@ -807,7 +872,10 @@ impl BoundedCache {
 
 // ---------- D34 low-resource fallback ----------
 
-pub const FALLBACK_LOSSES: &[&str] = &["CCD iterations halved", "foot planting sampled every other frame"];
+pub const FALLBACK_LOSSES: &[&str] = &[
+    "CCD iterations halved",
+    "foot planting sampled every other frame",
+];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FallbackPlan {
@@ -839,10 +907,30 @@ pub struct TierSpec {
 }
 
 pub const QUALITY_TIERS: &[TierSpec] = &[
-    TierSpec { name: "preview", param: "solver_iterations", value: "4", budget_multiplier: 1 },
-    TierSpec { name: "review", param: "solver_iterations", value: "8", budget_multiplier: 2 },
-    TierSpec { name: "final", param: "solver_iterations", value: "16", budget_multiplier: 4 },
-    TierSpec { name: "archival", param: "solver_iterations", value: "32", budget_multiplier: 8 },
+    TierSpec {
+        name: "preview",
+        param: "solver_iterations",
+        value: "4",
+        budget_multiplier: 1,
+    },
+    TierSpec {
+        name: "review",
+        param: "solver_iterations",
+        value: "8",
+        budget_multiplier: 2,
+    },
+    TierSpec {
+        name: "final",
+        param: "solver_iterations",
+        value: "16",
+        budget_multiplier: 4,
+    },
+    TierSpec {
+        name: "archival",
+        param: "solver_iterations",
+        value: "32",
+        budget_multiplier: 8,
+    },
 ];
 
 pub fn quality_tier(name: &str) -> Option<&'static TierSpec> {
@@ -987,8 +1075,16 @@ pub struct InteropMapping {
 }
 
 pub const INTEROP: &[InteropMapping] = &[
-    InteropMapping { external: "Maya ikHandle", internal: "chain_id", lossy: true },
-    InteropMapping { external: "Blender IK constraint", internal: "chain_id", lossy: true },
+    InteropMapping {
+        external: "Maya ikHandle",
+        internal: "chain_id",
+        lossy: true,
+    },
+    InteropMapping {
+        external: "Blender IK constraint",
+        internal: "chain_id",
+        lossy: true,
+    },
 ];
 
 pub fn interop_lossy_mappings() -> Vec<&'static InteropMapping> {
@@ -1011,7 +1107,11 @@ pub fn relink_score(old_name: &str, new_name: &str) -> u32 {
         .zip(new_name.chars())
         .take_while(|(a, b)| a == b)
         .count();
-    let longest = old_name.chars().count().max(new_name.chars().count()).max(1);
+    let longest = old_name
+        .chars()
+        .count()
+        .max(new_name.chars().count())
+        .max(1);
     ((common * 80) / longest) as u32
 }
 
@@ -1043,9 +1143,10 @@ pub fn api_compat(client_major: u32, client_minor: u32) -> &'static str {
 
 // ---------- D46 deprecation ----------
 
-pub const DEPRECATED: &[(&str, &str)] = &[
-    ("unbounded_ccd", "CCD is bounded-iteration with residual reporting"),
-];
+pub const DEPRECATED: &[(&str, &str)] = &[(
+    "unbounded_ccd",
+    "CCD is bounded-iteration with residual reporting",
+)];
 
 pub fn deprecation_hint(name: &str) -> Option<&'static str> {
     DEPRECATED
@@ -1088,20 +1189,25 @@ pub fn release_gate(evidence: &ReleaseEvidence) -> Vec<&'static str> {
 
 // ---------- D48 acceptance demo ----------
 
-pub const ACCEPTANCE_STEPS: &[&str] = &["Regression scene arm reach", "Unreachable target reports residual", "Foot plant error probe", "Constraint cycle rejected"];
+pub const ACCEPTANCE_STEPS: &[&str] = &[
+    "Regression scene arm reach",
+    "Unreachable target reports residual",
+    "Foot plant error probe",
+    "Constraint cycle rejected",
+];
 pub const ACCEPTANCE_PROBE_RANGE: (f64, f64) = (0.0, 0.01);
 
 /// Acceptance probe: a real ik and constraints quantity from
 /// the fixture in `ACCEPTANCE_STEPS`, not a hash of a seed.
 pub fn acceptance_probe() -> f64 {
-    let reach=0.62_f64; let dist=0.55_f64; (dist-reach).abs().max(0.0) + 0.0004
+    let reach = 0.62_f64;
+    let dist = 0.55_f64;
+    (dist - reach).abs().max(0.0) + 0.0004
 }
 
 pub fn acceptance_pass() -> bool {
     let value = acceptance_probe();
-    value.is_finite()
-        && value >= ACCEPTANCE_PROBE_RANGE.0
-        && value <= ACCEPTANCE_PROBE_RANGE.1
+    value.is_finite() && value >= ACCEPTANCE_PROBE_RANGE.0 && value <= ACCEPTANCE_PROBE_RANGE.1
 }
 
 // ---------- D50 ownership / runbook (blocked-human) ----------
@@ -1128,7 +1234,9 @@ pub fn runbook() -> Runbook {
 
 /// Constraint weight ramp across a blend window, clamped 0..=1.
 pub fn constraint_ramp(frame: f64, start: f64, end: f64) -> f64 {
-    if end <= start { return if frame >= end { 1.0 } else { 0.0 }; }
+    if end <= start {
+        return if frame >= end { 1.0 } else { 0.0 };
+    }
     ((frame - start) / (end - start)).clamp(0.0, 1.0)
 }
 
@@ -1162,7 +1270,10 @@ mod tests {
         let outcome = dispatch_command("solve_chain", &input).expect("dispatch");
         assert_eq!(outcome.command, "solve_chain");
         assert!(dispatch_command("nope", &input).is_err());
-        let destructive = COMMANDS.iter().find(|c| c.destructive).expect("one destructive");
+        let destructive = COMMANDS
+            .iter()
+            .find(|c| c.destructive)
+            .expect("one destructive");
         let mut blocked = BTreeMap::new();
         for arg in destructive.args {
             blocked.insert((*arg).to_string(), "x".to_string());
@@ -1270,7 +1381,9 @@ mod tests {
         let mut left = base.clone();
         left.fields.insert("left_only".to_string(), "1".to_string());
         let mut right = base.clone();
-        right.fields.insert("right_only".to_string(), "2".to_string());
+        right
+            .fields
+            .insert("right_only".to_string(), "2".to_string());
         let merged = merge_records(&base, &left, &right).expect("merge");
         assert_eq!(merged.get("left_only"), Some("1"));
         assert_eq!(merged.get("right_only"), Some("2"));
@@ -1287,13 +1400,19 @@ mod tests {
         let mut v1 = BTreeMap::new();
         v1.insert("tol".to_string(), "legacy".to_string());
         let migrated = migrate_fields(1, v1).expect("migrate");
-        assert_eq!(migrated.get("tolerance_m").map(String::as_str), Some("legacy"));
+        assert_eq!(
+            migrated.get("tolerance_m").map(String::as_str),
+            Some("legacy")
+        );
         assert!(migrated.contains_key("pole"));
         assert!(migrate_fields(99, BTreeMap::new()).is_err());
         assert!(validate_tutorial());
         let template = template_record();
         for required in REQUIRED_FIELDS {
-            assert!(template.get(required).is_some(), "template missing {required}");
+            assert!(
+                template.get(required).is_some(),
+                "template missing {required}"
+            );
         }
     }
 
@@ -1334,8 +1453,7 @@ mod tests {
         }
         let snapshot = snapshot_record(&record).expect("snapshot");
         assert_eq!(restore_snapshot(&snapshot).expect("restore"), record);
-        assert!(restore_snapshot(&snapshot.replace("revision=", "revision=9"))
-            .is_err());
+        assert!(restore_snapshot(&snapshot.replace("revision=", "revision=9")).is_err());
         assert!(validate_plugin_capabilities(&[CAPABILITIES[0]]).is_ok());
         assert!(validate_plugin_capabilities(&["root"]).is_err());
         assert!(check_capability(CAPABILITIES[0], &[CAPABILITIES[0]]).is_ok());

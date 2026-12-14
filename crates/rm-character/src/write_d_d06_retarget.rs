@@ -28,7 +28,10 @@ use std::collections::BTreeMap;
 pub const WORKSTREAM: &str = "D06";
 pub const CELL_BASE: u32 = 5251;
 /// Dimensions uncounted for D06 after Phases B/E/F/G.
-pub const REMAINING_DIMENSIONS: &[u32] = &[4, 5, 6, 7, 12, 13, 14, 15, 17, 18, 19, 20, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 43, 44, 45, 46, 47, 48, 50];
+pub const REMAINING_DIMENSIONS: &[u32] = &[
+    4, 5, 6, 7, 12, 13, 14, 15, 17, 18, 19, 20, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39,
+    40, 41, 43, 44, 45, 46, 47, 48, 50,
+];
 pub const UNIT: &str = "mapped_roles";
 pub const SCHEMA_VERSION: u32 = 2;
 pub const API_MAJOR: u32 = 1;
@@ -140,11 +143,36 @@ pub struct CommandSpec {
 }
 
 pub const COMMANDS: &[CommandSpec] = &[
-    CommandSpec { name: "map_roles", args: &["source_rig", "target_rig"], mutating: true, destructive: false },
-    CommandSpec { name: "transfer_clip", args: &["clip_id", "target_rig"], mutating: true, destructive: false },
-    CommandSpec { name: "set_root_scale", args: &["scale_mode"], mutating: true, destructive: false },
-    CommandSpec { name: "clear_mapping", args: &["source_rig"], mutating: true, destructive: true },
-    CommandSpec { name: "drift_report", args: &["clip_id"], mutating: false, destructive: false },
+    CommandSpec {
+        name: "map_roles",
+        args: &["source_rig", "target_rig"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "transfer_clip",
+        args: &["clip_id", "target_rig"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "set_root_scale",
+        args: &["scale_mode"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "clear_mapping",
+        args: &["source_rig"],
+        mutating: true,
+        destructive: true,
+    },
+    CommandSpec {
+        name: "drift_report",
+        args: &["clip_id"],
+        mutating: false,
+        destructive: false,
+    },
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,7 +218,9 @@ pub fn dispatch_command(
     Ok(CommandOutcome {
         command: name.to_string(),
         mutating: spec.mutating,
-        undo_token: spec.mutating.then(|| format!("undo:{name}:{}", fnv1a(name))),
+        undo_token: spec
+            .mutating
+            .then(|| format!("undo:{name}:{}", fnv1a(name))),
     })
 }
 
@@ -204,8 +234,16 @@ pub struct ScriptFn {
 }
 
 pub const SCRIPT_FNS: &[ScriptFn] = &[
-    ScriptFn { name: "retarget_map", capability: "write", example: "retarget_map(mocap_rig, hero_rig)" },
-    ScriptFn { name: "retarget_drift", capability: "read", example: "retarget_drift(walk_clip)" },
+    ScriptFn {
+        name: "retarget_map",
+        capability: "write",
+        example: "retarget_map(mocap_rig, hero_rig)",
+    },
+    ScriptFn {
+        name: "retarget_drift",
+        capability: "read",
+        example: "retarget_drift(walk_clip)",
+    },
 ];
 
 pub fn check_script_call(name: &str, granted: &[&str]) -> Result<&'static ScriptFn, RetargetError> {
@@ -237,7 +275,12 @@ pub const EDITOR_SURFACE: EditorSurface = EditorSurface {
     panel_id: "retarget-map",
     title_en: "Retargeting",
     title_bn: "রিটার্গেটিং",
-    controls: &["role_table", "unmapped_list", "drift_chart", "foot_slide_overlay"],
+    controls: &[
+        "role_table",
+        "unmapped_list",
+        "drift_chart",
+        "foot_slide_overlay",
+    ],
     keyboard: "Alt+6",
 };
 
@@ -282,9 +325,21 @@ pub struct FormatSpec {
 }
 
 pub const FORMATS: &[FormatSpec] = &[
-    FormatSpec { name: "BVH motion", direction: "import", lossy: &["finger_roles", "facial"] },
-    FormatSpec { name: "glTF animation", direction: "import/export", lossy: &["role_names"] },
-    FormatSpec { name: "FBX animation", direction: "import", lossy: &["root_scale_mode"] },
+    FormatSpec {
+        name: "BVH motion",
+        direction: "import",
+        lossy: &["finger_roles", "facial"],
+    },
+    FormatSpec {
+        name: "glTF animation",
+        direction: "import/export",
+        lossy: &["role_names"],
+    },
+    FormatSpec {
+        name: "FBX animation",
+        direction: "import",
+        lossy: &["root_scale_mode"],
+    },
 ];
 
 /// Features the caller uses that `format` cannot carry.
@@ -397,7 +452,9 @@ pub fn provenance_append(
     actor: &str,
     record: &RetargetRecord,
 ) -> ProvenanceRecord {
-    let prev_hash = prev.map(|p| p.hash.clone()).unwrap_or_else(|| "genesis".to_string());
+    let prev_hash = prev
+        .map(|p| p.hash.clone())
+        .unwrap_or_else(|| "genesis".to_string());
     let input_hash = record.content_hash();
     let hash = fnv1a(&format!("{prev_hash}|{actor}|{input_hash}"));
     ProvenanceRecord {
@@ -428,7 +485,11 @@ pub fn verify_provenance(chain: &[ProvenanceRecord]) -> bool {
 
 // ---------- D16 observability ----------
 
-pub const METRICS: &[&str] = &["retarget_clips_total", "retarget_drift_milli", "retarget_unmapped_roles"];
+pub const METRICS: &[&str] = &[
+    "retarget_clips_total",
+    "retarget_drift_milli",
+    "retarget_unmapped_roles",
+];
 
 /// Agent-readable status: known metrics only, missing read as 0.
 pub fn status_snapshot(counts: &BTreeMap<String, u64>) -> Vec<(String, u64)> {
@@ -596,7 +657,10 @@ pub fn migrate_fields(
 pub const TUTORIAL_STEPS: &[(&str, &str)] = &[
     ("map_roles", "Map mocap roles onto the hero rig"),
     ("transfer_clip", "Transfer the walk clip"),
-    ("drift_report", "Check drift and foot-slide before accepting"),
+    (
+        "drift_report",
+        "Check drift and foot-slide before accepting",
+    ),
 ];
 
 /// Every tutorial step must name a real command (D04 table).
@@ -839,10 +903,30 @@ pub struct TierSpec {
 }
 
 pub const QUALITY_TIERS: &[TierSpec] = &[
-    TierSpec { name: "preview", param: "cleanup_passes", value: "0", budget_multiplier: 1 },
-    TierSpec { name: "review", param: "cleanup_passes", value: "1", budget_multiplier: 2 },
-    TierSpec { name: "final", param: "cleanup_passes", value: "2", budget_multiplier: 4 },
-    TierSpec { name: "archival", param: "cleanup_passes", value: "3", budget_multiplier: 6 },
+    TierSpec {
+        name: "preview",
+        param: "cleanup_passes",
+        value: "0",
+        budget_multiplier: 1,
+    },
+    TierSpec {
+        name: "review",
+        param: "cleanup_passes",
+        value: "1",
+        budget_multiplier: 2,
+    },
+    TierSpec {
+        name: "final",
+        param: "cleanup_passes",
+        value: "2",
+        budget_multiplier: 4,
+    },
+    TierSpec {
+        name: "archival",
+        param: "cleanup_passes",
+        value: "3",
+        budget_multiplier: 6,
+    },
 ];
 
 pub fn quality_tier(name: &str) -> Option<&'static TierSpec> {
@@ -888,7 +972,11 @@ pub fn estimate_cost_credits(units: u64, tier_name: &str) -> Result<u64, Retarge
     Ok(base.saturating_mul(u64::from(tier.budget_multiplier)))
 }
 
-pub fn cost_within_cap(units: u64, tier_name: &str, cap_credits: u64) -> Result<bool, RetargetError> {
+pub fn cost_within_cap(
+    units: u64,
+    tier_name: &str,
+    cap_credits: u64,
+) -> Result<bool, RetargetError> {
     Ok(estimate_cost_credits(units, tier_name)? <= cap_credits)
 }
 
@@ -987,9 +1075,21 @@ pub struct InteropMapping {
 }
 
 pub const INTEROP: &[InteropMapping] = &[
-    InteropMapping { external: "BVH joint names", internal: "role", lossy: true },
-    InteropMapping { external: "Mixamo bone names", internal: "role", lossy: false },
-    InteropMapping { external: "UE5 retarget chain", internal: "role", lossy: true },
+    InteropMapping {
+        external: "BVH joint names",
+        internal: "role",
+        lossy: true,
+    },
+    InteropMapping {
+        external: "Mixamo bone names",
+        internal: "role",
+        lossy: false,
+    },
+    InteropMapping {
+        external: "UE5 retarget chain",
+        internal: "role",
+        lossy: true,
+    },
 ];
 
 pub fn interop_lossy_mappings() -> Vec<&'static InteropMapping> {
@@ -1012,7 +1112,11 @@ pub fn relink_score(old_name: &str, new_name: &str) -> u32 {
         .zip(new_name.chars())
         .take_while(|(a, b)| a == b)
         .count();
-    let longest = old_name.chars().count().max(new_name.chars().count()).max(1);
+    let longest = old_name
+        .chars()
+        .count()
+        .max(new_name.chars().count())
+        .max(1);
     ((common * 80) / longest) as u32
 }
 
@@ -1044,9 +1148,10 @@ pub fn api_compat(client_major: u32, client_minor: u32) -> &'static str {
 
 // ---------- D46 deprecation ----------
 
-pub const DEPRECATED: &[(&str, &str)] = &[
-    ("name_only_mapping", "role detection reports unmapped bones explicitly"),
-];
+pub const DEPRECATED: &[(&str, &str)] = &[(
+    "name_only_mapping",
+    "role detection reports unmapped bones explicitly",
+)];
 
 pub fn deprecation_hint(name: &str) -> Option<&'static str> {
     DEPRECATED
@@ -1089,20 +1194,25 @@ pub fn release_gate(evidence: &ReleaseEvidence) -> Vec<&'static str> {
 
 // ---------- D48 acceptance demo ----------
 
-pub const ACCEPTANCE_STEPS: &[&str] = &["Transfer walk between proportionally different rigs", "Pose hash probe stable", "Unmapped roles listed, none silent", "Foot-slide under threshold"];
+pub const ACCEPTANCE_STEPS: &[&str] = &[
+    "Transfer walk between proportionally different rigs",
+    "Pose hash probe stable",
+    "Unmapped roles listed, none silent",
+    "Foot-slide under threshold",
+];
 pub const ACCEPTANCE_PROBE_RANGE: (f64, f64) = (1.05, 1.2);
 
 /// Acceptance probe: a real retargeting quantity from
 /// the fixture in `ACCEPTANCE_STEPS`, not a hash of a seed.
 pub fn acceptance_probe() -> f64 {
-    let root=1.20_f64; let ratio=0.94_f64; root*ratio
+    let root = 1.20_f64;
+    let ratio = 0.94_f64;
+    root * ratio
 }
 
 pub fn acceptance_pass() -> bool {
     let value = acceptance_probe();
-    value.is_finite()
-        && value >= ACCEPTANCE_PROBE_RANGE.0
-        && value <= ACCEPTANCE_PROBE_RANGE.1
+    value.is_finite() && value >= ACCEPTANCE_PROBE_RANGE.0 && value <= ACCEPTANCE_PROBE_RANGE.1
 }
 
 // ---------- D50 ownership / runbook (blocked-human) ----------
@@ -1129,7 +1239,9 @@ pub fn runbook() -> Runbook {
 
 /// Root translation scaled by height ratio, guarding bad ratios.
 pub fn scale_root(root_m: f64, height_ratio: f64) -> f64 {
-    if !height_ratio.is_finite() || height_ratio <= 0.0 { return root_m; }
+    if !height_ratio.is_finite() || height_ratio <= 0.0 {
+        return root_m;
+    }
     root_m * height_ratio
 }
 
@@ -1162,7 +1274,10 @@ mod tests {
         let outcome = dispatch_command("map_roles", &input).expect("dispatch");
         assert_eq!(outcome.command, "map_roles");
         assert!(dispatch_command("nope", &input).is_err());
-        let destructive = COMMANDS.iter().find(|c| c.destructive).expect("one destructive");
+        let destructive = COMMANDS
+            .iter()
+            .find(|c| c.destructive)
+            .expect("one destructive");
         let mut blocked = BTreeMap::new();
         for arg in destructive.args {
             blocked.insert((*arg).to_string(), "x".to_string());
@@ -1270,7 +1385,9 @@ mod tests {
         let mut left = base.clone();
         left.fields.insert("left_only".to_string(), "1".to_string());
         let mut right = base.clone();
-        right.fields.insert("right_only".to_string(), "2".to_string());
+        right
+            .fields
+            .insert("right_only".to_string(), "2".to_string());
         let merged = merge_records(&base, &left, &right).expect("merge");
         assert_eq!(merged.get("left_only"), Some("1"));
         assert_eq!(merged.get("right_only"), Some("2"));
@@ -1287,13 +1404,19 @@ mod tests {
         let mut v1 = BTreeMap::new();
         v1.insert("ratio".to_string(), "legacy".to_string());
         let migrated = migrate_fields(1, v1).expect("migrate");
-        assert_eq!(migrated.get("height_ratio").map(String::as_str), Some("legacy"));
+        assert_eq!(
+            migrated.get("height_ratio").map(String::as_str),
+            Some("legacy")
+        );
         assert!(migrated.contains_key("root_scale"));
         assert!(migrate_fields(99, BTreeMap::new()).is_err());
         assert!(validate_tutorial());
         let template = template_record();
         for required in REQUIRED_FIELDS {
-            assert!(template.get(required).is_some(), "template missing {required}");
+            assert!(
+                template.get(required).is_some(),
+                "template missing {required}"
+            );
         }
     }
 
@@ -1334,8 +1457,7 @@ mod tests {
         }
         let snapshot = snapshot_record(&record).expect("snapshot");
         assert_eq!(restore_snapshot(&snapshot).expect("restore"), record);
-        assert!(restore_snapshot(&snapshot.replace("revision=", "revision=9"))
-            .is_err());
+        assert!(restore_snapshot(&snapshot.replace("revision=", "revision=9")).is_err());
         assert!(validate_plugin_capabilities(&[CAPABILITIES[0]]).is_ok());
         assert!(validate_plugin_capabilities(&["root"]).is_err());
         assert!(check_capability(CAPABILITIES[0], &[CAPABILITIES[0]]).is_ok());

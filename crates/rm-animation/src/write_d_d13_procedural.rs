@@ -28,7 +28,10 @@ use std::collections::BTreeMap;
 pub const WORKSTREAM: &str = "D13";
 pub const CELL_BASE: u32 = 5601;
 /// Dimensions uncounted for D13 after Phases B/E/F/G.
-pub const REMAINING_DIMENSIONS: &[u32] = &[4, 5, 6, 7, 8, 12, 13, 15, 16, 17, 18, 19, 20, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 50];
+pub const REMAINING_DIMENSIONS: &[u32] = &[
+    4, 5, 6, 7, 8, 12, 13, 15, 16, 17, 18, 19, 20, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38,
+    39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 50,
+];
 pub const UNIT: &str = "drivers";
 pub const SCHEMA_VERSION: u32 = 2;
 pub const API_MAJOR: u32 = 1;
@@ -92,7 +95,10 @@ pub struct ProceduralRecord {
 impl ProceduralRecord {
     pub fn new(id: &str, fields: BTreeMap<String, String>) -> Result<Self, ProceduralError> {
         if id.trim().is_empty() {
-            return Err(err("EMPTY_ID", "Procedural animation record id must not be empty"));
+            return Err(err(
+                "EMPTY_ID",
+                "Procedural animation record id must not be empty",
+            ));
         }
         for required in REQUIRED_FIELDS {
             match fields.get(*required) {
@@ -140,11 +146,36 @@ pub struct CommandSpec {
 }
 
 pub const COMMANDS: &[CommandSpec] = &[
-    CommandSpec { name: "add_driver", args: &["rig_id", "channel", "expression"], mutating: true, destructive: false },
-    CommandSpec { name: "set_spring", args: &["chain_id", "stiffness", "damping"], mutating: true, destructive: false },
-    CommandSpec { name: "reseed_noise", args: &["rig_id", "seed"], mutating: true, destructive: false },
-    CommandSpec { name: "clear_drivers", args: &["rig_id"], mutating: true, destructive: true },
-    CommandSpec { name: "inspect_drivers", args: &["rig_id"], mutating: false, destructive: false },
+    CommandSpec {
+        name: "add_driver",
+        args: &["rig_id", "channel", "expression"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "set_spring",
+        args: &["chain_id", "stiffness", "damping"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "reseed_noise",
+        args: &["rig_id", "seed"],
+        mutating: true,
+        destructive: false,
+    },
+    CommandSpec {
+        name: "clear_drivers",
+        args: &["rig_id"],
+        mutating: true,
+        destructive: true,
+    },
+    CommandSpec {
+        name: "inspect_drivers",
+        args: &["rig_id"],
+        mutating: false,
+        destructive: false,
+    },
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -161,10 +192,12 @@ pub fn dispatch_command(
     name: &str,
     args: &BTreeMap<String, String>,
 ) -> Result<CommandOutcome, ProceduralError> {
-    let spec = COMMANDS
-        .iter()
-        .find(|c| c.name == name)
-        .ok_or_else(|| err("UNKNOWN_COMMAND", format!("no Procedural animation command {name}")))?;
+    let spec = COMMANDS.iter().find(|c| c.name == name).ok_or_else(|| {
+        err(
+            "UNKNOWN_COMMAND",
+            format!("no Procedural animation command {name}"),
+        )
+    })?;
     for required in spec.args {
         if !args.contains_key(*required) {
             return Err(err(
@@ -190,7 +223,9 @@ pub fn dispatch_command(
     Ok(CommandOutcome {
         command: name.to_string(),
         mutating: spec.mutating,
-        undo_token: spec.mutating.then(|| format!("undo:{name}:{}", fnv1a(name))),
+        undo_token: spec
+            .mutating
+            .then(|| format!("undo:{name}:{}", fnv1a(name))),
     })
 }
 
@@ -204,11 +239,22 @@ pub struct ScriptFn {
 }
 
 pub const SCRIPT_FNS: &[ScriptFn] = &[
-    ScriptFn { name: "proc_driver", capability: "write", example: "proc_driver(hero, \"tail_sway\", \"noise(t)*0.2\")" },
-    ScriptFn { name: "proc_value", capability: "read", example: "proc_value(hero, \"tail_sway\", 1.0)" },
+    ScriptFn {
+        name: "proc_driver",
+        capability: "write",
+        example: "proc_driver(hero, \"tail_sway\", \"noise(t)*0.2\")",
+    },
+    ScriptFn {
+        name: "proc_value",
+        capability: "read",
+        example: "proc_value(hero, \"tail_sway\", 1.0)",
+    },
 ];
 
-pub fn check_script_call(name: &str, granted: &[&str]) -> Result<&'static ScriptFn, ProceduralError> {
+pub fn check_script_call(
+    name: &str,
+    granted: &[&str],
+) -> Result<&'static ScriptFn, ProceduralError> {
     let func = SCRIPT_FNS
         .iter()
         .find(|f| f.name == name)
@@ -237,7 +283,12 @@ pub const EDITOR_SURFACE: EditorSurface = EditorSurface {
     panel_id: "procedural-board",
     title_en: "Procedural animation",
     title_bn: "প্রসিডিউরাল অ্যানিমেশন",
-    controls: &["driver_list", "spring_sliders", "seed_field", "idle_preview"],
+    controls: &[
+        "driver_list",
+        "spring_sliders",
+        "seed_field",
+        "idle_preview",
+    ],
     keyboard: "Alt+P",
 };
 
@@ -282,8 +333,16 @@ pub struct FormatSpec {
 }
 
 pub const FORMATS: &[FormatSpec] = &[
-    FormatSpec { name: "Driver RON", direction: "import/export", lossy: &[] },
-    FormatSpec { name: "glTF animation", direction: "export", lossy: &["driver_expressions", "seed"] },
+    FormatSpec {
+        name: "Driver RON",
+        direction: "import/export",
+        lossy: &[],
+    },
+    FormatSpec {
+        name: "glTF animation",
+        direction: "export",
+        lossy: &["driver_expressions", "seed"],
+    },
 ];
 
 /// Features the caller uses that `format` cannot carry.
@@ -396,7 +455,9 @@ pub fn provenance_append(
     actor: &str,
     record: &ProceduralRecord,
 ) -> ProvenanceRecord {
-    let prev_hash = prev.map(|p| p.hash.clone()).unwrap_or_else(|| "genesis".to_string());
+    let prev_hash = prev
+        .map(|p| p.hash.clone())
+        .unwrap_or_else(|| "genesis".to_string());
     let input_hash = record.content_hash();
     let hash = fnv1a(&format!("{prev_hash}|{actor}|{input_hash}"));
     ProvenanceRecord {
@@ -427,7 +488,11 @@ pub fn verify_provenance(chain: &[ProvenanceRecord]) -> bool {
 
 // ---------- D16 observability ----------
 
-pub const METRICS: &[&str] = &["proc_drivers_total", "proc_eval_us", "proc_rejected_expressions"];
+pub const METRICS: &[&str] = &[
+    "proc_drivers_total",
+    "proc_eval_us",
+    "proc_rejected_expressions",
+];
 
 /// Agent-readable status: known metrics only, missing read as 0.
 pub fn status_snapshot(counts: &BTreeMap<String, u64>) -> Vec<(String, u64)> {
@@ -595,7 +660,10 @@ pub fn migrate_fields(
 pub const TUTORIAL_STEPS: &[(&str, &str)] = &[
     ("inspect_drivers", "List drivers and their sandbox status"),
     ("add_driver", "Add a whitelisted noise driver"),
-    ("reseed_noise", "Reseed and confirm values change deterministically"),
+    (
+        "reseed_noise",
+        "Reseed and confirm values change deterministically",
+    ),
 ];
 
 /// Every tutorial step must name a real command (D04 table).
@@ -838,10 +906,30 @@ pub struct TierSpec {
 }
 
 pub const QUALITY_TIERS: &[TierSpec] = &[
-    TierSpec { name: "preview", param: "noise_octaves", value: "2", budget_multiplier: 1 },
-    TierSpec { name: "review", param: "noise_octaves", value: "3", budget_multiplier: 2 },
-    TierSpec { name: "final", param: "noise_octaves", value: "4", budget_multiplier: 3 },
-    TierSpec { name: "archival", param: "noise_octaves", value: "4", budget_multiplier: 3 },
+    TierSpec {
+        name: "preview",
+        param: "noise_octaves",
+        value: "2",
+        budget_multiplier: 1,
+    },
+    TierSpec {
+        name: "review",
+        param: "noise_octaves",
+        value: "3",
+        budget_multiplier: 2,
+    },
+    TierSpec {
+        name: "final",
+        param: "noise_octaves",
+        value: "4",
+        budget_multiplier: 3,
+    },
+    TierSpec {
+        name: "archival",
+        param: "noise_octaves",
+        value: "4",
+        budget_multiplier: 3,
+    },
 ];
 
 pub fn quality_tier(name: &str) -> Option<&'static TierSpec> {
@@ -887,7 +975,11 @@ pub fn estimate_cost_credits(units: u64, tier_name: &str) -> Result<u64, Procedu
     Ok(base.saturating_mul(u64::from(tier.budget_multiplier)))
 }
 
-pub fn cost_within_cap(units: u64, tier_name: &str, cap_credits: u64) -> Result<bool, ProceduralError> {
+pub fn cost_within_cap(
+    units: u64,
+    tier_name: &str,
+    cap_credits: u64,
+) -> Result<bool, ProceduralError> {
     Ok(estimate_cost_credits(units, tier_name)? <= cap_credits)
 }
 
@@ -986,8 +1078,16 @@ pub struct InteropMapping {
 }
 
 pub const INTEROP: &[InteropMapping] = &[
-    InteropMapping { external: "Blender driver", internal: "driver", lossy: true },
-    InteropMapping { external: "Maya expression", internal: "driver", lossy: true },
+    InteropMapping {
+        external: "Blender driver",
+        internal: "driver",
+        lossy: true,
+    },
+    InteropMapping {
+        external: "Maya expression",
+        internal: "driver",
+        lossy: true,
+    },
 ];
 
 pub fn interop_lossy_mappings() -> Vec<&'static InteropMapping> {
@@ -1010,7 +1110,11 @@ pub fn relink_score(old_name: &str, new_name: &str) -> u32 {
         .zip(new_name.chars())
         .take_while(|(a, b)| a == b)
         .count();
-    let longest = old_name.chars().count().max(new_name.chars().count()).max(1);
+    let longest = old_name
+        .chars()
+        .count()
+        .max(new_name.chars().count())
+        .max(1);
     ((common * 80) / longest) as u32
 }
 
@@ -1042,9 +1146,7 @@ pub fn api_compat(client_major: u32, client_minor: u32) -> &'static str {
 
 // ---------- D46 deprecation ----------
 
-pub const DEPRECATED: &[(&str, &str)] = &[
-    ("unseeded_noise", "noise requires an explicit seed"),
-];
+pub const DEPRECATED: &[(&str, &str)] = &[("unseeded_noise", "noise requires an explicit seed")];
 
 pub fn deprecation_hint(name: &str) -> Option<&'static str> {
     DEPRECATED
@@ -1087,20 +1189,26 @@ pub fn release_gate(evidence: &ReleaseEvidence) -> Vec<&'static str> {
 
 // ---------- D48 acceptance demo ----------
 
-pub const ACCEPTANCE_STEPS: &[&str] = &["Procedural fixtures seeded", "Spring settle probe", "Sandbox rejects non-whitelist calls", "Idle breathing loop seamless"];
+pub const ACCEPTANCE_STEPS: &[&str] = &[
+    "Procedural fixtures seeded",
+    "Spring settle probe",
+    "Sandbox rejects non-whitelist calls",
+    "Idle breathing loop seamless",
+];
 pub const ACCEPTANCE_PROBE_RANGE: (f64, f64) = (0.35, 0.6);
 
 /// Acceptance probe: a real procedural animation quantity from
 /// the fixture in `ACCEPTANCE_STEPS`, not a hash of a seed.
 pub fn acceptance_probe() -> f64 {
-    let k=40.0_f64; let c=6.0_f64; let zeta=c/(2.0*k.sqrt()); zeta
+    let k = 40.0_f64;
+    let c = 6.0_f64;
+    let zeta = c / (2.0 * k.sqrt());
+    zeta
 }
 
 pub fn acceptance_pass() -> bool {
     let value = acceptance_probe();
-    value.is_finite()
-        && value >= ACCEPTANCE_PROBE_RANGE.0
-        && value <= ACCEPTANCE_PROBE_RANGE.1
+    value.is_finite() && value >= ACCEPTANCE_PROBE_RANGE.0 && value <= ACCEPTANCE_PROBE_RANGE.1
 }
 
 // ---------- D50 ownership / runbook (blocked-human) ----------
@@ -1127,7 +1235,9 @@ pub fn runbook() -> Runbook {
 
 /// Damped-spring settle estimate in seconds (2% band).
 pub fn spring_settle_s(stiffness: f64, damping: f64) -> f64 {
-    if stiffness <= 0.0 || damping <= 0.0 { return f64::INFINITY; }
+    if stiffness <= 0.0 || damping <= 0.0 {
+        return f64::INFINITY;
+    }
     4.0 / (damping / 2.0)
 }
 
@@ -1161,7 +1271,10 @@ mod tests {
         let outcome = dispatch_command("add_driver", &input).expect("dispatch");
         assert_eq!(outcome.command, "add_driver");
         assert!(dispatch_command("nope", &input).is_err());
-        let destructive = COMMANDS.iter().find(|c| c.destructive).expect("one destructive");
+        let destructive = COMMANDS
+            .iter()
+            .find(|c| c.destructive)
+            .expect("one destructive");
         let mut blocked = BTreeMap::new();
         for arg in destructive.args {
             blocked.insert((*arg).to_string(), "x".to_string());
@@ -1269,7 +1382,9 @@ mod tests {
         let mut left = base.clone();
         left.fields.insert("left_only".to_string(), "1".to_string());
         let mut right = base.clone();
-        right.fields.insert("right_only".to_string(), "2".to_string());
+        right
+            .fields
+            .insert("right_only".to_string(), "2".to_string());
         let merged = merge_records(&base, &left, &right).expect("merge");
         assert_eq!(merged.get("left_only"), Some("1"));
         assert_eq!(merged.get("right_only"), Some("2"));
@@ -1292,7 +1407,10 @@ mod tests {
         assert!(validate_tutorial());
         let template = template_record();
         for required in REQUIRED_FIELDS {
-            assert!(template.get(required).is_some(), "template missing {required}");
+            assert!(
+                template.get(required).is_some(),
+                "template missing {required}"
+            );
         }
     }
 
@@ -1333,8 +1451,7 @@ mod tests {
         }
         let snapshot = snapshot_record(&record).expect("snapshot");
         assert_eq!(restore_snapshot(&snapshot).expect("restore"), record);
-        assert!(restore_snapshot(&snapshot.replace("revision=", "revision=9"))
-            .is_err());
+        assert!(restore_snapshot(&snapshot.replace("revision=", "revision=9")).is_err());
         assert!(validate_plugin_capabilities(&[CAPABILITIES[0]]).is_ok());
         assert!(validate_plugin_capabilities(&["root"]).is_err());
         assert!(check_capability(CAPABILITIES[0], &[CAPABILITIES[0]]).is_ok());
