@@ -784,6 +784,34 @@ impl SessionManager {
         session_id: &str,
         args: &Value,
     ) -> SessionResult<Value> {
+        // Central capability gate (adoption D14 live-path
+        // enforcement): registry write/export commands are
+        // denied before handler argument validation when the
+        // server lacks the grant. Dry runs, query-only script
+        // runs, and non-applying viewport framing stay read.
+        let canonical = if command == "preview_cancel" {
+            "job_cancel"
+        } else {
+            command
+        };
+        if let Some(info) = registry::COMMAND_REGISTRY
+            .iter()
+            .find(|info| info.name == canonical)
+        {
+            let scope = match info.capability {
+                registry::CapabilityClass::Write => Some("write"),
+                registry::CapabilityClass::Export => Some("export"),
+                _ => None,
+            };
+            let dry = arg_bool(args, "dry_run", false)
+                || command == "script_run"
+                || (command == "viewport_frame" && !arg_bool(args, "apply", false));
+            if let Some(scope) = scope {
+                if !dry {
+                    self.require(scope)?;
+                }
+            }
+        }
         match command {
             "project_open" => self.cmd_project_open(session_id, args),
             "project_create" => self.cmd_project_create(session_id, args),

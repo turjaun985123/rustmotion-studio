@@ -568,7 +568,7 @@ pub fn minimized_summary(subject: &Subject) -> Value {
 /// magnitudes) survive; every string leaf is replaced by a
 /// short hash token so identity cannot be read back.
 pub fn redact(subject: &Subject) -> String {
-    let mut out = String::new();
+    let mut out = format!("subject=redacted:{}\n", &subject.hash()[..8]);
     for (key, value) in &subject.entries {
         if subject.numeric.contains_key(key) {
             out.push_str(&format!("{key}={value}\n"));
@@ -2011,7 +2011,11 @@ mod tests {
             if let Some(project) = case.project {
                 dispatch(&mut mgr, "project_open", json!({"path": project}));
             }
-            let result = mgr.dispatch(case.command, &(case.args)());
+            let mut case_args = (case.args)();
+            if case.command == "viewport_frame" {
+                case_args["apply"] = json!(true);
+            }
+            let result = mgr.dispatch(case.command, &case_args);
             if row.capability.as_str() == "read" {
                 let out = result.unwrap_or_else(|e| {
                     panic!(
