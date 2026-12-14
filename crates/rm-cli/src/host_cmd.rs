@@ -1014,8 +1014,8 @@ fn bind2_check_inner(dir: &std::path::Path) -> Result<Value, CliError> {
 }
 
 /// Phase G adoption hosts, exercised end to end: pack-job
-/// adoption from a real `PackState` + `LeaseBook` (completed
-/// + leased + cancelled rows, leased row finished through
+/// adoption from a real `PackState` and `LeaseBook`
+/// (completed, leased and cancelled rows; leased row finished through
 /// the adopted book), coordinator restore from a real
 /// journal file (queued/leased/completed/cancelled survive
 /// restart; restored holder reports, queued job claims),
@@ -1234,7 +1234,7 @@ fn bind3_check_inner(dir: &std::path::Path) -> Result<Value, CliError> {
                 total_frames: 12,
                 fps: 12,
                 chunk_frames: 6,
-                chunks: vec![chunk.clone()],
+                chunks: vec![chunk],
                 status: "scheduled".to_string(),
             };
             let receipt = encoder.encode_chunk(&delivery, &chunk).map_err(|error| {
