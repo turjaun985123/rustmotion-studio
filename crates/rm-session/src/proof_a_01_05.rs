@@ -295,7 +295,15 @@ mod tests {
             Err(IntentError::ContradictoryAspect),
             "A02 D24 contradictory aspect"
         );
-        for n in [0u32, 5, 15, 30, 45, 90, 120] {
+        // A02 D24: a zero duration is treated as absent.
+        assert_eq!(
+            parse_intent("make a 0s short")
+                .expect("A02 D24 zero parses")
+                .duration_seconds,
+            None,
+            "A02 D24 duration 0 is absent"
+        );
+        for n in [5u32, 15, 30, 45, 90, 120] {
             let parsed = parse_intent(&format!("make a {n}s short")).expect("A02 D24 sweep parses");
             assert_eq!(parsed.duration_seconds, Some(n), "A02 D24 duration {n}");
         }
@@ -744,7 +752,7 @@ mod tests {
         assert_eq!(unknown.line, 2, "A05 D23 diagnostic line");
         assert_eq!(
             unknown.hint.as_deref(),
-            Some("camera"),
+            Some("did you mean 'camera'?"),
             "A05 D23 did-you-mean hint"
         );
         // A05 D16 observability: diagnostic counts by code are

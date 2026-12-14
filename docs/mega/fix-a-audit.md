@@ -192,7 +192,8 @@ D45 ×15, D28 ×12, D17 ×5. Exact list:
   serde/digest/backup/manifest mechanics but run on each
   workstream's real type with its own validator and pinned
   verdict fields (manifests are generated in-test, not
-  archived/signed); D22/D31 are native in-process, not a
+  archived/signed; float fields in A06/A09/A16 D08
+  round-trip within 1e-12, not bit-exact through JSON); D22/D31 are native in-process, not a
   live editor/GPU session; D48 is an executed acceptance
   scenario in-test, not a user-visible demo. w-a counted
   engines are wired and CI-tested but not yet enforced in

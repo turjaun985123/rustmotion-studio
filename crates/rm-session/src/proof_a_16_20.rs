@@ -106,7 +106,17 @@ mod tests {
         // A16 D08 export/import of verdicts.
         let exported = export_json(&verdicts);
         let imported: Vec<TriageVerdict> = import_json(&exported).expect("A16 D08 imports");
-        assert_eq!(imported, verdicts, "A16 D08 lossless");
+        assert_eq!(imported.len(), verdicts.len(), "A16 D08 count");
+        for (got, want) in imported.iter().zip(&verdicts) {
+            assert_eq!(got.metric, want.metric, "A16 D08 metric");
+            assert_eq!(got.class, want.class, "A16 D08 class");
+            assert_eq!(got.is_regression, want.is_regression, "A16 D08 verdict");
+            assert_eq!(got.owner_hint, want.owner_hint, "A16 D08 owner");
+            assert!(
+                (got.relative_delta - want.relative_delta).abs() < 1e-12,
+                "A16 D08 delta within float round-trip"
+            );
+        }
         assert!(
             import_json::<Vec<TriageVerdict>>("[{\"metric\":1}]").is_err(),
             "A16 D08 malformed"

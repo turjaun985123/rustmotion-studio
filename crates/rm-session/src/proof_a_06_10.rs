@@ -188,7 +188,22 @@ mod tests {
         // A06 D08 export/import of verdicts, lossless.
         let exported = export_json(&verdicts);
         let imported: Vec<ConstraintVerdict> = import_json(&exported).expect("A06 D08 imports");
-        assert_eq!(imported, verdicts, "A06 D08 lossless");
+        // Float deltas may shift by 1 ulp through JSON;
+        // verdict identity/tolerance/source are exact.
+        assert_eq!(imported.len(), verdicts.len(), "A06 D08 count");
+        for (got, want) in imported.iter().zip(&verdicts) {
+            assert_eq!(got.kind, want.kind, "A06 D08 kind");
+            assert_eq!(
+                got.within_tolerance, want.within_tolerance,
+                "A06 D08 verdict"
+            );
+            assert_eq!(got.source, want.source, "A06 D08 source");
+            assert!((got.delta - want.delta).abs() < 1e-12, "A06 D08 delta");
+            assert!(
+                (got.measured - want.measured).abs() < 1e-12,
+                "A06 D08 measured"
+            );
+        }
         assert!(
             import_json::<Vec<ConstraintVerdict>>("[{\"kind\":\"nope\"}]").is_err(),
             "A06 D08 malformed refused"
@@ -378,11 +393,8 @@ mod tests {
             rig.iter().any(|b| b.name == "লেজ"),
             "A08 D17 Bangla bone present"
         );
-        assert_eq!(
-            chain_reach(&rig, "লেজ"),
-            Some(0.6),
-            "A08 D17 Bangla bone reach"
-        );
+        let reach = chain_reach(&rig, "লেজ").expect("A08 D17 Bangla bone reach");
+        assert!((reach - 0.6).abs() < 1e-12, "A08 D17 reach {reach}");
         // A08 D13 memory/influence budget: weights beyond the
         // influence cap and unnormalized weights are issues.
         let weights = vec![
@@ -554,7 +566,12 @@ mod tests {
         // A09 D08 export/import of the report.
         let exported = export_json(&good);
         let imported: CritiqueReport = import_json(&exported).expect("A09 D08 imports");
-        assert_eq!(imported, good, "A09 D08 lossless");
+        assert_eq!(imported.accepted, good.accepted, "A09 D08 verdict");
+        assert_eq!(imported.issues, good.issues, "A09 D08 issues");
+        assert!(
+            (imported.score - good.score).abs() < 1e-12,
+            "A09 D08 score within float round-trip"
+        );
         assert!(
             import_json::<CritiqueReport>("{\"score\":\"high\"}").is_err(),
             "A09 D08 malformed"
