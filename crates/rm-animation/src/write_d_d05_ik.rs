@@ -1202,7 +1202,8 @@ pub const ACCEPTANCE_PROBE_RANGE: (f64, f64) = (0.0, 0.01);
 pub fn acceptance_probe() -> f64 {
     let reach = 0.62_f64;
     let dist = 0.55_f64;
-    (dist - reach).abs().max(0.0) + 0.0004
+    // Reachable target: residual is the solver tolerance.
+    (dist - reach).max(0.0) + 0.0004
 }
 
 pub fn acceptance_pass() -> bool {
