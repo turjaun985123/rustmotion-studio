@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 2,917 / 10,000 items closed.**
+**Total: 3,247 / 10,000 items closed.**
 
 ## Wave log
 
@@ -2268,12 +2268,37 @@ person).
   installer/container/package-manager channels, doc-check
   CI automation beyond the promotion-gate test.
 
+## Fix phase Domain A — Agentic Studio RM-2001..3000 (330 newly counted)
+
+User order 2026-12-14: CI on, domain by domain. Merged
+`mega/w-a` (348 written) + `mega/h-a` (220 claimed) into
+`fix/domain-a`, wired `proof_a_*` + `write_a_*` +
+`domain_a_registry` into rm-session. **GREEN — CI run
+49230607813 on `3b368e7`, all three jobs** (core, editor,
+web); 2,040 core Rust tests (+372), 28 editor-bridge,
+480 vitest, 24 node web. Two fix rounds (clippy; proof
+pins). Fast-forwarded to main as `3b368e7`. Audit:
+`docs/mega/fix-a-audit.md`.
+
+Newly counted: **330** of 568 candidates (h-a 198/220,
+w-a 132/348), Phase G precedent applied. Zeroed:
+external-surface D30/D32/D36/D47/D50 x20 each + D42 x18
+(local models, no real surface); invented-surface w-a
+D29/D45/D46/D41/D28/D20/D17; h-a D17 x10, D27 x5,
+D35 x4, D34 x2, D43 x1. Blocked-human: D50 named
+owners; blocked-external: browser host, worker
+transport, telemetry sender, DCC exchange, signing/tag.
+Counted w-a engines are CI-tested but not yet enforced
+in the live session command path.
+
+2,917 + 330 = **3,247 / 10,000**. Remaining: 6,753.
+
 ## Next
 
-Per-workstream A+B proof replacing the generic envelope,
-named D50 owners, table-only D23 verdicts, host adoption
-into live types (`PackJobStatus2` in state,
-`Coordinator::restore` storage, render executor kind,
-drain poll), E+F enforcement wiring, then real-device
-proof on user hardware. Main stays green; golden
-statistics unchanged through Phase G.
+Fix phase Domain B (RMScript RM-3001..4000:
+`mega/w-b` + `mega/h-b`), then C-H domain by domain.
+Carried: per-workstream A+B proof replacing the generic
+envelope, named D50 owners, table-only D23 verdicts,
+host adoption into live types, E+F enforcement wiring,
+real-device proof on user hardware. Main stays green;
+golden statistics unchanged through Domain A.
