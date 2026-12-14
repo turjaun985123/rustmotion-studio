@@ -22,6 +22,7 @@ import {
   lowResourcePlan,
   statusSnapshot,
 } from "./evidence3EfRemaining";
+import { SurfaceGate } from "./proofCdefEnforce";
 import type { Lang } from "./i18n";
 
 export function EfSurfacePanel(props: { lang: Lang; tauri: boolean }) {
@@ -49,6 +50,23 @@ export function EfSurfacePanel(props: { lang: Lang; tauri: boolean }) {
   const lowResource = WORKSTREAM_ROWS.map((row) =>
     lowResourcePlan(row.id, { tier: "canvas2d" }),
   );
+  // Domain E fix phase: route every live plan through the
+  // h-cdef SurfaceGate (D13 measured plan bytes admitted +
+  // bounded cache, D15 provenance chain over the actual
+  // plan, D20 evidence migration, D44 allowlist export).
+  // Telemetry opt-in stays OFF: no consent surface exists,
+  // so no D36 event is queued or claimed.
+  const gate = new SurfaceGate(false);
+  const enforced = WORKSTREAM_ROWS.map((row) => ({
+    ws: row.id,
+    result: gate.enforceSurface(row.id, env, {
+      actorRole: "packs-panel",
+      extraStateBytes: 0,
+      durationMs: 0,
+      rawRecord: { ws: row.id },
+    }),
+  }));
+  const enforcedOk = enforced.filter((e) => e.result.ok).length;
   const count = (mount: string) =>
     plans.filter((plan) => plan.mount === mount).length;
   return (
@@ -92,6 +110,33 @@ export function EfSurfacePanel(props: { lang: Lang; tauri: boolean }) {
           <li key={plan.ws} data-low-resource={plan.ws}>
             <strong>{plan.ws} D34</strong> <span>{plan.mode}</span>{" "}
             <span className="muted">{plan.losses.join("; ")}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="muted" data-testid="ef-enforced-summary">
+        SurfaceGate enforced {enforcedOk}/{enforced.length} plans
+        (D13/D15/D20/D44; telemetry opt-in off, D36 unclaimed) ·
+        cache {gate.cacheStats().entries} entries /{" "}
+        {gate.cacheStats().bytes}B · denied {gate.deniedCount()}
+      </p>
+      <ul className="plain" data-testid="ef-enforced">
+        {enforced.map(({ ws, result }) => (
+          <li key={ws} data-enforced={ws}>
+            <strong>{ws} gate</strong>{" "}
+            {result.ok ? (
+              <span className="muted">
+                {result.value.payloadBytes}B/
+                {result.value.budgetBytes}B · provenance #
+                {result.value.provenanceIndex}{" "}
+                {result.value.provenanceHash} · migrated{" "}
+                {result.value.migratedHash} · export{" "}
+                {Object.keys(result.value.exportRecord).join(",")}
+              </span>
+            ) : (
+              <span className="muted">
+                denied: {result.problems.join("; ")}
+              </span>
+            )}
           </li>
         ))}
       </ul>

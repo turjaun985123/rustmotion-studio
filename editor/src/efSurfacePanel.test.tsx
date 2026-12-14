@@ -21,6 +21,11 @@ describe("EfSurfacePanel mount (D06/D17/D30)", () => {
     expect(html).toContain("cell audit issues 0");
     expect(html.match(/data-cell=/g)).toHaveLength(120);
     expect(html.match(/data-low-resource=/g)).toHaveLength(40);
+    // Domain E fix phase: SurfaceGate mounted on live plans.
+    expect(html).toContain('data-testid="ef-enforced-summary"');
+    expect(html).toContain("SurfaceGate enforced 40/40 plans");
+    expect(html.match(/data-enforced=/g)).toHaveLength(40);
+    expect(html).toContain("telemetry opt-in off");
   });
 
   it("browser demo: editable surfaces readonly, XR blocked, BN labels", () => {
