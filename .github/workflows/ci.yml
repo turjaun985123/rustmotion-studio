@@ -46,6 +46,127 @@ jobs:
       - name: Unit tests
         run: cargo test --workspace --locked
 
+      - name: Adoption Wave 6 D25 gate E01
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_e01 -- --exact
+      - name: Adoption Wave 6 D25 gate E02
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_e02 -- --exact
+      - name: Adoption Wave 6 D25 gate E03
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_e03 -- --exact
+      - name: Adoption Wave 6 D25 gate E04
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_e04 -- --exact
+      - name: Adoption Wave 6 D25 gate E05
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_e05 -- --exact
+      - name: Adoption Wave 6 D25 gate E06
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_e06 -- --exact
+      - name: Adoption Wave 6 D25 gate E07
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_e07 -- --exact
+      - name: Adoption Wave 6 D25 gate E08
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_e08 -- --exact
+      - name: Adoption Wave 6 D25 gate E09
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_e09 -- --exact
+      - name: Adoption Wave 6 D25 gate E10
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_e10 -- --exact
+      - name: Adoption Wave 6 D25 gate E11
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_e11 -- --exact
+      - name: Adoption Wave 6 D25 gate E12
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_e12 -- --exact
+      - name: Adoption Wave 6 D25 gate E13
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_e13 -- --exact
+      - name: Adoption Wave 6 D25 gate E14
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_e14 -- --exact
+      - name: Adoption Wave 6 D25 gate E15
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_e15 -- --exact
+      - name: Adoption Wave 6 D25 gate E16
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_e16 -- --exact
+      - name: Adoption Wave 6 D25 gate E17
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_e17 -- --exact
+      - name: Adoption Wave 6 D25 gate E18
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_e18 -- --exact
+      - name: Adoption Wave 6 D25 gate E19
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_e19 -- --exact
+      - name: Adoption Wave 6 D25 gate E20
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_e20 -- --exact
+      - name: Adoption Wave 6 D25 gate F01
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_f01 -- --exact
+      - name: Adoption Wave 6 D25 gate F02
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_f02 -- --exact
+      - name: Adoption Wave 6 D25 gate F03
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_f03 -- --exact
+      - name: Adoption Wave 6 D25 gate F04
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_f04 -- --exact
+      - name: Adoption Wave 6 D25 gate F05
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_f05 -- --exact
+      - name: Adoption Wave 6 D25 gate F06
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_f06 -- --exact
+      - name: Adoption Wave 6 D25 gate F07
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_f07 -- --exact
+      - name: Adoption Wave 6 D25 gate F08
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_f08 -- --exact
+      - name: Adoption Wave 6 D25 gate F09
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_f09 -- --exact
+      - name: Adoption Wave 6 D25 gate F10
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_f10 -- --exact
+      - name: Adoption Wave 6 D25 gate F11
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_f11 -- --exact
+      - name: Adoption Wave 6 D25 gate F12
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_f12 -- --exact
+      - name: Adoption Wave 6 D25 gate F13
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_f13 -- --exact
+      - name: Adoption Wave 6 D25 gate F14
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_f14 -- --exact
+      - name: Adoption Wave 6 D25 gate F15
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_f15 -- --exact
+      - name: Adoption Wave 6 D25 gate F17
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_f17 -- --exact
+      - name: Adoption Wave 6 D25 gate G01
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_g01 -- --exact
+      - name: Adoption Wave 6 D25 gate G07
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_g07 -- --exact
+      - name: Adoption Wave 6 D25 gate G09
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_g09 -- --exact
+      - name: Adoption Wave 6 D25 gate G10
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_g10 -- --exact
+      - name: Adoption Wave 6 D25 gate G11
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_g11 -- --exact
+      - name: Adoption Wave 6 D25 gate G12
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_g12 -- --exact
+      - name: Adoption Wave 6 D25 gate G13
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_g13 -- --exact
+      - name: Adoption Wave 6 D25 gate G14
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_g14 -- --exact
+      - name: Adoption Wave 6 D25 gate G18
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_g18 -- --exact
+      - name: Adoption Wave 6 D25 gate G19
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_g19 -- --exact
+      - name: Adoption Wave 6 D25 gate H01
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_h01 -- --exact
+      - name: Adoption Wave 6 D25 gate H04
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_h04 -- --exact
+      - name: Adoption Wave 6 D25 gate H07
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_h07 -- --exact
+      - name: Adoption Wave 6 D25 gate H08
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_h08 -- --exact
+      - name: Adoption Wave 6 D25 gate H09
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_h09 -- --exact
+      - name: Adoption Wave 6 D25 gate H10
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_h10 -- --exact
+      - name: Adoption Wave 6 D25 gate H11
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_h11 -- --exact
+      - name: Adoption Wave 6 D25 gate H13
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_h13 -- --exact
+      - name: Adoption Wave 6 D25 gate H15
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_h15 -- --exact
+      - name: Adoption Wave 6 D25 gate H16
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_h16 -- --exact
+      - name: Adoption Wave 6 D25 gate H17
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_h17 -- --exact
+      - name: Adoption Wave 6 D25 gate H18
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_h18 -- --exact
+      - name: Adoption Wave 6 D25 gate H19
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_h19 -- --exact
+      - name: Adoption Wave 6 D25 gate H20
+        run: cargo test --locked -p rm-session --lib adopt_surfaces_wave6::tests::d25_h20 -- --exact
+
       - name: Build release CLI
         run: cargo build --release --locked -p rm-cli
 

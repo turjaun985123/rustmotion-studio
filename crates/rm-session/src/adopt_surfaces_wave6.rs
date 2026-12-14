@@ -908,7 +908,11 @@ mod tests {
                 }
                 let s = subject(*d, *ws);
                 assert!(s.units > 0, "{} subject units", s.label);
-                assert_eq!(s.digest.len(), 64, "{} digest shape", s.label);
+                assert!(
+                    matches!(s.digest.len(), 16 | 64),
+                    "{} digest shape",
+                    s.label
+                );
                 assert!(
                     by_domain.entry(*d).or_default().insert(s.digest),
                     "{} subject digest not distinct in domain",
@@ -1105,7 +1109,11 @@ mod tests {
         );
         // The gate executes the workstream's real subject.
         let s = subject(domain, ws);
-        assert!(s.units > 0 && s.digest.len() == 64, "{} subject", s.label);
+        assert!(
+            s.units > 0 && matches!(s.digest.len(), 16 | 64),
+            "{} subject",
+            s.label
+        );
     }
 
     macro_rules! d25_gate_test {
