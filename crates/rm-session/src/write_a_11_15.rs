@@ -9,6 +9,7 @@
 
 #![allow(dead_code)]
 
+#[cfg(test)]
 use std::collections::BTreeMap;
 
 use crate::write_a_common::*;

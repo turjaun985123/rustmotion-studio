@@ -9,6 +9,7 @@
 
 #![allow(dead_code)]
 
+#[cfg(test)]
 use std::collections::BTreeMap;
 
 use crate::write_a_common::*;
@@ -447,7 +448,7 @@ pub const A05_PROFILE: Profile = Profile {
 pub fn a05_subject() -> Subject {
     use crate::agent_commands::{lint_rmscript, repair_decision, KNOWN_BUILTINS};
     let diagnostics = lint_rmscript("scene(fox)\nbogus_call(x)\nnode(head)\n");
-    let decision = repair_decision(&[diagnostics.clone()], 3);
+    let decision = repair_decision(std::slice::from_ref(&diagnostics), 3);
     let mut items: Vec<WorkItem> = KNOWN_BUILTINS[..6]
         .iter()
         .enumerate()

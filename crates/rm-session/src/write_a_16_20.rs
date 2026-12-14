@@ -9,6 +9,7 @@
 
 #![allow(dead_code)]
 
+#[cfg(test)]
 use std::collections::BTreeMap;
 
 use crate::write_a_common::*;
@@ -152,7 +153,7 @@ pub fn a17_subject() -> Subject {
         author: author.map(|s| s.to_string()),
         checksum_sha256: Some("a".repeat(64)),
     };
-    let assets = vec![
+    let assets = [
         asset("fox-texture", "CC0-1.0", None),
         asset("forest-hdri", "CC-BY-4.0", Some("A. Photographer")),
         asset("rig-reference", "MIT", Some("Rig Author")),

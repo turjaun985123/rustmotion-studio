@@ -9,6 +9,7 @@
 
 #![allow(dead_code)]
 
+#[cfg(test)]
 use std::collections::BTreeMap;
 
 use crate::write_a_common::*;
@@ -405,7 +406,7 @@ pub fn a09_subject() -> Subject {
         frame_hash: 0xF0C5,
     };
     let report = critique_preview(&metrics, &CritiqueThresholds::default(), true);
-    let decision = iteration_decision(&[report.clone()], &[metrics.frame_hash], 3);
+    let decision = iteration_decision(std::slice::from_ref(&report), &[metrics.frame_hash], 3);
     let fields = [
         ("luminance", metrics.mean_luminance),
         ("contrast", metrics.contrast),
