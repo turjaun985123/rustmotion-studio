@@ -803,9 +803,13 @@ impl SessionManager {
                 registry::CapabilityClass::Export => Some("export"),
                 _ => None,
             };
+            let action = arg_str_opt(args, "action").unwrap_or("");
             let dry = arg_bool(args, "dry_run", false)
                 || command == "script_run"
-                || (command == "viewport_frame" && !arg_bool(args, "apply", false));
+                || (command == "viewport_frame" && !arg_bool(args, "apply", false))
+                || (command == "viewport_state" && action == "get")
+                || (command == "viewport_bookmark" && action == "list")
+                || (command == "viewport_snapshot" && matches!(action, "list" | "get"));
             if let Some(scope) = scope {
                 if !dry {
                     self.require(scope)?;

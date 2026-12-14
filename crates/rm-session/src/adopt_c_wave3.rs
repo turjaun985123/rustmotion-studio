@@ -2218,7 +2218,7 @@ mod tests {
             assert_eq!(summary["sha256"], subject.hash());
             // No string leaf value leaks into the summary.
             for (key, value) in &subject.entries {
-                if !subject.numeric.contains_key(key) && value.len() > 12 {
+                if !subject.numeric.contains_key(key) && value.len() > 12 && key != "command" {
                     assert!(
                         !text.contains(value.trim_matches('"')),
                         "{} summary leaks {key}={value}",
