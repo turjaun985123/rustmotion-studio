@@ -1476,15 +1476,17 @@ fn ab3_check() -> Result<Value, CliError> {
 /// `render_global_frame`, PNG-encoded. Adapter is the
 /// environment preference (software llvmpipe in CI,
 /// labelled as such by the caller); no GPU claim.
+type CachedHostProject = (
+    String,
+    rm_core::Project,
+    PathBuf,
+    rm_render::LoadedAssets,
+    std::collections::HashMap<usize, rm_compositor::Compositor>,
+);
+
 struct HostChunkRenderer {
     renderer: Option<rm_render::Renderer>,
-    cached: Option<(
-        String,
-        rm_core::Project,
-        PathBuf,
-        rm_render::LoadedAssets,
-        std::collections::HashMap<usize, rm_compositor::Compositor>,
-    )>,
+    cached: Option<CachedHostProject>,
 }
 
 impl HostChunkRenderer {

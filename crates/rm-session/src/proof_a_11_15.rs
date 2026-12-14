@@ -164,7 +164,7 @@ mod tests {
                 id: format!("item-{i}"),
                 kind: ContextKind::History,
                 tokens: 10,
-                priority: (i % 7) as i32,
+                priority: i % 7,
                 text: "x".to_string(),
             })
             .collect();

@@ -511,7 +511,7 @@ mod tests {
         // A09 D38 approval gate: iteration accepts only an
         // accepted report; stuck frames escalate to a human.
         assert_eq!(
-            iteration_decision(&[good.clone()], &[42], 3),
+            iteration_decision(std::slice::from_ref(&good), &[42], 3),
             IterationDecision::Accept,
             "A09 D38 accepted report passes the gate"
         );
