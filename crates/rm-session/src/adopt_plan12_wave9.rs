@@ -3218,12 +3218,27 @@ fn eng_project(variant: &str, s: &Subject) -> Report {
         "merge_metadata" => {
             // Stable IDs + change timestamps + author IDs
             // attached to every entity for three-way merge.
+            // The same display id can recur per scene
+            // (e.g. "ground" in every scene), so the stable
+            // id qualifies the display id with its occurrence
+            // index: distinct entities never collapse onto
+            // one merge identity, and the qualification is
+            // deterministic for a given project layout.
             let ids = object_ids(s);
+            let mut occurrences: BTreeMap<&str, usize> = BTreeMap::new();
             let entries: Vec<Value> = ids
                 .iter()
                 .enumerate()
                 .map(|(i, id)| {
-                    json!({"id": id, "stable_id": hash_str(id)[..12].to_string(),
+                    let occurrence = {
+                        let n = occurrences.entry(id.as_str()).or_insert(0);
+                        let current = *n;
+                        *n += 1;
+                        current
+                    };
+                    let qualified = format!("{id}#{occurrence}");
+                    json!({"id": id,
+                           "stable_id": format!("{qualified}:{}", &hash_str(&qualified)[..12]),
                            "changed_at_frame": i as u64 * 10, "author": "wave9"})
                 })
                 .collect();
@@ -3268,20 +3283,53 @@ fn eng_project(variant: &str, s: &Subject) -> Report {
         "property_tests" | "property_tests_reliability" => {
             // Serialize-load-serialize stability over
             // generated valid project graphs (seeded).
+            // Canonical form normalizes float numbers to
+            // project precision (6 decimal places): without
+            // serde_json's float_roundtrip feature its
+            // parser can land 1 ulp off on long decimals,
+            // so bit-exact float text is not a stable
+            // canonical form; values at project precision
+            // are.
+            fn normalize_numbers(v: &Value) -> Value {
+                match v {
+                    Value::Number(n) if n.is_f64() => {
+                        let f = n.as_f64().unwrap_or(0.0);
+                        json!((f * 1e6).round() / 1e6)
+                    }
+                    Value::Array(items) => {
+                        Value::Array(items.iter().map(normalize_numbers).collect())
+                    }
+                    Value::Object(map) => Value::Object(
+                        map.iter()
+                            .map(|(k, v)| (k.clone(), normalize_numbers(v)))
+                            .collect(),
+                    ),
+                    other => other.clone(),
+                }
+            }
             let mut rng = Rng(0xC0FFEE);
             let mut stable = 0usize;
             for case in 0..50 {
+                // Coordinates are quantized to project
+                // precision (6 decimal places, as authored
+                // in project files). Full-precision f64
+                // values do not survive a JSON round trip
+                // bit-exactly through serde_json's default
+                // float parser (no float_roundtrip feature),
+                // which is a parser limitation, not graph
+                // instability.
                 let nodes: Vec<Value> = (0..(1 + rng.range(8)))
                     .map(|i| {
+                        let x = (rng.f64() * 10.0 * 1e6).round() / 1e6;
                         json!({"id": format!("node-{case}-{i}"),
-                               "x": rng.f64() * 10.0, "visible": rng.range(2) == 0})
+                               "x": x, "visible": rng.range(2) == 0})
                     })
                     .collect();
                 let doc = json!({"name": format!("gen-{case}"), "nodes": nodes,
                                  "fps": s.project.fps});
-                let a = canonical_json(&doc);
+                let a = canonical_json(&normalize_numbers(&doc));
                 let back: Value = serde_json::from_str(&a).map_err(|e| e.to_string())?;
-                if canonical_json(&back) == a {
+                if canonical_json(&normalize_numbers(&back)) == a {
                     stable += 1;
                 }
             }
@@ -3486,24 +3534,25 @@ fn eng_scene(variant: &str, s: &Subject) -> Report {
         "render_layers_masks" | "camera_visibility_masks" => {
             // Render layers + camera masks: object visible
             // to a camera iff layers intersect the mask.
+            // Layers are kept per object instance, not keyed
+            // by display id: the same id recurs across
+            // scenes ("ground", "fox"), and a map keyed by
+            // id would collapse those instances into one.
             let ids = object_ids(s);
-            let layers: BTreeMap<String, Vec<&str>> = ids
+            let layers: Vec<Vec<&str>> = ids
                 .iter()
                 .enumerate()
-                .map(|(i, id)| {
-                    (
-                        id.clone(),
-                        if i % 2 == 0 {
-                            vec!["world"]
-                        } else {
-                            vec!["ui", "world"]
-                        },
-                    )
+                .map(|(i, _id)| {
+                    if i % 2 == 0 {
+                        vec!["world"]
+                    } else {
+                        vec!["ui", "world"]
+                    }
                 })
                 .collect();
             let visible_to = |mask: &[&str]| -> usize {
                 layers
-                    .values()
+                    .iter()
                     .filter(|ls| ls.iter().any(|l| mask.contains(l)))
                     .count()
             };
@@ -4623,9 +4672,14 @@ fn eng_material(variant: &str, s: &Subject) -> Report {
         }
         "depth_of_field" | "focus_aperture" => {
             // DOF: circle of confusion from focus distance
-            // + aperture; blur radius per depth.
-            let coc = |depth: f64, focus: f64, aperture: f64| -> f64 {
-                (aperture * (depth - focus).abs() / depth.max(0.01)).min(32.0)
+            // + aperture; blur radius per depth. Aperture
+            // here is the f-number: a smaller f-number is a
+            // wider physical aperture and blurs more, so
+            // blur scales with 1/f-number (normalized so
+            // f/2.8 is the reference opening), not with the
+            // f-number itself.
+            let coc = |depth: f64, focus: f64, f_number: f64| -> f64 {
+                ((2.8 / f_number.max(0.1)) * (depth - focus).abs() / depth.max(0.01)).min(32.0)
             };
             report(
                 variant,
@@ -5096,17 +5150,24 @@ fn eng_anim(variant: &str, s: &Subject) -> Report {
         }
         "sim_invalidation" | "scrub_invalidation" | "bounds_invalidation" => {
             // Editing one object invalidates only its cache
-            // entries; unrelated caches survive.
+            // entries; unrelated caches survive. Cache
+            // entries are keyed by object instance, not
+            // display id: ids recur across scenes, and an
+            // id-keyed cache would collapse (and then
+            // invalidate) every same-named instance at once.
             let ids = object_ids(s);
-            let mut cache: BTreeMap<String, String> =
-                ids.iter().map(|id| (id.clone(), hash_str(id))).collect();
+            let mut cache: BTreeMap<usize, String> = ids
+                .iter()
+                .enumerate()
+                .map(|(i, id)| (i, hash_str(&format!("{i}:{id}"))))
+                .collect();
             let edited = ids.first().cloned().unwrap_or_default();
-            cache.remove(&edited);
+            cache.remove(&0);
             report(
                 variant,
                 s,
                 json!({"only_edited_invalidated": cache.len() + 1 == ids.len()
-                           && !cache.contains_key(&edited)}),
+                           && !cache.contains_key(&0)}),
                 json!({"cache_entries": cache.len(), "edited": edited}),
             )
         }
@@ -7367,8 +7428,15 @@ fn eng_comp(variant: &str, s: &Subject) -> Report {
             // Rect/ellipse/polygon/bezier masks with feather
             // + add/subtract/intersect/difference modes.
             let ellipse = |x: f64, y: f64| -> f64 {
-                let d = ((x - 0.5) / 0.4).powi(2) + ((y - 0.5) / 0.3).powi(2);
-                (1.0 - (d - 0.8) / 0.2).clamp(0.0, 1.0) // feathered edge
+                // Feather is linear in normalized radius
+                // (r = 1 at the edge), fading over the outer
+                // 20% of the radius. Feathering in squared
+                // distance instead would compress the band
+                // to r in [sqrt(0.8), 1], leaving points
+                // near the edge (r = 0.875 at x = 0.85)
+                // still fully opaque.
+                let r = (((x - 0.5) / 0.4).powi(2) + ((y - 0.5) / 0.3).powi(2)).sqrt();
+                ((1.0 - r) / 0.2).clamp(0.0, 1.0) // feathered edge
             };
             let rect = |x: f64, y: f64| -> f64 {
                 if (0.2..=0.8).contains(&x) && (0.2..=0.8).contains(&y) {
@@ -7391,7 +7459,9 @@ fn eng_comp(variant: &str, s: &Subject) -> Report {
                 variant,
                 s,
                 json!({"center_inside": a == 1.0 && b == 1.0,
-                       "feather_gradual": ellipse(0.85, 0.5) < 1.0,
+                       "feather_gradual": ellipse(0.85, 0.5) > 0.0
+                           && ellipse(0.85, 0.5) < 1.0
+                           && ellipse(0.88, 0.5) < ellipse(0.85, 0.5),
                        "modes_work": combine("subtract", 1.0, 1.0) == 0.0
                            && combine("intersect", 0.7, 0.4) == 0.4
                            && combine("difference", 0.7, 0.4) > 0.29}),
@@ -7532,13 +7602,21 @@ fn eng_comp(variant: &str, s: &Subject) -> Report {
                     _ => (u, v),
                 }
             };
+            // Sample the wave across v: a single probe can
+            // land on a node (v = 0.25 is a full period of
+            // the 4-cycle wave, shift exactly 0), so the
+            // check is on the peak shift over a sweep.
+            let wave_peak = (0..64)
+                .map(|i| (warp(0.5, i as f64 / 64.0, "wave").0 - 0.5).abs())
+                .fold(0.0f64, f64::max);
             report(
                 variant,
                 s,
-                json!({"wave_shifts": warp(0.5, 0.25, "wave").0 != 0.5,
+                json!({"wave_shifts": wave_peak > 0.019,
                        "bulge_center_fixed": warp(0.5, 0.5, "bulge") == (0.5, 0.5),
                        "lens_expands_edges": warp(1.0, 0.5, "lens").0 > 1.0}),
-                json!({"kinds": ["wave", "bulge", "displacement", "lens"]}),
+                json!({"kinds": ["wave", "bulge", "displacement", "lens"],
+                       "wave_peak_shift": wave_peak}),
             )
         }
         "chroma_key" => {
@@ -7688,10 +7766,15 @@ fn eng_comp(variant: &str, s: &Subject) -> Report {
             // equal point counts required, interpolated.
             let a = [(0.2, 0.8), (0.5, 0.2), (0.8, 0.8)];
             let b = [(0.2, 0.2), (0.8, 0.2), (0.5, 0.8)];
+            // Convex-combination form: exact at both
+            // endpoints (t = 0 yields p, t = 1 yields q).
+            // The p + (q - p) * t form is not: at t = 1 it
+            // gives e.g. 0.8 + (0.2 - 0.8) = 0.19999999999999996
+            // instead of 0.2.
             let morph = |t: f64| -> Vec<(f64, f64)> {
                 a.iter()
                     .zip(b.iter())
-                    .map(|(p, q)| (p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t))
+                    .map(|(p, q)| ((1.0 - t) * p.0 + t * q.0, (1.0 - t) * p.1 + t * q.1))
                     .collect()
             };
             report(
@@ -7974,21 +8057,27 @@ fn eng_editor(variant: &str, s: &Subject) -> Report {
         "selection_model" | "multi_select" => {
             // Consistent selection across panels + additive/
             // range/filtered multi-select semantics.
-            let mut selection: BTreeSet<String> = BTreeSet::new();
-            if let Some(first) = ids.first() {
-                selection.insert(first.clone());
+            // Selection holds object instances (indices),
+            // not display ids: ids recur across scenes, so
+            // an id-keyed set collapses distinct objects
+            // (a 3-object range over repeated "ground"
+            // instances would select only one).
+            let mut selection: BTreeSet<usize> = BTreeSet::new();
+            if !ids.is_empty() {
+                selection.insert(0);
             }
             // Additive.
-            if let Some(second) = ids.get(1) {
-                selection.insert(second.clone());
+            if ids.len() > 1 {
+                selection.insert(1);
             }
             // Range select first..=third.
-            let range: BTreeSet<String> = ids.iter().take(3).cloned().collect();
+            let range: BTreeSet<usize> = (0..ids.len().min(3)).collect();
             // Filtered: only ids containing a letter.
-            let filtered: BTreeSet<String> = ids
+            let filtered: BTreeSet<usize> = ids
                 .iter()
-                .filter(|id| id.chars().any(|c| c.is_alphabetic()))
-                .cloned()
+                .enumerate()
+                .filter(|(_, id)| id.chars().any(|c| c.is_alphabetic()))
+                .map(|(i, _)| i)
                 .collect();
             report(
                 variant,
