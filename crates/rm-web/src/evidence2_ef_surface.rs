@@ -105,12 +105,22 @@ mod tests {
     use super::*;
 
     fn env(host: Host) -> Env<'static> {
-        Env { host, lang: "en", reduced_motion: false, session: false, tier: "webgl2", xr_supported: false }
+        Env {
+            host,
+            lang: "en",
+            reduced_motion: false,
+            session: false,
+            tier: "webgl2",
+            xr_supported: false,
+        }
     }
 
     #[test]
     fn tauri_panels_browser_readonly_embed_readonly() {
-        assert_eq!(resolve_surface("E03", &env(Host::Tauri)).mount, Mount::Panel);
+        assert_eq!(
+            resolve_surface("E03", &env(Host::Tauri)).mount,
+            Mount::Panel
+        );
         let p = resolve_surface("E03", &env(Host::Browser));
         assert_eq!((p.mount, p.code), (Mount::Readonly, Some("EF2_NO_SESSION")));
         assert!(!p.fallback.is_empty());
@@ -121,7 +131,10 @@ mod tests {
 
     #[test]
     fn xr_and_tier_gates() {
-        assert_eq!(resolve_surface("F16", &env(Host::Browser)).mount, Mount::Blocked);
+        assert_eq!(
+            resolve_surface("F16", &env(Host::Browser)).mount,
+            Mount::Blocked
+        );
         let mut e = env(Host::Browser);
         e.xr_supported = true;
         assert_eq!(resolve_surface("F16", &e).mount, Mount::Panel);
@@ -141,6 +154,9 @@ mod tests {
         assert_eq!(resolve_surface("E04", &e).dir, "ltr");
         e.reduced_motion = true;
         assert_eq!(resolve_surface("E04", &e).motion_ms, 0);
-        assert_eq!(resolve_surface("Z99", &e).code, Some("EF2_UNKNOWN_WORKSTREAM"));
+        assert_eq!(
+            resolve_surface("Z99", &e).code,
+            Some("EF2_UNKNOWN_WORKSTREAM")
+        );
     }
 }

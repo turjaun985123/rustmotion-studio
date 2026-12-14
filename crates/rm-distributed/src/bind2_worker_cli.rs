@@ -9,7 +9,7 @@
 //! G07/G19 need. `rm-cli` is outside this slice's
 //! new-files boundary, so this module is the complete,
 //! tested surface logic the integrator wires as
-//! `rustmotion worker …` in one match arm:
+//! `rustmotion host worker …` in one match arm:
 //!
 //! - [`parse_worker_args`] parses argv (after `worker`)
 //!   into a typed [`WorkerCommand`]: `run`, `status`,
@@ -50,7 +50,7 @@ use crate::bind_coordinator::CoordinatorCounts;
 use crate::host_worker::{RunLimits, RunOutcome};
 
 pub const WORKER_CLI_USAGE: &str = "\
-rustmotion worker <command> [options]
+rustmotion host worker <command> [options]
 
 Commands:
   run       Run a worker against a loopback coordinator
@@ -174,7 +174,7 @@ fn check_range(flag: &str, value: u64, min: u64, max: u64) -> Result<u64, Worker
         return Err(WorkerCliError::new(
             "worker_cli_out_of_range",
             format!("{flag} {value} is outside {min}..={max}"),
-            "see `rustmotion worker help` for bounds",
+            "see `rustmotion host worker help` for bounds",
         ));
     }
     Ok(value)
@@ -244,7 +244,7 @@ fn required(flag: &str, value: &str) -> Result<String, WorkerCliError> {
         return Err(WorkerCliError::new(
             "worker_cli_missing_required",
             format!("{flag} is required"),
-            "see `rustmotion worker help`",
+            "see `rustmotion host worker help`",
         ));
     }
     Ok(value.to_string())
@@ -256,7 +256,7 @@ pub fn parse_worker_args(args: &[String]) -> Result<WorkerCommand, WorkerCliErro
         return Err(WorkerCliError::new(
             "worker_cli_missing_command",
             "worker needs a command: run|status|drain|help".to_string(),
-            "run `rustmotion worker help`",
+            "run `rustmotion host worker help`",
         ));
     };
     match command {
@@ -282,7 +282,7 @@ pub fn parse_worker_args(args: &[String]) -> Result<WorkerCommand, WorkerCliErro
                         return Err(WorkerCliError::new(
                             "worker_cli_unknown_flag",
                             format!("unknown {command} flag '{other}'"),
-                            "see `rustmotion worker help`",
+                            "see `rustmotion host worker help`",
                         ));
                     }
                 }
@@ -317,7 +317,7 @@ fn parse_run(args: &[String]) -> Result<WorkerRunArgs, WorkerCliError> {
                 WorkerCliError::new(
                     "worker_cli_missing_value",
                     format!("{flag} needs a value"),
-                    "see `rustmotion worker help`",
+                    "see `rustmotion host worker help`",
                 )
             })
         };
@@ -352,7 +352,7 @@ fn parse_run(args: &[String]) -> Result<WorkerRunArgs, WorkerCliError> {
                 return Err(WorkerCliError::new(
                     "worker_cli_unknown_flag",
                     format!("unknown run flag '{other}'"),
-                    "see `rustmotion worker help`",
+                    "see `rustmotion host worker help`",
                 ));
             }
         }

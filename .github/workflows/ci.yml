@@ -682,8 +682,8 @@ jobs:
           grep -q '"enforcer_fully_enforced":true' /tmp/host-check.json
           grep -q '"rebuild_seeded":1' /tmp/host-check.json
           grep -q '"remote_refused":true' /tmp/host-check.json
-          ./target/release/rustmotion worker help | grep -q 'loopback'
-          ./target/release/rustmotion worker status --journal /tmp/worker-status.journal --json | tee /tmp/worker-status.json
+          ./target/release/rustmotion host worker help | grep -q 'loopback'
+          ./target/release/rustmotion host worker status --journal /tmp/worker-status.journal --json | tee /tmp/worker-status.json
           grep -q '"event":"worker.status"' /tmp/worker-status.json
           ./target/release/rustmotion host golden-judge \
             spinning-cube/frame_000015 /tmp/golden-cube.json

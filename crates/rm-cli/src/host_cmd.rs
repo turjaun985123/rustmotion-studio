@@ -97,6 +97,16 @@ pub enum HostCommand {
         #[arg(long)]
         input: PathBuf,
     },
+    /// Phase F worker surface: `host worker
+    /// run|status|drain|help` (loopback coordinator only;
+    /// remote refused until transport TLS/auth exists).
+    /// Top-level `worker` is the Wave 5 queue surface, so
+    /// this arm lives under `host`. Arguments are parsed by
+    /// `bind2_worker_cli` for stable `worker_cli_*` codes.
+    Worker {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
 }
 
 fn hello(peer: &str) -> Hello {
@@ -715,7 +725,7 @@ fn cmd_bench_judge(input_path: &std::path::Path) -> Result<(), CliError> {
 /// (submit/cancel, reopen, strict rebuild, seed, claim), the
 /// pack-job status overlay over a real lease book, and the
 /// worker CLI arm (parse/round-trip/remote refusal plus a
-/// spawned `rustmotion worker run` against a loopback
+/// spawned `rustmotion host worker run` against a loopback
 /// coordinator). Executor semantics stay echo, as in the
 /// Phase D/E checks; no render job is claimed.
 fn bind2_check() -> Result<Value, CliError> {
@@ -1020,7 +1030,7 @@ fn worker_cli_check(dir: &std::path::Path) -> Result<Value, CliError> {
     }
 
     // Spawned arm: coordinator thread with one job, real
-    // `rustmotion worker run` child claiming + reporting it.
+    // `rustmotion host worker run` child claiming + reporting it.
     let listener =
         bind_ephemeral_loopback().map_err(|e| CliError::io(format!("worker listener: {e}")))?;
     let addr = listener
@@ -1067,6 +1077,7 @@ fn worker_cli_check(dir: &std::path::Path) -> Result<Value, CliError> {
     let worker_journal = dir.join("worker.journal");
     let output = std::process::Command::new(&exe)
         .args([
+            "host",
             "worker",
             "run",
             "--coordinator",
@@ -1103,7 +1114,7 @@ fn worker_cli_check(dir: &std::path::Path) -> Result<Value, CliError> {
     }))
 }
 
-/// `rustmotion worker …` arm (Phase F): typed parse from
+/// `rustmotion host worker …` arm (Phase F): typed parse from
 /// `bind2_worker_cli`, loopback-only. `run` drives
 /// `TransportJobSource` + `WorkerHost` with an echo executor
 /// (payload in, payload reported — render execution is a
@@ -1228,5 +1239,6 @@ pub fn cmd_host(command: HostCommand) -> Result<(), CliError> {
         HostCommand::JournalCheck { path } => cmd_journal_check(&path),
         HostCommand::GoldenJudge { id, stats } => cmd_golden_judge(&id, &stats),
         HostCommand::BenchJudge { input } => cmd_bench_judge(&input),
+        HostCommand::Worker { args } => cmd_worker(args),
     }
 }
