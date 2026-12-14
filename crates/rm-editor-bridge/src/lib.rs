@@ -826,6 +826,26 @@ impl rm_script::ScriptHost for BridgeScriptHost {
                     "schema_version": rm_core::MATERIAL_SCHEMA_VERSION,
                 }))
             }
+            // Adoption Wave 8 D05: workstream subject
+            // summaries. Live, the builtin summarises
+            // the open project under the workstream
+            // label (name minus `_summary`, uppercased).
+            "b15_summary" | "b17_summary" | "c11_summary" | "c12_summary" | "c13_summary"
+            | "d19_summary" | "e11_summary" | "e12_summary" | "e13_summary" | "f02_summary"
+            | "f03_summary" | "f09_summary" | "f10_summary" | "f13_summary" | "f14_summary"
+            | "g05_summary" | "g06_summary" | "g07_summary" | "g08_summary" | "g10_summary"
+            | "g11_summary" | "g14_summary" | "h07_summary" | "h09_summary" | "h17_summary"
+            | "h18_summary" | "h20_summary" => Ok(serde_json::json!({
+                "workstream": name
+                    .strip_suffix("_summary")
+                    .unwrap_or(name)
+                    .to_ascii_uppercase(),
+                "kind": "project",
+                "units": project.scenes.len()
+                    + project.objects.len()
+                    + project.characters.len(),
+                "project_name": project.name,
+            })),
             "scene_nodes" | "node_query" | "scene_stats" | "animation_state"
             | "animation_evaluate" | "rig_state" | "rig_health" | "character_state"
             | "character_inspect" | "character_health" | "character_lipsync" | "sim_state"
@@ -5659,5 +5679,46 @@ mod tests {
             .expect("by uid tag");
         assert_eq!(session.project().scenes[1].nodes[0].tags, ["hero"]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn wave8_summary_builtins_answer_from_open_project() {
+        // Adoption Wave 8 D05 live path: summary
+        // builtins execute through BridgeScriptHost
+        // against the open project; state() warns,
+        // project_state() does not (D46 B leg).
+        let mut session = open_fox();
+        let outcome = session
+            .run_script(
+                "let s = h20_summary(); \
+                 [s.workstream, s.kind, s.project_name, s.units, b15_summary().workstream];",
+                true,
+            )
+            .expect("wave8 summaries run");
+        assert_eq!(outcome.output[0], "H20");
+        assert_eq!(outcome.output[1], "project");
+        assert_eq!(outcome.output[2], "fox-dialogue");
+        assert!(
+            outcome.output[3].as_f64().unwrap_or(0.0) > 0.0,
+            "units measured from open project: {}",
+            outcome.output
+        );
+        assert_eq!(outcome.output[4], "B15");
+        assert!(outcome.logs.is_empty(), "no warning: {:?}", outcome.logs);
+
+        let outcome = session
+            .run_script(
+                "let a = project_state(); let b = state(); [a.project_name, b.project_name];",
+                true,
+            )
+            .expect("state alias runs");
+        assert_eq!(
+            outcome.output,
+            serde_json::json!(["fox-dialogue", "fox-dialogue"])
+        );
+        assert_eq!(
+            outcome.logs,
+            vec!["state() is deprecated; use project_state()".to_string()]
+        );
     }
 }

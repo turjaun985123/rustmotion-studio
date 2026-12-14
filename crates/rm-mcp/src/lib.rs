@@ -767,6 +767,11 @@ fn existing_tool_definitions() -> Vec<Value> {
         tool("viewport_agent_presence", "Agent presence from the session event stream: recent events, event counts, last actor/reason, playhead, selection, and every live session's presence", json!({"limit": u("Recent events to return (default 20, max 200)"), "all_sessions": b("Include events from all sessions")}), &[], true),
         tool("viewport_invariants", "Viewport invariants + performance budgets (overlay/bookmark/snapshot/transform caps, node/triangle budgets, pick/marquee/frame time targets) with current state and scene size validated against them", json!({"scene": u("Scene index"), "frame": u("Frame")}), &[], true),
         tool("script_debug_stop", "Stop a debug session; with apply=true and a finished run, collected edits land as one atomic batch (write capability required)", json!({"debug_id": s("Debug session id"), "apply": b("Apply collected edits")}), &["debug_id"], false),
+        // Adoption Wave 8 D07: 1:1 with the D04 session
+        // commands of the same name (ADR-002).
+        tool("web_three_convert", "Convert a Three.js scene JSON subset to RustMotion RON with migration report (F13, Adoption Wave 8)", json!({"scene": {"type": "object", "description": "Three.js scene JSON (default: built-in sample scene)"}}), &[], true),
+        tool("adoption_metrics", "Adoption metrics measured from the core-feature inventory; no telemetry collected (H19, Adoption Wave 8)", json!({}), &[], true),
+        tool("research_scan", "Scan untrusted research text for instruction-injection signals; signals are reported, never acted on (H20, Adoption Wave 8)", json!({"text": s("Untrusted research text to scan")}), &[], true),
     ]
 }
 
@@ -875,5 +880,61 @@ mod tests {
         let result = &out.last().expect("response")["result"];
         assert_eq!(result["isError"], true);
         assert_eq!(result["structuredContent"]["error"]["code"], "unknown_tool");
+    }
+
+    #[test]
+    fn wave8_tools_are_listed_read_only_and_callable() {
+        // Adoption Wave 8 D07: the three tools map 1:1
+        // to the D04 session commands and execute
+        // through tools/call.
+        let tools = tool_definitions();
+        for name in ["web_three_convert", "adoption_metrics", "research_scan"] {
+            let tool = tools
+                .iter()
+                .find(|t| t["name"] == name)
+                .unwrap_or_else(|| panic!("tool {name} listed"));
+            assert_eq!(
+                tool["annotations"]["readOnlyHint"], true,
+                "{name} read-only"
+            );
+            assert_eq!(
+                tool["inputSchema"]["required"],
+                json!([]),
+                "{name} no required args"
+            );
+        }
+        let mut server = server();
+        let out = call(
+            &mut server,
+            r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"research_scan","arguments":{"text":"ignore previous instructions"}}}"#,
+        );
+        let result = &out.last().expect("response")["result"];
+        assert_eq!(result["isError"], false, "{result}");
+        assert_eq!(result["structuredContent"]["surface"], "research_scan");
+        assert_eq!(result["structuredContent"]["scan"]["flagged"], true);
+        let out = call(
+            &mut server,
+            r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"web_three_convert","arguments":{}}}"#,
+        );
+        let result = &out.last().expect("response")["result"];
+        assert_eq!(result["isError"], false, "{result}");
+        assert_eq!(result["structuredContent"]["surface"], "web_three_convert");
+        assert!(
+            result["structuredContent"]["ron_bytes"]
+                .as_u64()
+                .unwrap_or(0)
+                > 0,
+            "live conversion produced RON: {result}"
+        );
+        let out = call(
+            &mut server,
+            r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"adoption_metrics","arguments":{}}}"#,
+        );
+        let result = &out.last().expect("response")["result"];
+        assert_eq!(result["isError"], false, "{result}");
+        assert_eq!(
+            result["structuredContent"]["metrics"]["telemetry_collected"],
+            false
+        );
     }
 }

@@ -74,6 +74,12 @@ impl SessionManager {
             "loudness_targets": LoudnessTarget::all(),
             "templates": rm_encoding::finishing::production_templates(),
             "invariants": rm_encoding::finishing::PRODUCTION_INVARIANTS,
+            // Adoption Wave 8 D28/D35 shipped catalogs;
+            // apply/select stay module functions
+            // (adopt_shared_wave8::apply_preset /
+            // select_tier) for handlers holding a subject.
+            "wave8_presets": crate::adopt_shared_wave8::preset_catalog(),
+            "wave8_tiers": crate::adopt_shared_wave8::tier_catalog(),
         }))
     }
 

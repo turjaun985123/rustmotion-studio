@@ -517,6 +517,15 @@ pub fn builtin_doc(name: &str) -> Option<&'static str> {
         "node_query" => "node_query({tag, kind, name, layer, scene}) — host query: matching nodes",
         "scene_stats" => "scene_stats({scene, frame}) — host query: scene-graph statistics",
         "visual_validate" => "visual_validate() — host query: material/look/light validation report",
+        "project_state" => "project_state() — session/project state summary (replaces deprecated state())",
+        "b15_summary" | "b17_summary" | "c11_summary" | "c12_summary" | "c13_summary"
+        | "d19_summary" | "e11_summary" | "e12_summary" | "e13_summary" | "f02_summary"
+        | "f03_summary" | "f09_summary" | "f10_summary" | "f13_summary" | "f14_summary"
+        | "g05_summary" | "g06_summary" | "g07_summary" | "g08_summary" | "g10_summary"
+        | "g11_summary" | "g14_summary" | "h07_summary" | "h09_summary" | "h17_summary"
+        | "h18_summary" | "h20_summary" => {
+            "workstream subject summary (Wave 8; needs query capability)"
+        }
         "material_presets" => "material_presets() — built-in material presets with definitions",
         "kelvin_rgb" => "kelvin_rgb(k) — color temperature Kelvin to linear RGB list",
         // Scene construction (collect typed edits)

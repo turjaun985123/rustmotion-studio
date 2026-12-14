@@ -150,6 +150,7 @@ import { SecurityPanel } from "./panelSecurity";
 import { TrustPanel } from "./panelTrust";
 import { WebRuntimePanel } from "./panelWeb";
 import { EfSurfacePanel } from "./efSurfacePanel";
+import { Wave8Panel } from "./panelWave8";
 import { EditorStore, shouldAutosave } from "./store";
 import {
   clampMove,
@@ -2825,6 +2826,7 @@ export default function App() {
                 onDispatch={tauri ? packDispatch : undefined}
               />
               <EfSurfacePanel lang={lang} tauri={tauri} />
+              <Wave8Panel lang={lang} onDispatch={tauri ? packDispatch : undefined} />
             </div>
           )}
         </div>

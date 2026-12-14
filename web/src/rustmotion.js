@@ -18,6 +18,19 @@
 // capabilities() and the "tier" event; a failed GPU tier falls back honestly
 // to the next tier instead of pretending.
 
+// Adoption Wave 8 D46 (F leg): warn-once deprecation
+// for the legacy `state()` alias of `getState()`.
+// Inlined (not imported from ./deprecation-wave8.js)
+// because export-web ships this file verbatim as a
+// standalone bundle file; warning text is exact and
+// mirrored in web/src/deprecation-wave8.js.
+let warnedDeprecatedState = false;
+function warnDeprecatedState() {
+  if (warnedDeprecatedState) return;
+  warnedDeprecatedState = true;
+  console.warn("state() is deprecated; use getState()");
+}
+
 export const ABI_VERSION = 2;
 export const CACHE_VERSION = "rm-web-cache-v1";
 export const DEFAULT_CACHE_CAP_BYTES = 64 * 1024 * 1024;
@@ -1328,8 +1341,9 @@ export async function createRuntime(opts = {}) {
       };
     },
 
-    /** Alias of getState(). */
+    /** Alias of getState(). @deprecated Use getState() instead. */
     state() {
+      warnDeprecatedState();
       return runtime.getState();
     },
 

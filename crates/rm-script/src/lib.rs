@@ -921,6 +921,133 @@ mod tests {
     }
 
     #[test]
+    fn wave8_summary_builtins_and_state_deprecation_are_live() {
+        // Adoption Wave 8 D05 + D46 (B leg) through the
+        // real script engines and a host: the 27
+        // `<label>_summary` builtins and `project_state`
+        // are registered query builtins, `state()` warns
+        // with the exact text, `project_state()` does not.
+        struct Wave8Host {
+            queries: Vec<String>,
+        }
+        impl ScriptHost for Wave8Host {
+            fn query(&mut self, name: &str) -> Result<serde_json::Value, String> {
+                self.queries.push(name.to_string());
+                Ok(serde_json::json!({
+                    "workstream": name
+                        .strip_suffix("_summary")
+                        .unwrap_or(name)
+                        .to_ascii_uppercase(),
+                    "kind": "project",
+                    "units": 3,
+                    "project_name": "wave8-test",
+                }))
+            }
+        }
+        const WAVE8_SUMMARIES: [&str; 27] = [
+            "b15_summary",
+            "b17_summary",
+            "c11_summary",
+            "c12_summary",
+            "c13_summary",
+            "d19_summary",
+            "e11_summary",
+            "e12_summary",
+            "e13_summary",
+            "f02_summary",
+            "f03_summary",
+            "f09_summary",
+            "f10_summary",
+            "f13_summary",
+            "f14_summary",
+            "g05_summary",
+            "g06_summary",
+            "g07_summary",
+            "g08_summary",
+            "g10_summary",
+            "g11_summary",
+            "g14_summary",
+            "h07_summary",
+            "h09_summary",
+            "h17_summary",
+            "h18_summary",
+            "h20_summary",
+        ];
+        for name in WAVE8_SUMMARIES.iter().chain(&["project_state"]) {
+            assert!(builtin_names().contains(name), "{name} registered");
+            assert_eq!(builtin_capability(name), Some("query"), "{name} capability");
+            assert!(builtin_doc(name).is_some(), "{name} documented");
+        }
+        // Every summary builtin executes through the host
+        // under its own name (VM engine).
+        let source = format!(
+            "[{}];",
+            WAVE8_SUMMARIES
+                .iter()
+                .map(|name| format!("{name}().workstream"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        let mut host = Wave8Host {
+            queries: Vec::new(),
+        };
+        let run = run(&source, &mut host, &Limits::default()).expect("summaries run");
+        assert_eq!(host.queries, WAVE8_SUMMARIES);
+        assert_eq!(run.output[0], "B15");
+        assert_eq!(run.output[26], "H20");
+        assert!(run.logs.is_empty(), "summaries do not warn: {:?}", run.logs);
+        // state() warns exactly once per call with the
+        // exact text; project_state() is the unwarned
+        // replacement. Both engines.
+        for interpreted in [false, true] {
+            let mut host = Wave8Host {
+                queries: Vec::new(),
+            };
+            let source =
+                "let a = project_state(); let b = state(); [a.project_name, b.project_name];";
+            let run = if interpreted {
+                run_interpreted(source, &mut host, &Options::default())
+            } else {
+                run(source, &mut host, &Limits::default())
+            }
+            .expect("state alias runs");
+            assert_eq!(run.output, serde_json::json!(["wave8-test", "wave8-test"]));
+            assert_eq!(
+                run.logs,
+                vec!["state() is deprecated; use project_state()".to_string()],
+                "interpreted={interpreted}"
+            );
+            assert_eq!(host.queries, ["project_state", "project_state"]);
+        }
+        // Query capability is enforced for the new names.
+        let mut host = Wave8Host {
+            queries: Vec::new(),
+        };
+        let options = Options {
+            capabilities: Capabilities::none(),
+            ..Options::default()
+        };
+        assert!(
+            run_with_options("h20_summary();", &mut host, &options).is_err(),
+            "summary builtin needs query capability"
+        );
+        // RMS-L06 lint default flags state(), not the
+        // replacement.
+        let findings = crate::pack_lsp::lint_lines(
+            "let a = state();\nlet b = project_state();\n",
+            &crate::pack_lsp::LintConfig::default(),
+        );
+        let deprecated: Vec<&crate::pack_lsp::LintFinding> =
+            findings.iter().filter(|f| f.code == "RMS-L06").collect();
+        assert_eq!(deprecated.len(), 1, "lint findings: {findings:?}");
+        assert_eq!(deprecated[0].line, 1);
+        assert_eq!(
+            deprecated[0].fix_hint.as_deref(),
+            Some("use 'project_state'")
+        );
+    }
+
+    #[test]
     fn arithmetic_and_variables() {
         let r = run_ok("let x = 2 + 3 * 4; x;");
         assert_eq!(r.output, serde_json::json!(14.0));

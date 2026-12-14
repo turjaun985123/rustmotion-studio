@@ -162,6 +162,7 @@ declare module "@rustmotion/web" {
     on(event: string, callback: (data: never) => void): () => void;
     snapshot(): Promise<Snapshot>;
     getState(): RuntimeState;
+    /** @deprecated Use getState() instead. */
     state(): RuntimeState;
     capabilities(): Capabilities;
     convertThreeScene(scene: Record<string, unknown>): ThreeConvertResult;

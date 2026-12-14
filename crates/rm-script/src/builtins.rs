@@ -93,6 +93,37 @@ pub fn builtin_names() -> &'static [&'static str] {
         "node_query",
         "scene_stats",
         "visual_validate",
+        // Adoption Wave 8: project_state replaces the
+        // deprecated state() alias; one workstream
+        // subject-summary host query per counted cell.
+        "project_state",
+        "b15_summary",
+        "b17_summary",
+        "c11_summary",
+        "c12_summary",
+        "c13_summary",
+        "d19_summary",
+        "e11_summary",
+        "e12_summary",
+        "e13_summary",
+        "f02_summary",
+        "f03_summary",
+        "f09_summary",
+        "f10_summary",
+        "f13_summary",
+        "f14_summary",
+        "g05_summary",
+        "g06_summary",
+        "g07_summary",
+        "g08_summary",
+        "g10_summary",
+        "g11_summary",
+        "g14_summary",
+        "h07_summary",
+        "h09_summary",
+        "h17_summary",
+        "h18_summary",
+        "h20_summary",
         // Wave 12 animation queries + pure helpers
         "animation_state",
         "animation_evaluate",
@@ -509,10 +540,15 @@ pub fn builtin_capability(name: &str) -> Option<&'static str> {
     }
     match name {
         "state" | "scene_summary" | "timeline_summary" | "validate" | "scene_nodes"
-        | "node_query" | "scene_stats" | "visual_validate" | "animation_state"
-        | "animation_evaluate" | "rig_state" | "rig_health" | "character_state"
-        | "character_inspect" | "character_health" | "character_lipsync" | "sim_state"
-        | "sim_evaluate" | "sim_metrics" | "asset_report" => Some("query"),
+        | "node_query" | "scene_stats" | "visual_validate" | "project_state" | "b15_summary"
+        | "b17_summary" | "c11_summary" | "c12_summary" | "c13_summary" | "d19_summary"
+        | "e11_summary" | "e12_summary" | "e13_summary" | "f02_summary" | "f03_summary"
+        | "f09_summary" | "f10_summary" | "f13_summary" | "f14_summary" | "g05_summary"
+        | "g06_summary" | "g07_summary" | "g08_summary" | "g10_summary" | "g11_summary"
+        | "g14_summary" | "h07_summary" | "h09_summary" | "h17_summary" | "h18_summary"
+        | "h20_summary" | "animation_state" | "animation_evaluate" | "rig_state" | "rig_health"
+        | "character_state" | "character_inspect" | "character_health" | "character_lipsync"
+        | "sim_state" | "sim_evaluate" | "sim_metrics" | "asset_report" => Some("query"),
         "import" => Some("read"),
         "set_project"
         | "add_scene"
@@ -1530,9 +1566,15 @@ pub fn call_builtin(
                 Err(message) => Err(ScriptError::new(ErrorKind::Host, message, Some(span))),
             }
         }
-        "state" | "scene_summary" | "timeline_summary" | "validate" => {
+        "state" | "project_state" | "scene_summary" | "timeline_summary" | "validate" => {
             arity(name, &args, "0", args.is_empty(), span)?;
-            let query = if name == "state" {
+            if name == "state" {
+                // Adoption Wave 8 D46 (B leg): exact
+                // warning text, mirrored as
+                // B_DEPRECATION_WARNING in rm-session.
+                ctx.push_log("state() is deprecated; use project_state()".to_string());
+            }
+            let query = if name == "state" || name == "project_state" {
                 "project_state"
             } else if name == "validate" {
                 "project_validate"
@@ -1540,6 +1582,21 @@ pub fn call_builtin(
                 name
             };
             match ctx.host_query(query) {
+                Ok(value) => Ok(Value::from_json(&value)),
+                Err(message) => Err(ScriptError::new(ErrorKind::Host, message, Some(span))),
+            }
+        }
+        // Adoption Wave 8 D05: workstream subject
+        // summaries, answered by the host under the
+        // builtin's own name.
+        "b15_summary" | "b17_summary" | "c11_summary" | "c12_summary" | "c13_summary"
+        | "d19_summary" | "e11_summary" | "e12_summary" | "e13_summary" | "f02_summary"
+        | "f03_summary" | "f09_summary" | "f10_summary" | "f13_summary" | "f14_summary"
+        | "g05_summary" | "g06_summary" | "g07_summary" | "g08_summary" | "g10_summary"
+        | "g11_summary" | "g14_summary" | "h07_summary" | "h09_summary" | "h17_summary"
+        | "h18_summary" | "h20_summary" => {
+            arity(name, &args, "0", args.is_empty(), span)?;
+            match ctx.host_query(name) {
                 Ok(value) => Ok(Value::from_json(&value)),
                 Err(message) => Err(ScriptError::new(ErrorKind::Host, message, Some(span))),
             }

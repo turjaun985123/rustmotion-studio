@@ -134,6 +134,10 @@ pub enum ScriptCommand {
     /// Generate markdown documentation from doc comments and
     /// the builtin reference.
     Doc { file: Option<PathBuf> },
+    /// Debugger report summary for an RMScript file
+    /// (B16, Adoption Wave 8): measured from the file
+    /// text, printed as one JSON object.
+    DebugReport { file: PathBuf },
 }
 
 fn read_source(file: &Path) -> Result<String, CliError> {
@@ -500,6 +504,22 @@ pub fn cmd_script(command: ScriptCommand) -> Result<(), CliError> {
         } => cmd_package(&action, &dir, &registry, &capabilities),
         ScriptCommand::Test { files } => cmd_test(&files),
         ScriptCommand::Doc { file } => cmd_doc(file.as_deref()),
+        ScriptCommand::DebugReport { file } => {
+            // Adoption Wave 8 D29 (B16): canonical
+            // payload is the file text, carried in args
+            // so the shared helper measures units/digest
+            // from it.
+            let source = read_source(&file)?;
+            crate::cmd_wave8_verb(
+                'B',
+                16,
+                "debugger",
+                &serde_json::json!({
+                    "file": file.display().to_string(),
+                    "source": source,
+                }),
+            )
+        }
     }
 }
 

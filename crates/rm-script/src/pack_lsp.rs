@@ -577,7 +577,12 @@ impl Default for LintConfig {
     fn default() -> LintConfig {
         LintConfig {
             max_line_chars: 120,
-            deprecated: BTreeMap::new(),
+            // Adoption Wave 8 D46 (B leg): state() is
+            // deprecated for project_state(); RMS-L06
+            // warns on it by default.
+            deprecated: [("state".to_string(), "project_state".to_string())]
+                .into_iter()
+                .collect(),
         }
     }
 }

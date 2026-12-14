@@ -863,6 +863,18 @@ impl SessionManager {
             "web_capabilities" => self.cmd_web_capabilities(args),
             "web_bundle_plan" => self.cmd_web_bundle_plan(session_id, args),
             "web_embed_code" => self.cmd_web_embed_code(args),
+            // Adoption Wave 8 D04 (src/adopt_shared_wave8.rs):
+            // F13 Three.js conversion, H19 adoption
+            // metrics, H20 untrusted-text scan. Read-only.
+            "web_three_convert" => {
+                crate::adopt_shared_wave8::command_by_name(command, args).map_err(invalid)
+            }
+            "adoption_metrics" => {
+                crate::adopt_shared_wave8::command_by_name(command, args).map_err(invalid)
+            }
+            "research_scan" => {
+                crate::adopt_shared_wave8::command_by_name(command, args).map_err(invalid)
+            }
             // Wave 20: production finishing (src/wave20.rs).
             "finish_profiles" => self.cmd_finish_profiles(args),
             "finish_caption_qa" => self.cmd_finish_caption_qa(session_id, args),
