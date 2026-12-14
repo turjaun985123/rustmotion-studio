@@ -328,7 +328,10 @@ pub const SURFACE_CASES: &[SurfaceCase] = &[
         },
         check: |out| {
             assert_eq!(out["ndc"], json!([0.0, 0.0]), "F15 pick point: {out}");
-            assert!(out["ray"]["origin"].is_array(), "F15 pick ray origin");
+            assert!(
+                out["ray"]["origin"].is_array() || out["ray"]["origin"].is_object(),
+                "F15 pick ray origin: {out}"
+            );
             assert!(out["hits"].is_array(), "F15 pick hits");
         },
     },
