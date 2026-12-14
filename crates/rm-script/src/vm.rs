@@ -28,7 +28,6 @@ use crate::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use std::time::Instant;
 
 /// Bytecode format version (RM-1132). Bump on any instruction
 /// or chunk-layout change; compiled chunks are never persisted
@@ -727,7 +726,7 @@ pub struct Vm {
     instructions: u64,
     peak_stack: usize,
     heap_bytes: usize,
-    started: Instant,
+    started: crate::EngineClock,
     profile: Option<Profile>,
     import_cache: BTreeMap<String, Value>,
     import_stack: Vec<String>,
@@ -756,7 +755,7 @@ impl Vm {
             instructions: 0,
             peak_stack: 0,
             heap_bytes: 0,
-            started: Instant::now(),
+            started: crate::EngineClock::now(),
             profile: if options.profile {
                 Some(Profile::default())
             } else {
@@ -860,7 +859,7 @@ impl Vm {
         let mut profile = self.profile.take();
         if let Some(profile) = &mut profile {
             profile.instructions = self.instructions;
-            profile.wall_ms = self.started.elapsed().as_millis() as u64;
+            profile.wall_ms = self.started.elapsed_ms();
             profile.peak_stack = self.peak_stack;
             profile.heap_bytes = self.heap_bytes;
         }
@@ -993,7 +992,7 @@ impl Vm {
         }
         if self.limits.deadline_ms > 0
             && self.instructions.is_multiple_of(1024)
-            && self.started.elapsed().as_millis() as u64 > self.limits.deadline_ms
+            && self.started.elapsed_ms() > self.limits.deadline_ms
         {
             return Err(ScriptError::new(
                 ErrorKind::Budget,

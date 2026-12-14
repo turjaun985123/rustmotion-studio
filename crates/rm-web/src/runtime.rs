@@ -376,7 +376,7 @@ impl WebRuntime {
                 "captions": true,
                 "character_mesh": "placement_proxy",
                 "rmscript": true,
-                "rmscript_evaluation": !cfg!(target_arch = "wasm32"),
+                "rmscript_evaluation": true,
                 "shadows": false,
                 "post_processing": false
             },

@@ -12,7 +12,6 @@ use crate::{
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::time::Instant;
 
 pub struct Interpreter<'h> {
     pub host: &'h mut dyn ScriptHost,
@@ -23,7 +22,7 @@ pub struct Interpreter<'h> {
     pub logs: Vec<String>,
     steps: u64,
     depth: usize,
-    started: Instant,
+    started: crate::EngineClock,
     heap_bytes: usize,
     call_stack: Vec<String>,
     import_cache: BTreeMap<String, Value>,
@@ -50,7 +49,7 @@ impl<'h> Interpreter<'h> {
             logs: Vec::new(),
             steps: 0,
             depth: 0,
-            started: Instant::now(),
+            started: crate::EngineClock::now(),
             heap_bytes: 0,
             call_stack: Vec::new(),
             import_cache: BTreeMap::new(),
@@ -125,7 +124,7 @@ impl<'h> Interpreter<'h> {
         }
         if self.limits.deadline_ms > 0
             && self.steps.is_multiple_of(1024)
-            && self.started.elapsed().as_millis() as u64 > self.limits.deadline_ms
+            && self.started.elapsed_ms() > self.limits.deadline_ms
         {
             return Err(ScriptError::new(
                 ErrorKind::Budget,

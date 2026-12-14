@@ -17,6 +17,36 @@
 //! - **Span-precise errors.** Every error carries a source span
 //!   (line/column) plus the offending source line.
 
+/// Monotonic clock for engine deadlines/profiling (RM-1134).
+/// `std::time::Instant` panics on wasm32-unknown-unknown, so on
+/// that target elapsed time reports 0 and the step budget is the
+/// binding resource limit (deadline_ms cannot fire in-browser;
+/// the host startup budget covers wall time there).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct EngineClock {
+    #[cfg(not(target_arch = "wasm32"))]
+    started: std::time::Instant,
+}
+
+impl EngineClock {
+    pub(crate) fn now() -> Self {
+        EngineClock {
+            #[cfg(not(target_arch = "wasm32"))]
+            started: std::time::Instant::now(),
+        }
+    }
+    pub(crate) fn elapsed_ms(&self) -> u64 {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.started.elapsed().as_millis() as u64
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            0
+        }
+    }
+}
+
 mod analysis;
 mod builtins;
 mod debug;

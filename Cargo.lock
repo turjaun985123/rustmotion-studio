@@ -1270,6 +1270,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "rm-sdk"
+version = "0.1.0"
+dependencies = [
+ "rm-editor-bridge",
+ "rm-session",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "rm-session"
 version = "0.1.0"
 dependencies = [

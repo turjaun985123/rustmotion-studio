@@ -19,10 +19,12 @@ mod adopt_f_surfaces;
 mod adopt_g_surfaces;
 #[cfg(test)]
 mod adopt_h_surfaces;
+mod build_cmd;
 mod cmdpack_cmd;
 mod domain_g_registry;
 mod domain_h_registry;
 mod host_cmd;
+mod preview_proxy;
 mod script_cmd;
 mod wave10;
 mod wave11;
@@ -134,6 +136,18 @@ impl GovernanceArgs {
 #[derive(Subcommand)]
 #[allow(clippy::large_enum_variant)]
 enum Command {
+    /// Complete validate -> render -> mix -> encode pipeline with a
+    /// structured per-stage report (RM-0054). See docs/PIPELINE.md.
+    Build {
+        #[command(flatten)]
+        args: build_cmd::BuildArgs,
+    },
+    /// Encoder-backed low-resolution preview proxy MP4, cached by
+    /// content hash (RM-0627). See docs/PIPELINE.md.
+    PreviewProxy {
+        #[command(flatten)]
+        args: preview_proxy::PreviewProxyArgs,
+    },
     /// Scaffold a new project directory with a working example scene.
     New {
         /// Directory to create (must not already contain files).
@@ -2132,6 +2146,8 @@ fn cmd_verify_frames(
 
 fn run(cli: Cli) -> Result<(), CliError> {
     match cli.command {
+        Command::Build { args } => build_cmd::cmd_build(args),
+        Command::PreviewProxy { args } => preview_proxy::cmd_preview_proxy(args),
         Command::New { dir } => cmd_new(&dir),
         Command::Validate { project } => cmd_validate(&project),
         Command::Render {

@@ -7,18 +7,10 @@
 //! command bridge as `run_script` / `check_script` — no
 //! subset re-implementation.
 //!
-//! Honest limit: both rm-script engines stamp
-//! `std::time::Instant::now()` at construction, and std's
-//! clock is unimplemented on `wasm32-unknown-unknown` (it
-//! panics, which would trap and kill the whole runtime
-//! instance). Until rm-script gains a cfg-gated clock,
-//! `run_script` on wasm32 returns the typed error
-//! `script_engine_unavailable_on_wasm` instead of trapping,
-//! while `check_script` (parse + lint, no clock) executes in
-//! the browser today. Native builds run scripts for real,
-//! which is what the tests below prove. Removing the cfg
-//! gate after the rm-script clock fix is the only step left
-//! for in-browser evaluation.
+//! The rm-script engines use a cfg-gated `EngineClock`
+//! (std::time::Instant panics on wasm32-unknown-unknown), so
+//! evaluation runs in the browser; on wasm the step budget is
+//! the binding limit and deadline_ms cannot fire.
 
 use rm_core::Project;
 use serde_json::{json, Value};
@@ -36,12 +28,10 @@ pub const MAX_SCRIPT_SOURCE_BYTES: usize = 1_048_576;
 /// Host answering RMScript read queries from the loaded
 /// project. Edits are collected by the engine and returned
 /// to the caller; they are never applied implicitly.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub struct WebScriptHost {
     project: Option<Project>,
 }
 
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 impl WebScriptHost {
     pub fn new(project: Option<Project>) -> WebScriptHost {
         WebScriptHost { project }
@@ -239,30 +229,6 @@ pub fn run_script(request: &Value, project: Option<Project>) -> Value {
         Err(value) => return value,
     };
 
-    #[cfg(target_arch = "wasm32")]
-    let result = {
-        let _ = project;
-        // Parse first so syntax errors still surface in the
-        // browser; only evaluation is gated (see module docs).
-        match rm_script::check(&source) {
-            Err(error) => json!({
-                "ok": false,
-                "error": {
-                    "code": "script_parse_error",
-                    "message": error.to_string(),
-                    "detail": serde_json::to_value(&error).unwrap_or(Value::Null),
-                }
-            }),
-            Ok(_) => err(
-                "script_engine_unavailable_on_wasm",
-                "RMScript is compiled into this wasm module and check_script runs, \
-                 but evaluation is gated until rm-script's std::time::Instant \
-                 clock is cfg-gated for wasm32-unknown-unknown (it would trap)",
-            ),
-        }
-    };
-
-    #[cfg(not(target_arch = "wasm32"))]
     let result = {
         let capabilities = match request.get("capabilities") {
             None => rm_script::Capabilities::default(),
