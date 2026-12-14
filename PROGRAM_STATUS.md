@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 4,516 / 10,000 items closed.**
+**Total: 5,348 / 10,000 items closed.**
 
 ## Wave log
 
@@ -2482,3 +2482,13 @@ golden unchanged. E112 F93 G103 (incl RM-1780) H85
 (H10 D29 host-check trimmed: loopback timeout in-process).
 Newly counted: **393**. 4,123 + 393 = **4,516 / 10,000**.
 Remaining: 5,484. Audits: docs/mega/adopt-{e,f,g,h}-wave2.md.
+
+## Adoption Wave 3 — real-subject engines A-D
+
+CI run 49326345129 success on cdbe4ec, all three jobs;
+golden unchanged. A52 B167 C246 (16 conditional D12
+trimmed: no archived bench report) D367. Newly counted:
+**832**. 4,516 + 832 = **5,348 / 10,000**. Remaining:
+4,652. Audits: docs/mega/adopt-{a,b,c,d}-wave3.md.
+Live-path fixes: central capability gate in dispatch,
+diff_merge full-map conflict bug.
