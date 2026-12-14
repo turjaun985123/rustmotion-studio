@@ -1068,6 +1068,23 @@ pub struct EditorSession {
     compositor: Option<std::collections::HashMap<usize, Compositor>>,
 }
 
+/// RMScript numbers are f64; integral values must deserialize
+/// into u32/i64 edit fields (crowd count, cloth cols, ...).
+fn normalize_script_numbers(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Number(n) => {
+            if let Some(f) = n.as_f64() {
+                if f.fract() == 0.0 && f.abs() < 9.0e15 {
+                    *value = serde_json::json!(f as i64);
+                }
+            }
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(normalize_script_numbers),
+        serde_json::Value::Object(map) => map.values_mut().for_each(normalize_script_numbers),
+        _ => {}
+    }
+}
+
 impl EditorSession {
     /// Open a project directory (or `.ron` file). Structural
     /// parse/validation errors are fatal; asset problems land in
@@ -1262,7 +1279,9 @@ impl EditorSession {
         let edits: Vec<Edit> = script_edits
             .iter()
             .map(|edit| {
-                serde_json::from_value(edit.clone())
+                let mut edit = edit.clone();
+                normalize_script_numbers(&mut edit);
+                serde_json::from_value(edit)
                     .map_err(|e| EditorError::Edit(format!("script produced an invalid edit: {e}")))
             })
             .collect::<Result<Vec<_>, _>>()?;
