@@ -129,11 +129,12 @@ pub const SURFACE_CASES: &[SurfaceCase] = &[
                 .iter()
                 .filter_map(|c| c["name"].as_str())
                 .collect();
-            assert_eq!(names.len(), 7, "F04 web commands: {names:?}");
+            assert_eq!(names.len(), 8, "F04 web commands: {names:?}");
             for expected in [
                 "web_capabilities",
                 "web_bundle_plan",
                 "web_embed_code",
+                "web_three_convert",
                 "web_pack_tier_inspect",
                 "web_pack_abi_inspect",
                 "web_pack_embed_inspect",
