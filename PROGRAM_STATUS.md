@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 8,253 / 10,000 items closed.**
+**Total: 8,903 / 10,000 items closed.**
 
 ## Wave log
 
@@ -2529,3 +2529,14 @@ as Wave 6). Newly counted: **212**. 8,041 + 212 =
 **8,253 / 10,000**. Remaining: 1,747 (A-H 526:
 blocked-human 304, external 42, shared-surface-first
 180; RM-1..2000 1,221). Pool: docs/mega/remaining-pool-wave7.md.
+
+## Adoption Wave 8 — Plan1/2 sweep + shared surfaces
+
+CI run 49365776167 success on 4e3f0ce, all three jobs;
+golden unchanged. Plan 1+2 sweep 501 (484 firm + 17
+new-engine; source-verified class flagged) + shared
+surfaces 149 (D05/D04/D07/D06/D28/D29/D35/D45/D46;
+module-executed, live wiring instructions in doc).
+Newly counted: **650**. 8,253 + 650 = **8,903 / 10,000**.
+Remaining: 1,097. Ledger-unit discrepancy (189
+instance units) documented in adopt-plan12-wave8.md.
