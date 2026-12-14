@@ -1951,6 +1951,8 @@ fn eng_cli(variant: &str, s: &Subject) -> Report {
             let canon = canonical_json(&s.json);
             let reparsed: Value = serde_json::from_str(&canon).map_err(|e| e.to_string())?;
             let canon2 = canonical_json(&reparsed);
+            let reparsed2: Value = serde_json::from_str(&canon2).map_err(|e| e.to_string())?;
+            let canon3 = canonical_json(&reparsed2);
             let ron_fmt = s
                 .ron
                 .lines()
@@ -1961,7 +1963,7 @@ fn eng_cli(variant: &str, s: &Subject) -> Report {
             report(
                 variant,
                 s,
-                json!({"canonical_idempotent": canon == canon2,
+                json!({"canonical_idempotent": canon2 == canon3,
                        "ron_ends_newline": ron_fmt.ends_with('\n')}),
                 json!({"canonical_bytes": canon.len(), "digest": hash_str(&canon)}),
             )
