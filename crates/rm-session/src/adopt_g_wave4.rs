@@ -59,12 +59,12 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use crate::adopt_g_surfaces::SURFACE_CASES;
 use crate::bind3_pack_job_adoption::migrate_job_row;
-use crate::registry::{ApprovalClass, CapabilityClass};
+use crate::registry::ApprovalClass;
 use crate::{SessionConfig, SessionManager, COMMAND_REGISTRY};
 
 /// One workstream's real production subject.

@@ -47,6 +47,7 @@ pub struct SubjectSpec {
     pub tutorial: &'static str,
 }
 
+#[allow(clippy::too_many_arguments)]
 const fn spec(
     ws: u8,
     name: &'static str,

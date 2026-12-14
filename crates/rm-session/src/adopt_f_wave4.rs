@@ -1160,12 +1160,12 @@ mod tests {
     #[test]
     fn partition_is_exact_and_kinds_distinct() {
         assert_eq!(SCOPE_DIMS.len(), 21);
-        let counted = counted_cells();
+        let counted_list = counted_cells();
         let zeroed = zeroed_cells();
-        assert_eq!(counted.len(), 296, "counted claim");
+        assert_eq!(counted_list.len(), 296, "counted claim");
         assert_eq!(zeroed.len(), 124, "zeroed remainder");
-        assert_eq!(counted.len() + zeroed.len(), 420);
-        let all: BTreeSet<u32> = counted.iter().chain(&zeroed).copied().collect();
+        assert_eq!(counted_list.len() + zeroed.len(), 420);
+        let all: BTreeSet<u32> = counted_list.iter().chain(&zeroed).copied().collect();
         assert_eq!(all.len(), 420, "disjoint and exhaustive");
         assert!(all.iter().all(|cell| (7001..=8000).contains(cell)));
         // D30 prior-counted: never in this wave's scope.
