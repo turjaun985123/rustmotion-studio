@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 8,041 / 10,000 items closed.**
+**Total: 8,253 / 10,000 items closed.**
 
 ## Wave log
 
@@ -2519,3 +2519,13 @@ D30 40, D41 hooks, D46). Newly counted: **493**.
 Audits: docs/mega/adopt-{d50,surfaces}-wave6.md.
 Note: D50 counted as named ROLE owner + executed drill;
 named-person reading remains user's to overrule.
+
+## Adoption Wave 7 — final A-H sweep
+
+CI run 49360119693 success on 3a24ff4, all three jobs;
+golden unchanged. Firm 92 (C D37-D40, G D11/D09) +
+conditional 120 (D30 C/D/G/H, D31 C/H, same adjudication
+as Wave 6). Newly counted: **212**. 8,041 + 212 =
+**8,253 / 10,000**. Remaining: 1,747 (A-H 526:
+blocked-human 304, external 42, shared-surface-first
+180; RM-1..2000 1,221). Pool: docs/mega/remaining-pool-wave7.md.
