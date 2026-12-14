@@ -49,7 +49,6 @@
 
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
@@ -62,7 +61,7 @@ use rm_core::assets::{
 };
 
 use crate::adopt_b_surfaces::SUBJECTS as B_SUBJECTS;
-use crate::adopt_g_wave4::{serve_one_telemetry, validate_loopback, TelemetryConsent};
+use crate::adopt_g_wave4::{validate_loopback, TelemetryConsent};
 use crate::{SessionConfig, SessionManager};
 
 /// One workstream's real subject, flattened to sorted
@@ -155,9 +154,9 @@ pub fn produce_a(ws: u8) -> Artifact {
     Artifact {
         domain: "A",
         ws,
-        name: subject.artifact,
-        units: subject.items.len() as u64,
         quantity: subject.total_bytes(),
+        units: subject.items.len() as u64,
+        name: subject.artifact,
         entries,
     }
 }
@@ -588,6 +587,8 @@ pub const ZEROED_REASONS: &[(&str, &str)] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::adopt_g_wave4::serve_one_telemetry;
+    use std::collections::BTreeSet;
     use std::path::PathBuf;
 
     fn repo_root() -> PathBuf {

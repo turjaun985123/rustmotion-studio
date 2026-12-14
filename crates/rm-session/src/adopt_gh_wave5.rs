@@ -40,13 +40,13 @@ use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use crate::adopt_a_surfaces::{registry_compat_problems, PinnedCommand, RegistryPin};
 use crate::adopt_g_wave4::{self, TelemetryConsent};
 use crate::adopt_h_wave4::{self, digest_bytes};
-use crate::{Capabilities, SessionConfig, SessionManager, COMMAND_REGISTRY, ERROR_CODES};
+use crate::{SessionConfig, SessionManager, COMMAND_REGISTRY};
 
 const ALL: &[u8] = &[
     1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
@@ -1458,6 +1458,8 @@ pub fn d45_problems() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Capabilities, ERROR_CODES};
+    use std::path::PathBuf;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     fn repo_root() -> PathBuf {

@@ -91,7 +91,7 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
-use crate::adopt_c_wave3::{canonical_entries, flatten, sha256_hex};
+use crate::adopt_c_wave3::{canonical_entries, sha256_hex};
 
 /// One workstream's real subject for this wave.
 #[derive(Debug, Clone)]
