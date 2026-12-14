@@ -1186,12 +1186,12 @@ mod tests {
     #[test]
     fn partition_is_exact_and_prior_dims_absent() {
         let scope = scope_cells();
-        let counted = counted_cells();
+        let counted_list = counted_cells();
         let zeroed = zeroed_cells();
         assert_eq!(scope.len(), 348, "scope cells");
-        assert_eq!(counted.len(), 222, "counted claim");
+        assert_eq!(counted_list.len(), 222, "counted claim");
         assert_eq!(zeroed.len(), 126, "zeroed remainder");
-        let all: BTreeSet<u32> = counted.iter().chain(&zeroed).copied().collect();
+        let all: BTreeSet<u32> = counted_list.iter().chain(&zeroed).copied().collect();
         assert_eq!(all.len(), 348, "disjoint and exhaustive");
         assert!(all.iter().all(|id| (6001..=8000).contains(id)));
         // Prior-counted dimensions never enter this scope.

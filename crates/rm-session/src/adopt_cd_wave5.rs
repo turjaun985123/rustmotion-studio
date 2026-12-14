@@ -588,6 +588,7 @@ pub fn bench_report(subject: &Subject5) -> BenchReport {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::adopt_c_wave3::flatten;
     use std::collections::{BTreeMap as Map, BTreeSet};
     use std::path::PathBuf;
 

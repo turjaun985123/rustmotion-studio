@@ -1819,7 +1819,7 @@ mod tests {
         let drifted_pin = [RegistryPin {
             workstream: D45_PINS_G[0].workstream,
             rm: D45_PINS_G[0].rm,
-            commands: &[drifted],
+            commands: Box::leak(vec![drifted].into_boxed_slice()),
         }];
         assert!(
             !registry_compat_problems(&drifted_pin).is_empty(),
