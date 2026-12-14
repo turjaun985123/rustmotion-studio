@@ -86,6 +86,17 @@ pub mod write_d_d17_particles;
 pub mod write_d_d18_sim_cache;
 pub mod write_d_d20_validation;
 
+// Domain H fix wiring: Trust/Ecosystem write-all pack
+// (docs/mega/w-h-cells.md, audit docs/mega/fix-h-audit.md).
+pub mod write_h_access;
+pub mod write_h_business;
+pub mod write_h_catalog;
+pub mod write_h_docs;
+pub mod write_h_ecosystem;
+pub mod write_h_release;
+pub mod write_h_security;
+pub mod write_h_support;
+
 pub use materials::{
     AlphaSemantics, AreaLight, AutoExposureSettings, BloomQuality, CompiledGraph, CubeLut,
     DebugView, DofSettings, EnvironmentPreset, EnvironmentSettings, FilterMode, FrameComparison,

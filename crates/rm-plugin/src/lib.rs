@@ -52,6 +52,11 @@ pub mod exec_sandbox;
 pub mod host_declarative;
 pub mod host_subprocess;
 
+// Domain H fix wiring: plugin SDK + marketplace write-all
+// pack (docs/mega/w-h-cells.md, audit fix-h-audit.md).
+pub mod write_h_marketplace;
+pub mod write_h_sdk;
+
 /// Plugin API version this SDK describes. The Wave 5 subprocess
 /// protocol is API 1; manifest v2 / granular capabilities are
 /// API 2. Hosts accept a window, see

@@ -1549,6 +1549,15 @@ fn bind4_check_inner(dir: &std::path::Path) -> Result<Value, CliError> {
             partition_issues.join("; ")
         )));
     }
+    let repo_root = crate::domain_h_registry::discover_repo_root()
+        .ok_or_else(|| CliError::verify("domain H audit: repo root not found".to_string()))?;
+    let h_issues = crate::domain_h_registry::audit_domain_h(&repo_root);
+    if !h_issues.is_empty() {
+        return Err(CliError::verify(format!(
+            "domain H audit: {}",
+            h_issues.join("; ")
+        )));
+    }
 
     // Adopted live pack state over real legacy state+leases.
     let mut state = PackState::default();
@@ -1828,6 +1837,9 @@ fn bind4_check_inner(dir: &std::path::Path) -> Result<Value, CliError> {
         "executor_selection": "render_chunk",
         "domain_g_partition_cells": 1000,
         "domain_g_newly_counted_cells": crate::domain_g_registry::newly_counted_cells().len(),
+        "domain_h_partition_cells": 1000,
+        "domain_h_newly_counted_cells": crate::domain_h_registry::newly_counted_cells().len(),
+        "domain_h_ws_newly_counted": crate::domain_h_registry::WS_NEWLY_COUNTED.len(),
         "drain_completed": drained.outcome.completed,
         "drain_stop_reason": drained.outcome.stop_reason,
         "note": "adopted status-2 state + LiveCoordinator restore-as-storage + real render_chunk dispatch over loopback (software renderer, 320x180 preview) + drain poll in the worker loop; same-host only, remote TLS/auth not claimed",
