@@ -690,15 +690,14 @@ mod tests {
             let r = report(ws);
             let mut version = r.digest.clone();
             let mut value = r.output.to_string();
-            let mut write =
-                |expected: &str, next: String, version: &mut String, value: &mut String| {
-                    if expected != version.as_str() {
-                        return Err(format!("stale write at {expected}, current {version}"));
-                    }
-                    *version = checksum_source(&next);
-                    *value = next;
-                    Ok(version.clone())
-                };
+            let write = |expected: &str, next: String, version: &mut String, value: &mut String| {
+                if expected != version.as_str() {
+                    return Err(format!("stale write at {expected}, current {version}"));
+                }
+                *version = checksum_source(&next);
+                *value = next;
+                Ok(version.clone())
+            };
             // Writer A commits a new state derived from the
             // subject's checks.
             let a_next = format!("{} checks={}", r.output, r.checks.len());
@@ -1029,17 +1028,17 @@ mod tests {
         // B08 editor API tutorial: panel node + extension
         // record, one collected edit.
         let b08 = extract("### Tutorial: B08");
-        let run = run(&b08);
-        assert_eq!(run.edits.len(), 1, "B08 tutorial edits: {}", run.output);
-        assert_eq!(run.output, json!(["fox-tools", 2.0]));
+        let run8 = run(&b08);
+        assert_eq!(run8.edits.len(), 1, "B08 tutorial edits: {}", run8.output);
+        assert_eq!(run8.output, json!(["fox-tools", 2.0]));
         // B09 reactive-state tutorial: two parameter keys,
         // two setAnimParameter edits.
         let b09 = extract("### Tutorial: B09");
-        let run = run(&b09);
-        assert_eq!(run.edits.len(), 2, "B09 tutorial edits");
-        assert_eq!(run.edits[0]["type"], "setAnimParameter");
-        assert_eq!(run.edits[1]["frame"], 30);
-        assert_eq!(run.output, json!("speed"));
+        let run9 = run(&b09);
+        assert_eq!(run9.edits.len(), 2, "B09 tutorial edits");
+        assert_eq!(run9.edits[0]["type"], "setAnimParameter");
+        assert_eq!(run9.edits[1]["frame"], 30);
+        assert_eq!(run9.output, json!("speed"));
         reports(&["B08", "B09"]);
     }
 }
