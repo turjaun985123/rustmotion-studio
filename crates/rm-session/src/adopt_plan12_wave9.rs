@@ -11926,7 +11926,7 @@ fn eng_script(variant: &str, s: &Subject) -> Report {
                     SceneEvent::End => "end".to_string(),
                 }
             };
-            let maybe: Option<u64> = Some(30);
+            let maybe: Option<u64> = s.json.get("frame").and_then(Value::as_u64).or(Some(30));
             let matched = maybe.unwrap_or_default();
             report(
                 variant,
@@ -12419,11 +12419,7 @@ fn eng_script(variant: &str, s: &Subject) -> Report {
                 src.lines()
                     .map(|line| {
                         let trimmed = line.trim();
-                        if trimmed.starts_with("//") || trimmed.is_empty() {
-                            trimmed.to_string()
-                        } else {
-                            trimmed.to_string()
-                        }
+                        trimmed.to_string()
                     })
                     .collect::<Vec<_>>()
                     .join("\n")
