@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 8,903 / 10,000 items closed.**
+**Total: 9,688 / 10,000 items closed.**
 
 ## Wave log
 
@@ -2540,3 +2540,17 @@ module-executed, live wiring instructions in doc).
 Newly counted: **650**. 8,253 + 650 = **8,903 / 10,000**.
 Remaining: 1,097. Ledger-unit discrepancy (189
 instance units) documented in adopt-plan12-wave8.md.
+
+## Adoption Wave 9 — Plan1/2 shared pool + A-H remainder
+
+CI run 49385795126 success on 523e045, all three jobs;
+golden unchanged. Plan1/2 (a') 754 (569 engine + 185
+surface, surface trimmable wholesale) + A-H 31
+(D20 x19, H D09 x6, H D21 x6). Newly counted: **785**.
+8,903 + 785 = **9,688 / 10,000**. Remaining: 312
+ledger units. Enumerated remaining: Plan1/2 155
+(blocked 64, external 70, shared 21) + A-H 346
+(blocked 304, external 42); 189 instance-unit
+discrepancy documented in adopt-plan12-wave8.md.
+All remaining are blocked-human/external/shared-file
+product work — no CI-closable cells left.
