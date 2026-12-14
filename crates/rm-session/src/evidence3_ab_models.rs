@@ -322,9 +322,7 @@ impl Deprecation {
 
     pub fn check_use(&self, version: u32) -> Result<DeprecationState, ModelError> {
         match self.state_at(version) {
-            DeprecationState::Removed => {
-                Err(ModelError::DeprecatedRemoved(self.feature.clone()))
-            }
+            DeprecationState::Removed => Err(ModelError::DeprecatedRemoved(self.feature.clone())),
             state => Ok(state),
         }
     }
@@ -586,9 +584,7 @@ impl Envelope {
         env.set("status", "instantiated", "template")?;
         for required in ["host", "status", "title", "workstream", "template"] {
             if !env.entries.contains_key(required) {
-                return Err(ModelError::Parse(format!(
-                    "template missing {required}"
-                )));
+                return Err(ModelError::Parse(format!("template missing {required}")));
             }
         }
         Ok(env)
@@ -872,7 +868,11 @@ impl Envelope {
         out.push_str(ENVELOPE_FORMAT_V2);
         out.push('\n');
         for (key, value) in &env.entries {
-            let key = if key == "status" { "state" } else { key.as_str() };
+            let key = if key == "status" {
+                "state"
+            } else {
+                key.as_str()
+            };
             out.push_str(key);
             out.push('=');
             out.push_str(&value.replace('\\', "\\\\").replace('\n', "\\n"));
@@ -923,7 +923,11 @@ impl Envelope {
 
     /// Three-way merge (D19): disjoint edits merge, divergent
     /// edits to the same key are a typed conflict.
-    pub fn merge(base: &Envelope, left: &Envelope, right: &Envelope) -> Result<Envelope, ModelError> {
+    pub fn merge(
+        base: &Envelope,
+        left: &Envelope,
+        right: &Envelope,
+    ) -> Result<Envelope, ModelError> {
         let mut merged = base.clone();
         let keys: BTreeSet<&String> = base
             .entries
@@ -1103,7 +1107,11 @@ mod tests {
     use super::*;
 
     fn sample() -> Envelope {
-        Envelope::seed("A01", "Agent skill routing and discovery", "command_registry")
+        Envelope::seed(
+            "A01",
+            "Agent skill routing and discovery",
+            "command_registry",
+        )
     }
 
     #[test]
@@ -1154,10 +1162,7 @@ mod tests {
         env.grant("export", "admin");
         env.set_with_capability("export", "k", "v", "alice")
             .expect("granted");
-        assert_eq!(
-            env.provenance("k").map(|e| e.actor.as_str()),
-            Some("alice")
-        );
+        assert_eq!(env.provenance("k").map(|e| e.actor.as_str()), Some("alice"));
         assert!(!env.audit_log().is_empty());
         assert_eq!(env.status_report().workstream, "A01");
     }
@@ -1232,13 +1237,8 @@ mod tests {
 
     #[test]
     fn template_cache_streaming_and_fallback() {
-        let env = Envelope::instantiate_template(
-            "B04",
-            "Scene API",
-            "script_run",
-            "scene-starter",
-        )
-        .expect("template");
+        let env = Envelope::instantiate_template("B04", "Scene API", "script_run", "scene-starter")
+            .expect("template");
         assert_eq!(env.get("status"), Some("instantiated"));
         assert_eq!(env.get("template"), Some("scene-starter"));
         let chunks = env.stream_chunks(2);

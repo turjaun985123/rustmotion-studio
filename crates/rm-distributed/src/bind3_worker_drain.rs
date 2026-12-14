@@ -75,9 +75,7 @@ impl DrainSignal {
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
         {
-            return Err(
-                "drain signal nonce must be a short [A-Za-z0-9_-] token".to_string(),
-            );
+            return Err("drain signal nonce must be a short [A-Za-z0-9_-] token".to_string());
         }
         Ok(Self {
             version: DRAIN_SIGNAL_VERSION,
@@ -128,8 +126,8 @@ pub fn drain_signal_path(journal_path: &Path) -> PathBuf {
 /// a torn signal.
 pub fn write_drain_signal(path: &Path, signal: &DrainSignal) -> Result<(), String> {
     signal.validate()?;
-    let bytes = serde_json::to_vec_pretty(signal)
-        .map_err(|e| format!("drain signal encode: {e}"))?;
+    let bytes =
+        serde_json::to_vec_pretty(signal).map_err(|e| format!("drain signal encode: {e}"))?;
     let directory = path.parent().unwrap_or_else(|| Path::new("."));
     let temp = directory.join(format!(
         ".drain-signal-{}-{}.tmp",
@@ -177,7 +175,10 @@ pub enum DrainDecision {
     Continue,
     /// A fresh signal names this worker: finish current
     /// work, claim nothing new.
-    Drain { nonce: String, reason: Option<String> },
+    Drain {
+        nonce: String,
+        reason: Option<String>,
+    },
     /// A signal was already present at start (or names
     /// another worker): reported once per distinct
     /// nonce, never obeyed by this run.
@@ -323,11 +324,7 @@ mod tests {
         assert_eq!(watcher.poll().unwrap(), DrainDecision::Continue);
 
         // Signal for another worker: stale report, no drain.
-        write_drain_signal(
-            &path,
-            &DrainSignal::new("w2", "n1", 1_000).unwrap(),
-        )
-        .unwrap();
+        write_drain_signal(&path, &DrainSignal::new("w2", "n1", 1_000).unwrap()).unwrap();
         assert!(matches!(
             watcher.poll().unwrap(),
             DrainDecision::Stale { .. }
@@ -359,8 +356,7 @@ mod tests {
     #[test]
     fn pre_existing_signal_is_stale_for_new_run() {
         let path = temp_signal_path("stale");
-        write_drain_signal(&path, &DrainSignal::new("w1", "old", 500).unwrap())
-            .unwrap();
+        write_drain_signal(&path, &DrainSignal::new("w1", "old", 500).unwrap()).unwrap();
         let mut watcher = DrainWatcher::start(path.clone(), "w1").unwrap();
         assert!(matches!(
             watcher.poll().unwrap(),
@@ -368,8 +364,7 @@ mod tests {
         ));
         assert_eq!(watcher.poll().unwrap(), DrainDecision::Continue);
         // A new nonce after start is a fresh request.
-        write_drain_signal(&path, &DrainSignal::new("w1", "new", 900).unwrap())
-            .unwrap();
+        write_drain_signal(&path, &DrainSignal::new("w1", "new", 900).unwrap()).unwrap();
         assert!(matches!(
             watcher.poll().unwrap(),
             DrainDecision::Drain { .. }
@@ -390,11 +385,7 @@ mod tests {
         assert!(DrainWatcher::start(path.clone(), "w1").is_err());
         // Corruption appearing mid-run is reported, not obeyed.
         clear_drain_signal(&path).unwrap();
-        let mut gate = DrainGate::start(
-            &path.with_file_name("worker.journal"),
-            "w1",
-        )
-        .unwrap();
+        let mut gate = DrainGate::start(&path.with_file_name("worker.journal"), "w1").unwrap();
         std::fs::write(&path, b"{not json").unwrap();
         assert!(!gate.should_drain());
         assert!(gate.last_error.is_some());

@@ -28,6 +28,11 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use clap::Subcommand;
+use rm_animation::evidence2_cd_rig::produce_cd2_rig_golden;
+use rm_animation::evidence3_cd_rig::{
+    cd3_rig_integration_report, cd3_rig_manifest_to_text, judge_cd3_rig_manifest,
+    parse_cd3_rig_manifest, record_cd3_rig_manifest, Cd3RigGoldenVerdict, CD3_RIG_CI_ENVIRONMENT,
+};
 use rm_core::host_bench::{
     ci_bench_cases, classify_environment, judge_bench_run, BenchRunInput, BenchVerdict,
 };
@@ -43,12 +48,6 @@ use rm_distributed::bind2_worker_cli::{
     parse_worker_args, render_run_outcome_json, render_status_json, WorkerCommand, WorkerRunPlan,
     WORKER_CLI_USAGE,
 };
-use rm_animation::evidence2_cd_rig::produce_cd2_rig_golden;
-use rm_animation::evidence3_cd_rig::{
-    cd3_rig_integration_report, cd3_rig_manifest_to_text, judge_cd3_rig_manifest,
-    parse_cd3_rig_manifest, record_cd3_rig_manifest, Cd3RigGoldenVerdict,
-    CD3_RIG_CI_ENVIRONMENT,
-};
 use rm_distributed::bind3_coordinator_restore::{RestoreOptions, RestoredCoordinator};
 use rm_distributed::bind3_worker_drain::{
     drain_signal_path, write_drain_signal, DrainDecision, DrainSignal, DrainWatcher,
@@ -63,13 +62,6 @@ use rm_distributed::host_transport::{bind_ephemeral_loopback, connect_loopback};
 use rm_distributed::host_worker::{
     ClaimedJob, Clock, LocalQueueSource, RunLimits, SystemClock, ThreadSleeper, WorkerHost,
 };
-use rm_session::actuator_common::{
-    DeliveryChunk, DeliveryState, PackJobState, PackJobStatus, PackState, PluginState,
-    ScriptGrantState, SecurityGrantState,
-};
-use rm_session::bind2_encoder_adapter::{EncoderAdapterConfig, FinishingChunkEncoder};
-use rm_session::bind2_pack_job_status::{PackJobStatus2, StatusBook};
-use rm_session::bind2_server_config::{FileConfigStore, ServerConfigEnforcer};
 use rm_render::evidence3_cd_bench::{
     cd3_identity_from_env, generate_cd3_bench_input, judge_cd3_generated, CD3_WORKLOADS,
 };
@@ -77,17 +69,22 @@ use rm_render::evidence3_cd_golden::{
     cd3_integration_report, cd3_manifest_to_text, judge_cd3_manifest, parse_cd3_manifest,
     produce_cd3_render_side_rows, record_cd3_manifest, Cd3GoldenVerdict, CD3_CI_ENVIRONMENT,
 };
+use rm_session::actuator_common::{
+    DeliveryChunk, DeliveryState, PackJobState, PackJobStatus, PackState, PluginState,
+    ScriptGrantState, SecurityGrantState,
+};
+use rm_session::bind2_encoder_adapter::{EncoderAdapterConfig, FinishingChunkEncoder};
+use rm_session::bind2_pack_job_status::{PackJobStatus2, StatusBook};
+use rm_session::bind2_server_config::{FileConfigStore, ServerConfigEnforcer};
 use rm_session::bind3_pack_job_adoption::AdoptedJobBook;
-use rm_session::bind_delivery_encoder::{
-    execute_delivery, ChunkEncoder, ChunkReceipt, ResumeSet,
-};
-use rm_session::evidence3_ab_validate::{
-    claimed_cell_count, missing_cell_count, validate_catalog3,
-};
+use rm_session::bind_delivery_encoder::{execute_delivery, ChunkEncoder, ChunkReceipt, ResumeSet};
 use rm_session::bind_grant_enforcement::{
     enforce_pending, security_allows, EnforcementReceipt, GrantEnforcer, ENFORCEMENT_PENDING,
 };
 use rm_session::bind_worker_lease::{LeaseBook, LeaseFilter};
+use rm_session::evidence3_ab_validate::{
+    claimed_cell_count, missing_cell_count, validate_catalog3,
+};
 use serde_json::{json, Value};
 
 use crate::{log_event, CliError};
@@ -1057,8 +1054,7 @@ fn bind3_job(job_id: &str, status: PackJobStatus) -> PackJobState {
 }
 
 fn bind3_check_inner(dir: &std::path::Path) -> Result<Value, CliError> {
-    std::fs::create_dir_all(dir)
-        .map_err(|e| CliError::io(format!("bind3 dir: {e}")))?;
+    std::fs::create_dir_all(dir).map_err(|e| CliError::io(format!("bind3 dir: {e}")))?;
 
     // Adoption: completed + leased + cancelled legacy rows.
     let mut state = PackState::default();
@@ -1073,25 +1069,14 @@ fn bind3_check_inner(dir: &std::path::Path) -> Result<Value, CliError> {
         .map_err(CliError::verify)?
         .ok_or_else(|| CliError::verify("bind3 lease a leased nothing"))?;
     leases
-        .finish(
-            "adopt-a",
-            "w1",
-            leased_a.lease.generation,
-            true,
-            42,
-            2_000,
-        )
+        .finish("adopt-a", "w1", leased_a.lease.generation, true, 42, 2_000)
         .map_err(CliError::verify)?;
     leases
         .lease_next(&state, "w2", &LeaseFilter::default(), 2_000, 60_000)
         .map_err(CliError::verify)?
         .ok_or_else(|| CliError::verify("bind3 lease b leased nothing"))?;
     let (mut book, report) = AdoptedJobBook::adopt_state(&state, &leases);
-    if report.adopted != 3
-        || report.completed != 1
-        || report.leased != 1
-        || report.cancelled != 1
-    {
+    if report.adopted != 3 || report.completed != 1 || report.leased != 1 || report.cancelled != 1 {
         return Err(CliError::verify(format!(
             "bind3 adoption report unexpected: {report:?}"
         )));
@@ -1123,8 +1108,7 @@ fn bind3_check_inner(dir: &std::path::Path) -> Result<Value, CliError> {
     {
         let (journal, _) = JournalFileHost::open_locked(&journal_path, 1, 0)
             .map_err(|e| CliError::io(format!("bind3 journal open: {e}")))?;
-        let mut coordinator =
-            Coordinator::new(journal, 60_000).map_err(CliError::verify)?;
+        let mut coordinator = Coordinator::new(journal, 60_000).map_err(CliError::verify)?;
         for (job_id, priority) in [
             ("restore-done", 40),
             ("restore-leased", 30),
@@ -1189,8 +1173,12 @@ fn bind3_check_inner(dir: &std::path::Path) -> Result<Value, CliError> {
     )
     .map_err(CliError::verify)?;
     let counts = restored.counts();
-    if (counts.queued, counts.leased, counts.completed, counts.cancelled)
-        != (1, 1, 1, 1)
+    if (
+        counts.queued,
+        counts.leased,
+        counts.completed,
+        counts.cancelled,
+    ) != (1, 1, 1, 1)
     {
         return Err(CliError::verify(format!(
             "bind3 restored counts unexpected: {counts:?}"
@@ -1209,9 +1197,7 @@ fn bind3_check_inner(dir: &std::path::Path) -> Result<Value, CliError> {
         .claim("w2", 3_000)
         .map_err(CliError::verify)?
         .ok_or_else(|| CliError::verify("bind3 restored coordinator claimed nothing"))?;
-    if claimed.job_id != "restore-queued"
-        || claimed.payload != b"payload-queued".to_vec()
-    {
+    if claimed.job_id != "restore-queued" || claimed.payload != b"payload-queued".to_vec() {
         return Err(CliError::verify("bind3 restored claim mismatch"));
     }
 
@@ -1301,8 +1287,8 @@ fn bind3_check_inner(dir: &std::path::Path) -> Result<Value, CliError> {
     // Drain: signal file beside a journal path, fresh nonce.
     let drain_journal = dir.join("worker.journal");
     let signal_path = drain_signal_path(&drain_journal);
-    let mut watcher = DrainWatcher::start(signal_path.clone(), "bind3-worker")
-        .map_err(CliError::verify)?;
+    let mut watcher =
+        DrainWatcher::start(signal_path.clone(), "bind3-worker").map_err(CliError::verify)?;
     if watcher.poll().map_err(CliError::verify)? != DrainDecision::Continue {
         return Err(CliError::verify("bind3 drain watcher did not start clean"));
     }
@@ -1359,15 +1345,16 @@ fn cd3_check() -> Result<Value, CliError> {
     let manifest = record_cd3_manifest(&rows, &commit, CD3_CI_ENVIRONMENT)
         .map_err(|problems| CliError::verify(problems.join("; ")))?;
     let text = cd3_manifest_to_text(&manifest);
-    let parsed = parse_cd3_manifest(&text)
-        .map_err(|problems| CliError::verify(problems.join("; ")))?;
+    let parsed =
+        parse_cd3_manifest(&text).map_err(|problems| CliError::verify(problems.join("; ")))?;
     if judge_cd3_manifest(&parsed, &rows) != Cd3GoldenVerdict::Match {
-        return Err(CliError::verify("cd3 render-side manifest did not judge Match"));
+        return Err(CliError::verify(
+            "cd3 render-side manifest did not judge Match",
+        ));
     }
     let rig_rows = produce_cd2_rig_golden();
-    let rig_manifest =
-        record_cd3_rig_manifest(&rig_rows, &commit, CD3_RIG_CI_ENVIRONMENT)
-            .map_err(|problems| CliError::verify(problems.join("; ")))?;
+    let rig_manifest = record_cd3_rig_manifest(&rig_rows, &commit, CD3_RIG_CI_ENVIRONMENT)
+        .map_err(|problems| CliError::verify(problems.join("; ")))?;
     let rig_text = cd3_rig_manifest_to_text(&rig_manifest);
     let rig_parsed = parse_cd3_rig_manifest(&rig_text)
         .map_err(|problems| CliError::verify(problems.join("; ")))?;

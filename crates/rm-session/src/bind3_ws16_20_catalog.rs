@@ -253,9 +253,11 @@ mod tests {
             items_with(WholeItemStatus::ReadyCandidate),
             vec![
                 1754, 1764, 1792, 1795, // WS16 leases, cancel, review pkg, tests
-                1857, 1858, 1869, 1885, 1895, // WS18 rig/anim tests, audit, redact, disclosure
+                1857, 1858, 1869, 1885,
+                1895, // WS18 rig/anim tests, audit, redact, disclosure
                 1902, 1903, 1950, // WS19 manifest, capabilities, invariants
-                1956, 1975, 1984, 1985, 1987, // WS20 examples, changelog, CoC, disclosure, templates
+                1956, 1975, 1984, 1985,
+                1987, // WS20 examples, changelog, CoC, disclosure, templates
             ]
         );
     }

@@ -31,8 +31,7 @@ use crate::evidence2_cd_rig::{
 
 pub const CD3_RIG_GOLDEN_SCHEMA: u32 = 1;
 pub const CD3_RIG_PRODUCER_VERSION: u32 = 2;
-pub const CD3_RIG_CI_ENVIRONMENT: &str =
-    "ci-software (llvmpipe class) - not GPU performance";
+pub const CD3_RIG_CI_ENVIRONMENT: &str = "ci-software (llvmpipe class) - not GPU performance";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cd3RigGoldenRecord {
@@ -195,9 +194,7 @@ fn header_field<'a>(header: &'a str, key: &str) -> Option<&'a str> {
 /// Parse schema-1 text, or legacy schema-0 (`ws id hash`)
 /// migrated with canonical_len 0 / producer 1. Truncation,
 /// integrity-hash mismatch and unknown schema are rejected.
-pub fn parse_cd3_rig_manifest(
-    text: &str,
-) -> Result<Cd3RigGoldenManifest, Vec<String>> {
+pub fn parse_cd3_rig_manifest(text: &str) -> Result<Cd3RigGoldenManifest, Vec<String>> {
     let mut problems = Vec::new();
     let mut lines: Vec<&str> = text.lines().collect();
     let header = match lines.first() {
@@ -343,11 +340,10 @@ fn lcg(state: &mut u64) -> u64 {
 /// parse, duplicates Invalid, legacy schema-0 migrates to Match.
 pub fn cd3_rig_golden_property_sweep(rows: &[Cd2RigGoldenRow]) -> Vec<String> {
     let mut problems = Vec::new();
-    let manifest =
-        match record_cd3_rig_manifest(rows, "0123456789abcdef", CD3_RIG_CI_ENVIRONMENT) {
-            Ok(m) => m,
-            Err(e) => return e,
-        };
+    let manifest = match record_cd3_rig_manifest(rows, "0123456789abcdef", CD3_RIG_CI_ENVIRONMENT) {
+        Ok(m) => m,
+        Err(e) => return e,
+    };
     let text = cd3_rig_manifest_to_text(&manifest);
     match parse_cd3_rig_manifest(&text) {
         Ok(parsed) => {
@@ -373,8 +369,7 @@ pub fn cd3_rig_golden_property_sweep(rows: &[Cd2RigGoldenRow]) -> Vec<String> {
         let mut flipped = manifest.clone();
         flipped.records[index].hash ^= 1u64 << (lcg(&mut state) % 64);
         match judge_cd3_rig_manifest(&flipped, rows) {
-            Cd3RigGoldenVerdict::Drift { changed, .. }
-                if changed == vec![record.id.clone()] => {}
+            Cd3RigGoldenVerdict::Drift { changed, .. } if changed == vec![record.id.clone()] => {}
             other => problems.push(format!(
                 "flipping {} judged {other:?}, expected Drift naming it",
                 record.id
@@ -482,11 +477,9 @@ pub fn run_cd3_rig_tutorial(ws: &str) -> Result<String, String> {
         CD3_RIG_CI_ENVIRONMENT,
     )
     .map_err(|e| e.join("; "))?;
-    let parsed = parse_cd3_rig_manifest(&cd3_rig_manifest_to_text(&manifest))
-        .map_err(|e| e.join("; "))?;
-    if judge_cd3_rig_manifest(&parsed, std::slice::from_ref(row))
-        != Cd3RigGoldenVerdict::Match
-    {
+    let parsed =
+        parse_cd3_rig_manifest(&cd3_rig_manifest_to_text(&manifest)).map_err(|e| e.join("; "))?;
+    if judge_cd3_rig_manifest(&parsed, std::slice::from_ref(row)) != Cd3RigGoldenVerdict::Match {
         return Err(format!("{ws} tutorial manifest did not judge Match"));
     }
     Ok(row.canonical.clone())
@@ -494,9 +487,7 @@ pub fn run_cd3_rig_tutorial(ws: &str) -> Result<String, String> {
 
 /// Integration report: produce 9 rows, record, serialize,
 /// parse, judge. Agent-readable proof-artifact text.
-pub fn cd3_rig_integration_report(
-    git_commit: &str,
-) -> Result<Vec<String>, Vec<String>> {
+pub fn cd3_rig_integration_report(git_commit: &str) -> Result<Vec<String>, Vec<String>> {
     let rows = produce_cd2_rig_golden();
     let manifest = record_cd3_rig_manifest(&rows, git_commit, CD3_RIG_CI_ENVIRONMENT)?;
     let text = cd3_rig_manifest_to_text(&manifest);
@@ -549,8 +540,7 @@ pub struct Cd3RigBenchInput {
     pub environment_label: &'static str,
 }
 
-pub const CD3_RIG_BENCH_LABEL: &str =
-    "llvmpipe/software Vulkan - not GPU performance";
+pub const CD3_RIG_BENCH_LABEL: &str = "llvmpipe/software Vulkan - not GPU performance";
 /// Phase E budget for d14-crowd-agents (CD_PERF_CASES mirror).
 pub const CD3_D14_P95_BUDGET_MS: f64 = 16.7;
 pub const CD3_D14_RSS_CAP_MIB: u64 = 2048;
@@ -693,15 +683,16 @@ pub fn judge_cd3_d14_bench(input: &Cd3RigBenchInput) -> Cd3RigBenchReport {
         .collect();
     let mut provenance_problems = Vec::new();
     if !is_hex_commit(&input.git_commit) {
-        provenance_problems
-            .push(format!("git_commit {:?} is not a hex SHA", input.git_commit));
+        provenance_problems.push(format!(
+            "git_commit {:?} is not a hex SHA",
+            input.git_commit
+        ));
     }
     if input.cpu.trim().is_empty() || input.cpu == "unknown-cpu" {
         provenance_problems.push("cpu identity unknown".to_string());
     }
     if input.peak_rss_mib == 0 {
-        provenance_problems
-            .push("peak RSS unknown (0); measure it, never assume".to_string());
+        provenance_problems.push("peak RSS unknown (0); measure it, never assume".to_string());
     }
     let hash_stable = !input.frame_hashes.is_empty()
         && input
@@ -709,8 +700,7 @@ pub fn judge_cd3_d14_bench(input: &Cd3RigBenchInput) -> Cd3RigBenchReport {
             .iter()
             .all(|h| h == &input.frame_hashes[0]);
     if !hash_stable {
-        provenance_problems
-            .push("workload output hash unstable across samples".to_string());
+        provenance_problems.push("workload output hash unstable across samples".to_string());
     }
     if usable.len() < 30 {
         provenance_problems.push(format!("{} measured samples < 30", usable.len()));
@@ -737,7 +727,9 @@ pub fn judge_cd3_d14_bench(input: &Cd3RigBenchInput) -> Cd3RigBenchReport {
     let mut reasons = Vec::new();
     if p95 > CD3_D14_P95_BUDGET_MS {
         verdict = Cd3RigBenchVerdict::Fail;
-        reasons.push(format!("p95 {p95:.2} ms over budget {CD3_D14_P95_BUDGET_MS}"));
+        reasons.push(format!(
+            "p95 {p95:.2} ms over budget {CD3_D14_P95_BUDGET_MS}"
+        ));
     }
     if input.peak_rss_mib > CD3_D14_RSS_CAP_MIB {
         verdict = Cd3RigBenchVerdict::Fail;
@@ -817,10 +809,7 @@ pub fn cd3_rig_claim_total() -> usize {
 pub fn validate_cd3_rig_claims() -> Vec<String> {
     let mut problems = Vec::new();
     if cd3_rig_claim_total() != 53 {
-        problems.push(format!(
-            "rig claim total {} != 53",
-            cd3_rig_claim_total()
-        ));
+        problems.push(format!("rig claim total {} != 53", cd3_rig_claim_total()));
     }
     for ws in CD2_RIG_PRODUCER_WS {
         for dim in cd3_rig_claim_dims(ws) {
@@ -851,9 +840,8 @@ mod tests {
     fn manifest_records_9_rows_and_judges_match() {
         let rows = produce_cd2_rig_golden();
         assert_eq!(rows.len(), 9);
-        let manifest =
-            record_cd3_rig_manifest(&rows, "0123456789abcdef", CD3_RIG_CI_ENVIRONMENT)
-                .expect("record");
+        let manifest = record_cd3_rig_manifest(&rows, "0123456789abcdef", CD3_RIG_CI_ENVIRONMENT)
+            .expect("record");
         assert_eq!(manifest.records.len(), 9);
         assert_eq!(
             validate_cd3_rig_manifest(&manifest, true),
@@ -864,8 +852,7 @@ mod tests {
             Cd3RigGoldenVerdict::Match
         );
         let placeholder =
-            record_cd3_rig_manifest(&rows, "ci-test", CD3_RIG_CI_ENVIRONMENT)
-                .expect("record");
+            record_cd3_rig_manifest(&rows, "ci-test", CD3_RIG_CI_ENVIRONMENT).expect("record");
         assert!(!validate_cd3_rig_manifest(&placeholder, true).is_empty());
     }
 
@@ -896,7 +883,10 @@ mod tests {
         };
         let input = generate_cd3_d14_bench_input(&identity, 2, 30).expect("generate");
         assert_eq!(input.frame_ms.len(), 32);
-        assert!(input.frame_hashes.iter().all(|h| h == &input.frame_hashes[0]));
+        assert!(input
+            .frame_hashes
+            .iter()
+            .all(|h| h == &input.frame_hashes[0]));
         assert!(input.environment_label.contains("not GPU performance"));
         let report = judge_cd3_d14_bench(&input);
         assert_eq!(report.samples_used, 30);

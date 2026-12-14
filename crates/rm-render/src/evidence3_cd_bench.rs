@@ -284,11 +284,7 @@ fn workload(case_id: &str) -> Option<Box<dyn FnMut() -> u64>> {
                 for _ in 0..8 {
                     cloth.step(1.0 / 60.0, ClothTier::Review, &[]);
                 }
-                let pos_sum: f32 = cloth
-                    .positions
-                    .iter()
-                    .map(|p| p[0] + p[1] + p[2])
-                    .sum();
+                let pos_sum: f32 = cloth.positions.iter().map(|p| p[0] + p[1] + p[2]).sum();
                 cd2_fnv(&format!(
                     "particles={} stretch={:.3} pos_sum={pos_sum:.3}",
                     cloth.particle_count(),
@@ -313,9 +309,7 @@ fn workload(case_id: &str) -> Option<Box<dyn FnMut() -> u64>> {
                     let positions: Vec<[f32; 3]> = (0..32)
                         .map(|b| [b as f32 * 0.1, y, (b % 4) as f32 * 0.25])
                         .collect();
-                    cache
-                        .push_frame(frame, positions)
-                        .expect("in-order frames");
+                    cache.push_frame(frame, positions).expect("in-order frames");
                 }
                 let verified = cache.verify(&key).is_ok();
                 let (resume_frame, resume) = cache.resume_point().expect("non-empty cache");
@@ -430,9 +424,7 @@ pub struct Cd3BenchReport {
 fn provenance_problems(input: &Cd2BenchInput) -> Vec<String> {
     let mut problems = Vec::new();
     let commit = &input.git_commit;
-    if !(7..=40).contains(&commit.len())
-        || !commit.chars().all(|c| c.is_ascii_hexdigit())
-    {
+    if !(7..=40).contains(&commit.len()) || !commit.chars().all(|c| c.is_ascii_hexdigit()) {
         problems.push(format!("git_commit {commit:?} is not a hex SHA"));
     }
     if input.cpu.trim().is_empty() || input.cpu == "unknown-cpu" {
@@ -441,9 +433,7 @@ fn provenance_problems(input: &Cd2BenchInput) -> Vec<String> {
     if input.peak_rss_mib == 0 {
         problems.push("peak RSS unknown (0); measure it, never assume".to_string());
     }
-    if cd2_classify_environment(&input.adapter, &input.device_type)
-        != CdPerfEnvironment::Software
-    {
+    if cd2_classify_environment(&input.adapter, &input.device_type) != CdPerfEnvironment::Software {
         problems.push("environment is not labelled software".to_string());
     }
     let measured = input.frame_ms.len().saturating_sub(input.warmup);
@@ -499,9 +489,7 @@ pub fn judge_cd3_generated(input: &Cd2BenchInput) -> Result<Cd3BenchReport, Vec<
             input.adapter, input.cpu, input.os, input.driver, input.git_commit
         ),
         format!("cd3-bench environment={}", judgement.environment_label),
-        format!(
-            "cd3-bench provenance_ready={provenance_ready} d12_countable={d12_countable}"
-        ),
+        format!("cd3-bench provenance_ready={provenance_ready} d12_countable={d12_countable}"),
     ];
     for reason in &judgement.reasons {
         report_lines.push(format!("cd3-bench reason: {reason}"));
@@ -608,12 +596,15 @@ mod tests {
     fn workloads_generate_measured_software_samples() {
         assert_eq!(CD3_WORKLOADS.len(), 5);
         for spec in CD3_WORKLOADS {
-            let input = generate_cd3_bench_input(spec.case_id, &test_identity(), 2, 30)
-                .expect("generate");
+            let input =
+                generate_cd3_bench_input(spec.case_id, &test_identity(), 2, 30).expect("generate");
             assert_eq!(input.frame_ms.len(), 32, "{}", spec.case_id);
             assert_eq!(input.frame_hashes.len(), 32, "{}", spec.case_id);
             assert!(
-                input.frame_hashes.iter().all(|h| h == &input.frame_hashes[0]),
+                input
+                    .frame_hashes
+                    .iter()
+                    .all(|h| h == &input.frame_hashes[0]),
                 "{} output hash unstable",
                 spec.case_id
             );
@@ -632,7 +623,11 @@ mod tests {
             // Verdict is deliberately not asserted Pass: runner
             // load must not flake the test gate. Counting reads
             // the archived CI report instead.
-            assert!(report.provenance_ready, "{}: {:?}", spec.case_id, report.provenance_problems);
+            assert!(
+                report.provenance_ready,
+                "{}: {:?}",
+                spec.case_id, report.provenance_problems
+            );
         }
     }
 
@@ -642,9 +637,8 @@ mod tests {
         identity.git_commit = "unknown".to_string();
         identity.cpu = "unknown-cpu".to_string();
         identity.peak_rss_mib = 0;
-        let input =
-            generate_cd3_bench_input("c09-culling-large-scene", &identity, 2, 30)
-                .expect("generate");
+        let input = generate_cd3_bench_input("c09-culling-large-scene", &identity, 2, 30)
+            .expect("generate");
         let report = judge_cd3_generated(&input).expect("judge");
         assert!(!report.provenance_ready);
         assert!(!report.d12_countable);

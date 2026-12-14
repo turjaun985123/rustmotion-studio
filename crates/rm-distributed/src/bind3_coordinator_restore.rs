@@ -182,7 +182,10 @@ pub fn plan_restore(
             .quarantined
             .iter()
             .map(|record| {
-                format!("seq {} {} '{}': {}", record.seq, record.kind, record.key, record.reason)
+                format!(
+                    "seq {} {} '{}': {}",
+                    record.seq, record.kind, record.key, record.reason
+                )
             })
             .collect(),
         ..RestorePlan::default()
@@ -253,9 +256,12 @@ pub fn plan_restore(
             },
         };
         let mut generation = job.generation;
-        if let (Some(now_ms), RestoredState::Leased {
-            lease_expires_ms, ..
-        }) = (options.now_ms, &state)
+        if let (
+            Some(now_ms),
+            RestoredState::Leased {
+                lease_expires_ms, ..
+            },
+        ) = (options.now_ms, &state)
         {
             if *lease_expires_ms <= now_ms {
                 generation += 1;
@@ -371,8 +377,7 @@ where
         key: &str,
         body: &T,
     ) -> Result<u64, String> {
-        let bytes =
-            serde_json::to_vec(body).map_err(|e| format!("restore encode: {e}"))?;
+        let bytes = serde_json::to_vec(body).map_err(|e| format!("restore encode: {e}"))?;
         self.journal.append_record(kind, key, bytes)
     }
 
@@ -380,11 +385,7 @@ where
     /// Length must match the journal exactly; supplying
     /// bytes for a job that already has them is refused
     /// unless identical.
-    pub fn resolve_payload(
-        &mut self,
-        job_id: &str,
-        payload: Vec<u8>,
-    ) -> Result<(), String> {
+    pub fn resolve_payload(&mut self, job_id: &str, payload: Vec<u8>) -> Result<(), String> {
         let entry = self.entry_mut(job_id)?;
         if payload.len() != entry.payload_len {
             return Err(format!(
@@ -451,11 +452,7 @@ where
     /// Lease the best claimable job. Blocked jobs
     /// (payload unresolved) are skipped, never leased
     /// with invented bytes.
-    pub fn claim(
-        &mut self,
-        worker_id: &str,
-        now_ms: u64,
-    ) -> Result<Option<ClaimedJob>, String> {
+    pub fn claim(&mut self, worker_id: &str, now_ms: u64) -> Result<Option<ClaimedJob>, String> {
         let tenant_scope = self
             .workers
             .get(worker_id)
@@ -540,8 +537,7 @@ where
             });
             match held {
                 Some(entry) => {
-                    let lease_expires_ms =
-                        now_ms.saturating_add(self.lease_ttl_ms);
+                    let lease_expires_ms = now_ms.saturating_add(self.lease_ttl_ms);
                     if let RestoredState::Leased {
                         lease_expires_ms: expiry,
                         ..
@@ -674,9 +670,7 @@ where
         if spec.job_id.trim().is_empty() {
             return Err("job_id must not be empty".to_string());
         }
-        if spec.tenant.trim().is_empty()
-            || spec.tenant.contains('/')
-            || spec.tenant.contains('\\')
+        if spec.tenant.trim().is_empty() || spec.tenant.contains('/') || spec.tenant.contains('\\')
         {
             return Err(format!("invalid job tenant '{}'", spec.tenant));
         }
@@ -749,11 +743,7 @@ where
         Ok(SubmitOutcome::Queued)
     }
 
-    pub fn release(
-        &mut self,
-        worker_id: &str,
-        job_ids: &[String],
-    ) -> Result<Vec<String>, String> {
+    pub fn release(&mut self, worker_id: &str, job_ids: &[String]) -> Result<Vec<String>, String> {
         if !self.workers.contains_key(worker_id) {
             return Err(format!("worker '{worker_id}' is not registered"));
         }
@@ -878,7 +868,12 @@ mod tests {
         .unwrap();
         let counts = restored.counts();
         assert_eq!(
-            (counts.queued, counts.leased, counts.completed, counts.cancelled),
+            (
+                counts.queued,
+                counts.leased,
+                counts.completed,
+                counts.cancelled
+            ),
             (1, 1, 1, 1)
         );
         // Restore journals nothing.
@@ -886,13 +881,19 @@ mod tests {
         // The restored holder re-registers and reports.
         restored.register_worker("w1", None).unwrap();
         restored.register_worker("w2", None).unwrap();
-        assert!(restored.report("w2", "leased", true, b"out", 2_000).is_err());
-        restored.report("w1", "leased", true, b"out", 2_000).unwrap();
+        assert!(restored
+            .report("w2", "leased", true, b"out", 2_000)
+            .is_err());
+        restored
+            .report("w1", "leased", true, b"out", 2_000)
+            .unwrap();
         // Duplicate report on a pre-restart completion is
         // judged by success + length.
         restored.report("w9", "done", true, b"1234", 2_000).unwrap();
         assert!(restored.report("w9", "done", true, b"123", 2_000).is_err());
-        assert!(restored.report("w9", "done", false, b"1234", 2_000).is_err());
+        assert!(restored
+            .report("w9", "done", false, b"1234", 2_000)
+            .is_err());
         // Cancelled restores cancelled; identical resubmit retries.
         let outcome = restored
             .submit(QueuedJobSpec {
@@ -919,7 +920,10 @@ mod tests {
             RestoreOptions::default(),
         )
         .unwrap();
-        assert_eq!(restored.plan_report.blocked_payloads, vec!["j1".to_string()]);
+        assert_eq!(
+            restored.plan_report.blocked_payloads,
+            vec!["j1".to_string()]
+        );
         restored.register_worker("w1", None).unwrap();
         assert!(restored.claim("w1", 1_000).unwrap().is_none());
         // Wrong length refused; exact length unblocks.
@@ -1029,8 +1033,7 @@ mod tests {
         // Drive a live coordinator, journal its records,
         // rebuild, restore, and continue: the full restart
         // path Phase F could only seed.
-        let mut coordinator =
-            Coordinator::new(RecordingJournal::default(), 60_000).unwrap();
+        let mut coordinator = Coordinator::new(RecordingJournal::default(), 60_000).unwrap();
         coordinator.register_worker("w1", None).unwrap();
         for job_id in ["a", "b", "c"] {
             coordinator
@@ -1053,16 +1056,8 @@ mod tests {
         // Encode the recorded journal as real journal bytes.
         let mut bytes = journal_header();
         let mut prev_hash = 0u64;
-        for (index, (kind, key, body)) in
-            coordinator.journal().records.iter().enumerate()
-        {
-            let record = JournalRecord::new(
-                index as u64 + 1,
-                *kind,
-                key,
-                body.clone(),
-                prev_hash,
-            );
+        for (index, (kind, key, body)) in coordinator.journal().records.iter().enumerate() {
+            let record = JournalRecord::new(index as u64 + 1, *kind, key, body.clone(), prev_hash);
             prev_hash = record.hash;
             bytes.extend_from_slice(&record.encode().unwrap());
         }
@@ -1088,7 +1083,12 @@ mod tests {
         .unwrap();
         let counts = restored.counts();
         assert_eq!(
-            (counts.queued, counts.leased, counts.completed, counts.cancelled),
+            (
+                counts.queued,
+                counts.leased,
+                counts.completed,
+                counts.cancelled
+            ),
             (0, 1, 1, 1)
         );
         // The pre-restart holder finishes its restored lease.

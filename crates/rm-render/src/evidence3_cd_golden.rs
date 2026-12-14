@@ -33,9 +33,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::evidence2_cd_render::{
-    cd2_fnv, produce_cd2_render_golden, Cd2GoldenRow, CD2_RENDER_WS,
-};
+use crate::evidence2_cd_render::{cd2_fnv, produce_cd2_render_golden, Cd2GoldenRow, CD2_RENDER_WS};
 use crate::evidence2_cd_sim::{produce_cd2_sim_golden, CD2_SIM_WS};
 
 /// Current manifest schema. Schema 0 is the legacy line format
@@ -310,10 +308,7 @@ pub fn parse_cd3_manifest(text: &str) -> Result<Cd3GoldenManifest, Vec<String>> 
         let (canonical_len, table_only) = if schema == 0 {
             (0, false)
         } else {
-            (
-                fields[3].parse::<usize>().unwrap_or(0),
-                fields[4] == "1",
-            )
+            (fields[3].parse::<usize>().unwrap_or(0), fields[4] == "1")
         };
         records.push(Cd3GoldenRecord {
             ws: fields[0].to_string(),
@@ -413,12 +408,12 @@ pub fn validate_cd3_golden_update(update: &Cd3GoldenUpdate) -> Vec<String> {
     if update.total_records == 0 || update.changed_records > update.total_records {
         problems.push("changed/total record counts are impossible".to_string());
     }
-    let large_jump = update.total_records > 0
-        && update.changed_records * 4 > update.total_records;
+    let large_jump = update.total_records > 0 && update.changed_records * 4 > update.total_records;
     if large_jump {
         match &update.second_reviewer {
-            None => problems
-                .push("large jump (>25% of records) needs a second reviewer".to_string()),
+            None => {
+                problems.push("large jump (>25% of records) needs a second reviewer".to_string())
+            }
             Some(second) if second.trim().is_empty() || *second == update.reviewer => {
                 problems.push("second reviewer must be distinct from reviewer".to_string())
             }
@@ -506,9 +501,8 @@ pub fn cd3_golden_property_sweep(rows: &[Cd2GoldenRow]) -> Vec<String> {
         problems.push("duplicated record did not judge Invalid".to_string());
     }
     // Legacy schema-0 migration.
-    let mut legacy = String::from(
-        "# cd-golden-manifest schema=0 commit=0123456789abcdef env=legacy-ci\n",
-    );
+    let mut legacy =
+        String::from("# cd-golden-manifest schema=0 commit=0123456789abcdef env=legacy-ci\n");
     for r in &manifest.records {
         legacy.push_str(&format!("{} {} {:016x}\n", r.ws, r.id, r.hash));
     }
@@ -609,8 +603,7 @@ pub fn run_cd3_tutorial(ws: &str) -> Result<String, String> {
         CD3_CI_ENVIRONMENT,
     )
     .map_err(|e| e.join("; "))?;
-    let parsed = parse_cd3_manifest(&cd3_manifest_to_text(&manifest))
-        .map_err(|e| e.join("; "))?;
+    let parsed = parse_cd3_manifest(&cd3_manifest_to_text(&manifest)).map_err(|e| e.join("; "))?;
     if judge_cd3_manifest(&parsed, std::slice::from_ref(row)) != Cd3GoldenVerdict::Match {
         return Err(format!("{ws} tutorial manifest did not judge Match"));
     }
@@ -653,8 +646,7 @@ pub fn cd3_integration_report(git_commit: &str) -> Result<Vec<String>, Vec<Strin
              (full change is a large jump; second reviewer required)",
             update_problems.len()
         ),
-        "cd3-golden table-only D23 image/frame verdicts still awaiting human/hardware"
-            .to_string(),
+        "cd3-golden table-only D23 image/frame verdicts still awaiting human/hardware".to_string(),
     ])
 }
 
@@ -768,13 +760,9 @@ mod tests {
         let rows = produce_cd3_render_side_rows();
         assert_eq!(rows.len(), 31);
         let manifest =
-            record_cd3_manifest(&rows, "0123456789abcdef", CD3_CI_ENVIRONMENT)
-                .expect("record");
+            record_cd3_manifest(&rows, "0123456789abcdef", CD3_CI_ENVIRONMENT).expect("record");
         assert_eq!(manifest.records.len(), 31);
-        assert_eq!(
-            manifest.records.iter().filter(|r| r.table_only).count(),
-            8
-        );
+        assert_eq!(manifest.records.iter().filter(|r| r.table_only).count(), 8);
         assert_eq!(validate_cd3_manifest(&manifest, true), Vec::<String>::new());
         // Placeholder commit can never count as provenance.
         let placeholder =

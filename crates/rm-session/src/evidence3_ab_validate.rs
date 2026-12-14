@@ -79,21 +79,15 @@ pub fn validate_entry3(entry: &Evidence3Entry, root: &Path) -> Vec<String> {
     }
     for dim in entry.claimed_new_dims {
         if NEVER_CLAIMED.contains(dim) {
-            issues.push(format!(
-                "{ws}: D{dim:02} must stay unclaimed in Phase G"
-            ));
+            issues.push(format!("{ws}: D{dim:02} must stay unclaimed in Phase G"));
         }
         match dim_model_symbol(*dim) {
             None => issues.push(format!("{ws}: D{dim:02} claimed with no model symbol")),
             Some(symbol) => {
-                let models = read_repo_file(
-                    root,
-                    "crates/rm-session/src/evidence3_ab_models.rs",
-                )
-                .unwrap_or_default();
-                let hosts =
-                    read_repo_file(root, "crates/rm-session/src/evidence3_ab_hosts.rs")
-                        .unwrap_or_default();
+                let models = read_repo_file(root, "crates/rm-session/src/evidence3_ab_models.rs")
+                    .unwrap_or_default();
+                let hosts = read_repo_file(root, "crates/rm-session/src/evidence3_ab_hosts.rs")
+                    .unwrap_or_default();
                 if !models.contains(symbol) && !hosts.contains(symbol) {
                     issues.push(format!(
                         "{ws}: D{dim:02} model symbol {symbol} absent from models/hosts"
@@ -145,8 +139,7 @@ pub fn validate_catalog3() -> Vec<String> {
             EVIDENCE3_AB.len()
         ));
     }
-    let evidence_doc =
-        read_repo_file(&root, "docs/mega/g-ab-evidence.md").unwrap_or_default();
+    let evidence_doc = read_repo_file(&root, "docs/mega/g-ab-evidence.md").unwrap_or_default();
     let cells_doc = read_repo_file(&root, "docs/mega/g-ab-cells.md").unwrap_or_default();
     if evidence_doc.is_empty() {
         issues.push("docs/mega/g-ab-evidence.md missing or empty".to_string());

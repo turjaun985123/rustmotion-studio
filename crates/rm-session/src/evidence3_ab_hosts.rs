@@ -181,7 +181,10 @@ pub fn acceptance_demo(entry: &Evidence3Entry) -> Result<String, String> {
         return Err(format!("{}: demo restore hash drift", entry.workstream));
     }
     if !env.undo() || env.golden_hash() != entry.golden_hash {
-        return Err(format!("{}: demo undo did not return to seed", entry.workstream));
+        return Err(format!(
+            "{}: demo undo did not return to seed",
+            entry.workstream
+        ));
     }
     Ok(format!(
         "{} {} demo ok: host={} steps={} seed={:016x} final={:016x}",

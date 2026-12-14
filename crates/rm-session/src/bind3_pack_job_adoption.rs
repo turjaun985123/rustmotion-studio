@@ -178,7 +178,9 @@ pub enum AdoptionInverse {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum AdoptionEvent {
-    Enqueued { job: Box<PackJobState2> },
+    Enqueued {
+        job: Box<PackJobState2>,
+    },
     Leased {
         job_id: String,
         worker_id: String,
@@ -208,7 +210,9 @@ pub enum AdoptionEvent {
         job_id: String,
         preserve_verified_artifacts: bool,
     },
-    RequeuedAfterCancel { job_id: String },
+    RequeuedAfterCancel {
+        job_id: String,
+    },
 }
 
 /// The adopted job table. Rows keep `PackState` order;
@@ -259,9 +263,7 @@ impl AdoptedJobBook {
                 if book.job(job_id).is_some() {
                     continue;
                 }
-                let Ok(status) =
-                    serde_json::from_value::<PackJobStatus2>(status.clone())
-                else {
+                let Ok(status) = serde_json::from_value::<PackJobStatus2>(status.clone()) else {
                     continue;
                 };
                 if matches!(status, PackJobStatus2::Completed { .. }) {
@@ -314,10 +316,7 @@ impl AdoptedJobBook {
     /// identical row is idempotent; a different row under
     /// an existing id is refused. Returns the undo
     /// inverse when a row was actually added.
-    pub fn enqueue(
-        &mut self,
-        job: PackJobState2,
-    ) -> Result<Option<AdoptionInverse>, String> {
+    pub fn enqueue(&mut self, job: PackJobState2) -> Result<Option<AdoptionInverse>, String> {
         if job.job_id.trim().is_empty() {
             return Err("job_id must not be empty".to_string());
         }
@@ -364,11 +363,7 @@ impl AdoptedJobBook {
             }
             best = Some(match best {
                 None => index,
-                Some(current)
-                    if job.priority_points > self.jobs[current].priority_points =>
-                {
-                    index
-                }
+                Some(current) if job.priority_points > self.jobs[current].priority_points => index,
                 Some(current) => current,
             });
         }
@@ -493,8 +488,7 @@ impl AdoptedJobBook {
                 success: previous, ..
             } = &job.status
             {
-                if *previous == success
-                    && self.generations.get(job_id).copied() == Some(generation)
+                if *previous == success && self.generations.get(job_id).copied() == Some(generation)
                 {
                     return Ok(());
                 }
@@ -665,10 +659,7 @@ impl AdoptedJobBook {
 /// expiry checks on finish/heartbeat events: pass the
 /// event's own recorded time via `finished_at_ms` where
 /// the event carries one, else the injected clock.
-pub fn replay_events(
-    events: &[AdoptionEvent],
-    now_ms: u64,
-) -> Result<AdoptedJobBook, String> {
+pub fn replay_events(events: &[AdoptionEvent], now_ms: u64) -> Result<AdoptedJobBook, String> {
     let mut book = AdoptedJobBook::new();
     for (index, event) in events.iter().enumerate() {
         let result = apply_event(&mut book, event, now_ms);
@@ -757,8 +748,7 @@ fn apply_event(
                     ));
                 }
             }
-            book.generations
-                .insert(job_id.clone(), generation + 1);
+            book.generations.insert(job_id.clone(), generation + 1);
             book.job_mut(job_id)?.status = PackJobStatus2::Queued;
             Ok(())
         }
@@ -784,9 +774,7 @@ fn apply_event(
             book.cancel(job_id, *preserve_verified_artifacts)?;
             Ok(())
         }
-        AdoptionEvent::RequeuedAfterCancel { job_id } => {
-            book.requeue_after_cancel(job_id)
-        }
+        AdoptionEvent::RequeuedAfterCancel { job_id } => book.requeue_after_cancel(job_id),
     }
 }
 
@@ -865,19 +853,18 @@ mod tests {
         assert!(book
             .finish("j1", "w1", generation + 1, true, 1, 2_000)
             .is_err());
-        assert!(book
-            .finish("j1", "w2", generation, true, 1, 2_000)
-            .is_err());
-        book.finish("j1", "w1", generation, true, 7, 2_000)
-            .unwrap();
+        assert!(book.finish("j1", "w2", generation, true, 1, 2_000).is_err());
+        book.finish("j1", "w1", generation, true, 7, 2_000).unwrap();
         // Duplicate same outcome: idempotent. Conflicting: refused.
-        book.finish("j1", "w1", generation, true, 7, 2_100)
-            .unwrap();
+        book.finish("j1", "w1", generation, true, 7, 2_100).unwrap();
         assert!(book
             .finish("j1", "w1", generation, false, 0, 2_100)
             .is_err());
         // Completed jobs never lease again and cannot cancel.
-        assert!(book.lease_next("w1", 3_000, 5_000, &|_| true).unwrap().is_none());
+        assert!(book
+            .lease_next("w1", 3_000, 5_000, &|_| true)
+            .unwrap()
+            .is_none());
         assert!(book.cancel("j1", true).is_err());
     }
 
@@ -899,9 +886,7 @@ mod tests {
         assert!(row.revoke_leases);
         assert!(row.preserve_verified_artifacts);
         // The revoked holder cannot finish.
-        assert!(book
-            .finish("j1", "w1", generation, true, 1, 2_000)
-            .is_err());
+        assert!(book.finish("j1", "w1", generation, true, 1, 2_000).is_err());
         // Undo restores the leased row exactly.
         book.apply_inverse(&inverse).unwrap();
         assert_eq!(book.job("j1").unwrap().status_label(), "leased");
@@ -947,8 +932,7 @@ mod tests {
 
     #[test]
     fn migrate_job_row_accepts_legacy_and_adopted_shapes() {
-        let legacy_json = serde_json::to_value(legacy("j1", PackJobStatus::Cancelled))
-            .unwrap();
+        let legacy_json = serde_json::to_value(legacy("j1", PackJobStatus::Cancelled)).unwrap();
         let migrated = migrate_job_row(&legacy_json).unwrap();
         assert_eq!(migrated.status_label(), "cancelled");
 

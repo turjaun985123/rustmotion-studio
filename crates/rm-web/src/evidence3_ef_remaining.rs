@@ -11,18 +11,16 @@ use crate::evidence2_ef_catalog::{cell_for, row_for, ROWS};
 use crate::evidence2_ef_surface::{resolve_surface, Env, Host, Mount};
 use crate::evidence3_ef_cells::evidence_hash;
 
-pub const CLAIMED_G_DIMENSIONS: &[&str] =
-    &["D13", "D15", "D16", "D20", "D24", "D34", "D36", "D44"];
-pub const PRIOR_COUNTED_DIMENSIONS: &[&str] =
-    &["D01", "D03", "D09", "D10", "D11", "D21", "D26"];
+pub const CLAIMED_G_DIMENSIONS: &[&str] = &["D13", "D15", "D16", "D20", "D24", "D34", "D36", "D44"];
+pub const PRIOR_COUNTED_DIMENSIONS: &[&str] = &["D01", "D03", "D09", "D10", "D11", "D21", "D26"];
 pub const SURFACE_DIMENSIONS_G: &[&str] = &["D06", "D17", "D30"];
 /// Still uncounted after this tranche (31 dims; D02 is the
 /// partial 28/40 dimension). Blockers live in the TS mirror
 /// and `docs/mega/g-ef-evidence.md`.
 pub const UNCOUNTED_DIMENSIONS: &[&str] = &[
-    "D04", "D05", "D07", "D08", "D12", "D14", "D18", "D19", "D22", "D23", "D25", "D27",
-    "D28", "D29", "D31", "D32", "D33", "D35", "D37", "D38", "D39", "D40", "D41", "D42",
-    "D43", "D45", "D46", "D47", "D48", "D49", "D50",
+    "D04", "D05", "D07", "D08", "D12", "D14", "D18", "D19", "D22", "D23", "D25", "D27", "D28",
+    "D29", "D31", "D32", "D33", "D35", "D37", "D38", "D39", "D40", "D41", "D42", "D43", "D45",
+    "D46", "D47", "D48", "D49", "D50",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -926,7 +924,10 @@ mod tests {
         assert_eq!(sweep.failures, Vec::<String>::new());
         assert!(sweep.min_coverage > 0);
         assert_eq!(property_sweep(20261214, 4000), sweep);
-        assert_eq!(low_resource_plan("E01", "webgl2", false, false).mode, "full");
+        assert_eq!(
+            low_resource_plan("E01", "webgl2", false, false).mode,
+            "full"
+        );
         let reduced = low_resource_plan("F10", "canvas2d", true, true);
         assert_eq!(reduced.mode, "reduced");
         assert!(reduced.losses.join(" ").contains("2048 KiB"));

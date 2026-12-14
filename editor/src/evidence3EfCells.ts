@@ -47,6 +47,7 @@ export const ALLOWED_ROLES = [
   "dialog",
   "table",
   "status",
+  "progressbar",
 ] as const;
 
 export const MATRIX_HOSTS: readonly Host[] = ["tauri", "browser", "embed"];

@@ -387,8 +387,13 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 
 /// One injected handler. Returns (result bytes, receipt
 /// JSON). The registry wraps, digests, and bounds it.
-pub type ExecutorHandler =
-    Box<dyn FnMut(&ClaimedJob, &JobEnvelope, &mut dyn FnMut(u16)) -> Result<(Vec<u8>, Value), ExecutorError>>;
+pub type ExecutorHandler = Box<
+    dyn FnMut(
+        &ClaimedJob,
+        &JobEnvelope,
+        &mut dyn FnMut(u16),
+    ) -> Result<(Vec<u8>, Value), ExecutorError>,
+>;
 
 /// Dispatch table + granted capabilities for one worker.
 pub struct ExecutorRegistry {
@@ -439,7 +444,11 @@ impl ExecutorRegistry {
 
     pub fn register<F>(&mut self, kind: ExecutorKind, handler: F)
     where
-        F: FnMut(&ClaimedJob, &JobEnvelope, &mut dyn FnMut(u16)) -> Result<(Vec<u8>, Value), ExecutorError>
+        F: FnMut(
+                &ClaimedJob,
+                &JobEnvelope,
+                &mut dyn FnMut(u16),
+            ) -> Result<(Vec<u8>, Value), ExecutorError>
             + 'static,
     {
         self.handlers.insert(kind, Box::new(handler));
@@ -447,7 +456,11 @@ impl ExecutorRegistry {
 
     pub fn register_custom<F>(&mut self, name: &str, handler: F) -> Result<(), ExecutorError>
     where
-        F: FnMut(&ClaimedJob, &JobEnvelope, &mut dyn FnMut(u16)) -> Result<(Vec<u8>, Value), ExecutorError>
+        F: FnMut(
+                &ClaimedJob,
+                &JobEnvelope,
+                &mut dyn FnMut(u16),
+            ) -> Result<(Vec<u8>, Value), ExecutorError>
             + 'static,
     {
         if !safe_component(name) {
@@ -457,7 +470,8 @@ impl ExecutorRegistry {
                 "register under a bare handler name",
             ));
         }
-        self.custom_handlers.insert(name.to_string(), Box::new(handler));
+        self.custom_handlers
+            .insert(name.to_string(), Box::new(handler));
         Ok(())
     }
 
