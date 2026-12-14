@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 2,615 / 10,000 items closed.**
+**Total: 2,917 / 10,000 items closed.**
 
 ## Wave log
 
@@ -2157,12 +2157,123 @@ partial).
   installer/container/package-manager channels, doc-check
   CI automation beyond the promotion-gate test.
 
+## Phase G — adoption hosts, golden recording, cell-grade surfaces (302 newly counted)
+
+Four writer branches off main `0503e37` merged into
+`mega-phase-g`, then wired centrally: A+B seeded-envelope
+models (`evidence3_ab_*` in rm-session), C+D golden
+recording + measured bench (`evidence3_cd_golden/bench`
+in rm-render, `evidence3_cd_rig` in rm-animation), E+F
+cell-grade + remaining tranche (`evidence3_ef_*` in
+rm-web, TS mirrors in editor), G+H adoption
+(`bind3_pack_job_adoption/ws16_20_catalog` in
+rm-session, `bind3_coordinator_restore/worker_executors/
+worker_drain` in rm-distributed). `rustmotion host check`
+gained three exercises: bind3 (pack-job adoption from a
+real `PackState` and `LeaseBook` — completed, leased and
+cancelled rows adopted, leased row finished through the
+book; coordinator restore from a real journal file with
+queued/leased/completed/cancelled surviving restart,
+restored holder reporting and the queued job claiming;
+`encode_chunk` executor dispatch whose handler ran the
+real FFmpeg finishing encoder, 2,483 bytes; live drain
+signal file obeyed), cd3 (all 40 golden producers
+recorded into versioned manifests at the CI commit,
+serialize/parse/judge Match, 8 table-only records
+labelled; measured software bench samples, warmup 5 /
+measured 60, for the three new-claim D12 cases — all
+Pass with ready provenance on AMD EPYC 7763, p95
+0.013/0.163/0.283 ms, RSS 16 MiB, software-labelled, not
+GPU performance), and ab3 (A+B validators, live host
+bindings and tutorial execution for all 40 workstreams,
+0 issues). `EfSurfacePanel` now also mounts the 120
+separated D06/D17/D30 cell-grade records, the D16 status
+snapshot and 40 per-workstream D34 low-resource plans.
+**GREEN — CI run 49199966425 on `e4b501d`, all three
+jobs** (core build/test/render, editor Tauri+React, web
+wasm); 1,668 Rust test results in the core job, 28
+editor-bridge, 480 vitest, 24 node web tests. Six fix
+rounds preceded it (fmt from CI log + F07 progressbar
+role allowlist, fmt, clippy Default, clippy unused
+import, clippy doc-continuation/clone_on_copy, bench
+hardware-adapter rejection); no gate loosened, golden
+statistics unchanged. Fast-forwarded to main as
+`e4b501d`.
+
+### Counting method (conservative; generic-envelope claims audited to zero)
+
+Newly counted: **302**, each wired and CI-tested on the
+green run above, no double count with prior phases:
+
+| Slice | Counted | Basis |
+| --- | ---: | --- |
+| A+B evidence (851 claimed) | 0 | Generic seeded envelope: one model set seeded with workstream id/title/host command; golden hash is of the seed, tutorial steps are generic, host command is resolved but never executed. Circular per cell like the Phase D deep pack (0 of 4,085); machinery merged and CI-tested as infrastructure only |
+| C+D evidence (240 claimed, range 121–240) | 121 cells | Floor of the writer range: D22 integration x40 (produce/record/serialize/parse/judge over each workstream's real producer row, host-check archived), D24 property sweeps x38 (seeded manifest sweeps over real rows; D04/D13 prior-counted excluded), D49 proof artifact x40 (recorded manifests + report lines archived in host-check JSON at the CI commit), D12 x3 (C09/C10/D18 measured Pass with ready provenance, above) |
+| E+F D06/D17/D30 (120 claimed) | +80 net | Separated per-dimension records (component/editable/matrix; ARIA role/EN+BN label/dir/keyboard; tier matrix/fallback/typed codes) mounted in the Packs tab; the 40 Phase F joint instances are retired, never counted on top |
+| E+F remaining tranche (320 claimed) | 80 cells | D24 x40 (seeded property sweep over the real surface resolver with per-workstream coverage) + D34 x40 (per-workstream named low-resource loss plans, mounted in the panel) |
+| G+H adoption | 4 instances | Adoption book finish, journal restore report/claim, real-FFmpeg encode executor, drain signal — exercised in `host check` |
+| Plan 2 WS16–20 whole items | 17 items | Ready-candidates re-checked row by row against wired CI-tested code/docs in main: RM-1754, RM-1764, RM-1792, RM-1795, RM-1857, RM-1858, RM-1869, RM-1885, RM-1895, RM-1902, RM-1903, RM-1950, RM-1956, RM-1975, RM-1984, RM-1985, RM-1987 |
+
+2,615 + 302 = **2,917 / 10,000**. Remaining: 7,083.
+
+Counted as **zero** in this round, deliberately: all 851
+A+B seeded-envelope cells (above; D32/D36/D42/D47 were
+already unclaimed there); C+D D15 provenance x40 and D20
+migration x39 (manifest-generic, not per-workstream
+proof) and D27 tutorials x40 (generic
+produce/record/judge steps, not new-user walkthroughs —
+Phase E/F precedent); table-only D23 x8 (table hash
+recorded, image/frame verdict still human/hardware);
+C19/C20 hardware D12 (Vega 7 PC / real browsers); E+F
+D13/D15/D16/D20/D36/D44 x40 each (240 — bounded-cache,
+provenance-chain, snapshot, evidence-migration,
+telemetry-gate and privacy logic are generic models with
+per-workstream profile constants, not enforced or
+executed on the real surface; D36 has no transport, as
+in A+B); G+H cell evidences as dimension cells (overlap
+prior claims; 4 execution instances counted instead);
+WS16–20 remainder (102 partial, 115 model/docs, 16
+blocked, each gap named in `docs/mega/g-gh-evidence.md`);
+D50 ownership (still role + runbook, not a named
+person).
+
+### Remaining / blocked
+
+- Per-workstream A+B evidence with real inputs/hosts/
+  measurements for the 851 envelope-claimed cells (plus
+  D32 distributed dispatch, D36 telemetry transport,
+  D42 DCC exchange, D47 release proof); named D50
+  owners; table-only D23 image/frame goldens judged;
+  D27 tutorials executed end to end.
+- Host adoption beyond host check: `PackJobStatus2`
+  inside the live `PackJobState`, `Coordinator::restore`
+  as the live coordinator's storage, real `render_chunk`
+  handler registration + `--executor` selection, drain
+  poll in the worker loop, remote (non-loopback)
+  transport with TLS/auth, plugin WASM runtime / OS
+  confinement, parallel multi-slot worker pool, snapshot
+  writer, chunk concatenation/audio slicing.
+- E+F enforcement: D13 cache bounds, D15 provenance,
+  D20 migration, D36 telemetry and D44 redaction wired
+  into the real surface before those cells count.
+- Real-device/external proof (user's): Vega 7 real-GPU
+  render and performance numbers, real-display Tauri
+  editor verdict (incl. Packs tab cell records),
+  WebGPU pixels, XR/mobile/thermal, screen-reader pass.
+- External services: signing keys/first tagged release
+  (no release tagged in Phase G), marketplace/registry,
+  CDN/hosted services, DCC bridges (Blender absent on
+  runner), encoders for KTX2/Basis/ASTC.
+- Product promotion remainder: README rewrite,
+  installer/container/package-manager channels, doc-check
+  CI automation beyond the promotion-gate test.
+
 ## Next
 
-Named D50 owners + measured D12/D23/D27 proof, host
-adoption (`PackJobStatus2` in state, `Coordinator::
-restore`, worker executor kinds), perf loop call sites
-domain by domain (each merge CI-green all jobs + honest
-ledger promotion per dimension), then real-device proof
-on user hardware. Main stays green; golden statistics
-unchanged through Phase F.
+Per-workstream A+B proof replacing the generic envelope,
+named D50 owners, table-only D23 verdicts, host adoption
+into live types (`PackJobStatus2` in state,
+`Coordinator::restore` storage, render executor kind,
+drain poll), E+F enforcement wiring, then real-device
+proof on user hardware. Main stays green; golden
+statistics unchanged through Phase G.

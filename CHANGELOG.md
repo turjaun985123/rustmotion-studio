@@ -16,6 +16,26 @@ verified on user hardware, not in CI.
 
 ### Added
 
+- **Phase G adoption hosts, golden recording, cell-grade
+  surfaces.** Four writer branches merged and wired
+  centrally: A+B seeded-envelope models (851 claimed,
+  audited to zero — generic per-workstream envelope,
+  deep-pack precedent), C+D golden hash recording over
+  all 40 producers (8 table-only labelled, D23 verdicts
+  still human/hardware) plus measured software bench
+  samples (C09/C10/D18 D12 Pass with ready provenance,
+  software-labelled), E+F separated D06/D17/D30
+  cell-grade records mounted in the Packs tab (net +80,
+  Phase F joint instances retired) with D24/D34 counted
+  and D13/D15/D16/D20/D36/D44 generic models counted
+  zero, and G+H adoption exercised by `rustmotion host
+  check` (adoption book, journal restore, real-FFmpeg
+  encode executor, drain signal; 17 Plan 2 WS16–20
+  whole items promoted after row-by-row re-check). CI
+  green all three jobs (run 49199966425; 1,668 core Rust
+  test results, 480 vitest, 24 node web tests). Ledger:
+  2,615 -> 2,917 / 10,000 (302 newly counted; 7,083
+  remain).
 - **Phase F remaining-dimension evidence + real hosts.**
   Four writer branches merged and wired centrally: A+B
   remaining-dimension evidence with live-validated refs
