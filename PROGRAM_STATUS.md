@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 4,123 / 10,000 items closed.**
+**Total: 4,516 / 10,000 items closed.**
 
 ## Wave log
 
@@ -2474,3 +2474,11 @@ D92 (D04/D07/D29/D05/D06). Newly counted: **307**.
 Audits: docs/mega/adopt-{a,b,c,d}-wave1.md; map:
 docs/mega/adoption-map.md. Also fixed: script integral
 numbers deserialize into u32 edit fields.
+
+## Adoption Wave 2 — surfaces E-H
+
+CI run 49310719887 success on 7e8d594, all three jobs;
+golden unchanged. E112 F93 G103 (incl RM-1780) H85
+(H10 D29 host-check trimmed: loopback timeout in-process).
+Newly counted: **393**. 4,123 + 393 = **4,516 / 10,000**.
+Remaining: 5,484. Audits: docs/mega/adopt-{e,f,g,h}-wave2.md.
