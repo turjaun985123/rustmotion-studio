@@ -1338,23 +1338,25 @@ fn bind3_check_inner(dir: &std::path::Path) -> Result<Value, CliError> {
     }))
 }
 
-/// Real `ChunkRenderer` over the shipped render path:
-/// loads the envelope's project once (assets + compositor
-/// + software-fallback renderer), renders each requested
+/// Real `ChunkRenderer` over the shipped render path.
+/// Loads the envelope's project once (assets, compositor,
+/// software-fallback renderer), renders each requested
 /// frame through `render_global_frame`, returns PNG bytes.
 /// This is the renderer `host worker run --executor
 /// render_chunk` and the bind4 host check execute; frame
 /// pixels are llvmpipe/software in CI, never claimed as
 /// GPU performance.
+type CachedProject = (
+    String,
+    Project,
+    PathBuf,
+    LoadedAssets,
+    HashMap<usize, Compositor>,
+    Renderer,
+);
+
 struct RealChunkRenderer {
-    cached: Option<(
-        String,
-        Project,
-        PathBuf,
-        LoadedAssets,
-        HashMap<usize, Compositor>,
-        Renderer,
-    )>,
+    cached: Option<CachedProject>,
 }
 
 impl RealChunkRenderer {
@@ -1540,6 +1542,13 @@ fn bind4_check() -> Result<Value, CliError> {
 
 fn bind4_check_inner(dir: &std::path::Path) -> Result<Value, CliError> {
     std::fs::create_dir_all(dir).map_err(|e| CliError::io(format!("bind4 dir: {e}")))?;
+    let partition_issues = crate::domain_g_registry::audit_domain_g_partition();
+    if !partition_issues.is_empty() {
+        return Err(CliError::verify(format!(
+            "domain G partition audit: {}",
+            partition_issues.join("; ")
+        )));
+    }
 
     // Adopted live pack state over real legacy state+leases.
     let mut state = PackState::default();
@@ -1817,6 +1826,8 @@ fn bind4_check_inner(dir: &std::path::Path) -> Result<Value, CliError> {
         "render_dispatch_completed": outcome.completed,
         "render_dispatch_failed": outcome.failed,
         "executor_selection": "render_chunk",
+        "domain_g_partition_cells": 1000,
+        "domain_g_newly_counted_cells": crate::domain_g_registry::newly_counted_cells().len(),
         "drain_completed": drained.outcome.completed,
         "drain_stop_reason": drained.outcome.stop_reason,
         "note": "adopted status-2 state + LiveCoordinator restore-as-storage + real render_chunk dispatch over loopback (software renderer, 320x180 preview) + drain poll in the worker loop; same-host only, remote TLS/auth not claimed",
