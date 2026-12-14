@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 3,816 / 10,000 items closed.**
+**Total: 4,123 / 10,000 items closed.**
 
 ## Wave log
 
@@ -2461,3 +2461,16 @@ hosting), measured D12 + table D23 verdicts, and
 real-device proof on user hardware (Vega 7, display,
 browser, a11y/RTL). Main green; golden unchanged
 through Domain H.
+
+## Adoption Wave 1 — surfaces A-D
+
+CI run 49298699080 success on 598af4e, all three jobs;
+golden unchanged. Real surfaces executed per workstream:
+A41 (D29 CLI/D45 registry pin/D41 plugin/D28 templates),
+B83 (D04/D07/D29/D05/D02/D03/D10; RM-3705/3805/3779
+trimmed by coordinator), C91 (D04/D07/D29/D05/D06),
+D92 (D04/D07/D29/D05/D06). Newly counted: **307**.
+3,816 + 307 = **4,123 / 10,000**. Remaining: 5,877.
+Audits: docs/mega/adopt-{a,b,c,d}-wave1.md; map:
+docs/mega/adoption-map.md. Also fixed: script integral
+numbers deserialize into u32 edit fields.
