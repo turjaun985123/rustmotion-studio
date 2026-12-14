@@ -42,6 +42,18 @@ pub mod register_pack_player;
 // the Domain E/F audits (docs/mega/fix-c-audit.md).
 pub mod proof_cdef_enforce;
 
+// Fix phase Domain F wiring: write-all F modules
+// (docs/mega/w-f-cells.md) + partition registry. Logic is
+// unmounted infrastructure; counting is adjudicated in
+// docs/mega/fix-f-audit.md, not by declaration here.
+pub mod domain_f_registry;
+pub mod write_f_cells;
+pub mod write_f_core;
+pub mod write_f_interact;
+pub mod write_f_media;
+pub mod write_f_player;
+pub mod write_f_runtime;
+
 use rm_core::render_graph::{
     feature_matrix, graph_for_project, select_web_tier, BackendTier, RendererContract,
 };
