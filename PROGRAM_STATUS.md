@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 3,247 / 10,000 items closed.**
+**Total: 3,461 / 10,000 items closed.**
 
 ## Wave log
 
@@ -2293,12 +2293,36 @@ in the live session command path.
 
 2,917 + 330 = **3,247 / 10,000**. Remaining: 6,753.
 
+## Fix phase Domain B — RMScript RM-3001..4000 (214 newly counted)
+
+Merged `mega/w-b` (330 written) + `mega/h-b` (282
+claimed) into `fix/domain-b`, wired 9 modules +
+`domain_b_registry` into rm-script. **GREEN — CI run
+49235458468 on `323f348`, all three jobs**; 2,072 core
+Rust tests (+32), 28 editor-bridge, 480 vitest, 24 node
+web. Two fix rounds (clippy; B06 elbow pin + real LSP
+mid-character Bangla byte-offset panic fixed with
+regression test). Fast-forwarded to main as `323f348`.
+Audit: `docs/mega/fix-b-audit.md`. Domain A ledger
+confirmatory CI 49233301665 also success.
+
+Newly counted: **214** (h-b 208/282, w-b 6/330).
+Partition: prior 368 + claimed 282 + written 330 +
+D50 open 20 = 1,000. Decisive audit finding: w-b
+engines are fed template strings, not real subjects —
+generic envelope per Phase G precedent, counted only
+where a real surface executes (6 cells). Zeroed 398.
+Blocked-human: D50 named owners; blocked-external:
+browser host, worker transport, telemetry, DCC,
+signing/tag.
+
+3,247 + 214 = **3,461 / 10,000**. Remaining: 6,539.
+
 ## Next
 
-Fix phase Domain B (RMScript RM-3001..4000:
-`mega/w-b` + `mega/h-b`), then C-H domain by domain.
-Carried: per-workstream A+B proof replacing the generic
-envelope, named D50 owners, table-only D23 verdicts,
-host adoption into live types, E+F enforcement wiring,
-real-device proof on user hardware. Main stays green;
-golden statistics unchanged through Domain A.
+Fix phase Domain C (3D/Render RM-4001..5000:
+`mega/w-c` + C slice of `mega/h-cdef`), then D-H.
+Carried: generic-envelope replacement with real
+subjects, named D50 owners, table-only D23 verdicts,
+host adoption, E+F enforcement, real-device proof.
+Main stays green; golden unchanged through Domain B.
