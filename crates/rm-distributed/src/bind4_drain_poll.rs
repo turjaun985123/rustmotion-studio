@@ -254,6 +254,10 @@ where
     let mut total = RunOutcome::default();
     let mut slices = 0u64;
     let mut drain_requested = false;
+    // WorkerHost::run reports completed/failed/leases_lost
+    // as cumulative host totals, not per-slice deltas;
+    // aggregate only the delta or slicing double-counts.
+    let mut prev_cumulative = (0u64, 0u64, 0u64);
     loop {
         if poller.poll(now_ms()) && !drain_requested {
             host.request_drain();
@@ -287,8 +291,13 @@ where
             max_completed: remaining_completed,
             idle_claim_limit: remaining_idle,
         };
-        let slice = host.run(slice_limits)?;
+        let mut slice = host.run(slice_limits)?;
         slices += 1;
+        let cumulative = (slice.completed, slice.failed, slice.leases_lost);
+        slice.completed = cumulative.0.saturating_sub(prev_cumulative.0);
+        slice.failed = cumulative.1.saturating_sub(prev_cumulative.1);
+        slice.leases_lost = cumulative.2.saturating_sub(prev_cumulative.2);
+        prev_cumulative = cumulative;
         let stopped = slice.final_state == Some(WorkerState::Stopped)
             || slice.stop_reason == "drained"
             || slice.stop_reason.starts_with("faulted")
