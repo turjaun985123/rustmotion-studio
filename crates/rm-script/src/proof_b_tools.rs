@@ -28,7 +28,7 @@ fn golden(
 pub fn proof_b14() -> Result<ProofReport, String> {
     use crate::pack_compiler::{
         check_equivalence, common_subexpressions, eliminate_dead_bindings, estimate_cost,
-        is_pure_builtin, optimize_fully, Binding, Expr, Val,
+        optimize_fully, Binding, Expr, Val,
     };
 
     let run = run_both(
@@ -406,7 +406,7 @@ pub fn proof_b16() -> Result<ProofReport, String> {
         set.hit_line(20, &|_| false).is_empty() && set.hit_line(20, &|_| true) == vec![conditional],
         "conditional breakpoint",
     )?;
-    ensure(set.remove(bp) && !set.remove(bp), "breakpoint removal");
+    ensure(set.remove(bp) && !set.remove(bp), "breakpoint removal")?;
     checks.push("D40 ignore_count_stale_hits=2 ignored, third pauses".to_string());
     checks.push("D28 breakpoint_template=line+ignore+condition".to_string());
     checks.push(format!("D20 breakpoint_ids_monotonic={bp},{conditional}"));
@@ -761,7 +761,7 @@ pub fn proof_b18() -> Result<ProofReport, String> {
     )?;
     checks.push("D44 occurrence_privacy=strings and comments skipped".to_string());
     let plan = plan_rename(source, "greet", "salute", crate::pack_types::KEYWORDS)?;
-    ensure(plan.len() == 2, "rename plan edits");
+    ensure(plan.len() == 2, "rename plan edits")?;
     let mut renamed = source.to_string();
     for (start, end, replacement) in plan.iter().rev() {
         renamed.replace_range(*start..*end, replacement);
