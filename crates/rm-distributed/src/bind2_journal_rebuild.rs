@@ -165,7 +165,7 @@ impl RebuiltCoordinator {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RebuildOptions {
     /// Strict: first quarantinable record fails the whole
     /// rebuild. Non-strict: quarantine and continue.
@@ -173,15 +173,6 @@ pub struct RebuildOptions {
     /// Leases expiring at or before this are requeued.
     /// `None` = keep leases exactly as journaled.
     pub now_ms: Option<u64>,
-}
-
-impl Default for RebuildOptions {
-    fn default() -> Self {
-        Self {
-            strict: false,
-            now_ms: None,
-        }
-    }
 }
 
 fn body_json(body: &[u8]) -> Result<Value, String> {
