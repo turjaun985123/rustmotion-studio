@@ -1260,7 +1260,9 @@ pub fn serve_one_telemetry(listener: &TcpListener) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::registry::CapabilityClass;
     use crate::Capabilities;
+    use std::path::PathBuf;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     fn repo_root() -> PathBuf {
