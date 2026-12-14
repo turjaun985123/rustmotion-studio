@@ -26,6 +26,14 @@ pub mod pack_delivery;
 pub mod pack_ingest;
 pub mod pack_schedule_cost;
 
+// Domain G fix phase (docs/mega/fix-g-audit.md): write-only
+// remaining-cell engines (mega/w-g encoding slice).
+pub mod write_g_catalog;
+pub mod write_g_finish;
+pub mod write_g_harden;
+pub mod write_g_proof;
+pub mod write_g_surfaces;
+
 #[derive(Debug, thiserror::Error)]
 pub enum EncodingError {
     #[error("ffmpeg not found on PATH — install FFmpeg to export MP4 (frames/WAV export works without it)")]

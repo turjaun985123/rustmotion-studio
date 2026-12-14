@@ -114,6 +114,11 @@ pub mod evidence2_ab_validate;
 // (docs/mega/g-gh-cells.md).
 pub mod bind3_pack_job_adoption;
 pub mod bind3_ws16_20_catalog;
+
+// Domain G fix phase (docs/mega/fix-g-audit.md): live pack
+// state adoption + WS16-20 partial routing (mega/h-gh).
+pub mod bind4_live_pack_state;
+pub mod bind4_ws16_20_partials;
 pub mod evidence3_ab_catalog;
 pub mod evidence3_ab_hosts;
 pub mod evidence3_ab_models;
@@ -386,6 +391,13 @@ struct Session {
     /// layout, poses, ...). Hosts consume it; an actuated
     /// plan is state, never presented as executed I/O.
     pack_state: actuator_common::PackState,
+    /// Domain G live adoption (bind4): status-2 pack state
+    /// derived from `pack_state` on every pack commit and
+    /// published beside it in state JSON, so consumers see
+    /// leased/completed-capable rows. The legacy field stays
+    /// the actuator's mutator target until the full field
+    /// swap; this mirror is never presented as that swap.
+    adopted_pack_state: bind4_live_pack_state::AdoptedPackState,
 }
 
 impl Session {
@@ -399,6 +411,7 @@ impl Session {
             script_reload: None,
             pack_records: Vec::new(),
             pack_state: actuator_common::PackState::default(),
+            adopted_pack_state: bind4_live_pack_state::AdoptedPackState::new(),
         }
     }
 
@@ -1153,6 +1166,12 @@ impl SessionManager {
                     session.editor_mut()?.apply_batch(&plan.edits)?;
                 }
                 actuator_common::commit_actuation(&mut session.pack_state, plan);
+                session.adopted_pack_state =
+                    bind4_live_pack_state::AdoptedPackState::from_legacy(
+                        &session.pack_state,
+                        &bind_worker_lease::LeaseBook::new(),
+                    )
+                    .0;
                 if duplicate {
                     out["recorded"] = json!(false);
                 } else {
@@ -1162,6 +1181,7 @@ impl SessionManager {
                 out["pack_record_count"] = json!(session.pack_records.len());
                 out["actuation"] = actuation;
                 out["pack_state"] = session.pack_state.to_json();
+                out["adopted_pack_state"] = session.adopted_pack_state.to_json();
                 self.emit(
                     session_id,
                     "pack_command_applied",
@@ -1214,6 +1234,7 @@ impl SessionManager {
             "validation": state.validation,
             "pack_records": session.pack_records,
             "pack_state": session.pack_state.to_json(),
+            "adopted_pack_state": session.adopted_pack_state.to_json(),
             "jobs": session.jobs.values().map(|j| {
                 let s = j.snapshot();
                 json!({"job_id": s.job_id, "kind": s.kind, "status": s.status})
@@ -1242,6 +1263,7 @@ impl SessionManager {
         session.script_reload = None;
         session.pack_records.clear();
         session.pack_state = actuator_common::PackState::default();
+        session.adopted_pack_state = bind4_live_pack_state::AdoptedPackState::new();
         session.playhead_frame = 0;
         session.selection = None;
         let value = self.state_json_for(session_id, false)?;
@@ -1263,6 +1285,7 @@ impl SessionManager {
         session.script_reload = None;
         session.pack_records.clear();
         session.pack_state = actuator_common::PackState::default();
+        session.adopted_pack_state = bind4_live_pack_state::AdoptedPackState::new();
         session.playhead_frame = 0;
         session.selection = None;
         let value = self.state_json_for(session_id, false)?;
@@ -1289,6 +1312,7 @@ impl SessionManager {
         session.script_reload = None;
         session.pack_records.clear();
         session.pack_state = actuator_common::PackState::default();
+        session.adopted_pack_state = bind4_live_pack_state::AdoptedPackState::new();
         session.selection = None;
         self.emit(
             session_id,

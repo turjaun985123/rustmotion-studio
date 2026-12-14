@@ -23,7 +23,7 @@
 //!   software evidence reports AwaitingHardware (exit 0, it is
 //!   a verdict, not a failure), Fail/Invalid exit 5.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -52,7 +52,17 @@ use rm_distributed::bind3_coordinator_restore::{RestoreOptions, RestoredCoordina
 use rm_distributed::bind3_worker_drain::{
     drain_signal_path, write_drain_signal, DrainDecision, DrainSignal, DrainWatcher,
 };
+use rm_compositor::{render_global_frame, Compositor};
+use rm_core::Project;
 use rm_distributed::bind3_worker_executors::{ExecutorError, ExecutorKind, ExecutorRegistry};
+use rm_distributed::bind4_coordinator_storage::LiveCoordinator;
+use rm_distributed::bind4_drain_poll::{
+    run_with_drain_poll, DrainPollConfig, DrainPoller,
+};
+use rm_distributed::bind4_render_chunk_handler::{
+    build_registry, ChunkRenderer, ExecutorSelection, RenderParams,
+};
+use rm_render::{LoadedAssets, Renderer};
 use rm_distributed::bind_coordinator::{Coordinator, CoordinatorCounts, QueuedJobSpec};
 use rm_distributed::bind_job_source::TransportJobSource;
 use rm_distributed::exec_journal::RecordKind;
@@ -77,6 +87,7 @@ use rm_session::bind2_encoder_adapter::{EncoderAdapterConfig, FinishingChunkEnco
 use rm_session::bind2_pack_job_status::{PackJobStatus2, StatusBook};
 use rm_session::bind2_server_config::{FileConfigStore, ServerConfigEnforcer};
 use rm_session::bind3_pack_job_adoption::AdoptedJobBook;
+use rm_session::bind4_live_pack_state::AdoptedPackState;
 use rm_session::bind_delivery_encoder::{execute_delivery, ChunkEncoder, ChunkReceipt, ResumeSet};
 use rm_session::bind_grant_enforcement::{
     enforce_pending, security_allows, EnforcementReceipt, GrantEnforcer, ENFORCEMENT_PENDING,
@@ -530,6 +541,7 @@ fn cmd_check() -> Result<(), CliError> {
     let bindings = bindings_check()?;
     let bind2 = bind2_check()?;
     let bind3 = bind3_check()?;
+    let bind4 = bind4_check()?;
     let cd3 = cd3_check()?;
     let ab3 = ab3_check()?;
 
@@ -571,6 +583,7 @@ fn cmd_check() -> Result<(), CliError> {
         "bindings": bindings,
         "bind2": bind2,
         "bind3": bind3,
+        "bind4": bind4,
         "cd3": cd3,
         "ab3": ab3,
         "golden_coverage": coverage,
@@ -1327,6 +1340,497 @@ fn bind3_check_inner(dir: &std::path::Path) -> Result<Value, CliError> {
     }))
 }
 
+
+/// Real `ChunkRenderer` over the shipped render path:
+/// loads the envelope's project once (assets + compositor
+/// + software-fallback renderer), renders each requested
+/// frame through `render_global_frame`, returns PNG bytes.
+/// This is the renderer `host worker run --executor
+/// render_chunk` and the bind4 host check execute; frame
+/// pixels are llvmpipe/software in CI, never claimed as
+/// GPU performance.
+struct RealChunkRenderer {
+    cached: Option<(
+        String,
+        Project,
+        PathBuf,
+        LoadedAssets,
+        HashMap<usize, Compositor>,
+        Renderer,
+    )>,
+}
+
+impl RealChunkRenderer {
+    fn new() -> Self {
+        Self { cached: None }
+    }
+}
+
+impl ChunkRenderer for RealChunkRenderer {
+    fn render_frame(
+        &mut self,
+        project: &str,
+        frame: u64,
+        params: &RenderParams,
+    ) -> Result<Vec<u8>, String> {
+        let stale = self
+            .cached
+            .as_ref()
+            .map(|(name, ..)| name != project)
+            .unwrap_or(true);
+        if stale {
+            let (loaded, file) = crate::load_project(std::path::Path::new(project))
+                .map_err(|e| format!("load project '{project}': {}", e.message))?;
+            let assets = crate::load_assets(&loaded, &file)
+                .map_err(|e| format!("load assets '{project}': {}", e.message))?;
+            let compositors = crate::load_compositor(&loaded, &file)
+                .map_err(|e| format!("load compositor '{project}': {}", e.message))?;
+            let renderer = Renderer::new(true)
+                .map_err(|e| format!("software renderer unavailable: {}", e.message))?;
+            self.cached = Some((
+                project.to_string(),
+                loaded,
+                file,
+                assets,
+                compositors,
+                renderer,
+            ));
+        }
+        let (_, loaded, file, assets, compositors, renderer) =
+            self.cached.as_mut().expect("cache filled above");
+        let rendered = render_global_frame(
+            renderer,
+            assets,
+            compositors,
+            loaded,
+            &crate::project_dir(file),
+            frame,
+            params.width as u32,
+            params.height as u32,
+        )?;
+        let img =
+            image::RgbaImage::from_raw(rendered.width, rendered.height, rendered.rgba)
+                .ok_or_else(|| "rendered pixel buffer size mismatch".to_string())?;
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut bytes, image::ImageFormat::Png)
+            .map_err(|e| format!("PNG encode: {}", e.message))?;
+        Ok(bytes.into_inner())
+    }
+}
+
+/// Build the worker executor registry from an `--executor`
+/// selection: advertised kinds must equal executable
+/// kinds (`build_registry` refuses both directions).
+/// `encode_chunk` runs the real FFmpeg finishing encoder;
+/// its envelope params must name `frames_dir`/`output_dir`
+/// (no invented defaults for operator paths).
+fn build_executor_registry(selection_text: &str) -> Result<ExecutorRegistry, CliError> {
+    let selection = ExecutorSelection::parse(selection_text)
+        .map_err(|e| CliError::validation(e.render()))?;
+    let mut registry = ExecutorRegistry::new();
+    if selection.contains(ExecutorKind::EncodeChunk) {
+        registry.register(
+            ExecutorKind::EncodeChunk,
+            move |_job, envelope, progress| {
+                progress(500);
+                let frames_dir = envelope
+                    .params
+                    .get("frames_dir")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| {
+                        ExecutorError::new(
+                            "executor_encode_params",
+                            "encode_chunk params must name frames_dir".to_string(),
+                            "pass params {\"frames_dir\":..,\"output_dir\":..}",
+                        )
+                    })?
+                    .to_string();
+                let output_dir = envelope
+                    .params
+                    .get("output_dir")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| {
+                        ExecutorError::new(
+                            "executor_encode_params",
+                            "encode_chunk params must name output_dir".to_string(),
+                            "pass params {\"frames_dir\":..,\"output_dir\":..}",
+                        )
+                    })?
+                    .to_string();
+                let profile = envelope
+                    .params
+                    .get("profile")
+                    .and_then(Value::as_str)
+                    .unwrap_or("preview")
+                    .to_string();
+                let start = envelope.start_frame.unwrap_or(0);
+                let count = envelope.frame_count().unwrap_or(0);
+                if count == 0 {
+                    return Err(ExecutorError::new(
+                        "executor_encode_params",
+                        "encode_chunk envelope has an empty frame range".to_string(),
+                        "pass start_frame/end_frame covering the chunk",
+                    ));
+                }
+                let chunk = DeliveryChunk {
+                    index: 0,
+                    start_frame: start,
+                    frame_count: count,
+                };
+                let delivery = DeliveryState {
+                    delivery_id: "worker-encode".to_string(),
+                    platform: profile,
+                    total_frames: start + count,
+                    fps: 30,
+                    chunk_frames: count,
+                    chunks: vec![chunk],
+                    status: "scheduled".to_string(),
+                };
+                let mut encoder = FinishingChunkEncoder::real(EncoderAdapterConfig::new(
+                    PathBuf::from(frames_dir),
+                    PathBuf::from(output_dir),
+                ));
+                let receipt = encoder.encode_chunk(&delivery, &chunk).map_err(|error| {
+                    ExecutorError::new(
+                        "executor_encode_failed",
+                        error,
+                        "check the frames directory and encoder",
+                    )
+                })?;
+                Ok((
+                    receipt.digest_hex.clone().into_bytes(),
+                    json!({
+                        "bytes": receipt.bytes,
+                        "output_name": receipt.output_name,
+                        "encoder": "ffmpeg-real",
+                    }),
+                ))
+            },
+        );
+    }
+    let render: Option<Box<dyn ChunkRenderer>> =
+        if selection.contains(ExecutorKind::RenderChunk) {
+            Some(Box::new(RealChunkRenderer::new()))
+        } else {
+            None
+        };
+    build_registry(&selection, render, &mut registry)
+        .map_err(|e| CliError::validation(e.render()))?;
+    Ok(registry)
+}
+
+/// Domain G live adoption (bind4), exercised end to end:
+/// `AdoptedPackState` from a real `PackState` + `LeaseBook`
+/// (leased row finished through the adopted state,
+/// completed re-enqueue refused, v1 JSON migrated);
+/// `LiveCoordinator` restored from a real journal file as
+/// the only storage, dispatching a `render_chunk` job over
+/// a real loopback connection to a `WorkerHost` whose
+/// registry executes the real renderer (software adapter)
+/// and reports the deterministic manifest; and
+/// `run_with_drain_poll` draining a running worker from
+/// the signal file mid-run (first job finishes, rest never
+/// claimed). Same-host loopback only; remote transport
+/// with TLS/auth is still not claimed.
+fn bind4_check() -> Result<Value, CliError> {
+    let dir = std::env::temp_dir().join(format!(
+        "rustmotion-host-check-bind4-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let result = bind4_check_inner(&dir);
+    let _ = std::fs::remove_dir_all(&dir);
+    result
+}
+
+fn bind4_check_inner(dir: &std::path::Path) -> Result<Value, CliError> {
+    std::fs::create_dir_all(dir).map_err(|e| CliError::io(format!("bind4 dir: {}", e.message)))?;
+
+    // Adopted live pack state over real legacy state+leases.
+    let mut state = PackState::default();
+    state.jobs.push(bind3_job("live-a", PackJobStatus::Queued));
+    state.jobs.push(bind3_job("live-b", PackJobStatus::Queued));
+    let mut leases = LeaseBook::new();
+    let leased_a = leases
+        .lease_next(&state, "w1", &LeaseFilter::default(), 1_000, 60_000)
+        .map_err(CliError::verify)?
+        .ok_or_else(|| CliError::verify("bind4 lease a leased nothing"))?;
+    leases
+        .finish("live-a", "w1", leased_a.lease.generation, true, 42, 2_000)
+        .map_err(CliError::verify)?;
+    leases
+        .lease_next(&state, "w2", &LeaseFilter::default(), 2_000, 60_000)
+        .map_err(CliError::verify)?
+        .ok_or_else(|| CliError::verify("bind4 lease b leased nothing"))?;
+    let (mut adopted, report) = AdoptedPackState::from_legacy(&state, &leases);
+    if report.adopted != 2 || report.completed != 1 || report.leased != 1 {
+        return Err(CliError::verify(format!(
+            "bind4 adoption report unexpected: {report:?}"
+        )));
+    }
+    let generation = match adopted.job("live-b").map(|job| &job.status) {
+        Some(PackJobStatus2::Leased { generation, .. }) => *generation,
+        other => {
+            return Err(CliError::verify(format!(
+                "bind4 live-b not leased after adoption: {other:?}"
+            )))
+        }
+    };
+    adopted
+        .finish_job("live-b", "w2", generation, true, 7, 3_000)
+        .map_err(CliError::verify)?;
+    if adopted.job("live-b").map(|job| job.status_label()) != Some("completed") {
+        return Err(CliError::verify("bind4 live-b did not finish"));
+    }
+    // Completed work is not silently re-run.
+    let reenqueue = adopted.enqueue_job(
+        adopted
+            .job("live-a")
+            .cloned()
+            .ok_or_else(|| CliError::verify("bind4 live-a missing"))?,
+    );
+    if reenqueue.is_ok() {
+        return Err(CliError::verify(
+            "bind4 completed re-enqueue was not refused",
+        ));
+    }
+    let (migrated, _) =
+        AdoptedPackState::migrate_json(&state.to_json()).map_err(CliError::verify)?;
+    if migrated.jobs().len() != 2 {
+        return Err(CliError::verify("bind4 v1 migration lost jobs"));
+    }
+
+    // LiveCoordinator restore-as-storage + loopback dispatch
+    // of a real render_chunk job.
+    let journal_path = dir.join("live-coordinator.journal");
+    let envelope = serde_json::to_vec(&json!({
+        "version": 1,
+        "kind": "render_chunk",
+        "project": "projects/examples/spinning-cube",
+        "start_frame": 0,
+        "end_frame": 2,
+        "output_name": "chunk-000.manifest.json",
+        "params": {"width": 320, "height": 180, "fps": 30, "profile": "preview"},
+    }))
+    .map_err(|e| CliError::io(format!("bind4 envelope encode: {}", e.message)))?;
+    {
+        let (journal, _) = JournalFileHost::open_locked(&journal_path, 1, 0)
+            .map_err(|e| CliError::io(format!("bind4 journal open: {}", e.message)))?;
+        let mut coordinator =
+            LiveCoordinator::new(journal, 60_000).map_err(CliError::verify)?;
+        coordinator
+            .submit(QueuedJobSpec {
+                job_id: "bind4-render".to_string(),
+                tenant: "local".to_string(),
+                kind: "render_chunk".to_string(),
+                priority_points: 10,
+                payload: envelope.clone(),
+            })
+            .map_err(CliError::verify)?;
+        // Duplicate submit is idempotent, never a second job.
+        coordinator
+            .submit(QueuedJobSpec {
+                job_id: "bind4-render".to_string(),
+                tenant: "local".to_string(),
+                kind: "render_chunk".to_string(),
+                priority_points: 10,
+                payload: envelope.clone(),
+            })
+            .map_err(CliError::verify)?;
+        if coordinator.counts().queued != 1 {
+            return Err(CliError::verify(
+                "bind4 duplicate submit created a second job",
+            ));
+        }
+    }
+    // Restart: restore is the storage, payload resolved from
+    // the submitter's copy (journal never carried bytes).
+    let (journal, _) = JournalFileHost::open_locked(&journal_path, 1, 0)
+        .map_err(|e| CliError::io(format!("bind4 journal reopen: {}", e.message)))?;
+    let rebuilt = rebuild_coordinator(
+        journal.replayed(),
+        RebuildOptions {
+            strict: true,
+            now_ms: None,
+        },
+        &mut |job_id, _len| {
+            if job_id == "bind4-render" {
+                Some(envelope.clone())
+            } else {
+                None
+            }
+        },
+    )
+    .map_err(CliError::verify)?;
+    let listener =
+        bind_ephemeral_loopback().map_err(|e| CliError::io(format!("bind4 listener: {}", e.message)))?;
+    let addr = listener
+        .local_addr()
+        .map_err(|e| CliError::io(format!("bind4 addr: {}", e.message)))?;
+    let server = std::thread::spawn(move || -> Result<Value, String> {
+        let mut conn = listener
+            .accept_hello(
+                &hello("host-check-live-coordinator"),
+                &["claim"],
+                Duration::from_secs(15),
+            )
+            .map_err(|e| e.to_string())?;
+        let mut coordinator = LiveCoordinator::restore(
+            &rebuilt,
+            journal,
+            60_000,
+            RestoreOptions {
+                now_ms: Some(2_000),
+                ..RestoreOptions::default()
+            },
+        )?;
+        let clock = SystemClock::new();
+        loop {
+            let frame = conn
+                .recv(Duration::from_secs(15), clock.now_ms())
+                .map_err(|e| e.to_string())?
+                .ok_or_else(|| "live coordinator: no frame".to_string())?;
+            if let Some((kind, bytes)) =
+                coordinator.handle_frame(frame.kind, &frame.payload, clock.now_ms())?
+            {
+                conn.send(kind, bytes, clock.now_ms())
+                    .map_err(|e| e.to_string())?;
+            }
+            let counts = coordinator.counts();
+            if counts.completed >= 1 {
+                return Ok(json!({
+                    "completed": counts.completed,
+                    "queued": counts.queued,
+                    "leased": counts.leased,
+                }));
+            }
+        }
+    });
+    let client = connect_loopback(
+        addr,
+        &hello("host-check-bind4-worker"),
+        &["claim"],
+        Duration::from_secs(15),
+    )
+    .map_err(|e| CliError::io(format!("bind4 connect: {}", e.message)))?;
+    let worker_journal_path = dir.join("bind4-worker.journal");
+    let (worker_journal, _) = JournalFileHost::open_locked(&worker_journal_path, 1, 0)
+        .map_err(|e| CliError::io(format!("bind4 worker journal: {}", e.message)))?;
+    let source = TransportJobSource::new(
+        client,
+        worker_journal,
+        SystemClock::new(),
+        Duration::from_secs(15),
+        DEFAULT_MAX_FRAME_BYTES,
+    )
+    .map_err(CliError::verify)?;
+    let mut registry = build_executor_registry("render_chunk")?;
+    let executor = move |job: &ClaimedJob,
+                         progress: &mut dyn FnMut(u16)|
+          -> Result<Vec<u8>, String> {
+        registry
+            .execute_envelope(job, progress)
+            .map_err(|e| e.render())
+    };
+    let mut host = WorkerHost::new(
+        "host-check-bind4-worker",
+        1,
+        1_000,
+        source,
+        executor,
+        SystemClock::new(),
+        ThreadSleeper,
+    )
+    .map_err(|e| CliError::verify(format!("bind4 worker host: {}", e.message)))?;
+    let outcome = host
+        .run(RunLimits {
+            max_iterations: 100,
+            max_completed: 1,
+            idle_claim_limit: 3,
+        })
+        .map_err(|e| CliError::verify(format!("bind4 worker run: {}", e.message)))?;
+    drop(host);
+    let coordinator = server
+        .join()
+        .map_err(|_| CliError::verify("live coordinator thread panicked"))?
+        .map_err(CliError::verify)?;
+    if outcome.completed != 1 || outcome.failed != 0 {
+        return Err(CliError::verify(format!(
+            "bind4 render dispatch completed {} failed {} (expected 1/0)",
+            outcome.completed, outcome.failed
+        )));
+    }
+
+    // Drain poll inside a running worker: signal written
+    // during job 1; job 1 finishes, jobs 2-3 never claimed.
+    let drain_journal = dir.join("drain-worker.journal");
+    let signal_path = drain_signal_path(&drain_journal);
+    let mut poller = DrainPoller::start(&drain_journal, "bind4-drain-worker", 0)
+        .map_err(CliError::verify)?;
+    let jobs = (0..3).map(|index| ClaimedJob {
+        job_id: format!("bind4-drain-job-{index}"),
+        lease_expires_ms: u64::MAX,
+        payload: format!("payload-{index}").into_bytes(),
+    });
+    let drain_executor =
+        move |job: &ClaimedJob, _progress: &mut dyn FnMut(u16)| -> Result<Vec<u8>, String> {
+            write_drain_signal(
+                &signal_path,
+                &DrainSignal::new("bind4-drain-worker", "bind4-nonce", 4_000)
+                    .map_err(|e| e.to_string())?
+                    .with_reason("host check"),
+            )
+            .map_err(|e| e.to_string())?;
+            Ok(job.payload.clone())
+        };
+    let mut drain_host = WorkerHost::new(
+        "bind4-drain-worker",
+        1,
+        1_000,
+        LocalQueueSource::new(jobs),
+        drain_executor,
+        SystemClock::new(),
+        ThreadSleeper,
+    )
+    .map_err(|e| CliError::verify(format!("bind4 drain host: {}", e.message)))?;
+    let clock = SystemClock::new();
+    let drained = run_with_drain_poll(
+        &mut drain_host,
+        &mut poller,
+        RunLimits {
+            max_iterations: 100,
+            max_completed: 0,
+            idle_claim_limit: 3,
+        },
+        DrainPollConfig {
+            slice_iterations: 1,
+        },
+        &|| clock.now_ms(),
+    )
+    .map_err(|e| CliError::verify(format!("bind4 drain run: {}", e.message)))?;
+    if drained.outcome.completed != 1 || !drained.drain_requested {
+        return Err(CliError::verify(format!(
+            "bind4 drain completed {} requested {} (expected 1/true)",
+            drained.outcome.completed, drained.drain_requested
+        )));
+    }
+
+    Ok(json!({
+        "adopted_jobs": report.adopted,
+        "adopted_finished_label": adopted.job("live-b").map(|job| job.status_label()),
+        "completed_reenqueue_refused": true,
+        "migrated_jobs": migrated.jobs().len(),
+        "live_coordinator_completed": coordinator["completed"],
+        "render_dispatch_completed": outcome.completed,
+        "render_dispatch_failed": outcome.failed,
+        "executor_selection": "render_chunk",
+        "drain_completed": drained.outcome.completed,
+        "drain_stop_reason": drained.outcome.stop_reason,
+        "note": "adopted status-2 state + LiveCoordinator restore-as-storage + real render_chunk dispatch over loopback (software renderer, 320x180 preview) + drain poll in the worker loop; same-host only, remote TLS/auth not claimed",
+    }))
+}
+
+
 /// Phase G C+D recording leg: produce all 40 golden rows,
 /// record versioned manifests (commit from the CI
 /// environment), serialize/parse/judge them, and generate
@@ -1585,7 +2089,8 @@ fn worker_cli_check(dir: &std::path::Path) -> Result<Value, CliError> {
     }))
 }
 
-/// `rustmotion host worker …` arm (Phase F): typed parse from
+/// `rustmotion host worker …` arm (Phase F, Domain G
+/// drain poll + `--executor` registry): typed parse from
 /// `bind2_worker_cli`, loopback-only. `run` drives
 /// `TransportJobSource` + `WorkerHost` with an echo executor
 /// (payload in, payload reported — render execution is a
@@ -1630,9 +2135,28 @@ pub fn cmd_worker(args: Vec<String>) -> Result<(), CliError> {
             if let Some(tenant) = &plan.args.tenant {
                 source = source.with_tenant(tenant).map_err(CliError::verify)?;
             }
-            let executor = |job: &ClaimedJob,
-                            _progress: &mut dyn FnMut(u16)|
-             -> Result<Vec<u8>, String> { Ok(job.payload.clone()) };
+            // Domain G: `--executor` selection builds the
+            // real registry (render_chunk = shipped render
+            // path, encode_chunk = real FFmpeg); omitted
+            // keeps the echo executor and claims no render.
+            let mut registry = match &plan.args.executor {
+                Some(selection) => Some(build_executor_registry(selection)?),
+                None => None,
+            };
+            let executor_label = match &plan.args.executor {
+                Some(selection) => format!("selected: {selection}"),
+                None => "echo (payload reported; no render job claimed)".to_string(),
+            };
+            let executor = move |job: &ClaimedJob,
+                                 progress: &mut dyn FnMut(u16)|
+                  -> Result<Vec<u8>, String> {
+                match &mut registry {
+                    Some(registry) => registry
+                        .execute_envelope(job, progress)
+                        .map_err(|e| e.render()),
+                    None => Ok(job.payload.clone()),
+                }
+            };
             let mut host = WorkerHost::new(
                 &plan.args.worker_id,
                 1,
@@ -1643,12 +2167,31 @@ pub fn cmd_worker(args: Vec<String>) -> Result<(), CliError> {
                 ThreadSleeper,
             )
             .map_err(|e| CliError::verify(format!("worker host: {e}")))?;
-            let outcome = host
-                .run(plan.run_limits())
-                .map_err(|e| CliError::verify(format!("worker run: {e}")))?;
-            let mut event = render_run_outcome_json(&plan.args.worker_id, &outcome);
+            // Domain G: drain poll inside the running loop;
+            // `host worker drain --worker-id` writes the
+            // signal beside this journal.
+            let mut poller = DrainPoller::start(
+                std::path::Path::new(&plan.args.journal),
+                &plan.args.worker_id,
+                plan.args.poll_ms,
+            )
+            .map_err(CliError::verify)?;
+            let clock = SystemClock::new();
+            let drained = run_with_drain_poll(
+                &mut host,
+                &mut poller,
+                plan.run_limits(),
+                DrainPollConfig {
+                    slice_iterations: 8,
+                },
+                &|| clock.now_ms(),
+            )
+            .map_err(|e| CliError::verify(format!("worker run: {e}")))?;
+            let outcome = &drained.outcome;
+            let mut event = render_run_outcome_json(&plan.args.worker_id, outcome);
             event["summary"] = json!(plan.summary());
-            event["executor"] = json!("echo (payload reported; no render job claimed)");
+            event["executor"] = json!(executor_label);
+            event["drain"] = drained.to_json(&poller);
             event["lease_ttl_note"] = json!("coordinator owns the granted lease TTL");
             log_event(event);
             Ok(())
@@ -1662,7 +2205,11 @@ pub fn cmd_worker(args: Vec<String>) -> Result<(), CliError> {
             log_event(event);
             Ok(())
         }
-        WorkerCommand::Drain { journal, json: _ } => {
+        WorkerCommand::Drain {
+            journal,
+            worker_id,
+            json: _,
+        } => {
             let (mut host, _) = JournalFileHost::open_locked(std::path::Path::new(&journal), 1, 0)
                 .map_err(|e| CliError::io(format!("worker drain journal: {e}")))?;
             let appended = host
@@ -1674,11 +2221,34 @@ pub fn cmd_worker(args: Vec<String>) -> Result<(), CliError> {
                 .map_err(|e| CliError::io(format!("worker drain append: {e}")))?;
             host.sync()
                 .map_err(|e| CliError::io(format!("worker drain sync: {e}")))?;
+            // Domain G: with --worker-id, also write the
+            // live drain signal the running worker polls.
+            let signal_written = match &worker_id {
+                Some(worker_id) => {
+                    let nonce = format!(
+                        "drain-{}-{}",
+                        std::process::id(),
+                        SystemClock::new().now_ms()
+                    );
+                    let signal = DrainSignal::new(worker_id, &nonce, SystemClock::new().now_ms())
+                        .map_err(CliError::verify)?
+                        .with_reason("host worker drain");
+                    write_drain_signal(
+                        &drain_signal_path(std::path::Path::new(&journal)),
+                        &signal,
+                    )
+                    .map_err(CliError::verify)?;
+                    true
+                }
+                None => false,
+            };
             log_event(json!({
                 "event": "worker.drain_requested",
                 "journal": journal,
                 "seq": appended.seq,
-                "note": "drain request journaled durably; no live signal channel to a running worker yet",
+                "worker_id": worker_id,
+                "signal_written": signal_written,
+                "note": "drain journaled durably; with --worker-id the live signal file beside the journal is written for the running worker's drain poll (same-host only)",
             }));
             Ok(())
         }
@@ -1694,14 +2264,12 @@ fn worker_journal_counts(journal: &str) -> Result<CoordinatorCounts, CliError> {
         &mut |_job_id, _len| None,
     )
     .map_err(CliError::verify)?;
-    let counts = rebuilt.counts();
-    Ok(CoordinatorCounts {
-        queued: counts.queued,
-        leased: counts.leased,
-        completed: counts.completed,
-        cancelled: counts.cancelled,
-        workers: 0,
-    })
+    // Domain G: status counts come from the live
+    // coordinator restored over the journal (restore is
+    // the storage), not a parallel rebuild table.
+    let live = LiveCoordinator::restore(&rebuilt, host, 60_000, RestoreOptions::default())
+        .map_err(CliError::verify)?;
+    Ok(live.counts())
 }
 
 pub fn cmd_host(command: HostCommand) -> Result<(), CliError> {

@@ -68,6 +68,9 @@ Run options:
   --idle-claim-limit <n>     Stop after n empty claims (0 = no bound)
   --lease-ttl-ms <ms>        Requested lease TTL, 1000..=3600000
   --poll-ms <ms>             Empty-claim backoff, 10..=60000
+  --executor <kinds>         Executor kinds to advertise/execute,
+                             comma-separated (render_chunk,encode_chunk);
+                             omitted = echo executor, no render claimed
   --json                     Machine-readable output
 
 Remote coordinators are refused: the transport has no
@@ -84,6 +87,10 @@ pub struct WorkerRunArgs {
     pub idle_claim_limit: u64,
     pub lease_ttl_ms: u64,
     pub poll_ms: u64,
+    /// Domain G: `--executor` selection text, validated by
+    /// `bind4_render_chunk_handler::ExecutorSelection` at
+    /// worker startup (advertised kinds = executable kinds).
+    pub executor: Option<String>,
     pub json: bool,
 }
 
@@ -99,6 +106,7 @@ impl Default for WorkerRunArgs {
             idle_claim_limit: 0,
             lease_ttl_ms: 60_000,
             poll_ms: 250,
+            executor: None,
             json: false,
         }
     }
@@ -108,7 +116,13 @@ impl Default for WorkerRunArgs {
 pub enum WorkerCommand {
     Run(WorkerRunArgs),
     Status { journal: String, json: bool },
-    Drain { journal: String, json: bool },
+    Drain {
+        journal: String,
+        /// Domain G: worker the drain signal names; without
+        /// it drain only journals (no live signal written).
+        worker_id: Option<String>,
+        json: bool,
+    },
     Help,
 }
 
@@ -264,6 +278,7 @@ pub fn parse_worker_args(args: &[String]) -> Result<WorkerCommand, WorkerCliErro
         "run" => parse_run(&args[1..]).map(WorkerCommand::Run),
         "status" | "drain" => {
             let mut journal = String::new();
+            let mut worker_id: Option<String> = None;
             let mut json_output = false;
             let mut rest = args[1..].iter();
             while let Some(arg) = rest.next() {
@@ -276,6 +291,15 @@ pub fn parse_worker_args(args: &[String]) -> Result<WorkerCommand, WorkerCliErro
                                 "--journal <path>",
                             )
                         })?;
+                    }
+                    "--worker-id" => {
+                        worker_id = Some(rest.next().cloned().ok_or_else(|| {
+                            WorkerCliError::new(
+                                "worker_cli_missing_value",
+                                "--worker-id needs a value".to_string(),
+                                "--worker-id <id>",
+                            )
+                        })?);
                     }
                     "--json" => json_output = true,
                     other => {
@@ -296,6 +320,7 @@ pub fn parse_worker_args(args: &[String]) -> Result<WorkerCommand, WorkerCliErro
             } else {
                 Ok(WorkerCommand::Drain {
                     journal,
+                    worker_id,
                     json: json_output,
                 })
             }
@@ -338,6 +363,7 @@ fn parse_run(args: &[String]) -> Result<WorkerRunArgs, WorkerCliError> {
                 run.lease_ttl_ms = parse_u64("--lease-ttl-ms", &value("--lease-ttl-ms")?)?
             }
             "--poll-ms" => run.poll_ms = parse_u64("--poll-ms", &value("--poll-ms")?)?,
+            "--executor" => run.executor = Some(value("--executor")?),
             "--json" => run.json = true,
             "--allow-remote" => {
                 return Err(WorkerCliError::new(
@@ -433,12 +459,20 @@ impl WorkerCommand {
                 }
                 argv
             }
-            WorkerCommand::Drain { journal, json } => {
+            WorkerCommand::Drain {
+                journal,
+                worker_id,
+                json,
+            } => {
                 let mut argv = vec![
                     "drain".to_string(),
                     "--journal".to_string(),
                     journal.clone(),
                 ];
+                if let Some(worker_id) = worker_id {
+                    argv.push("--worker-id".to_string());
+                    argv.push(worker_id.clone());
+                }
                 if *json {
                     argv.push("--json".to_string());
                 }
@@ -470,6 +504,10 @@ impl WorkerCommand {
                     "--poll-ms".to_string(),
                     run.poll_ms.to_string(),
                 ]);
+                if let Some(executor) = &run.executor {
+                    argv.push("--executor".to_string());
+                    argv.push(executor.clone());
+                }
                 if run.json {
                     argv.push("--json".to_string());
                 }

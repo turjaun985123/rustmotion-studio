@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 mod cmdpack_cmd;
+mod domain_g_registry;
 mod host_cmd;
 mod script_cmd;
 mod wave10;

@@ -54,6 +54,19 @@ pub mod host_journal;
 pub mod host_transport;
 pub mod host_worker;
 
+// Domain G fix phase (docs/mega/fix-g-audit.md): write-only
+// remaining-cell engines (mega/w-g) + live adoption
+// (mega/h-gh bind4), wired in the documented order.
+pub mod bind4_coordinator_storage;
+pub mod bind4_drain_poll;
+pub mod bind4_render_chunk_handler;
+pub mod write_g_catalog;
+pub mod write_g_harden;
+pub mod write_g_proof;
+pub mod write_g_surfaces;
+pub mod write_g_ws16;
+pub mod write_g_ws17;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
