@@ -2848,6 +2848,14 @@ jobs:
           echo "rm_web.wasm bytes: $SIZE"
           test "$SIZE" -gt 10000
 
+      # RM-1840: binary size tracking vs checked-in ceilings
+      # (scripts/binary-size-budget.json). Native artifacts are
+      # measured when present; the wasm artifact is required here.
+      - name: Binary size budget (RM-1840)
+        run: |
+          python3 scripts/binary-sizes.py --self-test
+          python3 scripts/binary-sizes.py --require rm_web_wasm
+
       - name: Web package unit tests (node --test)
         run: node --test web/test/web.test.mjs web/test/pack-web.test.mjs web/test/register-pack.test.mjs web/test/write-f.test.mjs web/test/adopt-f.test.mjs web/test/adopt-f-wave4.test.mjs
 

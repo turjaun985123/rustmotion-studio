@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RustMotion — browser editor</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; display: grid;
+         grid-template-columns: 260px 1fr 280px; height: 100vh; }
+  aside { padding: 1rem; overflow: auto; border-right: 1px solid #ccc; }
+  aside:last-child { border-right: 0; border-left: 1px solid #ccc; }
+  main { display: flex; flex-direction: column; }
+  canvas { flex: 1; width: 100%; background: #000; min-height: 0; }
+  ul.tree { list-style: none; padding-left: 1rem; }
+  ul.tree button { background: none; border: 0; cursor: pointer; padding: 2px 4px; }
+  ul.tree button[aria-selected="true"] { background: #dde8ff; }
+  label { display: block; margin: 0.4rem 0; font-size: 0.85rem; }
+  label input { width: 100%; box-sizing: border-box; }
+  #status { padding: 0.5rem 1rem; font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<aside>
+  <h2>Scene</h2>
+  <p><input type="file" id="open" accept=".json,application/json"></p>
+  <div id="tree" role="tree" aria-label="Scene tree"></div>
+</aside>
+<main>
+  <canvas id="viewport" width="960" height="540"></canvas>
+  <div id="status">loading…</div>
+  <p style="padding:0 1rem">
+    <label>Frame <input type="range" id="frame" min="0" max="89" value="0"></label>
+  </p>
+</main>
+<aside>
+  <h2>Properties</h2>
+  <div id="props"><p>Select a node.</p></div>
+</aside>
+<script type="module">
+// Static editor shell (RM-1667): no build step. Serve this
+// folder over HTTP with rm_web.wasm next to it (or pass
+// ?wasm=<url>), optionally ?project=<url-to-project.json>.
+// Without a project parameter a small demo document is used.
+import { createRuntime } from "./src/rustmotion.js";
+import { createEditorSession, EDITABLE_PROPERTIES } from "./src/editor.js";
+
+const params = new URLSearchParams(location.search);
+const status = document.getElementById("status");
+const demoProject = {
+  format_version: 4, name: "editor-demo", width: 960, height: 540,
+  fps: 30, duration_frames: 90,
+  background: { r: 0.015, g: 0.03, b: 0.08, a: 1 },
+  camera: { position: { x: 3.4, y: 2.1, z: 5.2 },
+            look_at: { x: 0, y: 0.4, z: 0 }, fov_degrees: 45 },
+  objects: [
+    { id: "ground", kind: "Plane",
+      transform: { position: { x: 0, y: -0.75, z: 0 },
+                   rotation_euler_deg: { x: 0, y: 0, z: 0 },
+                   scale: { x: 14, y: 1, z: 14 } },
+      material: { base_color: { r: 0.08, g: 0.16, b: 0.12, a: 1 } } },
+    { id: "hero", kind: "Cube",
+      transform: { position: { x: -0.7, y: 0.1, z: 0 },
+                   rotation_euler_deg: { x: 15, y: 0, z: 0 },
+                   scale: { x: 1.3, y: 1.3, z: 1.3 } },
+      material: { base_color: { r: 0.85, g: 0.28, b: 0.05, a: 1 } } },
+  ],
+};
+
+const runtime = await createRuntime({
+  canvas: document.getElementById("viewport"),
+  wasmUrl: params.get("wasm") || "./rm_web.wasm",
+  captions: true,
+});
+let project = demoProject;
+if (params.get("project")) {
+  project = await (await fetch(params.get("project"))).json();
+}
+const session = createEditorSession({ runtime, project });
+
+function renderTree() {
+  const host = document.getElementById("tree");
+  host.textContent = "";
+  const render = (nodes) => {
+    const ul = document.createElement("ul");
+    ul.className = "tree";
+    for (const node of nodes) {
+      const li = document.createElement("li");
+      if (node.children.length && node.kind !== "scene" && node.kind !== "project") {
+        li.textContent = node.label;
+      } else if (node.kind === "scene" || node.kind === "project") {
+        li.textContent = node.label;
+        li.appendChild(render(node.children));
+      } else {
+        const button = document.createElement("button");
+        button.textContent = node.label + " (" + node.kind + ")";
+        button.setAttribute("aria-selected",
+          String(session.selectedPath === node.path));
+        button.addEventListener("click", () => select(node.path));
+        li.appendChild(button);
+      }
+      ul.appendChild(li);
+    }
+    return ul;
+  };
+  host.appendChild(render(session.tree()));
+}
+
+function renderProps(values) {
+  const host = document.getElementById("props");
+  host.textContent = "";
+  for (const property of EDITABLE_PROPERTIES) {
+    if (!(property in values)) continue;
+    const label = document.createElement("label");
+    label.textContent = property;
+    const input = document.createElement("input");
+    if (property === "visible") {
+      input.type = "checkbox";
+      input.checked = !!values[property];
+      input.addEventListener("change", () => edit(property, input.checked));
+    } else {
+      input.type = "number";
+      input.step = "0.1";
+      input.value = values[property];
+      input.addEventListener("change", () => edit(property, Number(input.value)));
+    }
+    label.appendChild(input);
+    host.appendChild(label);
+  }
+}
+
+function select(path) {
+  renderProps(session.select(path));
+  renderTree();
+}
+
+async function edit(property, value) {
+  try {
+    renderProps(await session.edit(property, value));
+    status.textContent = "edited " + property + " — frame " + session.frame;
+  } catch (error) {
+    status.textContent = "edit failed: " + error.message;
+  }
+}
+
+document.getElementById("frame").addEventListener("input", (event) => {
+  session.seek(Number(event.target.value));
+});
+document.getElementById("open").addEventListener("change", async (event) => {
+  const file = event.target.files[0];
+  if (!file) return;
+  session.project = JSON.parse(await file.text());
+  session.selectedPath = null;
+  await session.load();
+  renderTree();
+  status.textContent = "loaded " + file.name;
+});
+
+const info = await session.load();
+document.getElementById("frame").max = String(Math.max(0, info.duration_frames - 1));
+renderTree();
+status.textContent = info.name + " — " + info.duration_frames +
+  " frames @ " + info.fps + "fps, tier " + runtime.tier;
+</script>
+</body>
+</html>

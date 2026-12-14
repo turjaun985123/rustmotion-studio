@@ -37,6 +37,15 @@ pub enum PluginKind {
     TemplatePack,
 }
 
+impl Default for PluginKind {
+    /// WASM is the default portable extension format
+    /// (RM-1909): a manifest that omits `kind` is a WASM
+    /// plugin, never a native or subprocess one.
+    fn default() -> PluginKind {
+        PluginKind::Wasm
+    }
+}
+
 impl PluginKind {
     pub fn executes_code(&self) -> bool {
         matches!(
@@ -52,6 +61,18 @@ impl PluginKind {
             PluginKind::Declarative => "declarative",
             PluginKind::RmscriptPackage => "rmscript_package",
             PluginKind::TemplatePack => "template_pack",
+        }
+    }
+}
+
+/// Entry module assumed when a manifest omits `entry`
+/// (the default portable WASM format, RM-1909).
+pub const DEFAULT_WASM_MODULE: &str = "plugin.wasm";
+
+impl Default for EntryPoint {
+    fn default() -> EntryPoint {
+        EntryPoint::Wasm {
+            module: DEFAULT_WASM_MODULE.to_string(),
         }
     }
 }
@@ -114,7 +135,9 @@ pub struct Manifest {
     pub version: SemVer,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
+    #[serde(default)]
     pub kind: PluginKind,
+    #[serde(default)]
     pub entry: EntryPoint,
     pub compat: CompatDecl,
     #[serde(default)]

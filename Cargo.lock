@@ -1296,6 +1296,7 @@ name = "rm-web"
 version = "0.1.0"
 dependencies = [
  "rm-core",
+ "rm-script",
  "serde",
  "serde_json",
 ]

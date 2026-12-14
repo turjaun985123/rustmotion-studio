@@ -11,7 +11,9 @@
 //! for the exact native-vs-web differences.
 #![deny(unsafe_code)]
 
+pub mod budget;
 pub mod runtime;
+pub mod script;
 
 // Phase B wiring: mega write-all modules (docs/mega/*-cells.md).
 pub mod pack_api;

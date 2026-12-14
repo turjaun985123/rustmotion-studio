@@ -319,6 +319,8 @@ impl WebRuntime {
             "get_state" => self.cmd_state(),
             "hash_bytes" => self.cmd_hash(request),
             "three_convert" => self.cmd_three_convert(request),
+            "run_script" => crate::script::run_script(request, self.project.clone()),
+            "check_script" => crate::script::check_script(request),
             "dispose" => {
                 *self = WebRuntime::default();
                 json!({"ok": true})
@@ -373,9 +375,12 @@ impl WebRuntime {
                 "simulation": true,
                 "captions": true,
                 "character_mesh": "placement_proxy",
+                "rmscript": true,
+                "rmscript_evaluation": !cfg!(target_arch = "wasm32"),
                 "shadows": false,
                 "post_processing": false
             },
+            "wasm_budget": crate::budget::WasmBudget::default(),
             "limits": {
                 "max_vertices": 2_000_000,
                 "max_canvas_width": 7680,

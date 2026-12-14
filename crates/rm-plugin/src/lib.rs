@@ -41,6 +41,7 @@ pub mod registry;
 pub mod sandbox;
 pub mod trust;
 pub mod version;
+pub mod wasm_plugin;
 
 // Phase C wiring: execution models (docs/mega/c-exec-cells.md).
 pub mod exec_host;
