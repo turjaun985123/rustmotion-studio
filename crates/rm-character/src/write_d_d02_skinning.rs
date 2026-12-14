@@ -134,7 +134,7 @@ impl SkinningRecord {
 
 // ---------- D04 command/session API contract ----------
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct CommandSpec {
     pub name: &'static str,
     pub args: &'static [&'static str],
@@ -262,7 +262,7 @@ pub fn check_script_call(name: &str, granted: &[&str]) -> Result<&'static Script
 
 // ---------- D06 editor surface contract ----------
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct EditorSurface {
     pub panel_id: &'static str,
     pub title_en: &'static str,
@@ -317,7 +317,7 @@ pub fn mcp_tools() -> Vec<McpTool> {
 
 // ---------- D08 import/export + loss reporting ----------
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct FormatSpec {
     pub name: &'static str,
     pub direction: &'static str,
@@ -1304,7 +1304,7 @@ mod tests {
         assert_eq!(mcp_tools().len(), COMMANDS.len());
         assert!(cli_usage().contains(COMMANDS[0].name));
         let mut line = vec!["paint_weights"];
-        let pairs: Vec<String> = &["mesh_id", "bone_id", "radius", "strength"]
+        let pairs: Vec<String> = ["mesh_id", "bone_id", "radius", "strength"]
             .iter()
             .map(|arg| format!("{arg}=x"))
             .collect();

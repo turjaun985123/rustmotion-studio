@@ -137,7 +137,7 @@ impl ParticlesRecord {
 
 // ---------- D04 command/session API contract ----------
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct CommandSpec {
     pub name: &'static str,
     pub args: &'static [&'static str],
@@ -270,7 +270,7 @@ pub fn check_script_call(
 
 // ---------- D06 editor surface contract ----------
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct EditorSurface {
     pub panel_id: &'static str,
     pub title_en: &'static str,
@@ -320,7 +320,7 @@ pub fn mcp_tools() -> Vec<McpTool> {
 
 // ---------- D08 import/export + loss reporting ----------
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct FormatSpec {
     pub name: &'static str,
     pub direction: &'static str,
@@ -1295,7 +1295,7 @@ mod tests {
         assert_eq!(mcp_tools().len(), COMMANDS.len());
         assert!(cli_usage().contains(COMMANDS[0].name));
         let mut line = vec!["set_emitter_rate"];
-        let pairs: Vec<String> = &["emitter_id", "rate_per_s"]
+        let pairs: Vec<String> = ["emitter_id", "rate_per_s"]
             .iter()
             .map(|arg| format!("{arg}=x"))
             .collect();
