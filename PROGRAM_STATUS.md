@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 3,761 / 10,000 items closed.**
+**Total: 3,816 / 10,000 items closed.**
 
 ## Wave log
 
@@ -2425,11 +2425,39 @@ written 807 = 1,000. Zeroed 768 G cells.
 
 3,714 + 47 = **3,761 / 10,000**. Remaining: 6,239.
 
-## Next
+## Fix phase Domain H — Trust/Ecosystem RM-9001..10000 (55 newly counted, FINAL domain)
 
-Fix phase Domain H (Trust/Ecosystem RM-9001..10000:
-`mega/w-h` 1,000 written + h-gh H slice), final
-domain. Then remaining-work summary: real-subject
-replacement for template engines, named D50 owners,
-external transports, real-device proof. Main green;
-golden unchanged through Domain G.
+Merged `mega/w-h` (1,000 written incl. prior claims)
+into `fix/domain-h`; wired write_h_* (rm-core/rm-plugin)
++ domain_h registry (SBOM from real Cargo.lock in
+host check). **GREEN — CI run 49276221583 on
+`6856f26`, all three jobs**; 2,549 core Rust (+40),
+519 vitest, 27 node web. Three fix rounds (fmt,
+clippy, genuine budget-boundary bug). Fast-forwarded
+to main; no tag taken (v0.2.0 = user's decision).
+Audit: `docs/mega/fix-h-audit.md`.
+
+Partition: prior 84 + candidates 916 = 1,000; h-gh H
+slice zero cells (adoption already counted in G).
+Newly counted: **55** = H cells 52 (D01x15 authored
+scope, D26x17 real docs, D34x20 authored fallback
+plans) + WS18 items 3 (RM-1873/1888/1894). Zeroed
+864 H cells.
+
+3,761 + 55 = **3,816 / 10,000**. Remaining: 6,184.
+
+## Fix phase complete — remaining work
+
+All domains A-H integrated, wired, CI-green, audited:
+A330 B214 C75 D58 E60 F60 G47 H55 = 899 newly counted
+this phase (2,917 -> 3,816). Every cell's code exists
+and is CI-tested; the 6,184 remaining need adoption,
+not more model writing: real-subject replacement for
+template engines, surface wiring (session/RMScript/
+MCP/editor/CLI/web) + live-path enforcement, named
+D50 owners/drills, external transports/services
+(telemetry, marketplace, DCC, signing/tagged release,
+hosting), measured D12 + table D23 verdicts, and
+real-device proof on user hardware (Vega 7, display,
+browser, a11y/RTL). Main green; golden unchanged
+through Domain H.
