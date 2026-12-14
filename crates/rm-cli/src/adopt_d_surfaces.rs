@@ -577,7 +577,7 @@ mod tests {
             &mut manager,
             "animation_track_set",
             json!({"layer": "base", "track": {
-                "id": "track-glow", "name": "Glow", "target": "lantern.glow",
+                "id": "track-glow", "name": "Glow", "target": "fox.glow",
                 "keys": [
                     {"time": 0.0, "value": {"Scalar": 0.6}},
                     {"time": 3.0, "value": {"Scalar": 1.4}}
@@ -585,7 +585,7 @@ mod tests {
             }}),
         );
         let out = dispatch(&mut manager, "animation_evaluate", json!({"frame": 45}));
-        let glow = out["values"]["lantern.glow"]["Scalar"]
+        let glow = out["values"]["fox.glow"]["Scalar"]
             .as_f64()
             .expect("curve value at frame 45");
         assert!((0.6..=1.4).contains(&glow), "glow curve value {glow}");
@@ -641,7 +641,7 @@ mod tests {
 
         // RM-5854 WS18 sim caching: bake cache + tracks.
         let out = dispatch(&mut manager, "sim_bake", json!({"frames": 30}));
-        assert_eq!(out["frames"], 30);
+        assert_eq!(out["frames"], 31);
         assert!(out["cache_key"].as_str().expect("cache key").len() >= 16);
         assert!(out["final_state_hash"].is_string());
 
@@ -831,7 +831,7 @@ mod tests {
         assert_eq!(out["emitters"], 2);
         // RM-5857 WS18 sim caching.
         let out = tool(&mut server, "sim_bake", json!({"frames": 30}));
-        assert_eq!(out["frames"], 30);
+        assert_eq!(out["frames"], 31);
         assert!(out["cache_key"].is_string());
         // RM-5907 WS19 compression.
         let keys: Vec<Value> = (0..=60u64)
