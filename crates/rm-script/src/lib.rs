@@ -47,6 +47,7 @@ pub mod builtin_pack_stdlib;
 // write-all remaining cells (`write_b_*`, docs/mega/w-b-cells.md),
 // and the reachable registry over both. Counting decisions live
 // in docs/mega/fix-b-audit.md; wiring alone counts nothing.
+pub mod adopt_b_surfaces;
 pub mod domain_b_registry;
 pub mod proof_b_catalog;
 pub mod proof_b_core;
@@ -57,7 +58,6 @@ pub mod write_b_core;
 pub mod write_b_ops;
 pub mod write_b_runtime;
 pub mod write_b_tools;
-pub mod adopt_b_surfaces;
 
 use std::collections::BTreeMap;
 use std::fmt;

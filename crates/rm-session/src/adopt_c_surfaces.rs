@@ -106,7 +106,10 @@ pub const SURFACE_CASES: &[SurfaceCase] = &[
         command: "asset_inspect",
         args: || json!({"path": "projects/examples/scene-graph-showcase/assets/Fox.glb"}),
         check: |out| {
-            assert!(out["meshes"].as_u64().unwrap_or(0) >= 1, "C03 meshes: {out}");
+            assert!(
+                out["meshes"].as_u64().unwrap_or(0) >= 1,
+                "C03 meshes: {out}"
+            );
             assert!(
                 out["triangles"].as_u64().unwrap_or(0) > 0,
                 "C03 triangles: {out}"
@@ -279,7 +282,10 @@ pub const SURFACE_CASES: &[SurfaceCase] = &[
                 .filter_map(Value::as_str)
                 .collect();
             assert_eq!(order.len(), 3, "C14 stack size: {out}");
-            assert!(order.iter().any(|e| e.contains("bloom")), "C14 bloom in {order:?}");
+            assert!(
+                order.iter().any(|e| e.contains("bloom")),
+                "C14 bloom in {order:?}"
+            );
         },
     },
     SurfaceCase {
@@ -324,7 +330,10 @@ pub const SURFACE_CASES: &[SurfaceCase] = &[
         args: || json!({"x": 0.0, "z": 0.0}),
         check: |out| {
             assert_eq!(out["x"], 0.0, "C17 query x");
-            assert!(out["ground"].is_object() || out["ground"].is_null(), "C17 ground: {out}");
+            assert!(
+                out["ground"].is_object() || out["ground"].is_null(),
+                "C17 ground: {out}"
+            );
         },
     },
     SurfaceCase {
@@ -531,7 +540,9 @@ pub const CLI_CASES: &[CliCase] = &[
         check: |out| {
             assert_eq!(out["event"], "project.world", "C01 D29 event");
             assert!(out["node_count"].as_u64().unwrap_or(0) > 10, "C01 nodes");
-            assert!(out["nodes"].as_array().is_some_and(|n| n.iter().any(|x| x["name"] == "orb")));
+            assert!(out["nodes"]
+                .as_array()
+                .is_some_and(|n| n.iter().any(|x| x["name"] == "orb")));
         },
     },
     CliCase {
@@ -545,19 +556,35 @@ pub const CLI_CASES: &[CliCase] = &[
     },
     CliCase {
         workstream: "C03",
-        argv: &["inspect", "projects/examples/scene-graph-showcase/assets/Fox.glb"],
+        argv: &[
+            "inspect",
+            "projects/examples/scene-graph-showcase/assets/Fox.glb",
+        ],
         check: |out| {
-            assert!(out["triangles"].as_u64().unwrap_or(0) > 0, "C03 D29 triangles: {out}");
+            assert!(
+                out["triangles"].as_u64().unwrap_or(0) > 0,
+                "C03 D29 triangles: {out}"
+            );
             assert!(out["meshes"].as_u64().unwrap_or(0) >= 1, "C03 D29 meshes");
         },
     },
     CliCase {
         workstream: "C04",
-        argv: &["material", "inspect", "--project", MATERIAL, "--object", "preset-metal"],
+        argv: &[
+            "material",
+            "inspect",
+            "--project",
+            MATERIAL,
+            "--object",
+            "preset-metal",
+        ],
         check: |out| {
             assert_eq!(out["event"], "material.inspect", "C04 D29 event: {out}");
             let roughness = num(&out["material"]["roughness"]);
-            assert!((roughness - 0.14).abs() < 1e-6, "C04 D29 roughness {roughness}");
+            assert!(
+                (roughness - 0.14).abs() < 1e-6,
+                "C04 D29 roughness {roughness}"
+            );
         },
     },
     CliCase {
@@ -574,13 +601,26 @@ pub const CLI_CASES: &[CliCase] = &[
         argv: &["material", "presets"],
         check: |out| {
             assert_eq!(out["event"], "material.presets", "C06 D29 event");
-            let lighting = out["lighting_presets"].as_array().expect("C06 lighting presets");
-            assert!(lighting.iter().any(|p| p["name"] == "golden-hour"), "C06 preset: {out}");
+            let lighting = out["lighting_presets"]
+                .as_array()
+                .expect("C06 lighting presets");
+            assert!(
+                lighting.iter().any(|p| p["name"] == "golden-hour"),
+                "C06 preset: {out}"
+            );
         },
     },
     CliCase {
         workstream: "C07",
-        argv: &["renderer", "contract", "--backend", "native", "--shadow-cascades", "4", "--hdr"],
+        argv: &[
+            "renderer",
+            "contract",
+            "--backend",
+            "native",
+            "--shadow-cascades",
+            "4",
+            "--hdr",
+        ],
         check: |out| {
             assert_eq!(out["event"], "renderer.contract", "C07 D29 event: {out}");
             assert_eq!(out["contract"]["shadow_cascades"], 4, "C07 cascades");
@@ -589,18 +629,31 @@ pub const CLI_CASES: &[CliCase] = &[
     CliCase {
         workstream: "C08",
         argv: &[
-            "pack", "render-pack-camera", "inspect",
-            "--args", "{\"focal_mm\":35,\"subject_radius\":1.5}",
+            "pack",
+            "render-pack-camera",
+            "inspect",
+            "--args",
+            "{\"focal_mm\":35,\"subject_radius\":1.5}",
         ],
         check: |out| {
             assert_eq!(out["event"], "pack.result", "C08 D29 event: {out}");
             assert!(num(&out["result"]["report"]["fov_y_deg"]) > 0.0, "C08 fov");
-            assert!(num(&out["result"]["report"]["fit_distance"]) > 0.0, "C08 fit");
+            assert!(
+                num(&out["result"]["report"]["fit_distance"]) > 0.0,
+                "C08 fit"
+            );
         },
     },
     CliCase {
         workstream: "C09",
-        argv: &["world", SCENE_GRAPH, "--kind", "mesh", "--pick", "0,1,10,0,0,-1"],
+        argv: &[
+            "world",
+            SCENE_GRAPH,
+            "--kind",
+            "mesh",
+            "--pick",
+            "0,1,10,0,0,-1",
+        ],
         check: |out| {
             let nodes = out["nodes"].as_array().expect("C09 D29 nodes");
             assert!(!nodes.is_empty(), "C09 D29 mesh filter");
@@ -616,7 +669,10 @@ pub const CLI_CASES: &[CliCase] = &[
                 out["stats"]["draw_calls_estimate"].as_u64().unwrap_or(0) > 0,
                 "C10 D29 draw calls: {out}"
             );
-            assert!(out["prefabs"].as_array().is_some_and(|p| !p.is_empty()), "C10 prefabs");
+            assert!(
+                out["prefabs"].as_array().is_some_and(|p| !p.is_empty()),
+                "C10 prefabs"
+            );
         },
     },
     CliCase {
@@ -624,7 +680,12 @@ pub const CLI_CASES: &[CliCase] = &[
         argv: &["renderer", "graph", MATERIAL],
         check: |out| {
             assert_eq!(out["event"], "renderer.graph", "C11 D29 event: {out}");
-            assert!(out["graph"]["passes"].as_array().is_some_and(|p| p.len() > 3), "C11 passes");
+            assert!(
+                out["graph"]["passes"]
+                    .as_array()
+                    .is_some_and(|p| p.len() > 3),
+                "C11 passes"
+            );
         },
     },
     CliCase {
@@ -637,28 +698,52 @@ pub const CLI_CASES: &[CliCase] = &[
     },
     CliCase {
         workstream: "C13",
-        argv: &["renderer", "contract", "--backend", "webgl2", "--shadow-cascades", "2"],
+        argv: &[
+            "renderer",
+            "contract",
+            "--backend",
+            "webgl2",
+            "--shadow-cascades",
+            "2",
+        ],
         check: |out| {
-            assert_eq!(out["contract"]["backend"], "WebGl2", "C13 D29 backend: {out}");
+            assert_eq!(
+                out["contract"]["backend"], "WebGl2",
+                "C13 D29 backend: {out}"
+            );
         },
     },
     CliCase {
         workstream: "C14",
         argv: &[
-            "pack", "render-pack-settings", "apply", "--dry-run",
-            "--args", "{\"tone_mapper\":\"aces\",\"exposure\":1.12}",
+            "pack",
+            "render-pack-settings",
+            "apply",
+            "--dry-run",
+            "--args",
+            "{\"tone_mapper\":\"aces\",\"exposure\":1.12}",
         ],
         check: |out| {
             assert_eq!(out["event"], "pack.result", "C14 D29 event: {out}");
-            assert_eq!(out["result"]["effects"][0]["op"], "set_render_pack_settings");
+            assert_eq!(
+                out["result"]["effects"][0]["op"],
+                "set_render_pack_settings"
+            );
             assert_eq!(out["result"]["applied"], false, "C14 dry run unapplied");
         },
     },
     CliCase {
         workstream: "C15",
-        argv: &["material", "lut-validate", "projects/examples/material-studio/assets/warm.cube"],
+        argv: &[
+            "material",
+            "lut-validate",
+            "projects/examples/material-studio/assets/warm.cube",
+        ],
         check: |out| {
-            assert_eq!(out["event"], "material.lut_validate", "C15 D29 event: {out}");
+            assert_eq!(
+                out["event"], "material.lut_validate",
+                "C15 D29 event: {out}"
+            );
             assert_eq!(out["valid"], true, "C15 LUT valid");
             assert!(out["size"].as_u64().unwrap_or(0) > 1, "C15 LUT size");
         },
@@ -677,14 +762,20 @@ pub const CLI_CASES: &[CliCase] = &[
         argv: &["sim", "ground", SIM, "--x", "0", "--z", "0"],
         check: |out| {
             assert_eq!(out["event"], "sim.ground", "C17 D29 event: {out}");
-            assert!(out["ground"].is_object() || out["ground"].is_null(), "C17 ground");
+            assert!(
+                out["ground"].is_object() || out["ground"].is_null(),
+                "C17 ground"
+            );
         },
     },
     CliCase {
         workstream: "C18",
         argv: &["finish", "caption-qa", FOX],
         check: |out| {
-            assert!(out.to_string().contains("caption"), "C18 D29 caption event: {out}");
+            assert!(
+                out.to_string().contains("caption"),
+                "C18 D29 caption event: {out}"
+            );
             assert!(
                 out["report"]["cues"].as_u64().unwrap_or(0) > 0
                     || out["cues"].as_u64().unwrap_or(0) > 0,
@@ -695,19 +786,26 @@ pub const CLI_CASES: &[CliCase] = &[
     CliCase {
         workstream: "C19",
         argv: &[
-            "pack", "perf-frame-budget", "inspect",
-            "--args", "{\"mode\":\"playback\",\"frame_ms\":12.5}",
+            "pack",
+            "perf-frame-budget",
+            "inspect",
+            "--args",
+            "{\"mode\":\"playback\",\"frame_ms\":12.5}",
         ],
         check: |out| {
             assert_eq!(out["event"], "pack.result", "C19 D29 event: {out}");
             assert_eq!(out["result"]["report"]["measured"], false, "C19 unmeasured");
-            assert!(num(&out["result"]["report"]["budget_ms"]) > 0.0, "C19 budget");
+            assert!(
+                num(&out["result"]["report"]["budget_ms"]) > 0.0,
+                "C19 budget"
+            );
         },
     },
     CliCase {
         workstream: "C20",
         argv: &[
-            "material", "compare",
+            "material",
+            "compare",
             "projects/examples/material-studio/assets/checker-base.png",
             "projects/examples/material-studio/assets/checker-base.png",
         ],
@@ -744,7 +842,11 @@ mod tests {
     fn cases_are_distinct_and_registered() {
         let mut commands = BTreeSet::new();
         for case in SURFACE_CASES {
-            assert!(commands.insert(case.command), "duplicate command {}", case.command);
+            assert!(
+                commands.insert(case.command),
+                "duplicate command {}",
+                case.command
+            );
             assert!(
                 crate::registry::COMMAND_REGISTRY
                     .iter()
@@ -841,10 +943,7 @@ mod tests {
                 let response = responses.last().expect("MCP response").clone();
                 assert_eq!(response["id"], id, "{name} response id");
                 let result = &response["result"];
-                assert_eq!(
-                    result["isError"], false,
-                    "{name} MCP tool error: {result}"
-                );
+                assert_eq!(result["isError"], false, "{name} MCP tool error: {result}");
                 result["structuredContent"].clone()
             };
             if let Some(path) = case.project {
@@ -883,7 +982,11 @@ mod tests {
             .and_then(|deps| deps.parent())
             .expect("target profile dir")
             .to_path_buf();
-        let name = if cfg!(windows) { "rustmotion.exe" } else { "rustmotion" };
+        let name = if cfg!(windows) {
+            "rustmotion.exe"
+        } else {
+            "rustmotion"
+        };
         let candidate = profile_dir.join(name);
         assert!(
             candidate.is_file(),

@@ -7,6 +7,8 @@
 //! (FFmpeg) failure.
 #![forbid(unsafe_code)]
 
+mod adopt_b_surfaces;
+mod adopt_d_surfaces;
 mod cmdpack_cmd;
 mod domain_g_registry;
 mod domain_h_registry;
@@ -22,8 +24,6 @@ mod wave18;
 mod wave19;
 mod wave20;
 mod wave5;
-mod adopt_b_surfaces;
-mod adopt_d_surfaces;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;

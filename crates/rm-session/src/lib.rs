@@ -130,6 +130,9 @@ pub mod evidence3_ab_validate;
 // documented order. `domain_a_registry` is the reachable
 // registry surface over the write_a profiles/subjects and
 // the proof_a partition validator.
+pub mod adopt_a_surfaces;
+pub mod adopt_b_surfaces;
+pub mod adopt_c_surfaces;
 pub mod domain_a_registry;
 pub mod proof_a_01_05;
 pub mod proof_a_06_10;
@@ -142,9 +145,6 @@ pub mod write_a_06_10;
 pub mod write_a_11_15;
 pub mod write_a_16_20;
 pub mod write_a_common;
-pub mod adopt_a_surfaces;
-pub mod adopt_b_surfaces;
-pub mod adopt_c_surfaces;
 
 use std::collections::HashMap;
 use std::io::Write;
