@@ -469,7 +469,7 @@ pub const SCRIPT_CASES: &[ScriptCase] = &[
     ScriptCase {
         workstream: "C14",
         builtin: "set_post",
-        project: MATERIAL,
+        project: FOX,
         source: "set_post({post_stack: [\"Ssao\", \"Bloom\", \"Grading\"], exposure: 1.12});",
         check: |out| assert_eq!(edits(out), 1, "C14 D05 edits: {out}"),
     },
