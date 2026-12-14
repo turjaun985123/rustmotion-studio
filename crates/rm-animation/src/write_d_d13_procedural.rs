@@ -685,7 +685,7 @@ pub const TEMPLATE_FIELDS: &[(&str, &str)] = &[
 
 pub fn template_record() -> ProceduralRecord {
     ProceduralRecord {
-        id: format!("d13-template"),
+        id: "d13-template".to_string(),
         revision: 1,
         fields: TEMPLATE_FIELDS
             .iter()
@@ -1058,7 +1058,7 @@ pub const PLUGIN_HOOK: &str = "procedural.on_driver_evaluated";
 /// Plugins may only request capabilities this workstream defines.
 pub fn validate_plugin_capabilities(requested: &[&str]) -> Result<(), ProceduralError> {
     for capability in requested {
-        if !CAPABILITIES.contains(&capability) {
+        if !CAPABILITIES.contains(capability) {
             return Err(err(
                 "PLUGIN_CAPABILITY_REFUSED",
                 format!("plugin capability {capability} is not offered by D13"),
@@ -1202,8 +1202,7 @@ pub const ACCEPTANCE_PROBE_RANGE: (f64, f64) = (0.35, 0.6);
 pub fn acceptance_probe() -> f64 {
     let k = 40.0_f64;
     let c = 6.0_f64;
-    let zeta = c / (2.0 * k.sqrt());
-    zeta
+    c / (2.0 * k.sqrt())
 }
 
 pub fn acceptance_pass() -> bool {

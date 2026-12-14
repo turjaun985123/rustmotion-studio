@@ -682,7 +682,7 @@ pub const TEMPLATE_FIELDS: &[(&str, &str)] = &[
 
 pub fn template_record() -> CurveRecord {
     CurveRecord {
-        id: format!("d12-template"),
+        id: "d12-template".to_string(),
         revision: 1,
         fields: TEMPLATE_FIELDS
             .iter()
@@ -1051,7 +1051,7 @@ pub const PLUGIN_HOOK: &str = "curve.on_key_set";
 /// Plugins may only request capabilities this workstream defines.
 pub fn validate_plugin_capabilities(requested: &[&str]) -> Result<(), CurveError> {
     for capability in requested {
-        if !CAPABILITIES.contains(&capability) {
+        if !CAPABILITIES.contains(capability) {
             return Err(err(
                 "PLUGIN_CAPABILITY_REFUSED",
                 format!("plugin capability {capability} is not offered by D12"),

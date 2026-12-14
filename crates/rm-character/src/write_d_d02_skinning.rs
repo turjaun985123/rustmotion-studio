@@ -684,7 +684,7 @@ pub const TEMPLATE_FIELDS: &[(&str, &str)] = &[
 
 pub fn template_record() -> SkinningRecord {
     SkinningRecord {
-        id: format!("d02-template"),
+        id: "d02-template".to_string(),
         revision: 1,
         fields: TEMPLATE_FIELDS
             .iter()
@@ -1058,7 +1058,7 @@ pub const PLUGIN_HOOK: &str = "skinning.on_weights_painted";
 /// Plugins may only request capabilities this workstream defines.
 pub fn validate_plugin_capabilities(requested: &[&str]) -> Result<(), SkinningError> {
     for capability in requested {
-        if !CAPABILITIES.contains(&capability) {
+        if !CAPABILITIES.contains(capability) {
             return Err(err(
                 "PLUGIN_CAPABILITY_REFUSED",
                 format!("plugin capability {capability} is not offered by D02"),

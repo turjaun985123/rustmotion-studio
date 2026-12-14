@@ -682,7 +682,7 @@ pub const TEMPLATE_FIELDS: &[(&str, &str)] = &[
 
 pub fn template_record() -> ParticlesRecord {
     ParticlesRecord {
-        id: format!("d17-template"),
+        id: "d17-template".to_string(),
         revision: 1,
         fields: TEMPLATE_FIELDS
             .iter()
@@ -1055,7 +1055,7 @@ pub const PLUGIN_HOOK: &str = "particles.on_burst";
 /// Plugins may only request capabilities this workstream defines.
 pub fn validate_plugin_capabilities(requested: &[&str]) -> Result<(), ParticlesError> {
     for capability in requested {
-        if !CAPABILITIES.contains(&capability) {
+        if !CAPABILITIES.contains(capability) {
             return Err(err(
                 "PLUGIN_CAPABILITY_REFUSED",
                 format!("plugin capability {capability} is not offered by D17"),
