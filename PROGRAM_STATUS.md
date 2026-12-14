@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 1,975 / 10,000 items closed.**
+**Total: 2,615 / 10,000 items closed.**
 
 ## Wave log
 
@@ -2058,12 +2058,111 @@ whole items RM-1751..2000 (still partial).
   installer/container/package-manager channels, doc-check
   CI automation beyond the promotion-gate test.
 
+## Phase F — remaining-dimension evidence + real hosts integration (595 cells + 45 instances newly counted)
+
+Four writer branches off main `38dd7bb` merged into
+`mega-phase-f` (`a68a26c`), then wired centrally: evidence
+modules declared in rm-session (`evidence2_ab_catalog/
+validate`), rm-render (`evidence2_cd_render/sim`),
+rm-animation (`evidence2_cd_rig`), rm-web
+(`evidence2_ef_catalog/surface`) and real-host modules in
+rm-session (`bind2_encoder_adapter/pack_job_status/
+server_config`) and rm-distributed
+(`bind2_journal_rebuild/worker_cli`). `EfSurfacePanel`
+mounted in the App Packs tab renders all 40 E+F
+`resolveSurface` plans live (panel/readonly/blocked with
+typed code + fallback, ARIA role + EN/BN label, lang/dir,
+keyboard contract, reduced-motion duration; SSR-tested EN
+Tauri + BN browser). `rustmotion host check` gained a
+bind2 exercise: real FFmpeg chunk encode through
+`FinishingChunkEncoder::real` (2 preview chunks, 6,634
+bytes, libx264 receipts), server-config enforcement over a
+real config file (enforce 3 grant sets, reload + check,
+revoke + deny), coordinator rebuild from a real journal
+file (submit/cancel, reopen, strict rebuild, seed fresh
+coordinator, claim), pack-job status overlay over a real
+lease book, and the worker CLI arm spawned as
+`rustmotion host worker run` against a loopback
+coordinator (top-level `worker` is the Wave 5 queue
+surface, so the arm lives under `host`; remote
+coordinators refused, executor is echo — no render job
+claimed). **GREEN — CI run 49189065442 on `5b53743`, all
+three jobs** (core build/test/render, editor Tauri+React,
+web wasm); 1,602 Rust test results in the core job, 28
+editor-bridge, 465 vitest, 24 node web tests. Five fix
+rounds preceded it (fmt from CI logs, EF catalog double
+commas + F04 BN label, worker-arm collision, clippy
+derive-Default/field-reassign, WorkerCliError mapping);
+no gate loosened, golden unchanged. Fast-forwarded to
+main as `5b53743`.
+
+### Counting method (conservative; claims audited vs 00-dimensions proof + prior counted)
+
+Newly counted: **640** = 595 dimension cells + 45 mounted/
+execution instances, each wired and CI-tested on the green
+run above, no double count with Phase B's 724, Phase C's
+265, Phase D's 22 or Phase E's 394:
+
+| Slice | Counted | Basis |
+| --- | ---: | --- |
+| A+B evidence (285 claimed) | 277 cells | Remaining dims D08/D11/D13–D16/D18–D20/D22/D24/D25/D28/D31/D33–D35/D37–D46/D48/D49 with live-validated path+symbol refs, registry commands and builtins; prior Phase B dims validator-disjoint, Phase E dims outside the slice |
+| C+D evidence (132 claimed, range 121–132) | 118 cells | C 82 + D 36: D11/D21/D25 for C, D23 non-table golden producers executed in CI (40 producers, deterministic), D13/D34/D35 extras, D25 for D; adjudicated below the writer range |
+| E+F evidence (200 claimed) | 200 cells | D03/D09/D10/D11/D21 x40: concrete per-workstream rows (panel/refs/EN+BN label/fallback/keyboard) with identity, validation, EF2_* taxonomy, determinism hash and unit tests in TS + Rust mirror |
+| E+F surface mounting | 40 instances | One mounted `resolveSurface` plan per E+F workstream in the shipped Packs tab (D06/D17/D30 jointly per surface), not 120 cells |
+| Real hosts (G+H) | 5 instances | Finishing encoder adapter (real FFmpeg), server-config enforcer (persisted file), journal rebuild + seed, pack-job status overlay, worker CLI arm (spawned run) — exercised in `host check` |
+
+1,975 + 640 = **2,615 / 10,000**. Remaining: 7,385.
+
+Counted as **zero** in this round, deliberately: A+B D17
+accessibility (5 — refs are Unicode-safety tests, not a
+mounted accessibility surface; D06/D17/D30 count only
+mounted instances) and A+B D23 golden fixtures (3 — cited
+tests are not golden fixtures); C+D table-only D23 (8 —
+image/frame goldens awaiting human/hardware verdict) and
+C+D D12 performance (6 — no measured per-frame samples
+were fed to the judge in CI, synthetic vectors are not
+measurements, and 3 overlap Phase B cost-model claims;
+hardware numbers remain the user's Vega 7 PC); E+F
+D06/D17/D30 as 120 dimension cells (40 mounted instances
+counted instead; screen-reader/real-display verdicts are
+the user's); G+H 37 cell evidences as dimension cells
+(5 execution instances counted instead, 27 overlap prior
+claims); D50 ownership (still role + runbook, not a named
+person); Plan 2 WS16–20 whole items RM-1751..2000 (still
+partial).
+
+### Remaining / blocked
+
+- Named D50 owners (human decision) + runbook drills;
+  measured D12 samples fed to the C+D judge (per-frame,
+  real hardware for C19/C20); table-only D23 image/frame
+  goldens judged; D27 tutorials executed end to end.
+- Host adoption beyond host check: `PackJobStatus2`
+  inside `PackJobState`, `Coordinator::restore` for
+  leased/completed/cancelled jobs, worker render-job
+  executor kind, live drain signal channel, remote
+  (non-loopback) transport with TLS/auth, plugin WASM
+  runtime / OS confinement (subprocess stays an API
+  gate), parallel multi-slot worker pool, snapshot
+  writer, chunk concatenation/audio slicing.
+- Real-device/external proof (user's): Vega 7 real-GPU
+  render and performance numbers, real-display Tauri
+  editor verdict (incl. Packs tab + E+F surface panel),
+  WebGPU pixels, XR/mobile/thermal, screen-reader pass.
+- External services: signing keys/first tagged release
+  (no release tagged in Phase F), marketplace/registry,
+  CDN/hosted services, DCC bridges (Blender absent on
+  runner), encoders for KTX2/Basis/ASTC.
+- Product promotion remainder: README rewrite,
+  installer/container/package-manager channels, doc-check
+  CI automation beyond the promotion-gate test.
+
 ## Next
 
-Named D50 owners + measured D12/D23/D27 proof, E+F surface
-wiring, binding consumers beyond host check (real encoder/
-server-config hosts, worker surfaces), perf loop call sites
+Named D50 owners + measured D12/D23/D27 proof, host
+adoption (`PackJobStatus2` in state, `Coordinator::
+restore`, worker executor kinds), perf loop call sites
 domain by domain (each merge CI-green all jobs + honest
-ledger promotion per dimension), then real-device proof on
-user hardware. Main stays green; golden statistics
-unchanged through Phase E.
+ledger promotion per dimension), then real-device proof
+on user hardware. Main stays green; golden statistics
+unchanged through Phase F.

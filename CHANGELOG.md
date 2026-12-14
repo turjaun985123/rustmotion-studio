@@ -16,6 +16,26 @@ verified on user hardware, not in CI.
 
 ### Added
 
+- **Phase F remaining-dimension evidence + real hosts.**
+  Four writer branches merged and wired centrally: A+B
+  remaining-dimension evidence with live-validated refs
+  (D17 unmounted and D23 non-fixture claims counted
+  zero), C+D golden producers executed in CI (table-only
+  D23 and unmeasured D12 counted zero), E+F catalog
+  identity/validation/taxonomy/determinism/tests plus
+  all 40 `resolveSurface` plans mounted in the editor
+  Packs tab (40 instances, not 120 cells), and real
+  hosts exercised by `rustmotion host check`: FFmpeg
+  finishing encoder adapter, persisted server-config
+  enforcer with revocation, journal-rebuild coordinator
+  seeding, pack-job status overlay, and the
+  `host worker run|status|drain|help` CLI arm (loopback
+  only, remote refused, echo executor). CI green all
+  three jobs (run 49189065442; 1,602 core Rust test
+  results, 465 vitest, 24 node web tests), confirmatory
+  main run 49191798527 green. Ledger: 1,975 -> 2,615 /
+  10,000 (595 cells + 45 instances newly counted; 7,385
+  remain).
 - **Phase E per-workstream evidence + host bindings.**
   Four writer branches merged and wired centrally: concrete
   D01/D02/D03/D09/D10/D26 evidence (plus A+B D27 tutorials
