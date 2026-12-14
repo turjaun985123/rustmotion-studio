@@ -13,7 +13,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::write_c_catalog::{WriteCWs, WRITE_C_WS};
+use crate::write_c_catalog::WriteCWs;
 use crate::write_c_surfaces::{write_c_apply, write_c_commands, WriteCSession};
 
 // ---- D14 security and capability ------------------------------
@@ -640,7 +640,7 @@ pub fn write_c_asset_ok(asset: &WriteCAsset) -> Result<(), String> {
 }
 
 /// Relink by content hash: a moved asset keeps identity.
-pub fn write_c_relink<'a>(assets: &'a [WriteCAsset], hash: u64) -> Option<&'a WriteCAsset> {
+pub fn write_c_relink(assets: &[WriteCAsset], hash: u64) -> Option<&WriteCAsset> {
     assets.iter().find(|a| a.content_hash == hash)
 }
 
@@ -815,7 +815,7 @@ pub fn write_c_owner_countable(owner: &WriteCOwner, drilled: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::write_c_catalog::write_c_ws;
+    use crate::write_c_catalog::{write_c_ws, WRITE_C_WS};
 
     #[test]
     fn roles_gate_authoring_and_destructive() {

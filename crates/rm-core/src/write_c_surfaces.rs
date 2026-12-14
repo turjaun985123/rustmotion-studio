@@ -387,9 +387,11 @@ pub fn write_c_export_manifest(session: &WriteCSession, ws_code: &str) -> String
     out
 }
 
-pub fn write_c_import_manifest(
-    text: &str,
-) -> Result<(String, BTreeMap<String, (f64, bool)>), WriteCError> {
+/// Parsed manifest: workstream code plus `key -> (amount,
+/// enabled)` rows.
+pub type WriteCManifest = (String, BTreeMap<String, (f64, bool)>);
+
+pub fn write_c_import_manifest(text: &str) -> Result<WriteCManifest, WriteCError> {
     let mut lines = text.lines();
     let head = lines
         .next()

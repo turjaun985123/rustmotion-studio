@@ -1,14 +1,13 @@
 //! Write-only domain C catalog: RM-4001..5000 accounting.
 //!
-//! Prior packs counted 264 C cells (Phase E D01/D02/D03/D09/D10/D26
-//! x20 = 120; Phase F D11/D21/D25 x20 + D23 non-table x12 + D13 x5
-//! + D34 x3 + D35 x2 = 82; Phase G D22/D24/D49 x20 + D12 C09/C10
-//! = 62). Phase H (`mega/h-cdef`, unmerged at writing) claims
-//! D15/D20/D27 x20 = 60. This pack writes code for every other
-//! cell: 676 remaining. Nothing here closes a cell by itself:
-//! modules are unwired, tests unrun, and D50 / hardware D12 /
-//! table D23 stay blocked-human even after wiring (see
-//! `docs/mega/w-c-cells.md`).
+//! Prior packs counted 264 C cells: Phase E 120, Phase F 82
+//! (including D23 non-table x12, D13 x5, D34 x3, D35 x2) and
+//! Phase G 62 (including D12 C09/C10). Phase H
+//! (`mega/h-cdef`) claims D15/D20/D27 x20 = 60. This pack
+//! writes code for every other cell: 676 remaining. Nothing
+//! here closes a cell by itself; D50, hardware D12 and table
+//! D23 stay blocked-human even after wiring (see
+//! `docs/mega/w-c-cells.md` and `docs/mega/fix-c-audit.md`).
 
 /// One C workstream with the concrete nouns the surface, govern
 /// and runtime packs build on. Values are per-workstream facts
