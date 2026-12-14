@@ -1,0 +1,21 @@
+# cargo-audit configuration (RM-0819).
+#
+# CI runs `cargo audit` on the workspace Cargo.lock and on
+# editor/src-tauri/Cargo.lock (.github/workflows/ci.yml).
+# The response policy — triage, severity handling, SLA, and
+# the exception process for adding an entry here — is in
+# SECURITY.md ("Dependency vulnerability scanning and
+# response").
+#
+# No advisories are ignored. An entry may be added only via
+# the SECURITY.md exception process: reachability evidence,
+# a linked tracking issue, and an expiry at most 90 days out,
+# recorded in the PR that adds it. Example shape:
+#
+# [advisories]
+# ignore = [
+#     "RUSTSEC-0000-0000", # unreachable: <evidence>; issue #NNN; expires YYYY-MM-DD
+# ]
+
+[advisories]
+ignore = []

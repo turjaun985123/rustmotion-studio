@@ -1,0 +1,15 @@
+[package]
+name = "rm-sdk"
+description = "Typed automation client for RustMotion Studio over the rm-session control plane"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+rm-session = { path = "../rm-session" }
+rm-editor-bridge = { path = "../rm-editor-bridge" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
