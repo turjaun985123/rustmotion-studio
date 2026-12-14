@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 3,536 / 10,000 items closed.**
+**Total: 3,594 / 10,000 items closed.**
 
 ## Wave log
 
@@ -2341,11 +2341,32 @@ C19/C20 hardware, D23 table-only x8.
 
 3,461 + 75 = **3,536 / 10,000**. Remaining: 6,464.
 
+## Fix phase Domain D — Rig/Anim/Sim RM-5001..6000 (58 newly counted)
+
+Merged `mega/w-d` (699 written) into `fix/domain-d`;
+wired 20 write_d_* modules (rm-character/animation/
+core) + `domain_d_registry`. h-cdef D slice (32
+claimed) already wired from Domain C, entirely inside
+the 699 — deduplicated. **GREEN — CI run 49247410640
+on `a54fbea`, all three jobs**; 2,390 core Rust tests
+(incl. 260 write_d). Four fix rounds (compile, clippy,
+IK probe, tier monotonicity). Fast-forwarded to main.
+Audit: `docs/mega/fix-d-audit.md`.
+
+Newly counted: **58** (h-cdef D15x11 + D20x10;
+w-d D34x19 + D35x18). Partition: prior 301 + written
+699 = 1,000. w-d is one template over invented record
+state — zeroed like w-b/w-c except dimension-true
+plans. Zeroed 641. Blocked: D50 owners, external
+surfaces, D12 hardware legs.
+
+3,536 + 58 = **3,594 / 10,000**. Remaining: 6,406.
+
 ## Next
 
-Fix phase Domain D (Rig/Anim/Sim RM-5001..6000:
-`mega/w-d` + D slice of h-cdef already wired), then
-E-H. Carried: real-subject replacement for template
-engines, named D50 owners, table D23 verdicts, host
-adoption, E+F enforcement adjudication, real-device
-proof. Main green; golden unchanged through Domain C.
+Fix phase Domain E (Editor/HCI RM-6001..7000:
+`mega/w-e` + E slice of h-cdef SurfaceGate already
+wired), then F-H. Carried: real-subject replacement,
+named D50 owners, table D23 verdicts, host adoption,
+real-device proof. Main green; golden unchanged
+through Domain D.
