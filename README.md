@@ -171,7 +171,7 @@ Determinism is only useful if it is checkable:
   adapter rendered, so software-Vulkan proof is never
   dressed up as GPU performance.
 
-## Feature status
+## Feature matrix
 
 Status is stated against CI evidence in
 [PROGRAM_STATUS.md](PROGRAM_STATUS.md); "CI-proven" means

@@ -1551,15 +1551,17 @@ mod tests {
                 assert!(!counted(domain, &ws, 41), "{ws} D41 stays zero");
             }
         }
-        // F D46: the state() alias ships but no deprecation
-        // warning exists in the JS package or d.ts.
+        // F D46 shipped in final product wave (Wave 8 wiring):
+        // state() alias carries a deprecation warning in the
+        // JS package and d.ts. This wave's counted partition
+        // is historical and unchanged.
         let js = read_repo("web/src/rustmotion.js");
         let dts = read_repo("web/src/rustmotion.d.ts");
         assert!(js.contains("Alias of getState()"), "state alias ships");
         for (name, text) in [("rustmotion.js", &js), ("d.ts", &dts)] {
             assert!(
-                !text.to_lowercase().contains("deprecat"),
-                "{name} ships no deprecation warning (F D46 zero)"
+                text.to_lowercase().contains("deprecat"),
+                "{name} ships the state() deprecation (F D46 wired)"
             );
         }
         // F D45 leftovers: XR/streaming APIs are not shipped

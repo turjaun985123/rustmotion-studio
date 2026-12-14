@@ -1286,18 +1286,19 @@ mod tests {
         }
         assert_eq!(done, 34, "D46 G/H counted");
         assert_eq!(deprecation_warning("job_cancel"), None);
-        // B/F stay zero: no deprecated RMScript API (lint
-        // map ships empty) and no JS deprecation warning.
+        // B/F D46 shipped in final product wave (Wave 8
+        // wiring): RMScript state() lint map seeded and JS
+        // state() warns. This wave's partition is historical.
         let lsp = read_repo("crates/rm-script/src/pack_lsp.rs");
         assert!(
-            lsp.contains("deprecated: BTreeMap::new()"),
-            "RMScript deprecated-name map still ships empty (B D46 zero)"
+            lsp.contains("\"state\".to_string(), \"project_state\".to_string()"),
+            "RMScript deprecated-name map seeds state -> project_state (B D46 wired)"
         );
         for file in ["web/src/rustmotion.js", "web/src/rustmotion.d.ts"] {
             let text = read_repo(file).to_ascii_lowercase();
             assert!(
-                !text.contains("deprecat"),
-                "{file} ships no deprecation warning (F D46 zero)"
+                text.contains("deprecat"),
+                "{file} ships the state() deprecation (F D46 wired)"
             );
         }
     }

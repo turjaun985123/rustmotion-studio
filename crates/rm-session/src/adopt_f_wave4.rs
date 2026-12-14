@@ -1459,24 +1459,24 @@ mod tests {
                 assert!(!counted(ws, dim), "{ws} {dim} zero");
             }
         }
-        // D46: the shipped alias runtime.state() exists, but
-        // no deprecation warning ships in the JS package, so
-        // there is no deprecated surface to execute.
+        // D46 shipped in final product wave (Wave 8 wiring):
+        // runtime.state() now warns; this wave's zero
+        // partition is historical.
         let js = read_repo("web/src/rustmotion.js");
         let player = read_repo("web/src/player.js");
         let dts = read_repo("web/src/rustmotion.d.ts");
         assert!(js.contains("Alias of getState()"), "state alias ships");
         assert!(dts.contains("state(): RuntimeState"), "alias is typed");
-        for (name, text) in [
-            ("rustmotion.js", &js),
-            ("player.js", &player),
-            ("d.ts", &dts),
-        ] {
+        for (name, text) in [("rustmotion.js", &js), ("d.ts", &dts)] {
             assert!(
-                !text.to_lowercase().contains("deprecat"),
-                "{name} ships no deprecation warning (D46 zero)"
+                text.to_lowercase().contains("deprecat"),
+                "{name} ships the state() deprecation (D46 wired)"
             );
         }
+        assert!(
+            !player.to_lowercase().contains("deprecat"),
+            "player.js carries no deprecation"
+        );
         // D30 supporting proof, not recounted: the CI job
         // drives headless Chrome over the exported bundle.
         let ci = read_repo(".github/workflows/ci.yml");

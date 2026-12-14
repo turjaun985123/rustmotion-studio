@@ -1135,20 +1135,21 @@ mod tests {
 
     #[test]
     fn d46_no_shipped_deprecated_web_surface() {
-        // The honest D46 evidence: absence. No deprecation
-        // marker in the shipped JS package, type
-        // declarations, or web registry descriptions.
-        for file in [
-            "web/src/rustmotion.js",
-            "web/src/player.js",
-            "web/src/rustmotion.d.ts",
-            "web/package.json",
-        ] {
+        // D46 shipped in final product wave (Wave 8 wiring):
+        // state() deprecation marker in JS + d.ts, nowhere
+        // else in the shipped web package or registry.
+        for file in ["web/src/rustmotion.js", "web/src/rustmotion.d.ts"] {
+            let text = std::fs::read_to_string(repo_root().join(file)).expect("shipped web file");
+            assert!(
+                text.to_ascii_lowercase().contains("deprecat"),
+                "{file} ships the state() deprecation (D46 wired)"
+            );
+        }
+        for file in ["web/src/player.js", "web/package.json"] {
             let text = std::fs::read_to_string(repo_root().join(file)).expect("shipped web file");
             assert!(
                 !text.to_ascii_lowercase().contains("deprecat"),
-                "{file} unexpectedly carries a deprecation marker; \
-                 re-audit D46 before counting it"
+                "{file} carries no deprecation marker"
             );
         }
         for row in COMMAND_REGISTRY.iter().filter(|c| c.category == "web") {
