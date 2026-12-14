@@ -257,8 +257,8 @@ describe("Wave 6 D17 mounted EN/BN labels (mounting only)", () => {
         const bn = dict.bn[row.key];
         expect(en, `${row.rm} EN label`).toBeTruthy();
         expect(bn, `${row.rm} BN label`).toBeTruthy();
-        expect(markup.get(row.source)!.en, `${row.rm} EN rendered`).toContain(en);
-        expect(markup.get(row.source)!.bn, `${row.rm} BN rendered`).toContain(bn);
+        expect(markup.get(row.source)!.en, `${row.rm} EN rendered`).toContain(en.replace(/&/g, "&amp;"));
+        expect(markup.get(row.source)!.bn, `${row.rm} BN rendered`).toContain(bn.replace(/&/g, "&amp;"));
       }
     }
     expect(ROWS.length).toBe(102);
