@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 3,714 / 10,000 items closed.**
+**Total: 3,761 / 10,000 items closed.**
 
 ## Wave log
 
@@ -2404,11 +2404,32 @@ WebXR device, telemetry transport, DCC, release.
 
 3,654 + 60 = **3,714 / 10,000**. Remaining: 6,286.
 
+## Fix phase Domain G — Production/Cloud RM-8001..9000 (47 newly counted)
+
+Merged `mega/w-g` (807 written) + `mega/h-gh` bind4
+into `fix/domain-g`; wired write_g/bind4 + domain_g
+registry. Genuine host adoption: `host worker run`
+drain-poll + `--executor`, real render_chunk loopback
+dispatch, signal drain, LiveCoordinator journal
+storage, Session adopted pack state. **GREEN — CI run
+49267522440 on `bd8757a`, all three jobs**; 2,509 core
+Rust, 519 vitest, 27 node web. Five fix rounds (incl.
+real WorkerHost double-count bug). Fast-forwarded to
+main. Audit: `docs/mega/fix-g-audit.md`. H slice of
+h-gh wired-uncounted for Domain H.
+
+Newly counted: **47** = G cells 39 (D01x20 + D34x19)
++ WS16 items 4 (RM-1751/1756/1774/1800; WS17 0/50)
++ execution instances 4. Partition: prior 193 +
+written 807 = 1,000. Zeroed 768 G cells.
+
+3,714 + 47 = **3,761 / 10,000**. Remaining: 6,239.
+
 ## Next
 
-Fix phase Domain G (Production/Cloud RM-8001..9000:
-`mega/w-g` 807 written + Plan 2 WS16/17 items; h-gh
-slice adjudication), then H. Carried: real-subject
-replacement, named D50 owners, host adoption,
-real-device/browser proof. Main green; golden
-unchanged through Domain F.
+Fix phase Domain H (Trust/Ecosystem RM-9001..10000:
+`mega/w-h` 1,000 written + h-gh H slice), final
+domain. Then remaining-work summary: real-subject
+replacement for template engines, named D50 owners,
+external transports, real-device proof. Main green;
+golden unchanged through Domain G.
