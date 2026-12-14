@@ -1,0 +1,14 @@
+{
+  "api_version": 1,
+  "capabilities": [
+    "read"
+  ],
+  "description": "Read-only subject inspector: verifies a workstream subject canonical hash passed in plugin args, reads scene_summary through the capability gate, and proves its comment_add write attempt is denied.",
+  "entry": [
+    "python3",
+    "subject_inspector.py"
+  ],
+  "id": "subject-inspector",
+  "name": "Subject Inspector",
+  "version": "0.1.0"
+}
