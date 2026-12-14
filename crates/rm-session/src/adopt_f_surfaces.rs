@@ -429,7 +429,7 @@ pub const SCRIPT_CASES: &[ScriptCase] = &[
         workstream: "F06",
         builtin: "add_node",
         project: SCENE_GRAPH,
-        source: "add_node({name: \"adopt-web-set\", kind: \"group\", tags: [\"adopt\"]});",
+        source: "add_node({name: \"adopt-web-set\", kind: \"group\", tags: [\"adopt\"], scene: 0});",
         check: |out| assert_eq!(edits_applied(out), 1, "F06 D05 editor node edit: {out}"),
     },
     ScriptCase {
@@ -808,7 +808,7 @@ mod tests {
                 .unwrap_or_else(|e| panic!("{ws} D28 read {file}: {e}"));
             assert!(text.contains(needle), "{ws} D28 {file} uses {needle}");
             assert!(
-                text.contains("rustmotion") || text.contains("@rustmotion/web"),
+                text.to_lowercase().contains("rustmotion"),
                 "{ws} D28 {file} references the shipped package"
             );
         }

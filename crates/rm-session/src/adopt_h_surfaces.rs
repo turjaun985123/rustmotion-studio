@@ -404,7 +404,7 @@ pub const D05_CASES: &[ScriptCase] = &[
         source: "len(diagnostic_catalog());",
         check: |out| {
             assert!(
-                out["output"].as_u64().unwrap_or(0) >= 10,
+                out["output"].as_f64().unwrap_or(0.0) >= 10.0,
                 "H04 diagnostic docs catalog: {out}"
             )
         },

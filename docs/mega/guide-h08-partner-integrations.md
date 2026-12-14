@@ -114,3 +114,9 @@ local trust rules.
   deprecation windows, not silent removal; a negotiated
   ABI or script version that no longer overlaps fails
   explicitly so partners can pin or upgrade deliberately.
+
+## Verification
+
+Run the partner-format checks named above in CI before
+claiming an integration works; a format listed here is
+supported only where its round-trip test is green.
