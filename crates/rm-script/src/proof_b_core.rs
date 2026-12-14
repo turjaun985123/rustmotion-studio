@@ -122,10 +122,7 @@ pub fn run_both_with(source: &str, options: &Options) -> Result<ScriptRun, Strin
             vm.output, interp.output
         ),
     )?;
-    ensure(
-        vm.edits == interp.edits,
-        "engine edit mismatch".to_string(),
-    )?;
+    ensure(vm.edits == interp.edits, "engine edit mismatch".to_string())?;
     ensure(vm.logs == interp.logs, "engine log mismatch".to_string())?;
     Ok(vm)
 }
@@ -223,7 +220,9 @@ fn golden(run: &ScriptRun, expected: serde_json::Value, what: &str) -> Result<St
 // ----------------------------------------------------------------
 
 pub fn proof_b01() -> Result<ProofReport, String> {
-    use crate::pack_types::{grammar_productions, is_keyword, is_valid_identifier, operator_precedence, Assoc};
+    use crate::pack_types::{
+        grammar_productions, is_keyword, is_valid_identifier, operator_precedence, Assoc,
+    };
 
     // Real grammar surface in one program: Bangla identifier,
     // closure, for/while/if, record/list, optional chain,
@@ -266,8 +265,11 @@ pub fn proof_b01() -> Result<ProofReport, String> {
         "unknown operator must have no precedence entry",
     )?;
     ensure(
-        is_keyword("fn") && !is_keyword("fox") && is_valid_identifier("নাম")
-            && !is_valid_identifier("let") && !is_valid_identifier("9fox"),
+        is_keyword("fn")
+            && !is_keyword("fox")
+            && is_valid_identifier("নাম")
+            && !is_valid_identifier("let")
+            && !is_valid_identifier("9fox"),
         "keyword/identifier rules",
     )?;
     checks.push(format!(
@@ -308,7 +310,10 @@ pub fn proof_b01() -> Result<ProofReport, String> {
         ..Options::default()
     };
     let pure = run_both_with("let x = 6 * 7; x;", &none)?;
-    ensure(pure.output == serde_json::json!(42.0), "pure run under none")?;
+    ensure(
+        pure.output == serde_json::json!(42.0),
+        "pure run under none",
+    )?;
     let denied = run_with_options(
         "add_scene({id: \"forest\", duration_frames: 90});",
         &mut NullHost,
@@ -387,7 +392,10 @@ pub fn proof_b02() -> Result<ProofReport, String> {
             format!("type round-trip {text} -> {}", parsed.display()),
         )?;
     }
-    ensure(Type::parse("number<parsecs>").is_none(), "unknown unit rejected")?;
+    ensure(
+        Type::parse("number<parsecs>").is_none(),
+        "unknown unit rejected",
+    )?;
     checks.push(format!(
         "D20 annotation_roundtrip={} types, unknown unit rejected",
         annotations.len()
@@ -433,7 +441,7 @@ pub fn proof_b02() -> Result<ProofReport, String> {
         binary_result(
             "+",
             &Type::Number(Unit::Frames),
-            &Type::Number(Unit::Frames)
+            &Type::Number(Unit::Frames),
         ) == Ok(Type::Number(Unit::Frames)),
         "frames+frames",
     )?;
@@ -441,7 +449,7 @@ pub fn proof_b02() -> Result<ProofReport, String> {
         binary_result(
             "+",
             &Type::Number(Unit::Frames),
-            &Type::Number(Unit::Seconds)
+            &Type::Number(Unit::Seconds),
         )
         .is_err(),
         "frames+seconds must be rejected",
@@ -464,7 +472,10 @@ pub fn proof_b02() -> Result<ProofReport, String> {
     let total = codes.len();
     codes.sort_unstable();
     codes.dedup();
-    ensure(codes.len() == total && total >= 16, "diagnostic codes unique")?;
+    ensure(
+        codes.len() == total && total >= 16,
+        "diagnostic codes unique",
+    )?;
     ensure(
         diagnostic("RMS001").is_some() && diagnostic("RMS999").is_none(),
         "diagnostic lookup",
@@ -473,14 +484,18 @@ pub fn proof_b02() -> Result<ProofReport, String> {
         suggest_name("add_scnee", &["add_scene", "add_node"]) == Some("add_scene"),
         "did-you-mean suggestion",
     )?;
-    checks.push(format!(
-        "D45 diagnostic_codes={total} unique"
-    ));
+    checks.push(format!("D45 diagnostic_codes={total} unique"));
     checks.push("D46 codes_never_reused=unique sorted catalog, RMS999 unknown".to_string());
 
     // D24: malformed annotations / unit mixes sweep.
     let mut rejected = 0usize;
-    for bad in ["number<>", "list<>", "number<frames", "??", "list<number<>>"] {
+    for bad in [
+        "number<>",
+        "list<>",
+        "number<frames",
+        "??",
+        "list<number<>>",
+    ] {
         if Type::parse(bad).is_none() {
             rejected += 1;
         }
@@ -540,7 +555,10 @@ pub fn proof_b03() -> Result<ProofReport, String> {
             format!("easing name round-trip {}", curve.name()),
         )?;
     }
-    ensure(pack_stdlib::Easing::from_name("wobble").is_none(), "unknown easing")?;
+    ensure(
+        pack_stdlib::Easing::from_name("wobble").is_none(),
+        "unknown easing",
+    )?;
     checks.push(format!(
         "D28 easing_presets={} endpoints exact",
         curves.len()
@@ -566,7 +584,10 @@ pub fn proof_b03() -> Result<ProofReport, String> {
         rng2.shuffle(&mut xs);
         xs
     };
-    ensure(shuffled_once == shuffled_twice, "seeded shuffle reproducible")?;
+    ensure(
+        shuffled_once == shuffled_twice,
+        "seeded shuffle reproducible",
+    )?;
     checks.push(format!(
         "D33 random_stream seed=42 first={:.6} reproducible",
         stream_a[0]
@@ -593,7 +614,10 @@ pub fn proof_b03() -> Result<ProofReport, String> {
         pack_stdlib::to_hex_color(orange) == "#ff8000",
         "hex color round-trip",
     )?;
-    ensure(pack_stdlib::parse_hex_color("#zz").is_none(), "bad hex rejected")?;
+    ensure(
+        pack_stdlib::parse_hex_color("#zz").is_none(),
+        "bad hex rejected",
+    )?;
     let black = [0.0, 0.0, 0.0, 1.0];
     let white = [1.0, 1.0, 1.0, 1.0];
     ensure(
@@ -649,7 +673,10 @@ pub fn proof_b04() -> Result<ProofReport, String> {
          validate_id(\"forest-1\").ok;\n",
     )?;
     ensure(run.output == serde_json::json!(true), "validate_id builtin")?;
-    ensure(run.edits.len() == 6, format!("expected 6 edits, got {}", run.edits.len()))?;
+    ensure(
+        run.edits.len() == 6,
+        format!("expected 6 edits, got {}", run.edits.len()),
+    )?;
     ensure(
         run.edits[0]["type"] == "addScene" && run.edits[5]["type"] == "inScene",
         "edit types in call order",
@@ -686,8 +713,12 @@ pub fn proof_b04() -> Result<ProofReport, String> {
     let digest_before = builder.digest();
     ensure(
         builder.add_scene("forest", 10).is_err()
-            && builder.add_node("tower", NodeKind::Mesh, None, [0.0; 3]).is_err()
-            && builder.add_node("orphan", NodeKind::Mesh, Some("nope"), [0.0; 3]).is_err()
+            && builder
+                .add_node("tower", NodeKind::Mesh, None, [0.0; 3])
+                .is_err()
+            && builder
+                .add_node("orphan", NodeKind::Mesh, Some("nope"), [0.0; 3])
+                .is_err()
             && builder.add_scene("empty", 0).is_err()
             && builder.move_node("ghost", [0.0; 3]).is_err(),
         "duplicate/dangling/zero/unknown edits must be rejected",
@@ -730,7 +761,10 @@ pub fn proof_b04() -> Result<ProofReport, String> {
         "add_scene without write grant must be denied",
     )?;
     let allowed = run_both_with("validate_id(\"forest\").ok;", &no_write)?;
-    ensure(allowed.output == serde_json::json!(true), "pure validate_id allowed")?;
+    ensure(
+        allowed.output == serde_json::json!(true),
+        "pure validate_id allowed",
+    )?;
     checks.push("D38 write_gate=add_scene denied without write grant".to_string());
 
     // D34: the same scene builds under tightened limits.
@@ -797,7 +831,8 @@ pub fn proof_b05() -> Result<ProofReport, String> {
         "duplicate keyframe rejected",
     )?;
     ensure(
-        curve.sample(5.0) == Some(2.0) && curve.sample(-5.0) == Some(0.0)
+        curve.sample(5.0) == Some(2.0)
+            && curve.sample(-5.0) == Some(0.0)
             && curve.sample(99.0) == Some(10.0),
         "smooth sample + end holds",
     )?;
@@ -811,8 +846,7 @@ pub fn proof_b05() -> Result<ProofReport, String> {
 
     let edit = curve.to_edit("fox", "position.x")?;
     let edit_json = edit.to_json();
-    let parsed: serde_json::Value =
-        serde_json::from_str(&edit_json).map_err(|e| e.to_string())?;
+    let parsed: serde_json::Value = serde_json::from_str(&edit_json).map_err(|e| e.to_string())?;
     ensure(
         parsed["type"] == "setCurve",
         format!("curve edit export: {edit_json}"),
@@ -840,8 +874,15 @@ pub fn proof_b05() -> Result<ProofReport, String> {
     track.add(30, "লাফ")?;
     track.add(10, "step")?;
     track.add(20, "turn")?;
-    let window: Vec<&str> = track.between(10, 30).iter().map(|e| e.name.as_str()).collect();
-    ensure(window == vec!["step", "turn"], "event window [10,30) ordered")?;
+    let window: Vec<&str> = track
+        .between(10, 30)
+        .iter()
+        .map(|e| e.name.as_str())
+        .collect();
+    ensure(
+        window == vec!["step", "turn"],
+        "event window [10,30) ordered",
+    )?;
     checks.push("D33 event_window=[10,30)->step,turn".to_string());
     checks.push("D17 bangla_event=লাফ accepted".to_string());
 
@@ -917,7 +958,7 @@ pub fn proof_b06() -> Result<ProofReport, String> {
             == Some(vec![
                 "hips".to_string(),
                 "spine".to_string(),
-                "মাথা".to_string()
+                "মাথা".to_string(),
             ]),
         "bone chain root->head",
     )?;
@@ -973,7 +1014,12 @@ pub fn proof_b06() -> Result<ProofReport, String> {
         format!("IK golden shoulder={shoulder} elbow={elbow}"),
     )?;
     let mut rejected = 0usize;
-    for (l1, l2, d) in [(1.0, 1.0, 5.0), (0.0, 1.0, 1.0), (2.0, 1.0, 0.5), (1.0, 1.0, -1.0)] {
+    for (l1, l2, d) in [
+        (1.0, 1.0, 5.0),
+        (0.0, 1.0, 1.0),
+        (2.0, 1.0, 0.5),
+        (1.0, 1.0, -1.0),
+    ] {
         if two_bone_ik(l1, l2, d).is_none() {
             rejected += 1;
         }
@@ -1024,15 +1070,30 @@ pub fn proof_b07() -> Result<ProofReport, String> {
     )?;
     let mut checks = vec![golden(
         &run,
-        serde_json::json!(["model", "audio", "unknown", ["missing required audio asset"]]),
+        serde_json::json!([
+            "model",
+            "audio",
+            "unknown",
+            ["missing required audio asset"]
+        ]),
         "B07 asset builtins",
     )?];
 
     // Asset template set with identity, hash and license;
     // preflight clean, then each defect class reported.
     let hero = AssetRef::new("hero-fox", AssetKind::Model, "AABBCCDD11223344", "CC0")?;
-    let voice = AssetRef::new("voice-বাংলা", AssetKind::Audio, "0011223344556677", "own recording")?;
-    let font = AssetRef::new("noto-bengali", AssetKind::Font, "8899aabbccddeeff", "OFL-1.1")?;
+    let voice = AssetRef::new(
+        "voice-বাংলা",
+        AssetKind::Audio,
+        "0011223344556677",
+        "own recording",
+    )?;
+    let font = AssetRef::new(
+        "noto-bengali",
+        AssetKind::Font,
+        "8899aabbccddeeff",
+        "OFL-1.1",
+    )?;
     ensure(
         hero.content_hash == "aabbccdd11223344",
         "content hash normalized lowercase",
@@ -1058,7 +1119,10 @@ pub fn proof_b07() -> Result<ProofReport, String> {
         problems.len() == 3,
         format!("expected duplicate+shared+missing, got {problems:?}"),
     )?;
-    checks.push(format!("D19 preflight_diff_problems={}", problems.join("; ")));
+    checks.push(format!(
+        "D19 preflight_diff_problems={}",
+        problems.join("; ")
+    ));
 
     // Extension -> kind migration table + unknown rejection.
     for (ext, kind) in [
@@ -1074,7 +1138,10 @@ pub fn proof_b07() -> Result<ProofReport, String> {
             format!("extension {ext}"),
         )?;
     }
-    ensure(AssetKind::from_extension("exe").is_none(), "exe is not an asset kind")?;
+    ensure(
+        AssetKind::from_extension("exe").is_none(),
+        "exe is not an asset kind",
+    )?;
     checks.push("D20 extension_kind_table=6 kinds, exe rejected".to_string());
 
     // Privacy/identity: paths, bad hashes, missing license.

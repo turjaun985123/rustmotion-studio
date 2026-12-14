@@ -462,7 +462,10 @@ pub fn low_resource(memory_mb: usize, gpu: bool) -> Result<String, String> {
     let (mode, loss) = if gpu && memory_mb >= 2048 {
         ("gpu", "none")
     } else if memory_mb >= 512 {
-        ("cpu", "preview resolution halved, script semantics unchanged")
+        (
+            "cpu",
+            "preview resolution halved, script semantics unchanged",
+        )
     } else if memory_mb >= 128 {
         ("cpu-minimal", "preview off, edits and export still exact")
     } else {
@@ -484,10 +487,7 @@ pub fn quality_tiers() -> Result<String, String> {
             return Err("quality tiers must strictly increase".to_string());
         }
     }
-    Ok(format!(
-        "tiers={} preview..archival monotonic",
-        tiers.len()
-    ))
+    Ok(format!("tiers={} preview..archival monotonic", tiers.len()))
 }
 
 /// D36: opt-in telemetry — consent gate, no content fields.
@@ -566,7 +566,9 @@ pub fn concurrency_cas() -> Result<String, String> {
         return Err("stale concurrent write was accepted".to_string());
     }
     write(2, "right-rebased", &mut version, &mut value)?;
-    Ok(format!("cas version={version} value={value} stale-rejected"))
+    Ok(format!(
+        "cas version={version} value={value} stale-rejected"
+    ))
 }
 
 /// D41: plugin/extension boundary, capability-scoped hook.
@@ -690,7 +692,12 @@ pub fn compat_policy(old: &str, new: &str, breaking: bool) -> Result<String, Str
 }
 
 /// D46: deprecation warning, migration window, removal.
-pub fn deprecation(name: &str, since: &str, remove: &str, replacement: &str) -> Result<String, String> {
+pub fn deprecation(
+    name: &str,
+    since: &str,
+    remove: &str,
+    replacement: &str,
+) -> Result<String, String> {
     if name.is_empty() || replacement.is_empty() || since >= remove {
         return Err(format!("deprecation {name} needs window and replacement"));
     }

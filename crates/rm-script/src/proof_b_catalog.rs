@@ -2,7 +2,7 @@
 //! the 426 Phase G envelope-claimed B01-B20 cells into
 //! envelope-replaced (282, backed by a dimension-tagged check
 //! in that workstream's executed fixture), prior-strengthened
-//! (9 tags on cells already counted in Phase B+F, never
+//! (10 tags on cells already counted in Phase B+F, never
 //! re-claimed), and not-replaced (144, still open).
 //!
 //! `validate` is mechanical: it runs every fixture, requires
@@ -55,7 +55,10 @@ pub const ROWS: &[Row] = &[
         workstream: "B01",
         title: "Language grammar",
         base: 3001,
-        envelope: &[8, 12, 13, 14, 15, 18, 19, 23, 24, 28, 33, 34, 35, 37, 38, 39, 40, 41, 43, 44, 45, 46, 49],
+        envelope: &[
+            8, 12, 13, 14, 15, 18, 19, 23, 24, 28, 33, 34, 35, 37, 38, 39, 40, 41, 43, 44, 45, 46,
+            49,
+        ],
         replaced: &[8, 12, 13, 14, 23, 24, 28, 37, 45, 49],
         prior_strengthened: &[],
     },
@@ -63,7 +66,10 @@ pub const ROWS: &[Row] = &[
         workstream: "B02",
         title: "Type system",
         base: 3051,
-        envelope: &[12, 13, 14, 15, 17, 18, 19, 20, 23, 24, 28, 33, 34, 35, 37, 38, 39, 40, 41, 43, 44, 45, 46, 48, 49],
+        envelope: &[
+            12, 13, 14, 15, 17, 18, 19, 20, 23, 24, 28, 33, 34, 35, 37, 38, 39, 40, 41, 43, 44, 45,
+            46, 48, 49,
+        ],
         replaced: &[12, 13, 17, 20, 23, 24, 28, 37, 45, 46, 48, 49],
         prior_strengthened: &[],
     },
@@ -71,7 +77,9 @@ pub const ROWS: &[Row] = &[
         workstream: "B03",
         title: "Standard library",
         base: 3101,
-        envelope: &[12, 13, 15, 18, 19, 23, 24, 28, 33, 34, 35, 37, 38, 39, 40, 41, 43, 44, 45, 46, 49],
+        envelope: &[
+            12, 13, 15, 18, 19, 23, 24, 28, 33, 34, 35, 37, 38, 39, 40, 41, 43, 44, 45, 46, 49,
+        ],
         replaced: &[12, 13, 23, 24, 28, 33, 34, 37, 45, 49],
         prior_strengthened: &[],
     },
@@ -87,7 +95,9 @@ pub const ROWS: &[Row] = &[
         workstream: "B05",
         title: "Animation API",
         base: 3201,
-        envelope: &[8, 12, 13, 15, 17, 18, 20, 24, 33, 34, 35, 37, 38, 39, 40, 41, 43, 44, 45, 46, 49],
+        envelope: &[
+            8, 12, 13, 15, 17, 18, 20, 24, 33, 34, 35, 37, 38, 39, 40, 41, 43, 44, 45, 46, 49,
+        ],
         replaced: &[8, 12, 13, 17, 20, 24, 33, 34, 37, 45, 49],
         prior_strengthened: &[23, 28],
     },
@@ -95,7 +105,9 @@ pub const ROWS: &[Row] = &[
         workstream: "B06",
         title: "Rigging API",
         base: 3251,
-        envelope: &[8, 12, 13, 15, 17, 18, 20, 23, 24, 33, 34, 35, 37, 38, 39, 40, 41, 43, 44, 45, 46, 49],
+        envelope: &[
+            8, 12, 13, 15, 17, 18, 20, 23, 24, 33, 34, 35, 37, 38, 39, 40, 41, 43, 44, 45, 46, 49,
+        ],
         replaced: &[8, 12, 13, 17, 23, 24, 34, 37, 40, 45, 49],
         prior_strengthened: &[28],
     },
@@ -103,7 +115,10 @@ pub const ROWS: &[Row] = &[
         workstream: "B07",
         title: "Asset API",
         base: 3301,
-        envelope: &[12, 13, 15, 17, 18, 19, 20, 23, 24, 28, 33, 34, 35, 37, 38, 39, 40, 41, 44, 45, 46, 48, 49],
+        envelope: &[
+            12, 13, 15, 17, 18, 19, 20, 23, 24, 28, 33, 34, 35, 37, 38, 39, 40, 41, 44, 45, 46, 48,
+            49,
+        ],
         replaced: &[12, 13, 17, 19, 20, 23, 24, 28, 37, 44, 45, 48, 49],
         prior_strengthened: &[43],
     },
@@ -111,7 +126,10 @@ pub const ROWS: &[Row] = &[
         workstream: "B08",
         title: "UI and editor API",
         base: 3351,
-        envelope: &[8, 12, 13, 15, 17, 18, 19, 20, 22, 23, 24, 28, 31, 33, 34, 35, 37, 39, 40, 43, 44, 45, 46, 48, 49],
+        envelope: &[
+            8, 12, 13, 15, 17, 18, 19, 20, 22, 23, 24, 28, 31, 33, 34, 35, 37, 39, 40, 43, 44, 45,
+            46, 48, 49,
+        ],
         replaced: &[8, 12, 13, 17, 19, 20, 23, 24, 28, 37, 40, 44, 49],
         prior_strengthened: &[38, 41],
     },
@@ -119,7 +137,10 @@ pub const ROWS: &[Row] = &[
         workstream: "B09",
         title: "Reactive state",
         base: 3401,
-        envelope: &[8, 12, 13, 14, 15, 17, 18, 20, 22, 23, 28, 31, 33, 34, 35, 37, 38, 39, 40, 41, 43, 44, 45, 46, 48, 49],
+        envelope: &[
+            8, 12, 13, 14, 15, 17, 18, 20, 22, 23, 28, 31, 33, 34, 35, 37, 38, 39, 40, 41, 43, 44,
+            45, 46, 48, 49,
+        ],
         replaced: &[8, 12, 13, 14, 17, 18, 20, 23, 28, 33, 37, 40, 48, 49],
         prior_strengthened: &[19],
     },
@@ -127,7 +148,9 @@ pub const ROWS: &[Row] = &[
         workstream: "B10",
         title: "Event system",
         base: 3451,
-        envelope: &[8, 12, 13, 16, 17, 18, 19, 20, 24, 28, 34, 35, 37, 38, 39, 41, 43, 44, 45, 46, 48, 49],
+        envelope: &[
+            8, 12, 13, 16, 17, 18, 19, 20, 24, 28, 34, 35, 37, 38, 39, 41, 43, 44, 45, 46, 48, 49,
+        ],
         replaced: &[8, 12, 13, 16, 17, 18, 19, 20, 24, 28, 34, 37, 41, 48, 49],
         prior_strengthened: &[23],
     },
@@ -135,8 +158,13 @@ pub const ROWS: &[Row] = &[
         workstream: "B11",
         title: "Deterministic scheduler",
         base: 3501,
-        envelope: &[8, 13, 15, 16, 17, 18, 19, 20, 23, 24, 28, 33, 35, 37, 38, 39, 41, 43, 44, 45, 46, 48, 49],
-        replaced: &[8, 13, 15, 16, 17, 18, 19, 20, 23, 24, 28, 33, 37, 39, 48, 49],
+        envelope: &[
+            8, 13, 15, 16, 17, 18, 19, 20, 23, 24, 28, 33, 35, 37, 38, 39, 41, 43, 44, 45, 46, 48,
+            49,
+        ],
+        replaced: &[
+            8, 13, 15, 16, 17, 18, 19, 20, 23, 24, 28, 33, 37, 39, 48, 49,
+        ],
         prior_strengthened: &[],
     },
     Row {
@@ -159,56 +187,86 @@ pub const ROWS: &[Row] = &[
         workstream: "B14",
         title: "Compiler optimization",
         base: 3651,
-        envelope: &[8, 13, 14, 15, 16, 17, 18, 19, 23, 28, 34, 35, 38, 39, 40, 41, 43, 44, 45, 46, 48, 49],
-        replaced: &[8, 13, 14, 15, 16, 17, 19, 23, 28, 34, 35, 38, 41, 45, 48, 49],
+        envelope: &[
+            8, 13, 14, 15, 16, 17, 18, 19, 23, 28, 34, 35, 38, 39, 40, 41, 43, 44, 45, 46, 48, 49,
+        ],
+        replaced: &[
+            8, 13, 14, 15, 16, 17, 19, 23, 28, 34, 35, 38, 41, 45, 48, 49,
+        ],
         prior_strengthened: &[],
     },
     Row {
         workstream: "B15",
         title: "VM performance",
         base: 3701,
-        envelope: &[8, 14, 15, 17, 18, 19, 20, 28, 33, 35, 37, 38, 39, 40, 41, 43, 44, 45, 46, 48, 49],
-        replaced: &[8, 14, 15, 17, 18, 19, 20, 28, 33, 35, 37, 38, 39, 40, 41, 45, 48, 49],
-        prior_strengthened: &[23],
+        envelope: &[
+            8, 14, 15, 17, 18, 19, 20, 28, 33, 35, 37, 38, 39, 40, 41, 43, 44, 45, 46, 48, 49,
+        ],
+        replaced: &[
+            8, 14, 15, 17, 18, 19, 20, 28, 33, 35, 37, 38, 39, 40, 41, 45, 48, 49,
+        ],
+        prior_strengthened: &[16, 23],
     },
     Row {
         workstream: "B16",
         title: "Debugger",
         base: 3751,
-        envelope: &[8, 12, 13, 15, 17, 18, 19, 20, 23, 24, 28, 33, 34, 35, 37, 38, 39, 40, 41, 43, 44, 45, 46, 49],
-        replaced: &[8, 12, 13, 15, 17, 18, 19, 20, 23, 24, 28, 34, 37, 38, 40, 41, 44, 45, 49],
+        envelope: &[
+            8, 12, 13, 15, 17, 18, 19, 20, 23, 24, 28, 33, 34, 35, 37, 38, 39, 40, 41, 43, 44, 45,
+            46, 49,
+        ],
+        replaced: &[
+            8, 12, 13, 15, 17, 18, 19, 20, 23, 24, 28, 34, 37, 38, 40, 41, 44, 45, 49,
+        ],
         prior_strengthened: &[],
     },
     Row {
         workstream: "B17",
         title: "Profiler",
         base: 3801,
-        envelope: &[8, 13, 14, 17, 18, 19, 20, 23, 24, 28, 33, 34, 35, 37, 38, 39, 40, 41, 43, 44, 45, 46],
-        replaced: &[8, 13, 14, 17, 19, 20, 23, 24, 28, 33, 34, 35, 37, 39, 41, 44, 45],
+        envelope: &[
+            8, 13, 14, 17, 18, 19, 20, 23, 24, 28, 33, 34, 35, 37, 38, 39, 40, 41, 43, 44, 45, 46,
+        ],
+        replaced: &[
+            8, 13, 14, 17, 19, 20, 23, 24, 28, 33, 34, 35, 37, 39, 41, 44, 45,
+        ],
         prior_strengthened: &[],
     },
     Row {
         workstream: "B18",
         title: "Language server",
         base: 3851,
-        envelope: &[12, 13, 15, 18, 20, 23, 28, 33, 34, 35, 37, 38, 39, 40, 41, 43, 44, 46, 49],
-        replaced: &[12, 13, 15, 18, 20, 23, 28, 34, 35, 37, 38, 39, 40, 41, 44, 46, 49],
+        envelope: &[
+            12, 13, 15, 18, 20, 23, 28, 33, 34, 35, 37, 38, 39, 40, 41, 43, 44, 46, 49,
+        ],
+        replaced: &[
+            12, 13, 15, 18, 20, 23, 28, 34, 35, 37, 38, 39, 40, 41, 44, 46, 49,
+        ],
         prior_strengthened: &[],
     },
     Row {
         workstream: "B19",
         title: "Testing framework",
         base: 3901,
-        envelope: &[8, 11, 12, 13, 14, 17, 18, 19, 20, 33, 34, 35, 37, 38, 39, 40, 41, 43, 44, 45, 46],
-        replaced: &[8, 11, 12, 13, 14, 17, 18, 19, 20, 33, 34, 35, 37, 38, 39, 41, 45],
+        envelope: &[
+            8, 11, 12, 13, 14, 17, 18, 19, 20, 33, 34, 35, 37, 38, 39, 40, 41, 43, 44, 45, 46,
+        ],
+        replaced: &[
+            8, 11, 12, 13, 14, 17, 18, 19, 20, 33, 34, 35, 37, 38, 39, 41, 45,
+        ],
         prior_strengthened: &[],
     },
     Row {
         workstream: "B20",
         title: "Language evolution and compatibility",
         base: 3951,
-        envelope: &[8, 12, 13, 14, 15, 17, 18, 19, 23, 24, 28, 33, 34, 35, 37, 38, 39, 40, 41, 43, 44, 48, 49],
-        replaced: &[8, 12, 13, 14, 15, 17, 18, 19, 23, 24, 28, 34, 35, 37, 38, 39, 40, 41, 48, 49],
+        envelope: &[
+            8, 12, 13, 14, 15, 17, 18, 19, 23, 24, 28, 33, 34, 35, 37, 38, 39, 40, 41, 43, 44, 48,
+            49,
+        ],
+        replaced: &[
+            8, 12, 13, 14, 15, 17, 18, 19, 23, 24, 28, 34, 35, 37, 38, 39, 40, 41, 48, 49,
+        ],
         prior_strengthened: &[],
     },
 ];
@@ -348,10 +406,7 @@ pub fn validate() -> Vec<String> {
             }
         }
         if !evidence.contains(row.workstream) {
-            problems.push(format!(
-                "h-b-evidence.md missing {}",
-                row.workstream
-            ));
+            problems.push(format!("h-b-evidence.md missing {}", row.workstream));
         }
     }
     if !cells.contains("282") || !cells.contains("144") {

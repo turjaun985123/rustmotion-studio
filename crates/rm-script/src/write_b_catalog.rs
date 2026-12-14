@@ -26,31 +26,158 @@ pub struct Row {
 
 impl Row {
     pub fn rm_ids(&self) -> Vec<u32> {
-        self.remaining.iter().map(|d| self.base + u32::from(*d) - 1).collect()
+        self.remaining
+            .iter()
+            .map(|d| self.base + u32::from(*d) - 1)
+            .collect()
     }
 }
 
 pub const ROWS: &[Row] = &[
-    Row { workstream: "B01", title: "Language grammar", base: 3001, remaining: &[4, 7, 15, 18, 19, 29, 30, 32, 33, 34, 35, 36, 38, 39, 40, 41, 42, 43, 44, 46, 47] },
-    Row { workstream: "B02", title: "Type system", base: 3051, remaining: &[4, 7, 14, 15, 18, 19, 29, 30, 32, 33, 34, 35, 36, 38, 39, 40, 41, 42, 43, 44, 47] },
-    Row { workstream: "B03", title: "Standard library", base: 3101, remaining: &[4, 7, 10, 15, 18, 19, 29, 30, 32, 35, 36, 38, 39, 40, 41, 42, 43, 44, 46, 47] },
-    Row { workstream: "B04", title: "Scene API", base: 3151, remaining: &[7, 29, 30, 32, 33, 35, 36, 39, 41, 42, 46, 47] },
-    Row { workstream: "B05", title: "Animation API", base: 3201, remaining: &[4, 7, 10, 15, 18, 29, 30, 32, 35, 36, 38, 39, 40, 41, 42, 43, 44, 46, 47] },
-    Row { workstream: "B06", title: "Rigging API", base: 3251, remaining: &[4, 7, 10, 15, 18, 20, 29, 30, 32, 33, 35, 36, 38, 39, 41, 42, 43, 44, 46, 47] },
-    Row { workstream: "B07", title: "Asset API", base: 3301, remaining: &[4, 7, 15, 18, 29, 30, 32, 33, 34, 35, 36, 38, 39, 40, 41, 46, 47] },
-    Row { workstream: "B08", title: "UI and editor API", base: 3351, remaining: &[4, 7, 10, 15, 18, 22, 27, 29, 30, 31, 32, 33, 34, 35, 36, 39, 42, 43, 45, 46, 47, 48] },
-    Row { workstream: "B09", title: "Reactive state", base: 3401, remaining: &[4, 5, 7, 10, 15, 22, 27, 29, 30, 31, 32, 34, 35, 36, 38, 39, 41, 42, 43, 44, 45, 46, 47] },
-    Row { workstream: "B10", title: "Event system", base: 3451, remaining: &[4, 5, 7, 10, 29, 30, 32, 35, 36, 38, 39, 42, 43, 44, 45, 46, 47] },
-    Row { workstream: "B11", title: "Deterministic scheduler", base: 3501, remaining: &[4, 5, 7, 10, 29, 30, 32, 35, 36, 38, 41, 42, 43, 44, 45, 46, 47] },
-    Row { workstream: "B12", title: "Sandbox and capabilities", base: 3551, remaining: &[4, 7, 29, 30, 32, 33, 36, 39, 42, 43, 47] },
-    Row { workstream: "B13", title: "Package manager", base: 3601, remaining: &[4, 7, 10, 29, 30, 32, 34, 35, 36, 42, 47] },
-    Row { workstream: "B14", title: "Compiler optimization", base: 3651, remaining: &[2, 3, 4, 7, 10, 18, 29, 30, 32, 36, 39, 40, 42, 43, 44, 46, 47] },
-    Row { workstream: "B15", title: "VM performance", base: 3701, remaining: &[2, 3, 4, 5, 7, 10, 29, 30, 32, 36, 42, 43, 44, 46, 47] },
-    Row { workstream: "B16", title: "Debugger", base: 3751, remaining: &[5, 7, 10, 29, 30, 32, 33, 35, 36, 39, 42, 43, 46, 47] },
-    Row { workstream: "B17", title: "Profiler", base: 3801, remaining: &[2, 3, 4, 5, 7, 10, 18, 29, 30, 32, 36, 38, 40, 42, 43, 46, 47] },
-    Row { workstream: "B18", title: "Language server", base: 3851, remaining: &[2, 4, 7, 29, 30, 32, 33, 36, 43, 47] },
-    Row { workstream: "B19", title: "Testing framework", base: 3901, remaining: &[2, 4, 7, 10, 29, 30, 32, 36, 40, 42, 43, 44, 46, 47] },
-    Row { workstream: "B20", title: "Language evolution and compatibility", base: 3951, remaining: &[4, 7, 10, 29, 30, 32, 33, 36, 42, 43, 44, 47] },
+    Row {
+        workstream: "B01",
+        title: "Language grammar",
+        base: 3001,
+        remaining: &[
+            4, 7, 15, 18, 19, 29, 30, 32, 33, 34, 35, 36, 38, 39, 40, 41, 42, 43, 44, 46, 47,
+        ],
+    },
+    Row {
+        workstream: "B02",
+        title: "Type system",
+        base: 3051,
+        remaining: &[
+            4, 7, 14, 15, 18, 19, 29, 30, 32, 33, 34, 35, 36, 38, 39, 40, 41, 42, 43, 44, 47,
+        ],
+    },
+    Row {
+        workstream: "B03",
+        title: "Standard library",
+        base: 3101,
+        remaining: &[
+            4, 7, 10, 15, 18, 19, 29, 30, 32, 35, 36, 38, 39, 40, 41, 42, 43, 44, 46, 47,
+        ],
+    },
+    Row {
+        workstream: "B04",
+        title: "Scene API",
+        base: 3151,
+        remaining: &[7, 29, 30, 32, 33, 35, 36, 39, 41, 42, 46, 47],
+    },
+    Row {
+        workstream: "B05",
+        title: "Animation API",
+        base: 3201,
+        remaining: &[
+            4, 7, 10, 15, 18, 29, 30, 32, 35, 36, 38, 39, 40, 41, 42, 43, 44, 46, 47,
+        ],
+    },
+    Row {
+        workstream: "B06",
+        title: "Rigging API",
+        base: 3251,
+        remaining: &[
+            4, 7, 10, 15, 18, 20, 29, 30, 32, 33, 35, 36, 38, 39, 41, 42, 43, 44, 46, 47,
+        ],
+    },
+    Row {
+        workstream: "B07",
+        title: "Asset API",
+        base: 3301,
+        remaining: &[
+            4, 7, 15, 18, 29, 30, 32, 33, 34, 35, 36, 38, 39, 40, 41, 46, 47,
+        ],
+    },
+    Row {
+        workstream: "B08",
+        title: "UI and editor API",
+        base: 3351,
+        remaining: &[
+            4, 7, 10, 15, 18, 22, 27, 29, 30, 31, 32, 33, 34, 35, 36, 39, 42, 43, 45, 46, 47, 48,
+        ],
+    },
+    Row {
+        workstream: "B09",
+        title: "Reactive state",
+        base: 3401,
+        remaining: &[
+            4, 5, 7, 10, 15, 22, 27, 29, 30, 31, 32, 34, 35, 36, 38, 39, 41, 42, 43, 44, 45, 46, 47,
+        ],
+    },
+    Row {
+        workstream: "B10",
+        title: "Event system",
+        base: 3451,
+        remaining: &[
+            4, 5, 7, 10, 29, 30, 32, 35, 36, 38, 39, 42, 43, 44, 45, 46, 47,
+        ],
+    },
+    Row {
+        workstream: "B11",
+        title: "Deterministic scheduler",
+        base: 3501,
+        remaining: &[
+            4, 5, 7, 10, 29, 30, 32, 35, 36, 38, 41, 42, 43, 44, 45, 46, 47,
+        ],
+    },
+    Row {
+        workstream: "B12",
+        title: "Sandbox and capabilities",
+        base: 3551,
+        remaining: &[4, 7, 29, 30, 32, 33, 36, 39, 42, 43, 47],
+    },
+    Row {
+        workstream: "B13",
+        title: "Package manager",
+        base: 3601,
+        remaining: &[4, 7, 10, 29, 30, 32, 34, 35, 36, 42, 47],
+    },
+    Row {
+        workstream: "B14",
+        title: "Compiler optimization",
+        base: 3651,
+        remaining: &[
+            2, 3, 4, 7, 10, 18, 29, 30, 32, 36, 39, 40, 42, 43, 44, 46, 47,
+        ],
+    },
+    Row {
+        workstream: "B15",
+        title: "VM performance",
+        base: 3701,
+        remaining: &[2, 3, 4, 5, 7, 10, 29, 30, 32, 36, 42, 43, 44, 46, 47],
+    },
+    Row {
+        workstream: "B16",
+        title: "Debugger",
+        base: 3751,
+        remaining: &[5, 7, 10, 29, 30, 32, 33, 35, 36, 39, 42, 43, 46, 47],
+    },
+    Row {
+        workstream: "B17",
+        title: "Profiler",
+        base: 3801,
+        remaining: &[
+            2, 3, 4, 5, 7, 10, 18, 29, 30, 32, 36, 38, 40, 42, 43, 46, 47,
+        ],
+    },
+    Row {
+        workstream: "B18",
+        title: "Language server",
+        base: 3851,
+        remaining: &[2, 4, 7, 29, 30, 32, 33, 36, 43, 47],
+    },
+    Row {
+        workstream: "B19",
+        title: "Testing framework",
+        base: 3901,
+        remaining: &[2, 4, 7, 10, 29, 30, 32, 36, 40, 42, 43, 44, 46, 47],
+    },
+    Row {
+        workstream: "B20",
+        title: "Language evolution and compatibility",
+        base: 3951,
+        remaining: &[4, 7, 10, 29, 30, 32, 33, 36, 42, 43, 44, 47],
+    },
 ];
 
 /// Total remaining B cells written here (excludes D50).
@@ -82,7 +209,9 @@ pub fn validate() -> Result<Vec<WriteReport>, String> {
         write_b19()?,
         write_b20()?,
     ];
-    if reports.len() != ROWS.len() { return Err("report/row count mismatch".into()); }
+    if reports.len() != ROWS.len() {
+        return Err("report/row count mismatch".into());
+    }
     let mut total = 0usize;
     let mut all_ids: Vec<u32> = Vec::new();
     let mut digests: Vec<u64> = Vec::new();
@@ -94,23 +223,33 @@ pub fn validate() -> Result<Vec<WriteReport>, String> {
         expected.push(50);
         expected.sort_unstable();
         if report.dims() != expected {
-            return Err(format!("{} dims {:?} != expected {expected:?}", row.workstream, report.dims()));
+            return Err(format!(
+                "{} dims {:?} != expected {expected:?}",
+                row.workstream,
+                report.dims()
+            ));
         }
         total += row.remaining.len();
         all_ids.extend(row.rm_ids());
         digests.push(report.digest);
     }
-    if total != WRITTEN_REMAINING { return Err(format!("written {total} != {WRITTEN_REMAINING}")); }
+    if total != WRITTEN_REMAINING {
+        return Err(format!("written {total} != {WRITTEN_REMAINING}"));
+    }
     all_ids.sort_unstable();
     let before = all_ids.len();
     all_ids.dedup();
-    if all_ids.len() != before { return Err("duplicate RM cell written".into()); }
+    if all_ids.len() != before {
+        return Err("duplicate RM cell written".into());
+    }
     if all_ids.iter().any(|id| !(3001..=4000).contains(id)) {
         return Err("RM cell outside domain B".into());
     }
     digests.sort_unstable();
     digests.dedup();
-    if digests.len() != reports.len() { return Err("fixture digests not distinct".into()); }
+    if digests.len() != reports.len() {
+        return Err("fixture digests not distinct".into());
+    }
     Ok(reports)
 }
 

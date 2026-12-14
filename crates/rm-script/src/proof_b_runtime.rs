@@ -4,8 +4,7 @@
 //! pack API, dimension-tagged checks, honest non-claims).
 
 use crate::proof_b_core::{
-    digest_text, ensure, expect_error, finish, push_measured, run_both, run_both_with,
-    ProofReport,
+    digest_text, ensure, expect_error, finish, push_measured, run_both, run_both_with, ProofReport,
 };
 use crate::{Capabilities, ErrorKind, Limits, ModuleSource, NullHost, Options};
 use std::collections::BTreeMap;
@@ -66,7 +65,12 @@ pub fn proof_b08() -> Result<ProofReport, String> {
     };
     ensure(manifest.validate().is_empty(), "manifest must validate")?;
     ensure(
-        SemVer::parse(&manifest.version) == Some(SemVer { major: 1, minor: 2, patch: 0 }),
+        SemVer::parse(&manifest.version)
+            == Some(SemVer {
+                major: 1,
+                minor: 2,
+                patch: 0,
+            }),
         "manifest version is semver",
     )?;
     checks.push("D28 extension_template=fox-tools commands=inspect,apply".to_string());
@@ -102,9 +106,8 @@ pub fn proof_b08() -> Result<ProofReport, String> {
         effective.len()
     ));
     checks.push("D41 plugin_boundary=manifest capability intersection".to_string());
-    checks.push(
-        "D44 export_capability=editor.export_file needs approval, not requested".to_string(),
-    );
+    checks
+        .push("D44 export_capability=editor.export_file needs approval, not requested".to_string());
     ensure(
         EditorCapability::ExportFile.needs_approval()
             && EditorCapability::from_name("editor.export_file")
@@ -152,7 +155,10 @@ pub fn proof_b08() -> Result<ProofReport, String> {
         problems.len() >= 4,
         format!("malformed manifest problems: {problems:?}"),
     )?;
-    checks.push(format!("D24 malformed_manifest_problems={}", problems.len()));
+    checks.push(format!(
+        "D24 malformed_manifest_problems={}",
+        problems.len()
+    ));
     checks.push("D40 duplicate_command_id=rejected in validate".to_string());
 
     push_measured(&mut checks, &run, true, true, true)?;
@@ -196,16 +202,20 @@ pub fn proof_b09() -> Result<ProofReport, String> {
             == vec![
                 "double_frame".to_string(),
                 "frame_product".to_string(),
-                "mean_rate".to_string()
+                "mean_rate".to_string(),
             ],
         "dependents invalidation set",
     )?;
-    checks.push("D33 dependents_invalidation=frame->[double_frame,frame_product,mean_rate]".to_string());
+    checks.push(
+        "D33 dependents_invalidation=frame->[double_frame,frame_product,mean_rate]".to_string(),
+    );
     checks.push("D28 reactive_template=sources+derived reused below".to_string());
 
     // Cycle + direct-set of derived + unknown cell rejected.
     ensure(
-        graph.define_derived("frame", &["frame_product"], DerivedOp::Identity).is_err()
+        graph
+            .define_derived("frame", &["frame_product"], DerivedOp::Identity)
+            .is_err()
             && graph.set_source("mean_rate", 1.0).is_err()
             && graph.get("ghost").is_err()
             && graph.define_derived("empty", &[], DerivedOp::Sum).is_err(),
@@ -224,9 +234,8 @@ pub fn proof_b09() -> Result<ProofReport, String> {
     let after = graph.snapshot()?;
     let diff = snapshot_diff(&before, &after);
     ensure(
-        diff.iter().any(|(name, old, new)| {
-            name == "frame" && *old == Some(30.0) && *new == Some(60.0)
-        }),
+        diff.iter()
+            .any(|(name, old, new)| name == "frame" && *old == Some(30.0) && *new == Some(60.0)),
         format!("snapshot diff must name frame: {diff:?}"),
     )?;
     checks.push(format!("D19 snapshot_diff_cells={}", diff.len()));
@@ -246,8 +255,7 @@ pub fn proof_b09() -> Result<ProofReport, String> {
 
     // Snapshot export/import round-trip.
     let text = serde_json::to_string(&before).map_err(|e| e.to_string())?;
-    let restored: BTreeMap<String, f64> =
-        serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let restored: BTreeMap<String, f64> = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     ensure(restored == before, "snapshot JSON round-trip")?;
     checks.push(format!(
         "D08 snapshot_json_roundtrip_digest={}",
@@ -311,10 +319,7 @@ pub fn proof_b10() -> Result<ProofReport, String> {
         .lines()
         .filter_map(|line| line.split_whitespace().nth(2))
         .collect();
-    ensure(
-        parsed_names == order,
-        "trace round-trip preserves order",
-    )?;
+    ensure(parsed_names == order, "trace round-trip preserves order")?;
     checks.push(format!(
         "D08 trace_roundtrip_digest={}",
         digest_text(&trace)
@@ -333,14 +338,14 @@ pub fn proof_b10() -> Result<ProofReport, String> {
         .iter()
         .map(|e| e.name.clone())
         .collect();
-    ensure(
-        replay_order == order,
-        "replay drains identically",
-    )?;
+    ensure(replay_order == order, "replay drains identically")?;
     checks.push("D18 replay_recovery=identical drain order".to_string());
 
     // Purge by owner (script unload) + malformed emissions.
-    ensure(queue.purge_owner("host") == 1 && queue.pending() == 0, "purge owner")?;
+    ensure(
+        queue.purge_owner("host") == 1 && queue.pending() == 0,
+        "purge owner",
+    )?;
     ensure(
         queue.emit(1, EventKind::Script, "", "fox", "").is_err()
             && queue.emit(1, EventKind::Script, "x", "", "").is_err(),
@@ -401,7 +406,12 @@ pub fn proof_b11() -> Result<ProofReport, String> {
     ensure(scheduler.pending() == 3, "pending timers")?;
     let fired = scheduler.advance(10);
     ensure(
-        fired == vec!["step".to_string(), "লাফ".to_string(), "heartbeat".to_string()],
+        fired
+            == vec![
+                "step".to_string(),
+                "লাফ".to_string(),
+                "heartbeat".to_string(),
+            ],
         format!("fired order: {fired:?}"),
     )?;
     ensure(
@@ -413,10 +423,7 @@ pub fn proof_b11() -> Result<ProofReport, String> {
         fired_later == vec!["heartbeat".to_string()],
         "repeating timer fires once, catches up without burst",
     )?;
-    checks.push(format!(
-        "D23 golden_fired_sequence={}",
-        fired.join(",")
-    ));
+    checks.push(format!("D23 golden_fired_sequence={}", fired.join(",")));
     checks.push("D15 fired_order_audit=step,লাফ,heartbeat at tick10".to_string());
     checks.push(format!(
         "D16 scheduler_status tick={} pending={}",
@@ -528,14 +535,15 @@ pub fn proof_b12() -> Result<ProofReport, String> {
         )?;
     }
     ensure(
-        GrantSet::from_names(&["fs.read"]).is_err()
-            && GrantSet::from_names(&["teleport"]).is_err(),
+        GrantSet::from_names(&["fs.read"]).is_err() && GrantSet::from_names(&["teleport"]).is_err(),
         "forbidden/unknown names rejected",
     )?;
     let host = GrantSet::default_script();
-    let narrowed = host.intersect(
-        &GrantSet::from_names(&["query.scene", "write.scene", "export.file"])?,
-    );
+    let narrowed = host.intersect(&GrantSet::from_names(&[
+        "query.scene",
+        "write.scene",
+        "export.file",
+    ])?);
     ensure(
         narrowed.names() == vec!["query.scene", "write.scene"],
         "intersection only narrows (export.file was not host-granted)",
@@ -558,15 +566,9 @@ pub fn proof_b12() -> Result<ProofReport, String> {
     let names = host.names();
     let restored = GrantSet::from_names(&names)?;
     ensure(restored == host, "grant names round-trip")?;
-    checks.push(format!(
-        "D08 grant_names_roundtrip={}",
-        names.join(",")
-    ));
+    checks.push(format!("D08 grant_names_roundtrip={}", names.join(",")));
     checks.push("D20 capability_names_stable=query.scene,write.scene,...".to_string());
-    checks.push(format!(
-        "D23 golden_default_grants={}",
-        names.join(",")
-    ));
+    checks.push(format!("D23 golden_default_grants={}", names.join(",")));
 
     // Real engine enforcement: header directives only narrow;
     // a script cannot widen host grants; import needs read.
@@ -589,7 +591,10 @@ pub fn proof_b12() -> Result<ProofReport, String> {
         ..Options::default()
     };
     let imported = run_both_with("let m = import(\"easing\"); m.answer;", &with_module)?;
-    ensure(imported.output == serde_json::json!(42.0), "module import with read grant")?;
+    ensure(
+        imported.output == serde_json::json!(42.0),
+        "module import with read grant",
+    )?;
     let no_read = Options {
         capabilities: Capabilities {
             read: false,
@@ -598,7 +603,11 @@ pub fn proof_b12() -> Result<ProofReport, String> {
         modules: with_module.modules.clone(),
         ..Options::default()
     };
-    let import_denied = crate::run_with_options("let m = import(\"easing\"); m.answer;", &mut NullHost, &no_read);
+    let import_denied = crate::run_with_options(
+        "let m = import(\"easing\"); m.answer;",
+        &mut NullHost,
+        &no_read,
+    );
     ensure(
         matches!(&import_denied, Err(e) if e.kind == ErrorKind::Capability),
         "import without read grant denied",
@@ -638,7 +647,10 @@ pub fn proof_b12() -> Result<ProofReport, String> {
     tracker.exit_call();
     ensure(
         tracker.usage().peak_call_depth == 2
-            && tracker.fractions().iter().any(|(name, frac)| *name == "steps" && *frac == 0.6),
+            && tracker
+                .fractions()
+                .iter()
+                .any(|(name, frac)| *name == "steps" && *frac == 0.6),
         "usage + fractions reported",
     )?;
 
@@ -730,7 +742,12 @@ pub fn proof_b13() -> Result<ProofReport, String> {
         entries: vec![
             entry("easing", v(1, 3, 0), "8899aabbccddeeff", &[]),
             entry("fox-rig", v(0, 3, 1), "0011223344556677", &["query.scene"]),
-            entry("subtitles", v(2, 0, 0), "ffeeddccbbaa9988", &["write.scene"]),
+            entry(
+                "subtitles",
+                v(2, 0, 0),
+                "ffeeddccbbaa9988",
+                &["write.scene"],
+            ),
         ],
     }
     .sorted();
@@ -755,8 +772,12 @@ pub fn proof_b13() -> Result<ProofReport, String> {
     checks.push("D23 golden_lock_diff=upgraded easing, added subtitles".to_string());
     let rollback = diff_locks(&new_lock, &old_lock);
     ensure(
-        rollback.iter().any(|c| matches!(c, LockChange::Downgraded(name, _, _) if name == "easing"))
-            && rollback.iter().any(|c| matches!(c, LockChange::Removed(name, _) if name == "subtitles")),
+        rollback
+            .iter()
+            .any(|c| matches!(c, LockChange::Downgraded(name, _, _) if name == "easing"))
+            && rollback
+                .iter()
+                .any(|c| matches!(c, LockChange::Removed(name, _) if name == "subtitles")),
         "rollback diff is the inverse",
     )?;
     checks.push("D18 lock_rollback_diff=downgrade+removed".to_string());

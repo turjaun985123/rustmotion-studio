@@ -24,8 +24,8 @@ builds/tests were run (workspace law: CI is the judge).
   inputs, and a domain-specific malformed/property sweep.
   `proof_b_catalog::validate` requires each report's tags
   to equal replaced + prior-strengthened exactly.
-- **Prior-strengthened: 9 tags** (B05 D23/D28, B06 D28,
-  B07 D43, B08 D38/D41, B09 D19, B10 D23, B15 D23) on cells
+- **Prior-strengthened: 10 tags** (B05 D23/D28, B06 D28,
+  B07 D43, B08 D38/D41, B09 D19, B10 D23, B15 D16/D23) on cells
   already counted in Phase B+F — never re-claimed.
 - **Not replaced: 144 cells**, listed per workstream below.
   They stay open: this slice does not prove a live editor
@@ -77,4 +77,4 @@ Total: envelope 426 = replaced 282 + not replaced 144.
    must pass against the live tree and these docs.
 3. Ledger promotion only for the 282 replaced cells above,
    only on CI green; the 144 not-replaced cells and the
-   9 prior-strengthened tags add nothing new.
+   10 prior-strengthened tags add nothing new.

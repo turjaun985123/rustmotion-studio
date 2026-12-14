@@ -42,6 +42,22 @@ pub mod builtin_pack_registry;
 pub mod builtin_pack_scene;
 pub mod builtin_pack_stdlib;
 
+// Fix-phase Domain B wiring (RMScript RM-3001..4000): Phase H
+// per-workstream proof (`proof_b_*`, docs/mega/h-b-cells.md),
+// write-all remaining cells (`write_b_*`, docs/mega/w-b-cells.md),
+// and the reachable registry over both. Counting decisions live
+// in docs/mega/fix-b-audit.md; wiring alone counts nothing.
+pub mod domain_b_registry;
+pub mod proof_b_catalog;
+pub mod proof_b_core;
+pub mod proof_b_runtime;
+pub mod proof_b_tools;
+pub mod write_b_catalog;
+pub mod write_b_core;
+pub mod write_b_ops;
+pub mod write_b_runtime;
+pub mod write_b_tools;
+
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;

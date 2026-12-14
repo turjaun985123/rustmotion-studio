@@ -9,7 +9,7 @@ resolved but never executed) with executed fixtures:
 `proof_b_runtime.rs` (B08–B13), `proof_b_tools.rs` (B14–B20),
 partition/validator `proof_b_catalog.rs`. Cell list and
 counting rules: `docs/mega/h-b-cells.md` (282 of 426 envelope
-cells replaced, 144 not replaced, 9 prior-strengthened tags
+cells replaced, 144 not replaced, 10 prior-strengthened tags
 never re-claimed). New files only, unwired; the integrator
 declares the modules and CI judges. No local builds/tests
 were run by the writer (workspace law).
