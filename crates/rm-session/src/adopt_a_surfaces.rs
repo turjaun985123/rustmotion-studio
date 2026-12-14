@@ -1244,31 +1244,32 @@ mod tests {
 
         // Negative control: a drifted pin is reported, proving
         // the check can fail (renamed command + wrong capability).
+        let drifted_commands = [
+            pin(
+                "edit_apply_batch",
+                "edit",
+                true,
+                true,
+                "read",
+                "none",
+                None,
+                &[],
+            ),
+            pin(
+                "command_that_was_removed",
+                "edit",
+                false,
+                false,
+                "read",
+                "none",
+                None,
+                &[],
+            ),
+        ];
         let drifted = [RegistryPin {
             workstream: "A04",
             rm: "RM-2195",
-            commands: &[
-                pin(
-                    "edit_apply_batch",
-                    "edit",
-                    true,
-                    true,
-                    "read",
-                    "none",
-                    None,
-                    &[],
-                ),
-                pin(
-                    "command_that_was_removed",
-                    "edit",
-                    false,
-                    false,
-                    "read",
-                    "none",
-                    None,
-                    &[],
-                ),
-            ],
+            commands: &drifted_commands,
         }];
         let problems = registry_compat_problems(&drifted);
         assert_eq!(problems.len(), 2, "drift reported: {problems:?}");

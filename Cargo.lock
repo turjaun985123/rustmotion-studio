@@ -1282,7 +1282,6 @@ dependencies = [
  "rm-core",
  "rm-editor-bridge",
  "rm-encoding",
- "rm-mcp",
  "rm-render",
  "rm-script",
  "rm-web",

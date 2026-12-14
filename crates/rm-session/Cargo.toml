@@ -25,5 +25,3 @@ thiserror.workspace = true
 sha2.workspace = true
 image.workspace = true
 
-[dev-dependencies]
-rm-mcp = { path = "../rm-mcp" }

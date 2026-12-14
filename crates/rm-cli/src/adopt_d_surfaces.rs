@@ -36,6 +36,7 @@ use serde_json::json;
 /// One adopted cell: workstream, RM id, real surface name.
 pub struct AdoptRow {
     pub ws: u8,
+    #[allow(dead_code)]
     pub workstream: &'static str,
     pub rm: &'static str,
     pub surface: &'static str,
@@ -855,13 +856,13 @@ mod tests {
     #[test]
     fn d05_script_builtins_execute_on_real_subject() {
         let mut manager = seeded_manager(true);
-        let mut run = |manager: &mut SessionManager, source: &str| -> Value {
+        let run = |manager: &mut SessionManager, source: &str| -> Value {
             dispatch(manager, "script_run", json!({"source": source}))
         };
         // Edit-collecting builtins run applied (not dry-run):
         // the collected edit must deserialize, validate and
         // commit through the session edit path.
-        let mut run_edit = |manager: &mut SessionManager, source: &str| -> Value {
+        let run_edit = |manager: &mut SessionManager, source: &str| -> Value {
             let out = dispatch(manager, "script_run", json!({"source": source}));
             assert!(
                 out["edits_applied"].as_u64().expect("edits") >= 1,
