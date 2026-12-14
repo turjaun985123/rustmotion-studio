@@ -1281,11 +1281,7 @@ pub fn slo_judge(
     attempts: u64,
     integrity_failures: u64,
 ) -> SloReport {
-    let retry_rate_milli = if attempts == 0 {
-        0
-    } else {
-        retries * 1000 / attempts
-    };
+    let retry_rate_milli = (retries * 1000).checked_div(attempts).unwrap_or(0);
     let mut breaches = Vec::new();
     if latency_p95_ms > 60_000 {
         breaches.push("latency p95 over 60s".to_string());

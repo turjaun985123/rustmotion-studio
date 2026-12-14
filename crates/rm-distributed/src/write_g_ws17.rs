@@ -1007,11 +1007,9 @@ impl KeyframeIndex {
             return (from, to, 0);
         }
         let span = self.times_ms[to] - self.times_ms[from];
-        let fraction = if span == 0 {
-            0
-        } else {
-            (time_ms.saturating_sub(self.times_ms[from])) * 1000 / span
-        };
+        let fraction = ((time_ms.saturating_sub(self.times_ms[from])) * 1000)
+            .checked_div(span)
+            .unwrap_or(0);
         (from, to, fraction.min(1000))
     }
 }

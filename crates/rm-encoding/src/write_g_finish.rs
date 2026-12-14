@@ -106,6 +106,12 @@ impl StreamingHash {
     }
 }
 
+impl Default for StreamingHash {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QuarantineReason {
     HashMismatch,
@@ -687,16 +693,15 @@ pub fn check_rights(record: &LicenseRecord, commercial_distribution: bool) -> Ve
                 record.asset
             ));
         }
-        LicenseKind::CcBy | LicenseKind::CcByNc => {
+        LicenseKind::CcBy | LicenseKind::CcByNc
             if record
                 .attribution
                 .as_deref()
                 .unwrap_or("")
                 .trim()
-                .is_empty()
-            {
-                blockers.push(format!("{}: attribution required", record.asset));
-            }
+                .is_empty() =>
+        {
+            blockers.push(format!("{}: attribution required", record.asset));
         }
         _ => {}
     }
