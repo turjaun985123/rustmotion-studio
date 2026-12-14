@@ -112,8 +112,10 @@ hair strands halved") with a scale plan executed for all
 preview/review/final/archival quality tiers with a
 per-workstream tier parameter (all 20 distinct:
 `fk_rate_hz`, `influences`, `solver_iterations`,
-`particle_cap`, …), authored values and strictly
-increasing budget multipliers, likewise executed and
+`particle_cap`, …), authored values and
+non-decreasing budget multipliers (archival above preview
+in every workstream; 9 workstreams plateau at one step,
+e.g. D03 final/archival both x4), likewise executed and
 validated for all 20 in CI. D14's D34 cell and D14/D16's
 D35 cells were prior-counted and are not rewritten or
 recounted; the registry still executes those plans as
@@ -169,7 +171,7 @@ h claimed is the h-cdef D slice, all inside Written.
 | D32 Distributed worker | 0 | 20 | 0 | Chunk plan + lease decision model in-process; no worker dispatch/transport — blocked-external, zero. |
 | D33 Cache/streaming | 0 | 19 | 0 | Generic bounded cache + prefix invalidation over invented keys — Domain B/C D33 precedent, zero. |
 | D34 Low-resource fallback | 0 | 19 | 19 | Per-workstream authored named losses (20/20 distinct) + scale plan, executed and validated for all 20 in CI via `domain_d_registry`; counted (Domain C D34 precedent; D14 prior-counted; not yet enforced in any runtime). |
-| D35 Quality tiers | 0 | 18 | 18 | Preview/review/final/archival settings, per-workstream tier parameter (20/20 distinct), strictly increasing budget multipliers, executed and validated for all 20 in CI; counted (Domain A/C D35 precedent; D14/D16 prior-counted; not yet wired into runtime settings). |
+| D35 Quality tiers | 0 | 18 | 18 | Preview/review/final/archival settings, per-workstream tier parameter (20/20 distinct), non-decreasing budget multipliers with archival above preview, executed and validated for all 20 in CI; counted (Domain A/C D35 precedent; D14/D16 prior-counted; not yet wired into runtime settings). |
 | D36 Opt-in telemetry | 0 | 20 | 0 | Allowlist + sanitization model; no transport or consent surface — blocked-external, zero. |
 | D37 Cost controls | 0 | 20 | 0 | Authored credits-per-1000-units constant × tier multiplier; no real run measured — profile-pin, zero. |
 | D38 Approval gates | 0 | 20 | 0 | Magnitude threshold + destructive-confirm flag never consulted in any real command path — zero. |

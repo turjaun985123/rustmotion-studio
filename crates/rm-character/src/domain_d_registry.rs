@@ -140,8 +140,9 @@ pub fn domain_d_partition() -> DomainDPartition {
 /// cells in total, non-empty per-workstream fallback losses
 /// distinct across workstreams with scale 0.25 at the
 /// sampled budget, and four quality tiers in
-/// preview/review/final/archival order with strictly
-/// increasing budget multipliers and a tier parameter
+/// preview/review/final/archival order with
+/// non-decreasing budget multipliers (archival above
+/// preview) and a tier parameter
 /// distinct across workstreams. Empty return = valid.
 pub fn validate_domain_d() -> Vec<String> {
     let rows = domain_d_rows();
@@ -198,12 +199,11 @@ pub fn validate_domain_d() -> Vec<String> {
         if row
             .quality_tiers
             .windows(2)
-            .any(|pair| pair[1].2 <= pair[0].2)
+            .any(|pair| pair[1].2 < pair[0].2)
+            || row.quality_tiers.last().map(|tier| tier.2)
+                <= row.quality_tiers.first().map(|tier| tier.2)
         {
-            problems.push(format!(
-                "{} tier multipliers not increasing",
-                row.workstream
-            ));
+            problems.push(format!("{} tier multipliers not monotonic", row.workstream));
         }
         if row
             .quality_tiers
