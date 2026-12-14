@@ -55,7 +55,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::actuator_common::{PackJobState, PackJobStatus, PackState};
+use crate::actuator_common::{PackJobState, PackState};
 use crate::bind2_pack_job_status::{PackJobStatus2, StatusBook};
 use crate::bind_worker_lease::LeaseBook;
 
@@ -781,6 +781,7 @@ fn apply_event(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::actuator_common::PackJobStatus;
     use crate::bind_worker_lease::LeaseFilter;
 
     fn legacy(job_id: &str, status: PackJobStatus) -> PackJobState {
