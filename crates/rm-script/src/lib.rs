@@ -48,6 +48,7 @@ pub mod builtin_pack_stdlib;
 // and the reachable registry over both. Counting decisions live
 // in docs/mega/fix-b-audit.md; wiring alone counts nothing.
 pub mod adopt_b_surfaces;
+pub mod adopt_b_wave3;
 pub mod domain_b_registry;
 pub mod proof_b_catalog;
 pub mod proof_b_core;

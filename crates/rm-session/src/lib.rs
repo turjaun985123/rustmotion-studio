@@ -131,8 +131,11 @@ pub mod evidence3_ab_validate;
 // registry surface over the write_a profiles/subjects and
 // the proof_a partition validator.
 pub mod adopt_a_surfaces;
+pub mod adopt_a_wave3;
 pub mod adopt_b_surfaces;
 pub mod adopt_c_surfaces;
+pub mod adopt_c_wave3;
+pub mod adopt_d_wave3;
 pub mod adopt_e_surfaces;
 pub mod adopt_f_surfaces;
 pub mod adopt_g_surfaces;
