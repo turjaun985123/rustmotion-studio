@@ -403,6 +403,12 @@ pub struct ExecutorRegistry {
     allow_legacy_echo: bool,
 }
 
+impl Default for ExecutorRegistry {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ExecutorRegistry {
     pub fn new() -> Self {
         Self {
