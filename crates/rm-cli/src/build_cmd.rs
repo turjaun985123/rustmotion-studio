@@ -322,7 +322,7 @@ pub fn plan_build(args: &BuildArgs, facts: &ProjectFacts) -> Result<BuildPlan, C
     let frames_dir = args
         .frames_dir
         .clone()
-        .unwrap_or_else(|| args.output.with_extension("frames"));
+        .unwrap_or_else(|| default_frames_dir(&args.output));
     let subtitles_srt = if facts.subtitle_cues > 0 && !args.no_soft_subtitles {
         Some(frames_dir.join("subtitles.srt"))
     } else {
@@ -455,7 +455,7 @@ pub fn run_build(args: &BuildArgs) -> Result<BuildReport, BuildFailure> {
             frames_dir: args
                 .frames_dir
                 .clone()
-                .unwrap_or_else(|| args.output.with_extension("frames")),
+                .unwrap_or_else(|| default_frames_dir(&args.output)),
             frames_kept: args.frames_dir.is_some() || args.keep_frames,
             mix_wav: PathBuf::new(),
             subtitles_srt: None,
@@ -498,7 +498,7 @@ pub fn run_build(args: &BuildArgs) -> Result<BuildReport, BuildFailure> {
             frames_dir: args
                 .frames_dir
                 .clone()
-                .unwrap_or_else(|| args.output.with_extension("frames")),
+                .unwrap_or_else(|| default_frames_dir(&args.output)),
             frames_kept: args.frames_dir.is_some() || args.keep_frames,
             mix_wav: PathBuf::new(),
             subtitles_srt: None,
@@ -650,7 +650,7 @@ fn run_real_stage(
                     .collect(),
                 threads: limits.workers,
             })
-            .map_err(|e| StageError::new(e.to_string(), 6))?;
+            .map_err(|e| StageError::new(e.to_string(), BuildStage::Encode.default_exit_code()))?;
             let expected_duration = plan.frame_count as f64 / plan.fps as f64;
             let failures = rm_encoding::validate_report_for_codec(
                 &probe,
