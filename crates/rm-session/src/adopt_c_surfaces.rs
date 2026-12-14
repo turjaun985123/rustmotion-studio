@@ -256,7 +256,7 @@ pub const SURFACE_CASES: &[SurfaceCase] = &[
         args: || {
             json!({"backend": "webgl2", "width": 960, "height": 540,
                    "msaa_samples": 1, "hdr": false, "shadow_cascades": 1,
-                   "storage_buffers": false, "tone_mapping": "aces"})
+                   "storage_buffers": false, "tone_mapping": "none"})
         },
         check: |out| {
             assert_eq!(out["ok"], true, "C13 contract ok: {out}");
