@@ -46,9 +46,7 @@ pub fn exercise_problems(e: &Exercise) -> Vec<String> {
 /// the overall fraction AND at least half on every item,
 /// so a zero on a required skill cannot be averaged away.
 pub fn grade(e: &Exercise, scores: &[f64]) -> Option<bool> {
-    if scores.len() != e.rubric_items.len()
-        || scores.iter().any(|s| !(0.0..=1.0).contains(s))
-    {
+    if scores.len() != e.rubric_items.len() || scores.iter().any(|s| !(0.0..=1.0).contains(s)) {
         return None;
     }
     if scores.is_empty() {
@@ -78,7 +76,10 @@ pub fn course_problems(c: &Course) -> Vec<String> {
     // project awards itself; say so instead of implying
     // external certification.
     if c.certificate_issuer.is_none() {
-        p.push(format!("{}: no certificate issuer named (local rubric only)", c.id));
+        p.push(format!(
+            "{}: no certificate issuer named (local rubric only)",
+            c.id
+        ));
     }
     p
 }
@@ -110,7 +111,10 @@ pub fn audit_problems(a: &UiSurfaceAudit) -> Vec<String> {
     }
     match a.min_contrast_ratio {
         Some(r) if r >= MIN_CONTRAST => {}
-        Some(r) => p.push(format!("{}: contrast {r:.2} below {MIN_CONTRAST}", a.surface)),
+        Some(r) => p.push(format!(
+            "{}: contrast {r:.2} below {MIN_CONTRAST}",
+            a.surface
+        )),
         None => p.push(format!("{}: contrast unmeasured", a.surface)),
     }
     if !a.reduced_motion_respected {
@@ -149,7 +153,10 @@ pub fn subtitle_problems(t: &SubtitleTrack) -> Vec<String> {
         p.push(format!("{}: subtitle reading speed out of range", t.locale));
     }
     if t.font_covers_script != Some(true) {
-        p.push(format!("{}: subtitle font script coverage unverified", t.locale));
+        p.push(format!(
+            "{}: subtitle font script coverage unverified",
+            t.locale
+        ));
     }
     p
 }
@@ -193,7 +200,10 @@ pub fn data_flow_problems(f: &DataFlow) -> Vec<String> {
         p.push(format!("{:?} must never leave the device", f.category));
     }
     if f.leaves_device && !f.consent_opt_in {
-        p.push(format!("{:?} leaves device without opt-in consent", f.category));
+        p.push(format!(
+            "{:?} leaves device without opt-in consent",
+            f.category
+        ));
     }
     if f.leaves_device && f.retention_days.is_none() {
         p.push(format!("{:?} has no retention limit", f.category));
@@ -214,7 +224,10 @@ pub fn subject_request_problems(
     let mut p = Vec::new();
     for flow in flows {
         if flow.leaves_device && !planned_categories.contains(&flow.category) {
-            p.push(format!("{:?} missing from subject export/delete plan", flow.category));
+            p.push(format!(
+                "{:?} missing from subject export/delete plan",
+                flow.category
+            ));
         }
     }
     p
@@ -254,7 +267,9 @@ mod tests {
     #[test]
     fn grading_cannot_average_away_a_zero() {
         let e = Exercise {
-            id: "ex1".into(), title: "rig".into(), learner: LearnerKind::Agent,
+            id: "ex1".into(),
+            title: "rig".into(),
+            learner: LearnerKind::Agent,
             fixture: Some("rig.ron".into()),
             rubric_items: vec!["a".into(), "b".into()],
             passing_fraction: 0.7,
@@ -267,10 +282,14 @@ mod tests {
     #[test]
     fn audit_unknowns_block() {
         let a = UiSurfaceAudit {
-            surface: "editor".into(), labels_present: true,
-            focus_order_defined: true, min_contrast_ratio: None,
-            keyboard_only_path: true, reduced_motion_respected: true,
-            locales: vec!["en".into()], rtl_mirrored: None,
+            surface: "editor".into(),
+            labels_present: true,
+            focus_order_defined: true,
+            min_contrast_ratio: None,
+            keyboard_only_path: true,
+            reduced_motion_respected: true,
+            locales: vec!["en".into()],
+            rtl_mirrored: None,
             complex_script_shaping: None,
         };
         assert_eq!(audit_problems(&a).len(), 4);
@@ -279,15 +298,21 @@ mod tests {
     #[test]
     fn content_never_leaves_device() {
         let f = DataFlow {
-            category: DataCategory::SceneContent, purpose: "telemetry".into(),
-            consent_opt_in: true, retention_days: Some(30),
-            leaves_device: true, redacted: true,
+            category: DataCategory::SceneContent,
+            purpose: "telemetry".into(),
+            consent_opt_in: true,
+            retention_days: Some(30),
+            leaves_device: true,
+            redacted: true,
         };
         assert_eq!(data_flow_problems(&f).len(), 1);
         let flows = vec![DataFlow {
-            category: DataCategory::UsageEvents, purpose: "metrics".into(),
-            consent_opt_in: true, retention_days: Some(90),
-            leaves_device: true, redacted: true,
+            category: DataCategory::UsageEvents,
+            purpose: "metrics".into(),
+            consent_opt_in: true,
+            retention_days: Some(90),
+            leaves_device: true,
+            redacted: true,
         }];
         assert_eq!(subject_request_problems(&flows, &[]).len(), 1);
     }
@@ -295,13 +320,17 @@ mod tests {
     #[test]
     fn subtitle_and_course_rules() {
         let t = SubtitleTrack {
-            locale: "bn".into(), max_chars_per_line: 60,
-            max_chars_per_second: 40.0, font_covers_script: None,
+            locale: "bn".into(),
+            max_chars_per_line: 60,
+            max_chars_per_second: 40.0,
+            font_covers_script: None,
         };
         assert_eq!(subtitle_problems(&t).len(), 3);
         let c = Course {
-            id: "c1".into(), exercises: vec!["ex1".into()],
-            locales: vec!["en".into()], certificate_issuer: None,
+            id: "c1".into(),
+            exercises: vec!["ex1".into()],
+            locales: vec!["en".into()],
+            certificate_issuer: None,
         };
         assert_eq!(course_problems(&c).len(), 2);
     }

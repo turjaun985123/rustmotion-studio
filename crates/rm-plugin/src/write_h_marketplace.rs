@@ -52,10 +52,16 @@ pub fn listing_problems(l: &Listing) -> Vec<String> {
         p.push(format!("{}: unsigned remote package refused", l.plugin_id));
     }
     if l.engine_compatible != Some(true) {
-        p.push(format!("{}: engine compatibility unrecorded or incompatible", l.plugin_id));
+        p.push(format!(
+            "{}: engine compatibility unrecorded or incompatible",
+            l.plugin_id
+        ));
     }
     if l.price_cents.is_some() {
-        p.push(format!("{}: paid listings blocked pending maintainer decision", l.plugin_id));
+        p.push(format!(
+            "{}: paid listings blocked pending maintainer decision",
+            l.plugin_id
+        ));
     }
     p
 }
@@ -119,7 +125,11 @@ pub struct ModerationEntry {
     pub reviewer: Option<String>,
 }
 
-pub fn moderation_problems(entries: &[ModerationEntry], today: u32, target_days: u32) -> Vec<String> {
+pub fn moderation_problems(
+    entries: &[ModerationEntry],
+    today: u32,
+    target_days: u32,
+) -> Vec<String> {
     let mut p = Vec::new();
     for e in entries {
         if e.state == ModerationState::Pending
@@ -132,7 +142,10 @@ pub fn moderation_problems(entries: &[ModerationEntry], today: u32, target_days:
                 p.push(format!("{}: decided without day/reviewer", e.plugin_id));
             }
             if e.state != ModerationState::Approved && e.reason.is_none() {
-                p.push(format!("{}: rejected/quarantined without a reason", e.plugin_id));
+                p.push(format!(
+                    "{}: rejected/quarantined without a reason",
+                    e.plugin_id
+                ));
             }
         }
     }
@@ -208,8 +221,12 @@ pub fn update_problems(offer: &UpdateOffer, reapproved: bool) -> Vec<String> {
 /// Fields that may ever appear in plugin telemetry.
 /// Anything content-bearing is refused by construction.
 pub const TELEMETRY_ALLOWLIST: [&str; 6] = [
-    "plugin_id", "plugin_version", "engine_version",
-    "event_kind", "success", "duration_bucket",
+    "plugin_id",
+    "plugin_version",
+    "engine_version",
+    "event_kind",
+    "success",
+    "duration_bucket",
 ];
 
 pub fn telemetry_problems(fields: &[String], opt_in: bool) -> Vec<String> {
@@ -241,18 +258,26 @@ mod tests {
 
     fn listing(source: ListingSource) -> Listing {
         Listing {
-            plugin_id: "pub.tool".into(), version: "1.0.0".into(),
-            title: "Tool".into(), license_spdx: Some("MIT".into()),
+            plugin_id: "pub.tool".into(),
+            version: "1.0.0".into(),
+            title: "Tool".into(),
+            license_spdx: Some("MIT".into()),
             package_sha256: Some("a".repeat(64)),
-            signature_key_id: None, engine_compatible: Some(true),
-            capabilities: vec![], price_cents: None, source,
+            signature_key_id: None,
+            engine_compatible: Some(true),
+            capabilities: vec![],
+            price_cents: None,
+            source,
         }
     }
 
     #[test]
     fn remote_unsigned_and_paid_refused() {
         assert!(listing_problems(&listing(ListingSource::OfflineIndex)).is_empty());
-        assert_eq!(listing_problems(&listing(ListingSource::RemoteRegistry)).len(), 1);
+        assert_eq!(
+            listing_problems(&listing(ListingSource::RemoteRegistry)).len(),
+            1
+        );
         let mut paid = listing(ListingSource::OfflineIndex);
         paid.price_cents = Some(500);
         assert_eq!(listing_problems(&paid).len(), 1);
@@ -272,10 +297,19 @@ mod tests {
 
     #[test]
     fn revocation_is_monotonic() {
-        let current = RevocationList { epoch: 3, revoked: vec!["pub.bad".into()] };
-        let stale = RevocationList { epoch: 2, revoked: vec![] };
+        let current = RevocationList {
+            epoch: 3,
+            revoked: vec!["pub.bad".into()],
+        };
+        let stale = RevocationList {
+            epoch: 2,
+            revoked: vec![],
+        };
         assert_eq!(revocation_acceptable(&current, &stale).len(), 1);
-        let dropped = RevocationList { epoch: 3, revoked: vec![] };
+        let dropped = RevocationList {
+            epoch: 3,
+            revoked: vec![],
+        };
         assert_eq!(revocation_acceptable(&current, &dropped).len(), 1);
         assert!(is_revoked(&current, "pub.bad"));
     }
@@ -283,15 +317,16 @@ mod tests {
     #[test]
     fn update_escalation_and_telemetry() {
         let offer = UpdateOffer {
-            plugin_id: "pub.tool".into(), from_version: "1".into(),
-            to_version: "2".into(), new_capabilities: vec!["network".into()],
-            signed: true, rollback_available: true,
+            plugin_id: "pub.tool".into(),
+            from_version: "1".into(),
+            to_version: "2".into(),
+            new_capabilities: vec!["network".into()],
+            signed: true,
+            rollback_available: true,
         };
         assert_eq!(update_problems(&offer, false).len(), 1);
         assert!(update_problems(&offer, true).is_empty());
-        assert_eq!(
-            telemetry_problems(&["scene_content".into()], true).len(), 1
-        );
+        assert_eq!(telemetry_problems(&["scene_content".into()], true).len(), 1);
         assert_eq!(aggregate_count(3, 5), None);
         assert_eq!(aggregate_count(9, 5), Some(9));
     }

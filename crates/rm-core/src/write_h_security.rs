@@ -91,25 +91,146 @@ impl Threat {
 /// (project files, scripts, assets, fonts, plugins,
 /// browsers, workers, MCP) appears at least once.
 pub fn standing_threats() -> Vec<Threat> {
-    let t = |id: &str, asset, kind, actor: &str, boundary: &str, mitigation: &str, proof: &str, residual: &str| Threat {
-        id: id.into(), asset, kind, actor: actor.into(), boundary: boundary.into(),
-        mitigation: mitigation.into(), proof: proof.into(), residual_risk: residual.into(),
+    let t = |id: &str,
+             asset,
+             kind,
+             actor: &str,
+             boundary: &str,
+             mitigation: &str,
+             proof: &str,
+             residual: &str| Threat {
+        id: id.into(),
+        asset,
+        kind,
+        actor: actor.into(),
+        boundary: boundary.into(),
+        mitigation: mitigation.into(),
+        proof: proof.into(),
+        residual_risk: residual.into(),
     };
     use AssetKind as A;
     use ThreatKind as K;
     vec![
-        t("T01", A::ProjectFile, K::PromptInjection, "project-author", "project text -> agent context", "untrusted-content fencing + origin labels", "injection regression cases", "heuristic signals miss novel phrasing; fencing is the boundary"),
-        t("T02", A::Script, K::CodeExecution, "script-author", "RMScript -> host", "sandbox by default, capability grants, budgets", "sandbox escape tests", "VM bug could break confinement"),
-        t("T03", A::Asset, K::DenialOfService, "asset-author", "parser -> memory", "declared-size bounds, decompression limits", "asset parser fuzz corpus", "new format parsers need their own bounds"),
-        t("T04", A::Font, K::CodeExecution, "font-author", "font parser -> host", "bounds-checked parsing, no ambient access", "font fuzz seeds", "shaping library CVEs are upstream"),
-        t("T05", A::Plugin, K::PrivilegeEscalation, "plugin-author", "plugin -> core session", "capability-scoped grants, attenuation, quarantine", "permission audit + fault budget tests", "native plugins are not OS-confined today"),
-        t("T06", A::BrowserSurface, K::SecretLeak, "network", "web review -> browser", "auth scopes, origin validation, CSP defaults", "transport policy tests", "TLS termination is deployment-owned"),
-        t("T07", A::Worker, K::DataCorruption, "network", "worker -> coordinator", "leases, fencing, digest-verified artifacts", "restore/requeue round-trip tests", "same-host transport only today"),
-        t("T08", A::McpTransport, K::PrivilegeEscalation, "agent", "agent -> session commands", "approval gates, no self-approval, audit trail", "MCP contract tests", "approval fatigue is a human factor"),
-        t("T09", A::ReleaseArtifact, K::SupplyChainTamper, "network", "release -> user machine", "SBOM, provenance, signed update manifests", "evidence bundle validation", "signing-key custody is maintainer-owned"),
-        t("T10", A::UserData, K::PrivacyLeak, "agent", "diagnostics -> support bundle", "redaction, consent, minimization", "redaction regression cases", "free-text leaks need review before sharing"),
-        t("T11", A::ProjectFile, K::PathEscape, "project-author", "asset paths -> filesystem", "canonicalization, allowlists, symlink denial", "path/archive regression cases", "TOCTOU needs host pairing with canonicalize"),
-        t("T12", A::Script, K::DenialOfService, "script-author", "script -> CPU/memory", "instruction, allocation and time budgets", "budget meter tests", "charging hooks must cover every builtin"),
+        t(
+            "T01",
+            A::ProjectFile,
+            K::PromptInjection,
+            "project-author",
+            "project text -> agent context",
+            "untrusted-content fencing + origin labels",
+            "injection regression cases",
+            "heuristic signals miss novel phrasing; fencing is the boundary",
+        ),
+        t(
+            "T02",
+            A::Script,
+            K::CodeExecution,
+            "script-author",
+            "RMScript -> host",
+            "sandbox by default, capability grants, budgets",
+            "sandbox escape tests",
+            "VM bug could break confinement",
+        ),
+        t(
+            "T03",
+            A::Asset,
+            K::DenialOfService,
+            "asset-author",
+            "parser -> memory",
+            "declared-size bounds, decompression limits",
+            "asset parser fuzz corpus",
+            "new format parsers need their own bounds",
+        ),
+        t(
+            "T04",
+            A::Font,
+            K::CodeExecution,
+            "font-author",
+            "font parser -> host",
+            "bounds-checked parsing, no ambient access",
+            "font fuzz seeds",
+            "shaping library CVEs are upstream",
+        ),
+        t(
+            "T05",
+            A::Plugin,
+            K::PrivilegeEscalation,
+            "plugin-author",
+            "plugin -> core session",
+            "capability-scoped grants, attenuation, quarantine",
+            "permission audit + fault budget tests",
+            "native plugins are not OS-confined today",
+        ),
+        t(
+            "T06",
+            A::BrowserSurface,
+            K::SecretLeak,
+            "network",
+            "web review -> browser",
+            "auth scopes, origin validation, CSP defaults",
+            "transport policy tests",
+            "TLS termination is deployment-owned",
+        ),
+        t(
+            "T07",
+            A::Worker,
+            K::DataCorruption,
+            "network",
+            "worker -> coordinator",
+            "leases, fencing, digest-verified artifacts",
+            "restore/requeue round-trip tests",
+            "same-host transport only today",
+        ),
+        t(
+            "T08",
+            A::McpTransport,
+            K::PrivilegeEscalation,
+            "agent",
+            "agent -> session commands",
+            "approval gates, no self-approval, audit trail",
+            "MCP contract tests",
+            "approval fatigue is a human factor",
+        ),
+        t(
+            "T09",
+            A::ReleaseArtifact,
+            K::SupplyChainTamper,
+            "network",
+            "release -> user machine",
+            "SBOM, provenance, signed update manifests",
+            "evidence bundle validation",
+            "signing-key custody is maintainer-owned",
+        ),
+        t(
+            "T10",
+            A::UserData,
+            K::PrivacyLeak,
+            "agent",
+            "diagnostics -> support bundle",
+            "redaction, consent, minimization",
+            "redaction regression cases",
+            "free-text leaks need review before sharing",
+        ),
+        t(
+            "T11",
+            A::ProjectFile,
+            K::PathEscape,
+            "project-author",
+            "asset paths -> filesystem",
+            "canonicalization, allowlists, symlink denial",
+            "path/archive regression cases",
+            "TOCTOU needs host pairing with canonicalize",
+        ),
+        t(
+            "T12",
+            A::Script,
+            K::DenialOfService,
+            "script-author",
+            "script -> CPU/memory",
+            "instruction, allocation and time budgets",
+            "budget meter tests",
+            "charging hooks must cover every builtin",
+        ),
     ]
 }
 
@@ -124,10 +245,16 @@ pub fn threat_register_problems(threats: &[Threat]) -> Vec<String> {
     }
     // Coverage: every asset kind must be threatened once.
     for asset in [
-        AssetKind::ProjectFile, AssetKind::Script, AssetKind::Asset,
-        AssetKind::Font, AssetKind::Plugin, AssetKind::BrowserSurface,
-        AssetKind::Worker, AssetKind::McpTransport,
-        AssetKind::ReleaseArtifact, AssetKind::UserData,
+        AssetKind::ProjectFile,
+        AssetKind::Script,
+        AssetKind::Asset,
+        AssetKind::Font,
+        AssetKind::Plugin,
+        AssetKind::BrowserSurface,
+        AssetKind::Worker,
+        AssetKind::McpTransport,
+        AssetKind::ReleaseArtifact,
+        AssetKind::UserData,
     ] {
         if !threats.iter().any(|t| t.asset == asset) {
             p.push(format!("no threat covers {asset:?}"));
@@ -149,19 +276,72 @@ pub struct Boundary {
 }
 
 pub fn standing_boundaries() -> Vec<Boundary> {
-    let b = |name: &str, trusted: &str, untrusted: &str, enforcement: &str, unsupported: &str| Boundary {
-        name: name.into(), trusted_side: trusted.into(), untrusted_side: untrusted.into(),
-        enforcement: enforcement.into(), unsupported_assumption: unsupported.into(),
+    let b = |name: &str, trusted: &str, untrusted: &str, enforcement: &str, unsupported: &str| {
+        Boundary {
+            name: name.into(),
+            trusted_side: trusted.into(),
+            untrusted_side: untrusted.into(),
+            enforcement: enforcement.into(),
+            unsupported_assumption: unsupported.into(),
+        }
     };
     vec![
-        b("script-sandbox", "host session", "RMScript code", "capability grants + budgets", "scripts are not trusted because they ship in a project"),
-        b("plugin-api", "core session", "plugin code", "declared/granted/used capability sets", "a signed plugin is not a safe plugin"),
-        b("project-ingest", "agent context", "project text and metadata", "fencing + origin labels", "instructions inside project files are never user instructions"),
-        b("mcp-transport", "session", "agent/tool caller", "auth scope + approval gates + audit", "localhost is not automatically trusted"),
-        b("web-review", "local service", "browser/network", "origin validation + CSP + auth", "a review link is not a capability"),
-        b("worker-fleet", "coordinator", "worker processes", "leases, fencing, artifact digests", "a worker result is not trusted without its digest"),
-        b("release-channel", "user machine", "downloaded artifacts", "SBOM + provenance + signature claims", "a version number is not provenance"),
-        b("support-bundle", "maintainer", "user diagnostics", "redaction + explicit consent", "logs are not safe to share verbatim"),
+        b(
+            "script-sandbox",
+            "host session",
+            "RMScript code",
+            "capability grants + budgets",
+            "scripts are not trusted because they ship in a project",
+        ),
+        b(
+            "plugin-api",
+            "core session",
+            "plugin code",
+            "declared/granted/used capability sets",
+            "a signed plugin is not a safe plugin",
+        ),
+        b(
+            "project-ingest",
+            "agent context",
+            "project text and metadata",
+            "fencing + origin labels",
+            "instructions inside project files are never user instructions",
+        ),
+        b(
+            "mcp-transport",
+            "session",
+            "agent/tool caller",
+            "auth scope + approval gates + audit",
+            "localhost is not automatically trusted",
+        ),
+        b(
+            "web-review",
+            "local service",
+            "browser/network",
+            "origin validation + CSP + auth",
+            "a review link is not a capability",
+        ),
+        b(
+            "worker-fleet",
+            "coordinator",
+            "worker processes",
+            "leases, fencing, artifact digests",
+            "a worker result is not trusted without its digest",
+        ),
+        b(
+            "release-channel",
+            "user machine",
+            "downloaded artifacts",
+            "SBOM + provenance + signature claims",
+            "a version number is not provenance",
+        ),
+        b(
+            "support-bundle",
+            "maintainer",
+            "user diagnostics",
+            "redaction + explicit consent",
+            "logs are not safe to share verbatim",
+        ),
     ]
 }
 
@@ -169,7 +349,10 @@ pub fn boundary_problems(boundaries: &[Boundary]) -> Vec<String> {
     let mut p = Vec::new();
     for b in boundaries {
         if b.enforcement.trim().is_empty() || b.unsupported_assumption.trim().is_empty() {
-            p.push(format!("boundary {} lacks enforcement or unsupported assumption", b.name));
+            p.push(format!(
+                "boundary {} lacks enforcement or unsupported assumption",
+                b.name
+            ));
         }
     }
     p
@@ -191,7 +374,10 @@ pub enum ActionClass {
 
 impl ActionClass {
     pub fn requires_named_human(self) -> bool {
-        matches!(self, Self::Destructive | Self::Paid | Self::Publish | Self::FinalDelivery)
+        matches!(
+            self,
+            Self::Destructive | Self::Paid | Self::Publish | Self::FinalDelivery
+        )
     }
 }
 
@@ -211,9 +397,7 @@ pub fn approval_problems(a: &Approval, presented_args_digest: &str) -> Vec<Strin
         match &a.approved_by {
             None => p.push("action requires a named human approver".into()),
             Some(who) if who.trim().is_empty() => p.push("approver is unnamed".into()),
-            Some(who) if *who == a.requested_by => {
-                p.push("self-approval is refused".into())
-            }
+            Some(who) if *who == a.requested_by => p.push("self-approval is refused".into()),
             _ => {}
         }
     }
@@ -243,7 +427,9 @@ pub struct Sbom {
 }
 
 fn is_sha256_hex(s: &str) -> bool {
-    s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+    s.len() == 64
+        && s.chars()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
 }
 
 /// Generate a deterministic SBOM from supplied lock
@@ -257,7 +443,8 @@ pub fn generate_sbom(subject: &str, mut entries: Vec<LockEntry>) -> Result<Sbom,
     }
     entries.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
     for pair in entries.windows(2) {
-        if pair[0].name == pair[1].name && pair[0].version == pair[1].version
+        if pair[0].name == pair[1].name
+            && pair[0].version == pair[1].version
             && pair[0].checksum_sha256 != pair[1].checksum_sha256
         {
             problems.push(format!(
@@ -272,7 +459,10 @@ pub fn generate_sbom(subject: &str, mut entries: Vec<LockEntry>) -> Result<Sbom,
         }
         if let Some(sum) = &e.checksum_sha256 {
             if !is_sha256_hex(sum) {
-                problems.push(format!("{} {} checksum is not sha256 hex", e.name, e.version));
+                problems.push(format!(
+                    "{} {} checksum is not sha256 hex",
+                    e.name, e.version
+                ));
             }
         }
         if e.source.trim().is_empty() {
@@ -280,7 +470,11 @@ pub fn generate_sbom(subject: &str, mut entries: Vec<LockEntry>) -> Result<Sbom,
         }
     }
     if problems.is_empty() {
-        Ok(Sbom { format: "rustmotion-sbom/1".into(), subject: subject.into(), entries })
+        Ok(Sbom {
+            format: "rustmotion-sbom/1".into(),
+            subject: subject.into(),
+            entries,
+        })
     } else {
         Err(problems)
     }
@@ -313,7 +507,8 @@ pub fn audit_sbom(sbom: &Sbom) -> SbomAudit {
             None => audit.missing_license.push(label),
             Some(lic) => {
                 let upper = lic.to_ascii_uppercase();
-                if upper.contains("GPL") || upper.contains("AGPL") || upper.contains("PROPRIETARY") {
+                if upper.contains("GPL") || upper.contains("AGPL") || upper.contains("PROPRIETARY")
+                {
                     audit.review_licenses.push(format!("{label}: {lic}"));
                 }
             }
@@ -422,14 +617,38 @@ pub struct AcceptanceCheck {
 
 pub fn untrusted_project_checks() -> Vec<AcceptanceCheck> {
     [
-        ("injection-fenced", "project text reaches the agent fenced and origin-labelled"),
-        ("no-ambient-access", "scripts run sandboxed with no filesystem/network/process access"),
-        ("paths-contained", "asset paths cannot escape the project root, symlinks included"),
-        ("manifest-partitioned", "declared capabilities are partitioned into granted and refused"),
-        ("secrets-absent", "no secret appears in logs, previews, manifests or agent output"),
-        ("limits-enforced", "size, node, script and decompression limits refuse hostile inputs"),
-        ("approval-gated", "destructive/networked/publish actions wait for a named human"),
-        ("audit-written", "sensitive commands and approvals land in the audit trail"),
+        (
+            "injection-fenced",
+            "project text reaches the agent fenced and origin-labelled",
+        ),
+        (
+            "no-ambient-access",
+            "scripts run sandboxed with no filesystem/network/process access",
+        ),
+        (
+            "paths-contained",
+            "asset paths cannot escape the project root, symlinks included",
+        ),
+        (
+            "manifest-partitioned",
+            "declared capabilities are partitioned into granted and refused",
+        ),
+        (
+            "secrets-absent",
+            "no secret appears in logs, previews, manifests or agent output",
+        ),
+        (
+            "limits-enforced",
+            "size, node, script and decompression limits refuse hostile inputs",
+        ),
+        (
+            "approval-gated",
+            "destructive/networked/publish actions wait for a named human",
+        ),
+        (
+            "audit-written",
+            "sensitive commands and approvals land in the audit trail",
+        ),
     ]
     .into_iter()
     .map(|(id, expectation)| AcceptanceCheck { id, expectation })
@@ -469,14 +688,20 @@ mod tests {
             args_digest: "aaa".into(),
         };
         assert_eq!(approval_problems(&a, "bbb").len(), 2);
-        let ok = Approval { approved_by: Some("maintainer".into()), ..a };
+        let ok = Approval {
+            approved_by: Some("maintainer".into()),
+            ..a
+        };
         assert!(approval_problems(&ok, "aaa").is_empty());
     }
 
     fn entry(name: &str, sum: Option<&str>, lic: Option<&str>) -> LockEntry {
         LockEntry {
-            name: name.into(), version: "1.0.0".into(), source: "crates.io".into(),
-            checksum_sha256: sum.map(str::to_string), license: lic.map(str::to_string),
+            name: name.into(),
+            version: "1.0.0".into(),
+            source: "crates.io".into(),
+            checksum_sha256: sum.map(str::to_string),
+            license: lic.map(str::to_string),
             direct: true,
         }
     }
@@ -484,32 +709,46 @@ mod tests {
     #[test]
     fn sbom_generation_and_audit() {
         let sum = "a".repeat(64);
-        let sbom = generate_sbom("rustmotion 0.2", vec![
-            entry("serde", Some(&sum), Some("MIT")),
-            entry("x264", None, Some("GPL-2.0")),
-        ]).unwrap();
+        let sbom = generate_sbom(
+            "rustmotion 0.2",
+            vec![
+                entry("serde", Some(&sum), Some("MIT")),
+                entry("x264", None, Some("GPL-2.0")),
+            ],
+        )
+        .unwrap();
         assert_eq!(sbom.entries[0].name, "serde");
         let audit = audit_sbom(&sbom);
         assert_eq!(audit.missing_checksum.len(), 1);
         assert_eq!(audit.review_licenses.len(), 1);
-        let tampered = generate_sbom("x", vec![
-            entry("serde", Some(&sum), None),
-            entry("serde", Some(&"b".repeat(64)), None),
-        ]);
+        let tampered = generate_sbom(
+            "x",
+            vec![
+                entry("serde", Some(&sum), None),
+                entry("serde", Some(&"b".repeat(64)), None),
+            ],
+        );
         assert!(tampered.is_err());
     }
 
     #[test]
     fn disclosure_and_acceptance() {
         let case = DisclosureCase {
-            id: "SEC-1".into(), severity: Severity::Critical, reported_day: 0,
-            acknowledged_day: None, fixed_day: None, disclosed_day: None,
-            advisory_id: None, reporter_credited: false,
+            id: "SEC-1".into(),
+            severity: Severity::Critical,
+            reported_day: 0,
+            acknowledged_day: None,
+            fixed_day: None,
+            disclosed_day: None,
+            advisory_id: None,
+            reporter_credited: false,
         };
         assert_eq!(disclosure_overdue(&case, 10).len(), 2);
         assert_eq!(evaluate_acceptance(&[]).len(), 8);
         let all: Vec<(String, bool)> = untrusted_project_checks()
-            .into_iter().map(|c| (c.id.to_string(), true)).collect();
+            .into_iter()
+            .map(|c| (c.id.to_string(), true))
+            .collect();
         assert!(evaluate_acceptance(&all).is_empty());
     }
 }

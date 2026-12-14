@@ -62,7 +62,10 @@ pub fn partner_problems(p: &Partner, current_contract_major: u32) -> Vec<String>
         }
     }
     if p.marks_approved && p.status != PartnerStatus::Certified {
-        out.push(format!("{}: compatibility marks used before certification", p.id));
+        out.push(format!(
+            "{}: compatibility marks used before certification",
+            p.id
+        ));
     }
     out
 }
@@ -146,7 +149,10 @@ pub fn roadmap_problems(entries: &[RoadmapEntry]) -> Vec<String> {
                 p.push(format!("{}: roadmap entry without owner", e.id));
             }
             if e.evidence.is_none() || e.proof_artifact.is_none() {
-                p.push(format!("{}: roadmap entry without evidence/proof artifact", e.id));
+                p.push(format!(
+                    "{}: roadmap entry without evidence/proof artifact",
+                    e.id
+                ));
             }
         }
         if e.label == RoadmapLabel::NonGoal && e.evidence.is_none() {
@@ -276,9 +282,7 @@ pub fn skill_problems(s: &SkillPackage) -> Vec<String> {
         }
     }
     match s.evals_passed {
-        Some(n) if n < s.eval_scenarios.len() => {
-            p.push("skill evals not all passing".into())
-        }
+        Some(n) if n < s.eval_scenarios.len() => p.push("skill evals not all passing".into()),
         None => p.push("skill evals not run".into()),
         _ => {}
     }
@@ -292,10 +296,14 @@ mod tests {
     #[test]
     fn certified_partner_needs_conformance_and_owner() {
         let p = Partner {
-            id: "dcc-x".into(), kind: PartnerKind::Dcc,
-            status: PartnerStatus::Certified, contract_major: 1,
-            capabilities: vec!["import".into()], conformance_passed: None,
-            marks_approved: true, support_owner: None,
+            id: "dcc-x".into(),
+            kind: PartnerKind::Dcc,
+            status: PartnerStatus::Certified,
+            contract_major: 1,
+            capabilities: vec!["import".into()],
+            conformance_passed: None,
+            marks_approved: true,
+            support_owner: None,
         };
         assert_eq!(partner_problems(&p, 2).len(), 3);
     }
@@ -303,8 +311,12 @@ mod tests {
     #[test]
     fn roadmap_now_needs_owner_evidence_proof() {
         let e = RoadmapEntry {
-            id: "RM-1".into(), title: "x".into(), label: RoadmapLabel::Now,
-            owner: None, evidence: None, proof_artifact: None,
+            id: "RM-1".into(),
+            title: "x".into(),
+            label: RoadmapLabel::Now,
+            owner: None,
+            evidence: None,
+            proof_artifact: None,
         };
         assert_eq!(roadmap_problems(&[e]).len(), 2);
     }
@@ -312,11 +324,16 @@ mod tests {
     #[test]
     fn migration_fidelity_needs_comparison() {
         let mut plan = MigrationPlan {
-            source: SourceTool::ThreeJs, scenes: 3,
+            source: SourceTool::ThreeJs,
+            scenes: 3,
             losses: vec![MigrationLoss {
-                feature: "custom shader".into(), severity: 0.8, workaround: None,
+                feature: "custom shader".into(),
+                severity: 0.8,
+                workaround: None,
             }],
-            reversible: true, comparison_render: None, generated_rmscript: true,
+            reversible: true,
+            comparison_render: None,
+            generated_rmscript: true,
         };
         assert!(migration_fidelity(&plan).is_none());
         assert!(!migration_problems(&plan).is_empty());
@@ -329,14 +346,20 @@ mod tests {
     #[test]
     fn skill_and_moderation_rules() {
         let s = SkillPackage {
-            name: "rustmotion-control".into(), version: "1".into(),
-            min_engine: "0.2".into(), install_check: true,
-            eval_scenarios: vec!["3d scene".into()], evals_passed: None,
+            name: "rustmotion-control".into(),
+            version: "1".into(),
+            min_engine: "0.2".into(),
+            install_check: true,
+            eval_scenarios: vec!["3d scene".into()],
+            evals_passed: None,
         };
         assert!(skill_problems(&s).len() >= 3);
         let c = ModerationCase {
-            id: "m1".into(), reported_day: 0, actioned_day: Some(1),
-            action: None, appeal_path_offered: false,
+            id: "m1".into(),
+            reported_day: 0,
+            actioned_day: Some(1),
+            action: None,
+            appeal_path_offered: false,
         };
         assert_eq!(moderation_problems(&[c], 2, 3).len(), 2);
     }

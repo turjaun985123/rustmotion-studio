@@ -82,8 +82,11 @@ pub struct DoctorCheck {
 pub fn doctor_problems(checks: &[DoctorCheck]) -> Vec<String> {
     let mut p = Vec::new();
     for area in [
-        DoctorArea::Gpu, DoctorArea::Browser, DoctorArea::Codec,
-        DoctorArea::Font, DoctorArea::Asset,
+        DoctorArea::Gpu,
+        DoctorArea::Browser,
+        DoctorArea::Codec,
+        DoctorArea::Font,
+        DoctorArea::Asset,
     ] {
         if !checks.iter().any(|c| c.area == area) {
             p.push(format!("doctor does not check {area:?}"));
@@ -165,7 +168,10 @@ pub fn ticket_problems(t: &Ticket, now_hour: u32) -> Vec<String> {
         p.push(format!("{}: blocker not escalated", t.id));
     }
     if !t.supported_version {
-        p.push(format!("{}: reported on an unsupported version; say so plainly", t.id));
+        p.push(format!(
+            "{}: reported on an unsupported version; say so plainly",
+            t.id
+        ));
     }
     p
 }
@@ -231,12 +237,18 @@ pub fn incident_problems(i: &Incident, now_hour: u32, cadence_hours: u32) -> Vec
     if i.user_impact.trim().is_empty() {
         p.push(format!("{}: user impact not stated", i.id));
     }
-    let open = !matches!(i.state, IncidentState::Resolved | IncidentState::Postmortem | IncidentState::Closed);
+    let open = !matches!(
+        i.state,
+        IncidentState::Resolved | IncidentState::Postmortem | IncidentState::Closed
+    );
     if open && now_hour.saturating_sub(i.last_update_hour) > cadence_hours {
         p.push(format!("{}: status update overdue", i.id));
     }
     if i.kind == IncidentKind::BadRelease && !i.rollback_considered {
-        p.push(format!("{}: bad release without rollback consideration", i.id));
+        p.push(format!(
+            "{}: bad release without rollback consideration",
+            i.id
+        ));
     }
     p
 }
@@ -313,10 +325,14 @@ mod tests {
     #[test]
     fn bundle_needs_consent_redaction_scan() {
         let b = SupportBundle {
-            app_version: "0.2".into(), os: "linux".into(), gpu: None,
-            logs_redacted: false, consent_given: false,
+            app_version: "0.2".into(),
+            os: "linux".into(),
+            gpu: None,
+            logs_redacted: false,
+            consent_given: false,
             includes_project_files: true,
-            includes_secrets_scan_passed: false, profile_summary: None,
+            includes_secrets_scan_passed: false,
+            profile_summary: None,
         };
         assert_eq!(bundle_problems(&b, false).len(), 4);
         assert_eq!(bundle_problems(&b, true).len(), 3);
@@ -325,8 +341,10 @@ mod tests {
     #[test]
     fn doctor_unknown_is_not_ok() {
         let checks = vec![DoctorCheck {
-            area: DoctorArea::Gpu, health: Health::Unknown,
-            detail: "no adapter".into(), remedy: None,
+            area: DoctorArea::Gpu,
+            health: Health::Unknown,
+            detail: "no adapter".into(),
+            remedy: None,
         }];
         assert_eq!(doctor_overall(&checks), Health::Unknown);
         assert!(!doctor_problems(&checks).is_empty());
@@ -337,10 +355,14 @@ mod tests {
         assert!(IncidentState::Detected.can_transition(IncidentState::Triaged));
         assert!(!IncidentState::Detected.can_transition(IncidentState::Closed));
         let i = Incident {
-            id: "INC-1".into(), kind: IncidentKind::BadRelease,
-            state: IncidentState::Mitigating, commander: None,
-            started_hour: 0, last_update_hour: 0,
-            user_impact: "exports fail".into(), rollback_considered: false,
+            id: "INC-1".into(),
+            kind: IncidentKind::BadRelease,
+            state: IncidentState::Mitigating,
+            commander: None,
+            started_hour: 0,
+            last_update_hour: 0,
+            user_impact: "exports fail".into(),
+            rollback_considered: false,
         };
         assert_eq!(incident_problems(&i, 10, 2).len(), 3);
     }
@@ -348,14 +370,20 @@ mod tests {
     #[test]
     fn postmortem_and_drill_rules() {
         let pm = Postmortem {
-            incident_id: "INC-1".into(), root_cause: "".into(),
+            incident_id: "INC-1".into(),
+            root_cause: "".into(),
             timeline: vec![(5, "b".into()), (1, "a".into())],
-            action_items: vec![], blameless: false,
+            action_items: vec![],
+            blameless: false,
         };
         assert_eq!(postmortem_problems(&pm).len(), 4);
         let d = Drill {
-            id: "drill-1".into(), kind: IncidentKind::Security,
-            run_day: None, findings: vec![], actions_closed: 0, actions_total: 2,
+            id: "drill-1".into(),
+            kind: IncidentKind::Security,
+            run_day: None,
+            findings: vec![],
+            actions_closed: 0,
+            actions_total: 2,
         };
         assert_eq!(drill_problems(&d, 100, 90).len(), 2);
     }

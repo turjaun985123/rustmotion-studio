@@ -32,12 +32,12 @@ use rm_core::write_h_security as security;
 /// Phase B trust cells, exact list from
 /// `docs/mega/trust-cells.md` (84 claimed, counted).
 pub const PRIOR_COUNTED: &[u32] = &[
-    9052, 9059, 9070, 9071, 9102, 9109, 9110, 9121, 9351, 9352, 9359, 9360, 9370, 9371, 9391,
-    9395, 9397, 9400, 9402, 9404, 9409, 9410, 9415, 9421, 9438, 9452, 9459, 9460, 9466, 9471,
-    9501, 9502, 9509, 9510, 9514, 9521, 9537, 9538, 9543, 9552, 9559, 9560, 9566, 9571, 9602,
-    9609, 9621, 9652, 9659, 9668, 9671, 9699, 9702, 9709, 9721, 9801, 9802, 9809, 9810, 9815,
-    9818, 9821, 9847, 9852, 9854, 9859, 9860, 9866, 9871, 9900, 9901, 9902, 9909, 9916, 9921,
-    9936, 9944, 9951, 9952, 9959, 9971, 9987, 9997, 10000,
+    9052, 9059, 9070, 9071, 9102, 9109, 9110, 9121, 9351, 9352, 9359, 9360, 9370, 9371, 9391, 9395,
+    9397, 9400, 9402, 9404, 9409, 9410, 9415, 9421, 9438, 9452, 9459, 9460, 9466, 9471, 9501, 9502,
+    9509, 9510, 9514, 9521, 9537, 9538, 9543, 9552, 9559, 9560, 9566, 9571, 9602, 9609, 9621, 9652,
+    9659, 9668, 9671, 9699, 9702, 9709, 9721, 9801, 9802, 9809, 9810, 9815, 9818, 9821, 9847, 9852,
+    9854, 9859, 9860, 9866, 9871, 9900, 9901, 9902, 9909, 9916, 9921, 9936, 9944, 9951, 9952, 9959,
+    9971, 9987, 9997, 10000,
 ];
 
 /// h-gh bind4 H-slice evidences (H01/H06 D14/D21);
@@ -57,52 +57,224 @@ pub const WS_NEWLY_COUNTED: &[u32] = &[1873, 1888, 1894];
 /// D01 scope completion: (workstream, non-goal, target
 /// user). Outcomes live in `write_h_catalog::WORKSTREAMS`.
 pub const SCOPE: &[(&str, &str, &str)] = &[
-    ("H01", "Not a guarantee against a malicious local user", "Maintainers and security reviewers"),
-    ("H02", "Not a vulnerability database or scanner service", "Release managers"),
-    ("H03", "Not a hosted update service", "Maintainers cutting releases"),
+    (
+        "H01",
+        "Not a guarantee against a malicious local user",
+        "Maintainers and security reviewers",
+    ),
+    (
+        "H02",
+        "Not a vulnerability database or scanner service",
+        "Release managers",
+    ),
+    (
+        "H03",
+        "Not a hosted update service",
+        "Maintainers cutting releases",
+    ),
     ("H04", "Not marketing copy", "New users and integrators"),
-    ("H05", "Not a stock-asset library", "Creators starting a first scene"),
-    ("H06", "Not a general-purpose app platform", "Extension authors"),
-    ("H07", "Not a payment processor", "Plugin and template publishers"),
-    ("H08", "Not bespoke per-partner forks", "DCC and platform partners"),
-    ("H09", "Not a foundation or legal entity", "Contributors and moderators"),
+    (
+        "H05",
+        "Not a stock-asset library",
+        "Creators starting a first scene",
+    ),
+    (
+        "H06",
+        "Not a general-purpose app platform",
+        "Extension authors",
+    ),
+    (
+        "H07",
+        "Not a payment processor",
+        "Plugin and template publishers",
+    ),
+    (
+        "H08",
+        "Not bespoke per-partner forks",
+        "DCC and platform partners",
+    ),
+    (
+        "H09",
+        "Not a foundation or legal entity",
+        "Contributors and moderators",
+    ),
     ("H10", "Not a paid SLA promise", "Users filing diagnostics"),
-    ("H11", "Not gating the MIT core", "Maintainers and commercial users"),
-    ("H12", "Not cherry-picked marketing numbers", "Evaluators comparing engines"),
-    ("H13", "Not indefinite backward compatibility", "Users upgrading projects"),
-    ("H14", "Not pixel-identical conversion", "Teams leaving Three.js"),
-    ("H15", "Not an accredited certification authority", "Learners and agent operators"),
-    ("H16", "Not machine translation without review", "Bangla and RTL users"),
-    ("H17", "Not consent theatre over content collection", "Users and privacy reviewers"),
-    ("H18", "Not a staffed on-call rota", "Maintainers handling incidents"),
-    ("H19", "Not vanity download counts", "Maintainers judging product health"),
-    ("H20", "Not unbounded research without exit criteria", "Maintainers funding experiments"),
+    (
+        "H11",
+        "Not gating the MIT core",
+        "Maintainers and commercial users",
+    ),
+    (
+        "H12",
+        "Not cherry-picked marketing numbers",
+        "Evaluators comparing engines",
+    ),
+    (
+        "H13",
+        "Not indefinite backward compatibility",
+        "Users upgrading projects",
+    ),
+    (
+        "H14",
+        "Not pixel-identical conversion",
+        "Teams leaving Three.js",
+    ),
+    (
+        "H15",
+        "Not an accredited certification authority",
+        "Learners and agent operators",
+    ),
+    (
+        "H16",
+        "Not machine translation without review",
+        "Bangla and RTL users",
+    ),
+    (
+        "H17",
+        "Not consent theatre over content collection",
+        "Users and privacy reviewers",
+    ),
+    (
+        "H18",
+        "Not a staffed on-call rota",
+        "Maintainers handling incidents",
+    ),
+    (
+        "H19",
+        "Not vanity download counts",
+        "Maintainers judging product health",
+    ),
+    (
+        "H20",
+        "Not unbounded research without exit criteria",
+        "Maintainers funding experiments",
+    ),
 ];
 
 /// D34 low-resource plans: (workstream, named loss,
 /// scale plan, memory plan). Distinct authored loss per
 /// workstream; plans are not runtime-enforced yet.
 pub const LOW_RESOURCE: &[(&str, &str, &str, &str)] = &[
-    ("H01", "Deep scans defer to explicit re-check", "Audit one boundary at a time", "Stream findings, cap register"),
-    ("H02", "License text omitted from offline SBOM", "Hash-only entries for leaf crates", "Stream lockfile, no full graph"),
-    ("H03", "Nightly artifacts expire sooner", "Delta packages over full tarballs", "Build one channel at a time"),
-    ("H04", "Search index ships without examples", "Text-only offline bundle", "Page-at-a-time rendering"),
-    ("H05", "Template previews are stills, not renders", "Lower preview resolution", "Load one template at a time"),
-    ("H06", "Conformance runs subset suites", "Per-area test selection", "Cap example fixture size"),
-    ("H07", "Index search is exact-match only", "Sharded offline index", "Stream listings, cap cache"),
-    ("H08", "Partner matrix drops niche rows", "Core partners first", "Row-at-a-time validation"),
-    ("H09", "Roadmap history is summarised", "Current cycle only", "Cap decision-record cache"),
-    ("H10", "Support bundle omits project files", "Diagnostics-only bundle", "Stream bundle assembly"),
-    ("H11", "Entitlement checks are offline-only", "Cached license matrix", "Bounded seat cache"),
-    ("H12", "Benchmarks run fewer repetitions", "Single-scene showcase", "Stream samples, keep median"),
-    ("H13", "Matrix covers current release only", "Adjacent-version rows", "Generate rows on demand"),
-    ("H14", "Migration fidelity sampling is sparse", "Scene-by-scene conversion", "Stream assets, cap diff"),
-    ("H15", "Exercises grade without media fixtures", "Text-only rubric runs", "One course module loaded"),
-    ("H16", "Locale packs load on demand", "Bangla plus one RTL pack", "Bounded string cache"),
-    ("H17", "Subject export is paginated", "Category-at-a-time export", "Stream export, no full copy"),
-    ("H18", "Drills run tabletop-only", "Single-scenario drills", "Cap timeline retention"),
-    ("H19", "Metrics roll up daily, not hourly", "Coarse k-anonymous buckets", "Bounded aggregate state"),
-    ("H20", "Experiments run sequentially", "One active experiment", "Cap portfolio evidence store"),
+    (
+        "H01",
+        "Deep scans defer to explicit re-check",
+        "Audit one boundary at a time",
+        "Stream findings, cap register",
+    ),
+    (
+        "H02",
+        "License text omitted from offline SBOM",
+        "Hash-only entries for leaf crates",
+        "Stream lockfile, no full graph",
+    ),
+    (
+        "H03",
+        "Nightly artifacts expire sooner",
+        "Delta packages over full tarballs",
+        "Build one channel at a time",
+    ),
+    (
+        "H04",
+        "Search index ships without examples",
+        "Text-only offline bundle",
+        "Page-at-a-time rendering",
+    ),
+    (
+        "H05",
+        "Template previews are stills, not renders",
+        "Lower preview resolution",
+        "Load one template at a time",
+    ),
+    (
+        "H06",
+        "Conformance runs subset suites",
+        "Per-area test selection",
+        "Cap example fixture size",
+    ),
+    (
+        "H07",
+        "Index search is exact-match only",
+        "Sharded offline index",
+        "Stream listings, cap cache",
+    ),
+    (
+        "H08",
+        "Partner matrix drops niche rows",
+        "Core partners first",
+        "Row-at-a-time validation",
+    ),
+    (
+        "H09",
+        "Roadmap history is summarised",
+        "Current cycle only",
+        "Cap decision-record cache",
+    ),
+    (
+        "H10",
+        "Support bundle omits project files",
+        "Diagnostics-only bundle",
+        "Stream bundle assembly",
+    ),
+    (
+        "H11",
+        "Entitlement checks are offline-only",
+        "Cached license matrix",
+        "Bounded seat cache",
+    ),
+    (
+        "H12",
+        "Benchmarks run fewer repetitions",
+        "Single-scene showcase",
+        "Stream samples, keep median",
+    ),
+    (
+        "H13",
+        "Matrix covers current release only",
+        "Adjacent-version rows",
+        "Generate rows on demand",
+    ),
+    (
+        "H14",
+        "Migration fidelity sampling is sparse",
+        "Scene-by-scene conversion",
+        "Stream assets, cap diff",
+    ),
+    (
+        "H15",
+        "Exercises grade without media fixtures",
+        "Text-only rubric runs",
+        "One course module loaded",
+    ),
+    (
+        "H16",
+        "Locale packs load on demand",
+        "Bangla plus one RTL pack",
+        "Bounded string cache",
+    ),
+    (
+        "H17",
+        "Subject export is paginated",
+        "Category-at-a-time export",
+        "Stream export, no full copy",
+    ),
+    (
+        "H18",
+        "Drills run tabletop-only",
+        "Single-scenario drills",
+        "Cap timeline retention",
+    ),
+    (
+        "H19",
+        "Metrics roll up daily, not hourly",
+        "Coarse k-anonymous buckets",
+        "Bounded aggregate state",
+    ),
+    (
+        "H20",
+        "Experiments run sequentially",
+        "One active experiment",
+        "Cap portfolio evidence store",
+    ),
 ];
 
 /// D26 documents: (workstream, repo-relative path,
@@ -113,13 +285,25 @@ pub const DOCS: &[(&str, &str, &str)] = &[
     ("H04", "docs/mega/product-docs-map.md", "documentation"),
     ("H05", "docs/TEMPLATES.md", "template"),
     ("H06", "docs/PLUGINS.md", "capability"),
-    ("H09", "docs/mega/product-community-governance.md", "governance"),
+    (
+        "H09",
+        "docs/mega/product-community-governance.md",
+        "governance",
+    ),
     ("H10", "docs/mega/product-support-runbook.md", "support"),
     ("H11", "docs/mega/product-licensing.md", "licen"),
     ("H12", "docs/mega/product-showcases.md", "showcase"),
     ("H13", "docs/COMPATIBILITY.md", "compatib"),
-    ("H14", "docs/mega/product-migration-deprecation.md", "migration"),
-    ("H15", "docs/mega/product-tutorial-first-render.md", "tutorial"),
+    (
+        "H14",
+        "docs/mega/product-migration-deprecation.md",
+        "migration",
+    ),
+    (
+        "H15",
+        "docs/mega/product-tutorial-first-render.md",
+        "tutorial",
+    ),
     ("H16", "docs/mega/product-accessibility.md", "accessibility"),
     ("H17", "docs/mega/trust-privacy-retention.md", "privacy"),
     ("H18", "docs/mega/w-h-disclosure-runbook.md", "incident"),
@@ -298,8 +482,16 @@ pub fn audit_domain_h(root: &Path) -> Vec<String> {
     if SCOPE.len() != 20 {
         issues.push("SCOPE != 20 workstreams".to_string());
     }
-    distinct(SCOPE.iter().map(|s| s.1).collect(), "D01 non-goals", &mut issues);
-    distinct(SCOPE.iter().map(|s| s.2).collect(), "D01 users", &mut issues);
+    distinct(
+        SCOPE.iter().map(|s| s.1).collect(),
+        "D01 non-goals",
+        &mut issues,
+    );
+    distinct(
+        SCOPE.iter().map(|s| s.2).collect(),
+        "D01 users",
+        &mut issues,
+    );
     // D34: distinct named losses with scale/memory plans.
     if LOW_RESOURCE.len() != 20 {
         issues.push("LOW_RESOURCE != 20 workstreams".to_string());
@@ -333,8 +525,8 @@ pub fn audit_domain_h(root: &Path) -> Vec<String> {
             issues.push(format!("WS RM-{id} already counted in Phase G"));
         }
     }
-    let threat = read_doc(root, "docs/mega/w-h-threat-model.md", "threat", &mut issues)
-        .to_lowercase();
+    let threat =
+        read_doc(root, "docs/mega/w-h-threat-model.md", "threat", &mut issues).to_lowercase();
     for surface in [
         "project", "script", "asset", "font", "plugin", "browser", "worker", "mcp",
     ] {
@@ -361,9 +553,7 @@ pub fn audit_domain_h(root: &Path) -> Vec<String> {
     issues.extend(security::threat_register_problems(
         &security::standing_threats(),
     ));
-    issues.extend(security::boundary_problems(
-        &security::standing_boundaries(),
-    ));
+    issues.extend(security::boundary_problems(&security::standing_boundaries()));
     // SBOM generated from the real Cargo.lock.
     let entries = lock_entries(root, &mut issues);
     if entries.len() < 100 {

@@ -42,8 +42,11 @@ pub struct ExtensionContract {
 /// editor/renderer dispatch is integrator work.
 pub fn extension_catalog() -> Vec<ExtensionContract> {
     let c = |point, cap: &str, wired: bool, approval: bool| ExtensionContract {
-        point, capability_required: cap.into(), schema_version: 2,
-        host_wired: wired, approval_required: approval,
+        point,
+        capability_required: cap.into(),
+        schema_version: 2,
+        host_wired: wired,
+        approval_required: approval,
     };
     use ExtensionPoint as E;
     vec![
@@ -106,8 +109,10 @@ pub struct ExamplePlugin {
 pub fn example_problems(examples: &[ExamplePlugin]) -> Vec<String> {
     let mut p = Vec::new();
     for kind in [
-        ExampleKind::Importer, ExampleKind::Panel,
-        ExampleKind::RenderPass, ExampleKind::AgentTool,
+        ExampleKind::Importer,
+        ExampleKind::Panel,
+        ExampleKind::RenderPass,
+        ExampleKind::AgentTool,
     ] {
         if !examples.iter().any(|e| e.kind == kind) {
             p.push(format!("missing {kind:?} example"));
@@ -154,9 +159,12 @@ pub struct ConformanceResult {
 pub fn conformance_problems(results: &[ConformanceResult]) -> Vec<String> {
     let mut p = Vec::new();
     for area in [
-        ConformanceArea::Manifest, ConformanceArea::Capabilities,
-        ConformanceArea::Lifecycle, ConformanceArea::Trust,
-        ConformanceArea::Compatibility, ConformanceArea::Performance,
+        ConformanceArea::Manifest,
+        ConformanceArea::Capabilities,
+        ConformanceArea::Lifecycle,
+        ConformanceArea::Trust,
+        ConformanceArea::Compatibility,
+        ConformanceArea::Performance,
         ConformanceArea::Privacy,
     ] {
         match results.iter().find(|r| r.area == area) {
@@ -189,13 +197,25 @@ pub fn scaffold_problems(plan: &ScaffoldPlan) -> Vec<String> {
     let id_ok = parts.len() == 2
         && parts.iter().all(|part| {
             !part.is_empty()
-                && part.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+                && part
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
         })
-        && !matches!(parts[0], "core" | "rustmotion" | "rm" | "system" | "builtin");
+        && !matches!(
+            parts[0],
+            "core" | "rustmotion" | "rm" | "system" | "builtin"
+        );
     if !id_ok {
-        p.push(format!("{}: id is not publisher.name or uses a reserved namespace", plan.plugin_id));
+        p.push(format!(
+            "{}: id is not publisher.name or uses a reserved namespace",
+            plan.plugin_id
+        ));
     }
-    if !plan.files.iter().any(|f| f.ends_with("manifest.json") || f.ends_with("manifest.ron")) {
+    if !plan
+        .files
+        .iter()
+        .any(|f| f.ends_with("manifest.json") || f.ends_with("manifest.ron"))
+    {
         p.push("scaffold has no manifest".into());
     }
     if !plan.includes_tests {
@@ -258,7 +278,10 @@ pub fn deprecation_problems(d: &ApiDeprecation) -> Vec<String> {
         p.push(format!("{}: removal must follow deprecation window", d.api));
     }
     if d.replacement.is_none() && d.migration_steps.is_empty() {
-        p.push(format!("{}: deprecated without replacement or migration steps", d.api));
+        p.push(format!(
+            "{}: deprecated without replacement or migration steps",
+            d.api
+        ));
     }
     p
 }
@@ -276,8 +299,11 @@ mod tests {
     #[test]
     fn examples_name_their_blockers() {
         let examples = vec![ExamplePlugin {
-            id: "ex.panel".into(), kind: ExampleKind::Panel,
-            manifest_valid: true, runnable: false, blocked_on: None,
+            id: "ex.panel".into(),
+            kind: ExampleKind::Panel,
+            manifest_valid: true,
+            runnable: false,
+            blocked_on: None,
         }];
         let p = example_problems(&examples);
         assert!(p.iter().any(|x| x.contains("blocker unnamed")));
@@ -292,14 +318,19 @@ mod tests {
     #[test]
     fn scaffold_and_acceptance_rules() {
         let plan = ScaffoldPlan {
-            plugin_id: "core.evil".into(), kind: "panel".into(),
-            files: vec!["src/lib.rs".into()], includes_tests: false,
-            includes_readme: false, signing_step: false,
+            plugin_id: "core.evil".into(),
+            kind: "panel".into(),
+            files: vec!["src/lib.rs".into()],
+            includes_tests: false,
+            includes_readme: false,
+            signing_step: false,
         };
         assert_eq!(scaffold_problems(&plan).len(), 5);
         let a = AcceptancePlugin {
-            extends_editor: true, extends_renderer: false,
-            capability_scoped: true, conformance_passed: None,
+            extends_editor: true,
+            extends_renderer: false,
+            capability_scoped: true,
+            conformance_passed: None,
             fault_isolated: None,
         };
         assert_eq!(acceptance_problems(&a).len(), 3);

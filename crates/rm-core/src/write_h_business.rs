@@ -51,7 +51,9 @@ pub fn license_matrix_problems(rows: &[LicenseRow]) -> Vec<String> {
         }
     }
     for offering in [
-        Offering::OpenCore, Offering::TemplateAsset, Offering::PluginPackage,
+        Offering::OpenCore,
+        Offering::TemplateAsset,
+        Offering::PluginPackage,
     ] {
         if !rows.iter().any(|r| r.offering == offering) {
             p.push(format!("license matrix missing {offering:?}"));
@@ -109,10 +111,11 @@ pub fn benchmark_claim_problems(c: &BenchmarkClaim) -> Vec<String> {
         p.push(format!("{}: no reproducible command", c.id));
     }
     let lower = c.statement.to_ascii_lowercase();
-    if (lower.contains("faster than") || lower.contains("vs"))
-        && c.compared_against.is_none()
-    {
-        p.push(format!("{}: comparison claim without the other side named", c.id));
+    if (lower.contains("faster than") || lower.contains("vs")) && c.compared_against.is_none() {
+        p.push(format!(
+            "{}: comparison claim without the other side named",
+            c.id
+        ));
     }
     if lower.contains("fastest") || lower.contains("best") {
         p.push(format!("{}: superlative claims are refused", c.id));
@@ -221,7 +224,10 @@ pub fn experiment_problems(e: &Experiment) -> Vec<String> {
         p.push(format!("{}: experiment without hypothesis/metric", e.id));
     }
     if e.budget_days == 0 || e.exit_criteria.trim().is_empty() {
-        p.push(format!("{}: unbounded experiment (no budget/exit criteria)", e.id));
+        p.push(format!(
+            "{}: unbounded experiment (no budget/exit criteria)",
+            e.id
+        ));
     }
     if e.spent_days > e.budget_days && e.decision.is_none() {
         p.push(format!("{}: budget spent without a decision", e.id));
@@ -252,7 +258,9 @@ pub fn portfolio_problems(experiments: &[Experiment], max_active: usize) -> Vec<
         .filter(|e| matches!(e.decision, None | Some(ResearchDecision::Continue)))
         .count();
     if active > max_active {
-        p.push(format!("{active} active experiments exceed portfolio cap {max_active}"));
+        p.push(format!(
+            "{active} active experiments exceed portfolio cap {max_active}"
+        ));
     }
     for e in experiments {
         p.extend(experiment_problems(e));
@@ -267,21 +275,29 @@ mod tests {
     #[test]
     fn core_never_gated() {
         let rows = vec![LicenseRow {
-            offering: Offering::OpenCore, license: "MIT".into(),
-            gated: true, attribution_required: true,
+            offering: Offering::OpenCore,
+            license: "MIT".into(),
+            gated: true,
+            attribution_required: true,
             redistribution_allowed: true,
         }];
         assert!(license_matrix_problems(&rows)
-            .iter().any(|p| p.contains("never be gated")));
+            .iter()
+            .any(|p| p.contains("never be gated")));
     }
 
     #[test]
     fn benchmark_claim_rules() {
         let c = BenchmarkClaim {
-            id: "b1".into(), statement: "fastest renderer".into(),
-            scene: "".into(), hardware: "".into(), runs: 2,
-            median_ms: None, spread_ratio: None,
-            compared_against: None, reproducible_command: None,
+            id: "b1".into(),
+            statement: "fastest renderer".into(),
+            scene: "".into(),
+            hardware: "".into(),
+            runs: 2,
+            median_ms: None,
+            spread_ratio: None,
+            compared_against: None,
+            reproducible_command: None,
         };
         assert!(benchmark_claim_problems(&c).len() >= 6);
         assert_eq!(median(&[3.0, 1.0, 2.0]), Some(2.0));
@@ -292,8 +308,11 @@ mod tests {
     #[test]
     fn vanity_cannot_headline() {
         let m = MetricReport {
-            metric: AdoptionMetric::Downloads, successes: 10,
-            attempts: 10, window_days: 30, opt_in_only: true,
+            metric: AdoptionMetric::Downloads,
+            successes: 10,
+            attempts: 10,
+            window_days: 30,
+            opt_in_only: true,
             headline: true,
         };
         assert_eq!(metric_problems(&m).len(), 2);
@@ -303,9 +322,14 @@ mod tests {
     #[test]
     fn research_decisions() {
         let mut e = Experiment {
-            id: "r1".into(), hypothesis: "h".into(), metric: "ms".into(),
-            budget_days: 10, spent_days: 10, exit_criteria: "ship or kill".into(),
-            target_met: Some(false), decision: None,
+            id: "r1".into(),
+            hypothesis: "h".into(),
+            metric: "ms".into(),
+            budget_days: 10,
+            spent_days: 10,
+            exit_criteria: "ship or kill".into(),
+            target_met: Some(false),
+            decision: None,
         };
         assert_eq!(suggested_decision(&e), ResearchDecision::Kill);
         assert_eq!(experiment_problems(&e).len(), 1);

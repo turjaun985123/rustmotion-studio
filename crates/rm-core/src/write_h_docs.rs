@@ -66,9 +66,15 @@ pub fn docs_coverage_problems(pages: &[DocPage], current_version: &str) -> Vec<S
     let mut p = Vec::new();
     let paths: BTreeSet<&str> = pages.iter().map(|d| d.path.as_str()).collect();
     for area in [
-        DocArea::Architecture, DocArea::Rmscript, DocArea::Api,
-        DocArea::Editor, DocArea::Rigging, DocArea::Web,
-        DocArea::Production, DocArea::Security, DocArea::Migration,
+        DocArea::Architecture,
+        DocArea::Rmscript,
+        DocArea::Api,
+        DocArea::Editor,
+        DocArea::Rigging,
+        DocArea::Web,
+        DocArea::Production,
+        DocArea::Security,
+        DocArea::Migration,
         DocArea::Tutorial,
     ] {
         if !pages.iter().any(|d| d.area == area) {
@@ -153,7 +159,10 @@ pub fn template_problems(t: &Template, current_schema: u32) -> Vec<String> {
         p.push("template missing id/title".into());
     }
     if t.scene_schema > current_schema {
-        p.push(format!("{}: needs scene schema {} > current {current_schema}", t.id, t.scene_schema));
+        p.push(format!(
+            "{}: needs scene schema {} > current {current_schema}",
+            t.id, t.scene_schema
+        ));
     }
     if t.license.trim().is_empty() {
         p.push(format!("{}: no license metadata", t.id));
@@ -174,8 +183,10 @@ pub fn template_problems(t: &Template, current_schema: u32) -> Vec<String> {
 pub fn gallery_problems(templates: &[Template], current_schema: u32) -> Vec<String> {
     let mut p = Vec::new();
     for kind in [
-        TemplateKind::ProductScene, TemplateKind::CharacterDialogue,
-        TemplateKind::Explainer, TemplateKind::SocialClip,
+        TemplateKind::ProductScene,
+        TemplateKind::CharacterDialogue,
+        TemplateKind::Explainer,
+        TemplateKind::SocialClip,
     ] {
         if !templates.iter().any(|t| t.kind == kind) {
             p.push(format!("gallery missing {kind:?} starter"));
@@ -221,7 +232,11 @@ pub fn tutorial_problems(t: &Tutorial) -> Vec<String> {
             p.push(format!("{}: step {} has no instruction", t.id, i + 1));
         }
         if step.action.is_some() && step.expected.is_none() {
-            p.push(format!("{}: step {} hides its expected result", t.id, i + 1));
+            p.push(format!(
+                "{}: step {} hides its expected result",
+                t.id,
+                i + 1
+            ));
         }
     }
     if !t.ends_with_render {
@@ -236,7 +251,8 @@ pub fn tutorial_parity_problems(en: &Tutorial, bn: &Tutorial) -> Vec<String> {
     if en.steps.len() != bn.steps.len() {
         p.push(format!(
             "tutorial step parity: en {} vs bn {}",
-            en.steps.len(), bn.steps.len()
+            en.steps.len(),
+            bn.steps.len()
         ));
     }
     p.extend(tutorial_problems(en));
@@ -259,13 +275,22 @@ pub struct Showcase {
 pub fn showcase_problems(s: &Showcase) -> Vec<String> {
     let mut p = Vec::new();
     if s.scene_source.is_none() {
-        p.push(format!("{}: showcase without reproducible scene source", s.id));
+        p.push(format!(
+            "{}: showcase without reproducible scene source",
+            s.id
+        ));
     }
     if s.render_artifact.is_none() {
-        p.push(format!("{}: showcase claim without a render artifact", s.id));
+        p.push(format!(
+            "{}: showcase claim without a render artifact",
+            s.id
+        ));
     }
     if s.claim.to_ascii_lowercase().contains("fast") && s.hardware.is_none() {
-        p.push(format!("{}: performance claim without hardware named", s.id));
+        p.push(format!(
+            "{}: performance claim without hardware named",
+            s.id
+        ));
     }
     p
 }
@@ -276,9 +301,14 @@ mod tests {
 
     fn page(area: DocArea, path: &str) -> DocPage {
         DocPage {
-            path: path.into(), area, title: "T".into(),
-            describes_version: "0.2.0".into(), links: vec![],
-            code_examples: 1, examples_verified: 1, locales: vec!["en".into()],
+            path: path.into(),
+            area,
+            title: "T".into(),
+            describes_version: "0.2.0".into(),
+            links: vec![],
+            code_examples: 1,
+            examples_verified: 1,
+            locales: vec!["en".into()],
         }
     }
 
@@ -302,16 +332,23 @@ mod tests {
     #[test]
     fn gallery_and_tutorial_rules() {
         let t = Template {
-            id: "product-scene".into(), kind: TemplateKind::ProductScene,
-            title: "Product".into(), variables: vec!["title".into(), "title".into()],
-            scene_schema: 99, license: "".into(), acceptance_render: None,
+            id: "product-scene".into(),
+            kind: TemplateKind::ProductScene,
+            title: "Product".into(),
+            variables: vec!["title".into(), "title".into()],
+            scene_schema: 99,
+            license: "".into(),
+            acceptance_render: None,
             locales: vec!["en".into()],
         };
         assert!(template_problems(&t, 3).len() >= 4);
         let tut = Tutorial {
-            id: "first-render".into(), locale: "en".into(),
+            id: "first-render".into(),
+            locale: "en".into(),
             steps: vec![TutorialStep {
-                instruction: "run".into(), action: Some("render".into()), expected: None,
+                instruction: "run".into(),
+                action: Some("render".into()),
+                expected: None,
             }],
             ends_with_render: false,
         };
@@ -321,15 +358,20 @@ mod tests {
     #[test]
     fn bundle_and_showcase_rules() {
         let b = DocsBundle {
-            version: "0.2.0".into(), pages: 10,
+            version: "0.2.0".into(),
+            pages: 10,
             external_assets: vec!["https://cdn.example/x.css".into()],
-            search_index: false, cross_links_checked: true,
+            search_index: false,
+            cross_links_checked: true,
         };
         assert_eq!(docs_bundle_problems(&b).len(), 2);
         let s = Showcase {
-            id: "hero".into(), claim: "blazing fast".into(),
-            scene_source: None, render_artifact: None,
-            hardware: None, fallback_shown: false,
+            id: "hero".into(),
+            claim: "blazing fast".into(),
+            scene_source: None,
+            render_artifact: None,
+            hardware: None,
+            fallback_shown: false,
         };
         assert_eq!(showcase_problems(&s).len(), 3);
     }

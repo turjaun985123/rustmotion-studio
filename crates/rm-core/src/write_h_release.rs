@@ -70,7 +70,11 @@ impl SurfaceVersion {
         if parts.next().is_some() {
             return None;
         }
-        Some(Self { major, minor, patch })
+        Some(Self {
+            major,
+            minor,
+            patch,
+        })
     }
     pub fn is_breaking_from(self, older: SurfaceVersion) -> bool {
         self.major > older.major
@@ -190,7 +194,9 @@ pub fn rollback_problems(plan: &RollbackPlan) -> Vec<String> {
     }
     match plan.data_migration_reversible {
         Some(true) => {}
-        Some(false) => p.push("data migration is irreversible; rollback needs a restore path".into()),
+        Some(false) => {
+            p.push("data migration is irreversible; rollback needs a restore path".into())
+        }
         None => p.push("migration reversibility unknown".into()),
     }
     if plan.announcement.trim().is_empty() {
@@ -240,8 +246,12 @@ pub fn generate_matrix(
     deprecated: &[Surface],
 ) -> Vec<CompatRow> {
     [
-        Surface::App, Surface::Scene, Surface::Script,
-        Surface::PluginApi, Surface::Web, Surface::Mcp,
+        Surface::App,
+        Surface::Scene,
+        Surface::Script,
+        Surface::PluginApi,
+        Surface::Web,
+        Surface::Mcp,
     ]
     .into_iter()
     .map(|surface| {
@@ -253,8 +263,16 @@ pub fn generate_matrix(
         CompatRow {
             surface,
             release: release.to_string(),
-            reader: r.copied().unwrap_or(SurfaceVersion { major: 0, minor: 0, patch: 0 }),
-            written_by: w.copied().unwrap_or(SurfaceVersion { major: 0, minor: 0, patch: 0 }),
+            reader: r.copied().unwrap_or(SurfaceVersion {
+                major: 0,
+                minor: 0,
+                patch: 0,
+            }),
+            written_by: w.copied().unwrap_or(SurfaceVersion {
+                major: 0,
+                minor: 0,
+                patch: 0,
+            }),
             deprecated: deprecated.contains(&surface),
             verdict,
         }
@@ -316,9 +334,7 @@ pub fn update_problems(
     installed: &BTreeMap<Surface, SurfaceVersion>,
 ) -> Vec<String> {
     let mut p = Vec::new();
-    if m.artifact_sha256.len() != 64
-        || !m.artifact_sha256.chars().all(|c| c.is_ascii_hexdigit())
-    {
+    if m.artifact_sha256.len() != 64 || !m.artifact_sha256.chars().all(|c| c.is_ascii_hexdigit()) {
         p.push("update digest malformed".into());
     }
     if m.channel.requires_signature() && m.signature_key_id.is_none() {
@@ -342,14 +358,20 @@ mod tests {
 
     fn candidate() -> ReleaseCandidate {
         ReleaseCandidate {
-            version: "0.2.0".into(), channel: Channel::Stable,
+            version: "0.2.0".into(),
+            channel: Channel::Stable,
             source_commit: "abc123".into(),
             artifact_sha256: Some("a".repeat(64)),
-            sbom_present: true, signature_key_id: Some("key-1".into()),
-            changelog_entry: true, ci_green: Some(true),
-            determinism_checked: Some(true), security_gate: Some(true),
-            docs_updated: true, migration_guide: None,
-            breaking_surfaces: vec![], rollback_target: Some("0.1.0".into()),
+            sbom_present: true,
+            signature_key_id: Some("key-1".into()),
+            changelog_entry: true,
+            ci_green: Some(true),
+            determinism_checked: Some(true),
+            security_gate: Some(true),
+            docs_updated: true,
+            migration_guide: None,
+            breaking_surfaces: vec![],
+            rollback_target: Some("0.1.0".into()),
         }
     }
 
@@ -374,9 +396,23 @@ mod tests {
     #[test]
     fn matrix_defaults_unknown_and_blocks() {
         let mut reader = BTreeMap::new();
-        reader.insert(Surface::Scene, SurfaceVersion { major: 2, minor: 0, patch: 0 });
+        reader.insert(
+            Surface::Scene,
+            SurfaceVersion {
+                major: 2,
+                minor: 0,
+                patch: 0,
+            },
+        );
         let mut written = BTreeMap::new();
-        written.insert(Surface::Scene, SurfaceVersion { major: 2, minor: 1, patch: 0 });
+        written.insert(
+            Surface::Scene,
+            SurfaceVersion {
+                major: 2,
+                minor: 1,
+                patch: 0,
+            },
+        );
         let rows = generate_matrix("0.2.0", &reader, &written, &[]);
         assert_eq!(rows.len(), 6);
         assert_eq!(matrix_blockers(&rows).len(), 5);
@@ -386,16 +422,29 @@ mod tests {
     #[test]
     fn deprecation_and_rollback_rules() {
         let d = Deprecation {
-            surface: Surface::Script, item: "old_fn".into(),
-            deprecated_in: SurfaceVersion { major: 1, minor: 2, patch: 0 },
-            removal_in: SurfaceVersion { major: 1, minor: 3, patch: 0 },
-            replacement: None, migration_guide: false,
+            surface: Surface::Script,
+            item: "old_fn".into(),
+            deprecated_in: SurfaceVersion {
+                major: 1,
+                minor: 2,
+                patch: 0,
+            },
+            removal_in: SurfaceVersion {
+                major: 1,
+                minor: 3,
+                patch: 0,
+            },
+            replacement: None,
+            migration_guide: false,
         };
         assert_eq!(deprecation_problems(&d).len(), 2);
         let plan = RollbackPlan {
-            from_version: "0.2.0".into(), to_version: "0.1.0".into(),
-            preserves_projects: true, plugin_compat_checked: true,
-            data_migration_reversible: None, announcement: "rolling back".into(),
+            from_version: "0.2.0".into(),
+            to_version: "0.1.0".into(),
+            preserves_projects: true,
+            plugin_compat_checked: true,
+            data_migration_reversible: None,
+            announcement: "rolling back".into(),
         };
         assert_eq!(rollback_problems(&plan).len(), 1);
     }
