@@ -274,6 +274,8 @@ pub const RUNTIME_COMMANDS: &[&str] = &[
     "get_state",
     "hash_bytes",
     "three_convert",
+    "run_script",
+    "check_script",
     "dispose",
 ];
 

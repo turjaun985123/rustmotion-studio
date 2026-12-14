@@ -12,12 +12,17 @@
         },
         "./worker": "./src/worker.js",
         "./register-pack-commands": "./src/register-pack-commands.ts",
-        "./register-pack-player": "./src/register-pack-player.ts"
+        "./register-pack-player": "./src/register-pack-player.ts",
+        "./canvas-host": "./src/canvas-host.js",
+        "./editor": "./src/editor.js",
+        "./wasm-budget": "./src/wasm-budget.js",
+        "./wasm-plugin-host": "./src/wasm-plugin-host.js"
     },
     "files": [
         "src",
         "examples",
-        "README.md"
+        "README.md",
+        "editor.html"
     ],
     "license": "MIT",
     "name": "@rustmotion/web",
