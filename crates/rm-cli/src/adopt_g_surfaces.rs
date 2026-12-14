@@ -22,6 +22,7 @@
 //! pass/fail depends on an ffmpeg binary in CI.
 
 /// One adopted cell: workstream, RM id, shipped verb path.
+#[allow(dead_code)]
 pub struct AdoptRow {
     pub ws: u8,
     #[allow(dead_code)]
