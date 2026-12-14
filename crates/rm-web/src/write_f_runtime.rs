@@ -529,7 +529,8 @@ pub fn shortcut_conflicts(shortcuts: &[Shortcut]) -> Vec<String> {
             problems.push(format!("reserved:{}", a.chord));
         }
         for b in shortcuts.iter().skip(i + 1) {
-            if a.chord == b.chord && (a.scope == b.scope || a.scope == "global" || b.scope == "global")
+            if a.chord == b.chord
+                && (a.scope == b.scope || a.scope == "global" || b.scope == "global")
             {
                 problems.push(format!("conflict:{}:{}:{}", a.chord, a.action, b.action));
             }
@@ -653,11 +654,7 @@ pub struct CspViolation {
     pub disposition: String,
 }
 
-pub fn parse_csp_violation(
-    directive: &str,
-    blocked_uri: &str,
-    disposition: &str,
-) -> CspViolation {
+pub fn parse_csp_violation(directive: &str, blocked_uri: &str, disposition: &str) -> CspViolation {
     let blocked_origin = match blocked_uri.find("://") {
         Some(idx) => {
             let rest = &blocked_uri[idx + 3..];
@@ -696,13 +693,7 @@ pub struct GrantLedger {
 }
 
 impl GrantLedger {
-    pub fn grant(
-        &mut self,
-        capability: &str,
-        now_ms: u64,
-        ttl_ms: u64,
-        single_use: bool,
-    ) {
+    pub fn grant(&mut self, capability: &str, now_ms: u64, ttl_ms: u64, single_use: bool) {
         self.grants.push(CapabilityGrant {
             capability: capability.to_string(),
             granted_at_ms: now_ms,
@@ -807,7 +798,10 @@ impl RateLimiter {
 /// only values produced by a named policy; raw strings are
 /// refused at the boundary model.
 pub fn html_sink_allowed(source: &str) -> bool {
-    matches!(source, "policy:rustmotion-sanitize" | "policy:caption-escape")
+    matches!(
+        source,
+        "policy:rustmotion-sanitize" | "policy:caption-escape"
+    )
 }
 
 #[cfg(test)]
@@ -896,7 +890,10 @@ mod tests {
             y: 11.0,
             at_ms: 100,
         }];
-        assert!(matches!(recognize_gesture(&start, &end), Gesture::Tap { .. }));
+        assert!(matches!(
+            recognize_gesture(&start, &end),
+            Gesture::Tap { .. }
+        ));
         let items = vec![
             FocusItem {
                 id: "play".into(),
@@ -914,8 +911,14 @@ mod tests {
                 hidden: false,
             },
         ];
-        assert_eq!(next_focus(&items, Some("play"), false), Some("captions".into()));
-        assert_eq!(next_focus(&items, Some("captions"), false), Some("play".into()));
+        assert_eq!(
+            next_focus(&items, Some("play"), false),
+            Some("captions".into())
+        );
+        assert_eq!(
+            next_focus(&items, Some("captions"), false),
+            Some("play".into())
+        );
         let mut announcer = Announcer::default();
         announcer.announce_polite("loading");
         announcer.announce_polite("loading");

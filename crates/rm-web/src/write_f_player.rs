@@ -146,7 +146,11 @@ impl Playlist {
             return;
         }
         let current = self.current().map(|s| s.to_string());
-        let mut state = if seed == 0 { 0x9e37_79b9_7f4a_7c15 } else { seed };
+        let mut state = if seed == 0 {
+            0x9e37_79b9_7f4a_7c15
+        } else {
+            seed
+        };
         for i in (1..self.items.len()).rev() {
             state ^= state >> 12;
             state ^= state << 25;
@@ -634,11 +638,7 @@ pub fn delivery_order(assets: &[DeliveryAsset]) -> Vec<String> {
 /// what fits the byte budget and the user's data-saver
 /// setting; first-frame assets are never prefetched (they
 /// are fetched, not speculative).
-pub fn prefetch_plan(
-    assets: &[DeliveryAsset],
-    budget_bytes: u64,
-    save_data: bool,
-) -> Vec<String> {
+pub fn prefetch_plan(assets: &[DeliveryAsset], budget_bytes: u64, save_data: bool) -> Vec<String> {
     if save_data {
         return Vec::new();
     }
@@ -834,7 +834,10 @@ pub struct BackupEntry {
     pub hash_hex: String,
 }
 
-pub fn backup_manifest(items: &[StoredItem], hashes: &BTreeMap<String, String>) -> Vec<BackupEntry> {
+pub fn backup_manifest(
+    items: &[StoredItem],
+    hashes: &BTreeMap<String, String>,
+) -> Vec<BackupEntry> {
     let mut out: Vec<BackupEntry> = items
         .iter()
         .filter(|i| i.class == StorageClass::Project)
@@ -850,7 +853,10 @@ pub fn backup_manifest(items: &[StoredItem], hashes: &BTreeMap<String, String>) 
     out
 }
 
-pub fn verify_backup(manifest: &[BackupEntry], actual: &BTreeMap<String, (u64, String)>) -> Vec<String> {
+pub fn verify_backup(
+    manifest: &[BackupEntry],
+    actual: &BTreeMap<String, (u64, String)>,
+) -> Vec<String> {
     let mut problems = Vec::new();
     for entry in manifest {
         match actual.get(&entry.key) {
@@ -873,7 +879,9 @@ mod tests {
     fn handshake_requires_origin_and_nonce() {
         let mut hs = EmbedHandshake::new(vec!["https://example.com".into()]);
         hs.on_ready("0123456789abcdef").expect("ready");
-        assert!(hs.on_echo("https://evil.example", "0123456789abcdef").is_err());
+        assert!(hs
+            .on_echo("https://evil.example", "0123456789abcdef")
+            .is_err());
         let mut hs = EmbedHandshake::new(vec!["https://example.com".into()]);
         hs.on_ready("0123456789abcdef").expect("ready");
         hs.on_echo("https://example.com", "0123456789abcdef")

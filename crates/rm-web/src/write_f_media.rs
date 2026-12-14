@@ -31,7 +31,10 @@ pub struct CodecSupport {
 /// by what the browser can actually decode and by save-data
 /// (prefer the smaller file only when decode is hardware-
 /// plausible; the model names the reason).
-pub fn choose_codecs(support: &CodecSupport, save_data: bool) -> (&'static str, &'static str, &'static str) {
+pub fn choose_codecs(
+    support: &CodecSupport,
+    save_data: bool,
+) -> (&'static str, &'static str, &'static str) {
     let video = if support.av1 {
         "av1"
     } else if support.vp9 {
@@ -319,11 +322,7 @@ pub const ABR_LADDER: &[AbrRung] = &[
     },
 ];
 
-pub fn abr_select(
-    throughput_kbps: u32,
-    current: usize,
-    sustained_samples: u32,
-) -> usize {
+pub fn abr_select(throughput_kbps: u32, current: usize, sustained_samples: u32) -> usize {
     // Headroom: use at most 80% of measured throughput.
     let usable = throughput_kbps * 4 / 5;
     let best = ABR_LADDER
@@ -409,9 +408,7 @@ pub fn stream_health_alerts(sample: &StreamHealthSample) -> Vec<&'static str> {
     if sample.dropped_frame_ratio > 0.05 {
         alerts.push("dropped_frames_over_5pct");
     }
-    if sample.target_bitrate_kbps > 0
-        && sample.bitrate_kbps * 2 < sample.target_bitrate_kbps
-    {
+    if sample.target_bitrate_kbps > 0 && sample.bitrate_kbps * 2 < sample.target_bitrate_kbps {
         alerts.push("bitrate_below_half_target");
     }
     if sample.audio_silent_ms > 5_000 {

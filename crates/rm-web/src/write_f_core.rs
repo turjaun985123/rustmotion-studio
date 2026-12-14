@@ -851,8 +851,7 @@ impl EventRegistry {
             .filter(|l| l.event == event)
             .map(|l| l.id)
             .collect();
-        self.listeners
-            .retain(|l| !(l.event == event && l.once));
+        self.listeners.retain(|l| !(l.event == event && l.once));
         ids
     }
 
@@ -950,11 +949,27 @@ pub fn api_error(code: &str) -> ApiResult {
 /// the API call a new user runs and the observable result;
 /// the host tutorial runner executes them in order.
 pub const F04_TUTORIAL_STEPS: &[(&str, &str, &str)] = &[
-    ("load", "createPlayer(canvas, sceneUrl)", "player state ready"),
+    (
+        "load",
+        "createPlayer(canvas, sceneUrl)",
+        "player state ready",
+    ),
     ("play", "player.play()", "state playing, frame advances"),
-    ("seek", "player.seek(2.5)", "position 2500ms, caption updates"),
-    ("parameter", "player.setParameter('title', 'Hi')", "frame hash changes"),
-    ("dispose", "player.dispose()", "listeners and buffers released"),
+    (
+        "seek",
+        "player.seek(2.5)",
+        "position 2500ms, caption updates",
+    ),
+    (
+        "parameter",
+        "player.setParameter('title', 'Hi')",
+        "frame hash changes",
+    ),
+    (
+        "dispose",
+        "player.dispose()",
+        "listeners and buffers released",
+    ),
 ];
 
 /// Preset (D28): named starting option sets per use case.
@@ -970,11 +985,7 @@ pub fn api_preset(name: &str) -> Option<BTreeMap<String, String>> {
             ("captions", "on"),
             ("editing", "session"),
         ],
-        "kiosk" => &[
-            ("controls", "none"),
-            ("captions", "on"),
-            ("loop", "true"),
-        ],
+        "kiosk" => &[("controls", "none"), ("captions", "on"), ("loop", "true")],
         _ => return None,
     };
     Some(
@@ -1042,7 +1053,10 @@ mod tests {
             abi_version: 2,
             wasm_bytes: 1000,
             wasm_hash_hex: "0123456789abcdef".into(),
-            exports: REQUIRED_WASM_EXPORTS.iter().map(|s| s.to_string()).collect(),
+            exports: REQUIRED_WASM_EXPORTS
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
             imports: Vec::new(),
             max_pages: 1024,
         };

@@ -27,10 +27,9 @@ pub const COUNTED_DIMS: &[&str] = &[
 /// Dimensions still remaining for domain F (D02 is partial:
 /// counted only where the schema was already a real symbol).
 pub const REMAINING_DIMS: &[&str] = &[
-    "D02", "D04", "D05", "D07", "D08", "D12", "D13", "D14", "D15", "D16", "D18", "D19",
-    "D20", "D22", "D23", "D25", "D27", "D28", "D29", "D31", "D32", "D33", "D35", "D36",
-    "D37", "D38", "D39", "D40", "D41", "D42", "D43", "D44", "D45", "D46", "D47", "D48",
-    "D49", "D50",
+    "D02", "D04", "D05", "D07", "D08", "D12", "D13", "D14", "D15", "D16", "D18", "D19", "D20",
+    "D22", "D23", "D25", "D27", "D28", "D29", "D31", "D32", "D33", "D35", "D36", "D37", "D38",
+    "D39", "D40", "D41", "D42", "D43", "D44", "D45", "D46", "D47", "D48", "D49", "D50",
 ];
 
 /// Host proof still owed per remaining dimension, before an
@@ -483,7 +482,10 @@ pub fn audit_catalog() -> Vec<String> {
     for (i, entry) in WORKSTREAMS.iter().enumerate() {
         let expected_base = 7001 + i as u32 * 50;
         if entry.base != expected_base {
-            issues.push(format!("{} base {} != {expected_base}", entry.id, entry.base));
+            issues.push(format!(
+                "{} base {} != {expected_base}",
+                entry.id, entry.base
+            ));
         }
         if entry.symbols.len() < 3 {
             issues.push(format!("{} has too few concrete symbols", entry.id));
@@ -508,7 +510,10 @@ pub fn audit_catalog() -> Vec<String> {
     if cells.len() != 20 * REMAINING_DIMS.len() {
         issues.push(format!("remaining cells {} unexpected", cells.len()));
     }
-    if cells.iter().any(|(cell, _, _)| !(7001..=8000).contains(cell)) {
+    if cells
+        .iter()
+        .any(|(cell, _, _)| !(7001..=8000).contains(cell))
+    {
         issues.push("cell id outside RM-7001..8000".to_string());
     }
     issues

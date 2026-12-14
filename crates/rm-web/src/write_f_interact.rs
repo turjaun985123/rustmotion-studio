@@ -415,10 +415,7 @@ pub fn hydration_plan(wasm: bool, tier_supported: bool, reduced_data: bool) -> V
         return vec!["keep_poster", "reason_no_render_tier_named"];
     }
     if reduced_data {
-        return vec![
-            "keep_poster_until_user_activates",
-            "reason_save_data_named",
-        ];
+        return vec!["keep_poster_until_user_activates", "reason_save_data_named"];
     }
     vec![
         "load_wasm_core",
@@ -433,7 +430,9 @@ pub fn hydration_plan(wasm: bool, tier_supported: bool, reduced_data: bool) -> V
 pub fn error_boundary_plan(error_code: &str) -> Vec<&'static str> {
     match error_code {
         "wf_device_lost" => vec!["show_poster", "offer_retry_lower_tier"],
-        "wf_scene_load_failed" => vec!["show_poster", "offer_retry", "report_scene_url_origin_only"],
+        "wf_scene_load_failed" => {
+            vec!["show_poster", "offer_retry", "report_scene_url_origin_only"]
+        }
         _ => vec!["show_poster", "offer_retry"],
     }
 }
@@ -549,8 +548,16 @@ pub fn picking_host(candidate_count: usize, frame_budget_ms: f32) -> &'static st
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum DragState {
     Idle,
-    Pressed { x: f32, y: f32 },
-    Dragging { start_x: f32, start_y: f32, x: f32, y: f32 },
+    Pressed {
+        x: f32,
+        y: f32,
+    },
+    Dragging {
+        start_x: f32,
+        start_y: f32,
+        x: f32,
+        y: f32,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -664,7 +671,11 @@ impl FramePacer {
 
 /// Keyboard picking alternative (D17-adjacent): cycle
 /// through pickable objects in reading order, announce each.
-pub fn keyboard_pick_cycle(ids: &[String], current: Option<&str>, backwards: bool) -> Option<String> {
+pub fn keyboard_pick_cycle(
+    ids: &[String],
+    current: Option<&str>,
+    backwards: bool,
+) -> Option<String> {
     if ids.is_empty() {
         return None;
     }
@@ -831,7 +842,12 @@ pub fn xr_fallback_gaps(scene_features: &[&str]) -> Vec<&'static str> {
     ];
     scene_features
         .iter()
-        .filter_map(|f| xr_only.iter().find(|(name, _)| name == f).map(|(_, gap)| *gap))
+        .filter_map(|f| {
+            xr_only
+                .iter()
+                .find(|(name, _)| name == f)
+                .map(|(_, gap)| *gap)
+        })
         .collect()
 }
 
@@ -842,14 +858,8 @@ mod tests {
     #[test]
     fn three_mappings_report_unknown() {
         assert_eq!(map_three_node("Mesh").mapping, MappingKind::Exact);
-        assert_eq!(
-            map_three_node("Nonsense").mapping,
-            MappingKind::Unsupported
-        );
-        let summary = migration_summary(&[
-            MappingKind::Exact,
-            MappingKind::Approximated,
-        ]);
+        assert_eq!(map_three_node("Nonsense").mapping, MappingKind::Unsupported);
+        let summary = migration_summary(&[MappingKind::Exact, MappingKind::Approximated]);
         assert!(summary.clean);
         let track = map_animation_track("Hero.position", "InterpolateLinear");
         assert_eq!(track.field, "transform.position");
