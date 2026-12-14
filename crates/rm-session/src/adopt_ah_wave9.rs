@@ -546,6 +546,7 @@ pub fn wiring_needles() -> Vec<String> {
 mod tests {
     use super::*;
     use crate::adopt_surfaces_wave6::{repo_root, subject};
+    use std::collections::BTreeSet;
     use std::collections::{BTreeMap, HashMap};
     use std::sync::{Mutex, OnceLock};
 

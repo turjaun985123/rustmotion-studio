@@ -1321,6 +1321,7 @@ fn canonical_json(v: &Value) -> String {
     }
 }
 
+#[allow(dead_code)]
 fn count_json_nodes(v: &Value) -> usize {
     match v {
         Value::Object(m) => 1 + m.values().map(count_json_nodes).sum::<usize>(),
@@ -2753,7 +2754,7 @@ fn eng_project(variant: &str, s: &Subject) -> Report {
                 .iter()
                 .map(|(r, _, h)| (score(r, h), r.clone()))
                 .collect();
-            ranked.sort_by(|a, b| b.0.cmp(&a.0));
+            ranked.sort_by_key(|a| std::cmp::Reverse(a.0));
             report(
                 variant,
                 s,
@@ -4230,8 +4231,8 @@ fn eng_material(variant: &str, s: &Subject) -> Report {
                 }
             }
             if weight_sum > 0.0 {
-                for c in 0..3 {
-                    l0[c] /= weight_sum;
+                for v in &mut l0 {
+                    *v /= weight_sum;
                 }
             }
             report(
@@ -5028,7 +5029,12 @@ fn eng_anim(variant: &str, s: &Subject) -> Report {
                 out
             };
             let q1 = [0.0, 0.0, 0.0, 1.0];
-            let q2 = [0.0, 0.7071, 0.0, 0.7071];
+            let q2 = [
+                0.0,
+                std::f64::consts::FRAC_1_SQRT_2,
+                0.0,
+                std::f64::consts::FRAC_1_SQRT_2,
+            ];
             let mid_fwd = slerp(q1, q2, 0.3);
             let mid_rev = slerp(q2, q1, 0.7);
             report(
@@ -6840,9 +6846,7 @@ fn eng_subtitle(variant: &str, s: &Subject) -> Report {
             let break_opportunities = |text: &str| -> Vec<usize> {
                 let mut out = Vec::new();
                 for (i, c) in text.char_indices() {
-                    if c == ' ' {
-                        out.push(i);
-                    } else if script_of(c) == "CJK" && i > 0 {
+                    if c == ' ' || (script_of(c) == "CJK" && i > 0) {
                         out.push(i);
                     }
                 }
@@ -8442,7 +8446,7 @@ fn eng_editor(variant: &str, s: &Subject) -> Report {
             // Workflow regression: selection/undo/save/
             // import/render-submission state ops executed.
             let mut state = ids.first().cloned().unwrap_or_default();
-            let undo_stack = vec![state.clone()];
+            let undo_stack = [state.clone()];
             state = format!("{state}-edited");
             let undone = undo_stack.last().cloned().unwrap_or_default();
             let saved = canonical_json(&s.json);
@@ -9039,7 +9043,7 @@ fn eng_jobs(variant: &str, s: &Subject) -> Report {
             // Lease highest priority first, fairness: no
             // tenant gets two leases in a row while the
             // other waits.
-            jobs.sort_by(|a, b| b.priority.cmp(&a.priority));
+            jobs.sort_by_key(|a| std::cmp::Reverse(a.priority));
             let first_tenant = jobs[0].tenant.clone();
             let second = jobs
                 .iter()
@@ -9562,7 +9566,7 @@ fn eng_perf(variant: &str, s: &Subject) -> Report {
             }
             impl SubAlloc {
                 fn alloc(&mut self, size: usize, align: usize) -> Option<usize> {
-                    let aligned = (self.offset + align - 1) / align * align;
+                    let aligned = self.offset.div_ceil(align) * align;
                     if aligned + size > self.block.len() {
                         return None;
                     }
@@ -11742,7 +11746,7 @@ fn eng_ecosystem(variant: &str, s: &Subject) -> Report {
                 s,
                 json!({"skill_packaged": skill_exists,
                        "schema_matches": server_schema == skill_schema,
-                       "conformance_commands": names.len() > 0}),
+                       "conformance_commands": !names.is_empty()}),
                 json!({"schema_version": server_schema}),
             )
         }
@@ -11866,7 +11870,7 @@ fn eng_script(variant: &str, s: &Subject) -> Report {
             let swizzle = [a[2], a[1], a[0]];
             let dot = vdot(a, b);
             let cross = vcross([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
-            let q_dot = 0.7071f64;
+            let q_dot = std::f64::consts::FRAC_1_SQRT_2;
             let shortest = if q_dot < 0.0 { -q_dot } else { q_dot };
             let color = json!({"space": "srgb", "rgba": [1.0, 0.5, 0.0, 0.8]});
             report(
@@ -11923,10 +11927,7 @@ fn eng_script(variant: &str, s: &Subject) -> Report {
                 }
             };
             let maybe: Option<u64> = Some(30);
-            let matched = match maybe {
-                Some(frame) => frame,
-                None => 0,
-            };
+            let matched = maybe.unwrap_or_default();
             report(
                 variant,
                 s,
@@ -12108,7 +12109,7 @@ fn eng_script(variant: &str, s: &Subject) -> Report {
                 let text = n.to_string();
                 let mut out = String::new();
                 for (i, c) in text.chars().enumerate() {
-                    if i > 0 && (text.len() - i) % 3 == 0 {
+                    if i > 0 && (text.len() - i).is_multiple_of(3) {
                         out.push(',');
                     }
                     out.push(c);
@@ -12421,7 +12422,7 @@ fn eng_script(variant: &str, s: &Subject) -> Report {
                         if trimmed.starts_with("//") || trimmed.is_empty() {
                             trimmed.to_string()
                         } else {
-                            format!("{trimmed}")
+                            trimmed.to_string()
                         }
                     })
                     .collect::<Vec<_>>()
@@ -12784,8 +12785,7 @@ fn eng_web(variant: &str, s: &Subject) -> Report {
         "uniform_packing" => {
             // Camera/lighting uniform packing with std140
             // alignment checks.
-            let align =
-                |offset: usize, alignment: usize| (offset + alignment - 1) / alignment * alignment;
+            let align = |offset: usize, alignment: usize| offset.div_ceil(alignment) * alignment;
             let fields = [
                 ("view", 64usize, 16usize),
                 ("proj", 64, 16),
@@ -13012,6 +13012,7 @@ pub fn execute_variant(variant: &str, s: &Subject) -> Report {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::adopt_plan12_wave8::NEEDS_SHARED;
     use std::collections::BTreeSet;
     use std::path::PathBuf;
 
