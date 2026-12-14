@@ -34,6 +34,7 @@ use rm_core::render_graph::{
 };
 use rm_core::{Color, DebugView, Lights, Project, Vec3};
 
+use crate::frame_timing::{elapsed_ms, finish_report, CpuPhaseTimings, GpuPassTimer};
 use crate::geometry::Vertex;
 use crate::math::Mat4;
 use crate::{
@@ -1689,6 +1690,8 @@ pub fn render_advanced(
     width: u32,
     height: u32,
 ) -> Result<RenderedFrame, RenderError> {
+    // RM-0177 CPU phase timing for the advanced path.
+    let frame_start = Instant::now();
     let device = &renderer.device;
     let look = &project.look;
     let profile = look.render_profile;
@@ -1744,8 +1747,9 @@ pub fn render_advanced(
     let pipelines = pipelines.as_ref().expect("advanced pipelines initialized");
     diagnostics.shader_variants = pipelines.variant_count();
 
+    let prepare_start = Instant::now();
     let mut items = renderer.prepare_items_pub(project, assets, frame)?;
-    let camera = project.evaluated_camera(frame);
+    let camera = renderer.effective_camera(project, frame);
     let aspect = inner_w as f32 / inner_h as f32;
     let view = Mat4::look_at(camera.position, camera.look_at, Vec3::new(0.0, 1.0, 0.0));
     let projection = camera_projection(&camera, aspect);
@@ -1767,7 +1771,7 @@ pub fn render_advanced(
         } else {
             Default::default()
         };
-    let prev_camera = project.evaluated_camera(frame.saturating_sub(1));
+    let prev_camera = renderer.effective_camera(project, frame.saturating_sub(1));
     let prev_view = Mat4::look_at(
         prev_camera.position,
         prev_camera.look_at,
@@ -1775,7 +1779,9 @@ pub fn render_advanced(
     );
     let prev_view_projection = camera_projection(&prev_camera, aspect) * prev_view;
 
+    let prepare_ms = elapsed_ms(prepare_start);
     // Culling (RM-1218).
+    let culling_start = Instant::now();
     {
         let frustum = Frustum::from_view_projection(view_projection.0);
         let candidates: Vec<CullCandidate> = items
@@ -1812,6 +1818,7 @@ pub fn render_advanced(
             items = kept;
         }
     }
+    let culling_ms = elapsed_ms(culling_start);
     {
         let transparent: Vec<CullCandidate> = items
             .iter()
@@ -2021,10 +2028,13 @@ pub fn render_advanced(
         label: Some("rustmotion advanced encoder"),
     });
     let mut used_buffers: Vec<wgpu::Buffer> = Vec::new();
+    // RM-0177/RM-0732 timestamp queries for shadow+scene.
+    let mut gpu_timer = GpuPassTimer::new(renderer, 2);
 
     // Shadow passes.
     let shadow_start = Instant::now();
     let mut shadow_draws = 0u32;
+    let mut shadow_encode_ms = 0.0f64;
     if shadow_enabled {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("shadow pass"),
@@ -2037,7 +2047,7 @@ pub fn render_advanced(
                 }),
                 stencil_ops: None,
             }),
-            timestamp_writes: None,
+            timestamp_writes: gpu_timer.register("shadow"),
             occlusion_query_set: None,
             multiview_mask: None,
         });
@@ -2096,6 +2106,7 @@ pub fn render_advanced(
     }
     diagnostics.shadow_draw_calls = shadow_draws;
     if shadow_enabled {
+        shadow_encode_ms = shadow_start.elapsed().as_secs_f64() * 1000.0;
         diagnostics.timings.push(PassTiming {
             pass: format!("shadow_cascades_x{cascades}"),
             kind: PassKind::Shadow,
@@ -2190,7 +2201,7 @@ pub fn render_advanced(
                 }),
                 stencil_ops: None,
             }),
-            timestamp_writes: None,
+            timestamp_writes: gpu_timer.register("scene"),
             occlusion_query_set: None,
             multiview_mask: None,
         });
@@ -2425,15 +2436,17 @@ pub fn render_advanced(
             used_buffers.push(uniform);
         }
     }
+    let scene_encode_ms = scene_start.elapsed().as_secs_f64() * 1000.0;
     diagnostics.timings.push(PassTiming {
         pass: "scene".into(),
         kind: PassKind::Opaque,
         draw_calls: scene_draws,
-        encode_ms: scene_start.elapsed().as_secs_f64() * 1000.0,
+        encode_ms: scene_encode_ms,
     });
     diagnostics.total_draw_calls = shadow_draws + scene_draws;
     diagnostics.instances_drawn = items.iter().map(|i| i.instance_count()).sum();
 
+    gpu_timer.resolve_into(&mut encoder);
     renderer.queue.submit(Some(encoder.finish()));
     for buffer in used_buffers {
         renderer.return_buffer(buffer);
@@ -2587,11 +2600,17 @@ pub fn render_advanced(
     });
     let mut used_buffers: Vec<wgpu::Buffer> = Vec::new();
     let mut post_draws = 0u32;
+    // RM-0177/RM-0732 timestamp queries for post passes
+    // (bright/blur/dof/post, count varies with the stack).
+    let mut post_timer = GpuPassTimer::new(renderer, 32);
+    let post_cpu_ms = std::cell::RefCell::new(Vec::<f64>::new());
     // bind_bloom/bind_dof are separate from the fixed bloom/dof
     // views: a pass may not bind its own render target as a
     // resource (wgpu usage conflict), so blur/copy passes pass
     // a dummy view for the slots they do not sample.
     let encode_pass = |encoder: &mut wgpu::CommandEncoder,
+                       timer: &mut GpuPassTimer,
+                       name: &str,
                        pipeline: &wgpu::RenderPipeline,
                        target: &wgpu::TextureView,
                        source: &wgpu::TextureView,
@@ -2599,6 +2618,7 @@ pub fn render_advanced(
                        bind_dof: &wgpu::TextureView,
                        uniforms: Vec<u8>,
                        used: &mut Vec<wgpu::Buffer>| {
+        let pass_encode_start = Instant::now();
         let uniform = renderer.pooled_buffer(
             wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             &uniforms,
@@ -2661,7 +2681,7 @@ pub fn render_advanced(
                 },
             })],
             depth_stencil_attachment: None,
-            timestamp_writes: None,
+            timestamp_writes: timer.register(name),
             occlusion_query_set: None,
             multiview_mask: None,
         });
@@ -2669,6 +2689,9 @@ pub fn render_advanced(
         pass.set_bind_group(0, &bind_group, &[]);
         pass.draw(0..3, 0..1);
         used.push(uniform);
+        post_cpu_ms
+            .borrow_mut()
+            .push(pass_encode_start.elapsed().as_secs_f64() * 1000.0);
     };
 
     let post_uniforms = |blur_dir: [f32; 2]| {
@@ -2691,6 +2714,8 @@ pub fn render_advanced(
     if bloom_on {
         encode_pass(
             &mut encoder,
+            &mut post_timer,
+            "post_bright",
             &pipelines.bright_pipeline,
             &bloom_a_view,
             &hdr_view,
@@ -2703,6 +2728,8 @@ pub fn render_advanced(
         for _ in 0..bloom_iterations {
             encode_pass(
                 &mut encoder,
+                &mut post_timer,
+                "post_blur",
                 &pipelines.blur_pipeline,
                 &bloom_b_view,
                 &bloom_a_view,
@@ -2713,6 +2740,8 @@ pub fn render_advanced(
             );
             encode_pass(
                 &mut encoder,
+                &mut post_timer,
+                "post_blur",
                 &pipelines.blur_pipeline,
                 &bloom_a_view,
                 &bloom_b_view,
@@ -2727,6 +2756,8 @@ pub fn render_advanced(
     if dof_blur_on {
         encode_pass(
             &mut encoder,
+            &mut post_timer,
+            "post_dof_copy",
             &pipelines.copy_pipeline,
             &dof_view,
             &hdr_view,
@@ -2739,6 +2770,8 @@ pub fn render_advanced(
         for _ in 0..2 {
             encode_pass(
                 &mut encoder,
+                &mut post_timer,
+                "post_dof_blur",
                 &pipelines.blur_pipeline,
                 &dof_b_view,
                 &dof_view,
@@ -2749,6 +2782,8 @@ pub fn render_advanced(
             );
             encode_pass(
                 &mut encoder,
+                &mut post_timer,
+                "post_dof_blur",
                 &pipelines.blur_pipeline,
                 &dof_view,
                 &dof_b_view,
@@ -2762,6 +2797,8 @@ pub fn render_advanced(
     }
     encode_pass(
         &mut encoder,
+        &mut post_timer,
+        "post",
         &pipelines.post_pipeline,
         &output_view,
         &hdr_view,
@@ -2771,15 +2808,17 @@ pub fn render_advanced(
         &mut used_buffers,
     );
     post_draws += 1;
+    let post_encode_ms = post_start.elapsed().as_secs_f64() * 1000.0;
     diagnostics.timings.push(PassTiming {
         pass: "post".into(),
         kind: PassKind::Post,
         draw_calls: post_draws,
-        encode_ms: post_start.elapsed().as_secs_f64() * 1000.0,
+        encode_ms: post_encode_ms,
     });
     diagnostics.total_draw_calls += post_draws;
 
     // Readback.
+    let readback_start = Instant::now();
     let row_bytes = inner_w * 4;
     let padded = row_bytes.div_ceil(256) * 256;
     let readback = device.create_buffer(&wgpu::BufferDescriptor {
@@ -2809,6 +2848,7 @@ pub fn render_advanced(
             depth_or_array_layers: 1,
         },
     );
+    post_timer.resolve_into(&mut encoder);
     renderer.queue.submit(Some(encoder.finish()));
     for buffer in used_buffers {
         renderer.return_buffer(buffer);
@@ -2840,6 +2880,44 @@ pub fn render_advanced(
     if scale != 1.0 || inner_w != width || inner_h != height {
         pixels = resize_nearest(&pixels, inner_w, inner_h, width, height);
     }
+    let readback_ms = elapsed_ms(readback_start);
+
+    // RM-0177/RM-0732: decode both encoders' GPU timestamps
+    // and publish the per-pass breakdown.
+    let scene_cpu: Vec<f64> = if shadow_enabled {
+        vec![shadow_encode_ms, scene_encode_ms]
+    } else {
+        vec![scene_encode_ms]
+    };
+    let (mut passes, scene_note) = gpu_timer.read(renderer, &scene_cpu);
+    let (post_passes, post_note) = post_timer.read(renderer, &post_cpu_ms.borrow());
+    passes.extend(post_passes);
+    let upload_ms = renderer.upload_ms();
+    let mut report = renderer.timing_report_shell("advanced", width, height);
+    report.notes.push(
+        "advanced path: upload_ms counts pooled-buffer staging copies; auto-exposure metering readback is excluded from readback_ms".into(),
+    );
+    if let Some(note) = scene_note {
+        report.notes.push(note);
+    }
+    if let Some(note) = post_note {
+        report.notes.push(note);
+    }
+    let report = finish_report(
+        report,
+        CpuPhaseTimings {
+            prepare_ms,
+            culling_ms,
+            upload_ms,
+            draw_encode_ms: (shadow_encode_ms + scene_encode_ms + post_encode_ms - upload_ms)
+                .max(0.0),
+            readback_ms,
+            total_ms: elapsed_ms(frame_start),
+        },
+        passes,
+    );
+    renderer.store_timing(report);
+
     *renderer.diagnostics.borrow_mut() = diagnostics;
     Ok(RenderedFrame {
         width,
