@@ -15,7 +15,16 @@ use crate::evidence2_ef_surface::{resolve_surface, Env, Host, Mount};
 
 pub const CELL_GRADE_DIMENSIONS: &[&str] = &["D06", "D17", "D30"];
 pub const ALLOWED_ROLES: &[&str] = &[
-    "region", "tree", "form", "grid", "log", "listbox", "list", "dialog", "table", "status",
+    "region",
+    "tree",
+    "form",
+    "grid",
+    "log",
+    "listbox",
+    "list",
+    "dialog",
+    "table",
+    "status",
     "progressbar",
 ];
 
