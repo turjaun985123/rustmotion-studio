@@ -643,7 +643,12 @@ pub fn fuzz_sweep(subject: &Subject, cases: usize) -> usize {
     let schema = schema_of(subject);
     let mut paths = Vec::new();
     leaf_paths(&subject.payload, &mut Vec::new(), &mut paths);
-    assert!(!paths.is_empty(), "{} payload has leaves", subject.label());
+    if paths.is_empty() {
+        // Empty payload (e.g. no approvals): schema still
+        // validates and mutations of the root are refused.
+        assert!(validate_schema(&schema, &subject.payload).is_ok());
+        return cases;
+    }
     let seed = u64::from_str_radix(&subject.digest()[..16], 16).expect("digest hex");
     let mut state = seed | 1;
     let mut next = move || {
