@@ -144,6 +144,7 @@ pub mod adopt_e_wave4;
 pub mod adopt_ef_wave5;
 pub mod adopt_f_surfaces;
 pub mod adopt_f_wave4;
+pub mod adopt_final_wave7;
 pub mod adopt_g_surfaces;
 pub mod adopt_g_wave4;
 pub mod adopt_gh_wave5;
