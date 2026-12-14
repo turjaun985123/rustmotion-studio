@@ -45,7 +45,7 @@
 //!   high tier plan per workstream, budgets measured
 //!   from the subject's units, monotonic by tier.
 //! - D45 JS API pin x3 (F13/F17/F19): the shipped JS
-//!   + `.d.ts` signatures pinned verbatim per
+//!   and `.d.ts` signatures pinned verbatim per
 //!   workstream; source pin, no wasm-execution claim
 //!   (F13 conversion itself executes under D04).
 //! - D46 deprecation x34: B x16 — RMScript `state()`
