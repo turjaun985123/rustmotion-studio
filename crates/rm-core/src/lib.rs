@@ -14,6 +14,7 @@ pub mod materials;
 pub mod render_graph;
 pub mod rig;
 pub mod sim;
+pub mod video_import;
 pub mod world;
 
 // Phase B wiring: mega write-all modules (docs/mega/*-cells.md).
