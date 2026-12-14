@@ -1296,7 +1296,7 @@ mod tests {
             .expect("scoped dimension")
     }
 
-    fn by_ws<'a>(artifacts: &'a [Artifact], ws: u8) -> &'a Artifact {
+    fn by_ws(artifacts: &[Artifact], ws: u8) -> &Artifact {
         artifacts
             .iter()
             .find(|a| a.spec.ws == ws)
