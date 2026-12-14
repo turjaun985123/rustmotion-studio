@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 3,594 / 10,000 items closed.**
+**Total: 3,654 / 10,000 items closed.**
 
 ## Wave log
 
@@ -2362,11 +2362,33 @@ surfaces, D12 hardware legs.
 
 3,536 + 58 = **3,594 / 10,000**. Remaining: 6,406.
 
+## Fix phase Domain E — Editor/HCI RM-6001..7000 (60 newly counted)
+
+Merged `mega/w-e` (640 written) into `fix/domain-e`;
+mounted h-cdef `SurfaceGate` in the live EfSurfacePanel
+(Packs tab) — answering the Phase G objection — plus
+`domainERegistry` partition enforcement. **GREEN — CI
+run 49252130545 on `71446be`, all three jobs, first
+push**; 519 vitest (+31), 2,389 core Rust, 28
+editor-bridge. Fast-forwarded to main. Audit:
+`docs/mega/fix-e-audit.md`.
+
+Partition corrected: prior-full 240 (12 dims, not 18)
++ h-cdef E 100 + D16x20 + w-e 640 = 1,000; 14 prior
+D02 cells inside w-e never recounted. Newly counted:
+**60**, all h-cdef E after adoption (D13x20 memory
+admission, D15x20 provenance, D44x20 redaction;
+D20/D36 zero). w-e counted 0/640 — pure judges over
+one profile catalog, invented surfaces, D35 single
+template. Zeroed 686.
+
+3,594 + 60 = **3,654 / 10,000**. Remaining: 6,346.
+
 ## Next
 
-Fix phase Domain E (Editor/HCI RM-6001..7000:
-`mega/w-e` + E slice of h-cdef SurfaceGate already
-wired), then F-H. Carried: real-subject replacement,
-named D50 owners, table D23 verdicts, host adoption,
-real-device proof. Main green; golden unchanged
-through Domain D.
+Fix phase Domain F (Web/XR RM-7001..8000: `mega/w-f`
++ F slice of h-cdef SurfaceGate, mount already live),
+then G-H. Carried: real-subject replacement, named
+D50 owners, table D23, host adoption, real-device/
+browser proof. Main green; golden unchanged through
+Domain E.
