@@ -82,6 +82,8 @@ use rm_session::bind2_encoder_adapter::{EncoderAdapterConfig, FinishingChunkEnco
 use rm_session::bind2_pack_job_status::{PackJobStatus2, StatusBook};
 use rm_session::bind2_server_config::{FileConfigStore, ServerConfigEnforcer};
 use rm_session::bind3_pack_job_adoption::AdoptedJobBook;
+use rm_session::bind4_live_pack_state::AdoptedPackState;
+use rm_session::bind4_ws16_20_partials::{route_counts, validate_partial_routes};
 use rm_session::bind_delivery_encoder::{execute_delivery, ChunkEncoder, ChunkReceipt, ResumeSet};
 use rm_session::bind_grant_enforcement::{
     enforce_pending, security_allows, EnforcementReceipt, GrantEnforcer, ENFORCEMENT_PENDING,
@@ -90,8 +92,6 @@ use rm_session::bind_worker_lease::{LeaseBook, LeaseFilter};
 use rm_session::evidence3_ab_validate::{
     claimed_cell_count, missing_cell_count, validate_catalog3,
 };
-use rm_session::bind4_live_pack_state::AdoptedPackState;
-use rm_session::bind4_ws16_20_partials::{route_counts, validate_partial_routes};
 use rm_session::proof_a_validate::{validate_proof_a, PROOF_A};
 use rm_web::evidence2_ef_surface::{Env as EfEnv, Host as EfHost};
 use rm_web::proof_cdef_enforce::{
@@ -1506,17 +1506,11 @@ impl ChunkRenderer for HostChunkRenderer {
         if project.trim().is_empty() {
             return Err("render_chunk envelope has no project".to_string());
         }
-        if self
-            .cached
-            .as_ref()
-            .map(|(path, _, _, _, _)| path.as_str())
-            != Some(project)
-        {
+        if self.cached.as_ref().map(|(path, _, _, _, _)| path.as_str()) != Some(project) {
             let (loaded, file) =
                 crate::load_project(std::path::Path::new(project)).map_err(|e| e.message)?;
             let assets = crate::load_assets(&loaded, &file).map_err(|e| e.message)?;
-            let compositors =
-                crate::load_compositor(&loaded, &file).map_err(|e| e.message)?;
+            let compositors = crate::load_compositor(&loaded, &file).map_err(|e| e.message)?;
             self.cached = Some((project.to_string(), loaded, file, assets, compositors));
         }
         if self.renderer.is_none() {
@@ -1665,8 +1659,12 @@ fn phase_h_bind4_check(dir: &std::path::Path) -> Result<Value, CliError> {
     // finished through the live state; state_json carries
     // the status object, downgrade refuses completed rows.
     let mut legacy = PackState::default();
-    legacy.jobs.push(bind3_job("bind4-a", PackJobStatus::Queued));
-    legacy.jobs.push(bind3_job("bind4-b", PackJobStatus::Queued));
+    legacy
+        .jobs
+        .push(bind3_job("bind4-a", PackJobStatus::Queued));
+    legacy
+        .jobs
+        .push(bind3_job("bind4-b", PackJobStatus::Queued));
     let mut leases = LeaseBook::new();
     let leased = leases
         .lease_next(&legacy, "w1", &LeaseFilter::default(), 1_000, 60_000)
@@ -1781,8 +1779,8 @@ fn phase_h_bind4_check(dir: &std::path::Path) -> Result<Value, CliError> {
     // Adoption 3: real render_chunk job through the
     // registry (selection paired with the real renderer);
     // selecting a kind with no handler refuses startup.
-    let selection = ExecutorSelection::parse("render_chunk")
-        .map_err(|e| CliError::verify(e.render()))?;
+    let selection =
+        ExecutorSelection::parse("render_chunk").map_err(|e| CliError::verify(e.render()))?;
     let mut registry = ExecutorRegistry::new();
     build_registry(
         &selection,
@@ -1813,16 +1811,14 @@ fn phase_h_bind4_check(dir: &std::path::Path) -> Result<Value, CliError> {
         .map_err(|e| CliError::verify(e.render()))?;
     let output: Value = serde_json::from_slice(&output)
         .map_err(|e| CliError::verify(format!("bind4 render output JSON: {e}")))?;
-    if output["receipt"]["frames_rendered"] != json!(2)
-        || progress_seen.last() != Some(&1000)
-    {
+    if output["receipt"]["frames_rendered"] != json!(2) || progress_seen.last() != Some(&1000) {
         return Err(CliError::verify(format!(
             "bind4 render output unexpected: {output}"
         )));
     }
     let mut refused_registry = ExecutorRegistry::new();
-    let encode_selection = ExecutorSelection::parse("encode_chunk")
-        .map_err(|e| CliError::verify(e.render()))?;
+    let encode_selection =
+        ExecutorSelection::parse("encode_chunk").map_err(|e| CliError::verify(e.render()))?;
     let selection_refused = build_registry(&encode_selection, None, &mut refused_registry).is_err();
 
     // Adoption 4: drain signal written mid-run; current
@@ -1863,8 +1859,8 @@ fn phase_h_bind4_check(dir: &std::path::Path) -> Result<Value, CliError> {
         ThreadSleeper,
     )
     .map_err(|e| CliError::verify(format!("bind4 worker host: {e}")))?;
-    let mut poller = DrainPoller::start(&drain_journal, "bind4-worker", 0)
-        .map_err(CliError::verify)?;
+    let mut poller =
+        DrainPoller::start(&drain_journal, "bind4-worker", 0).map_err(CliError::verify)?;
     let clock = SystemClock::new();
     let drained = run_with_drain_poll(
         &mut worker,

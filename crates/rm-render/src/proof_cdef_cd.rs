@@ -51,9 +51,7 @@ use crate::evidence3_cd_golden::{
 /// The 8 table-only D23 workstreams (image/frame verdict
 /// still human/hardware). Kept in sync by test against the
 /// recorded manifest's `table_only` flags.
-pub const TABLE_ONLY_WS: &[&str] = &[
-    "C07", "C12", "C13", "C14", "C17", "C18", "C19", "C20",
-];
+pub const TABLE_ONLY_WS: &[&str] = &["C07", "C12", "C13", "C14", "C17", "C18", "C19", "C20"];
 
 fn table_only(ws: &str) -> bool {
     TABLE_ONLY_WS.contains(&ws)
@@ -141,7 +139,10 @@ pub fn verify_producer_provenance(
     let mut prev = "genesis".to_string();
     for (index, record) in chain.iter().enumerate() {
         if record.index != index {
-            problems.push(format!("record {index} index {} (reordered?)", record.index));
+            problems.push(format!(
+                "record {index} index {} (reordered?)",
+                record.index
+            ));
         }
         if record.prev_hash != prev {
             problems.push(format!("record {index} prev_hash broken"));
@@ -246,9 +247,7 @@ pub fn migrate_legacy_manifest(
     }
     let mut problems = Vec::new();
     for record in &legacy.records {
-        if let Err(e) =
-            migrate_producer_record(0, &record.ws, &record.id, record.hash, rows)
-        {
+        if let Err(e) = migrate_producer_record(0, &record.ws, &record.id, record.hash, rows) {
             problems.push(e);
         }
     }
@@ -345,8 +344,7 @@ pub fn judge_table_golden(
                 problems.push("approval needs a named reviewer".to_string());
                 valid = false;
             }
-            let hex16 = image_hash.len() == 16
-                && image_hash.chars().all(|c| c.is_ascii_hexdigit());
+            let hex16 = image_hash.len() == 16 && image_hash.chars().all(|c| c.is_ascii_hexdigit());
             if !hex16 {
                 problems.push("image_hash must be 16 hex chars".to_string());
                 valid = false;
@@ -362,9 +360,7 @@ pub fn judge_table_golden(
                 valid = false;
             }
             if *judged_table_hash != recorded_table_hash {
-                problems.push(
-                    "approval is stale: judged a different table hash".to_string(),
-                );
+                problems.push("approval is stale: judged a different table hash".to_string());
                 valid = false;
             }
             if valid {
@@ -429,7 +425,12 @@ pub fn run_cd_tutorial(ws: &str) -> Result<CdTutorialReport, String> {
     steps.push((
         format!("produce the {ws} golden row"),
         row.hash == cd2_fnv(&row.canonical) && !row.canonical.is_empty(),
-        format!("{} hash={:016x} len={}", row.id, row.hash, row.canonical.len()),
+        format!(
+            "{} hash={:016x} len={}",
+            row.id,
+            row.hash,
+            row.canonical.len()
+        ),
     ));
     let manifest = record_cd3_manifest(
         std::slice::from_ref(&row),
@@ -441,14 +442,12 @@ pub fn run_cd_tutorial(ws: &str) -> Result<CdTutorialReport, String> {
     let parsed = parse_cd3_manifest(&text).map_err(|e| e.join("; "))?;
     steps.push((
         "record, serialize and re-parse the manifest".to_string(),
-        parsed == manifest
-            && manifest.records[0].canonical_len == row.canonical.len(),
+        parsed == manifest && manifest.records[0].canonical_len == row.canonical.len(),
         "hash+length stored, canonical string never stored".to_string(),
     ));
     steps.push((
         "judge fresh production against the recording".to_string(),
-        judge_cd3_manifest(&parsed, std::slice::from_ref(&row))
-            == Cd3GoldenVerdict::Match,
+        judge_cd3_manifest(&parsed, std::slice::from_ref(&row)) == Cd3GoldenVerdict::Match,
         "Match".to_string(),
     ));
     let mut tampered = parsed.clone();
@@ -474,8 +473,7 @@ pub fn run_cd_tutorial(ws: &str) -> Result<CdTutorialReport, String> {
         format!("len recovered from row: {}", migrated.canonical_len),
     ));
     if table_only(ws) {
-        let judgement =
-            judge_table_golden(ws, row.hash, Some(&row), &ImageVerdict::Pending);
+        let judgement = judge_table_golden(ws, row.hash, Some(&row), &ImageVerdict::Pending);
         steps.push((
             "table D23 stays pending without hardware verdict".to_string(),
             judgement.table_match && !judgement.countable,
@@ -517,19 +515,17 @@ pub fn audit_cdef_cd() -> Vec<String> {
     if rows.len() != 31 {
         problems.push(format!("producer rows {} != 31", rows.len()));
     }
-    let manifest =
-        match record_cd3_manifest(&rows, "0123456789abcdef", CD3_CI_ENVIRONMENT) {
-            Ok(m) => m,
-            Err(e) => return e,
-        };
+    let manifest = match record_cd3_manifest(&rows, "0123456789abcdef", CD3_CI_ENVIRONMENT) {
+        Ok(m) => m,
+        Err(e) => return e,
+    };
     let flagged: Vec<&str> = manifest
         .records
         .iter()
         .filter(|r| r.table_only)
         .map(|r| r.ws.as_str())
         .collect();
-    if flagged.len() != TABLE_ONLY_WS.len()
-        || !TABLE_ONLY_WS.iter().all(|ws| flagged.contains(ws))
+    if flagged.len() != TABLE_ONLY_WS.len() || !TABLE_ONLY_WS.iter().all(|ws| flagged.contains(ws))
     {
         problems.push(format!("table-only flags {flagged:?} != model list"));
     }
@@ -597,18 +593,15 @@ mod tests {
     fn migration_per_record_and_legacy_manifest() {
         let rows = produce_cd3_render_side_rows();
         for row in &rows {
-            let migrated =
-                migrate_producer_record(0, row.ws, row.id, row.hash, &rows).unwrap();
+            let migrated = migrate_producer_record(0, row.ws, row.id, row.hash, &rows).unwrap();
             assert!(migrated.recovered_len);
             assert_eq!(migrated.canonical_len, row.canonical.len());
             assert_eq!(migrated.table_only, TABLE_ONLY_WS.contains(&row.ws));
-            assert!(migrate_producer_record(0, row.ws, row.id, row.hash ^ 1, &rows)
-                .is_err());
+            assert!(migrate_producer_record(0, row.ws, row.id, row.hash ^ 1, &rows).is_err());
             assert!(migrate_producer_record(2, row.ws, row.id, row.hash, &rows).is_err());
         }
-        let mut legacy = String::from(
-            "# cd-golden-manifest schema=0 commit=0123456789abcdef env=legacy-ci\n",
-        );
+        let mut legacy =
+            String::from("# cd-golden-manifest schema=0 commit=0123456789abcdef env=legacy-ci\n");
         for row in &rows {
             legacy.push_str(&format!("{} {} {:016x}\n", row.ws, row.id, row.hash));
         }

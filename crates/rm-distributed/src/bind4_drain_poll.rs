@@ -480,11 +480,7 @@ mod tests {
         let journal = temp_journal("poller");
         let signal_path = drain_signal_path(&journal);
         // Pre-existing signal is stale for this run.
-        write_drain_signal(
-            &signal_path,
-            &DrainSignal::new("w1", "old", 500).unwrap(),
-        )
-        .unwrap();
+        write_drain_signal(&signal_path, &DrainSignal::new("w1", "old", 500).unwrap()).unwrap();
         let mut poller = DrainPoller::start(&journal, "w1", 1_000).unwrap();
         assert!(!poller.poll(1_000));
         assert!(poller.log().iter().any(|entry| entry.decision == "stale"));

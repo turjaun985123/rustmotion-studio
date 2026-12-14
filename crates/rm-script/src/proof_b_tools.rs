@@ -41,9 +41,7 @@ pub fn proof_b14() -> Result<ProofReport, String> {
         "B14 purity builtins",
     )?];
     checks.push("D17 bangla_label=কম্পাইলার".to_string());
-    checks.push(
-        "D14 purity_boundary=abs/random pure, add_scene effectful".to_string(),
-    );
+    checks.push("D14 purity_boundary=abs/random pure, add_scene effectful".to_string());
     checks.push("D41 builtin_boundary=pure list gates folding/elimination".to_string());
 
     // Optimize a real expression tree: fold, simplify, prune;
@@ -144,8 +142,8 @@ pub fn proof_b14() -> Result<ProofReport, String> {
 
     // Real bytecode export: compile + disassemble a script
     // whose source the optimizer model mirrors.
-    let chunk = crate::compile("let x = 2 * 3 + 1; x;")
-        .map_err(|e| format!("compile failed: {e}"))?;
+    let chunk =
+        crate::compile("let x = 2 * 3 + 1; x;").map_err(|e| format!("compile failed: {e}"))?;
     let listing = crate::disassemble(&chunk);
     ensure(
         listing.contains("bytecode v1") && chunk.bytecode_version == crate::BYTECODE_VERSION,
@@ -302,10 +300,7 @@ pub fn proof_b15() -> Result<ProofReport, String> {
     )?;
     checks.push("D14 budget_enforcement=tiny max_steps stops loop".to_string());
     ensure(crate::BYTECODE_VERSION == 1, "bytecode version")?;
-    checks.push(format!(
-        "D20 bytecode_version={}",
-        crate::BYTECODE_VERSION
-    ));
+    checks.push(format!("D20 bytecode_version={}", crate::BYTECODE_VERSION));
     checks.push(format!(
         "D45 bytecode_compat=v{} language={}",
         crate::BYTECODE_VERSION,
@@ -408,16 +403,13 @@ pub fn proof_b16() -> Result<ProofReport, String> {
     )?;
     let conditional = set.add(BreakpointKind::Line(20), Some("x > 3".to_string()));
     ensure(
-        set.hit_line(20, &|_| false).is_empty()
-            && set.hit_line(20, &|_| true) == vec![conditional],
+        set.hit_line(20, &|_| false).is_empty() && set.hit_line(20, &|_| true) == vec![conditional],
         "conditional breakpoint",
     )?;
     ensure(set.remove(bp) && !set.remove(bp), "breakpoint removal");
     checks.push("D40 ignore_count_stale_hits=2 ignored, third pauses".to_string());
     checks.push("D28 breakpoint_template=line+ignore+condition".to_string());
-    checks.push(format!(
-        "D20 breakpoint_ids_monotonic={bp},{conditional}"
-    ));
+    checks.push(format!("D20 breakpoint_ids_monotonic={bp},{conditional}"));
 
     let over = StepState {
         mode: StepMode::StepOver,
@@ -429,11 +421,20 @@ pub fn proof_b16() -> Result<ProofReport, String> {
     )?;
     let mut watches = WatchList::new();
     watches.add("fox.x")?;
-    ensure(watches.add("fox.x").is_err() && watches.add(" ").is_err(), "watch validation")?;
+    ensure(
+        watches.add("fox.x").is_err() && watches.add(" ").is_err(),
+        "watch validation",
+    )?;
     let mut values = BTreeMap::new();
     values.insert("fox.x".to_string(), "1".to_string());
-    ensure(watches.update(&values) == vec!["fox.x".to_string()], "watch change flagged")?;
-    ensure(watches.update(&values).is_empty(), "unchanged watch not flagged")?;
+    ensure(
+        watches.update(&values) == vec!["fox.x".to_string()],
+        "watch change flagged",
+    )?;
+    ensure(
+        watches.update(&values).is_empty(),
+        "unchanged watch not flagged",
+    )?;
     checks.push("D19 watch_diff=changed flagged once".to_string());
 
     let mut model = DebugSessionModel::default();
@@ -515,14 +516,8 @@ pub fn proof_b17() -> Result<ProofReport, String> {
         profile.instructions > 0 && profile.heap_bytes > 0,
         "profile instructions + heap",
     )?;
-    checks.push(format!(
-        "D13 profile_heap_bytes={}",
-        profile.heap_bytes
-    ));
-    checks.push(format!(
-        "D37 profile_instructions={}",
-        profile.instructions
-    ));
+    checks.push(format!("D13 profile_heap_bytes={}", profile.heap_bytes));
+    checks.push(format!("D37 profile_instructions={}", profile.instructions));
 
     // Pure script profiles under no capability grants.
     let none_profiled = Options {
@@ -530,7 +525,10 @@ pub fn proof_b17() -> Result<ProofReport, String> {
         profile: true,
         ..Options::default()
     };
-    let pure = run_both_with("let t = 0; for i in range(10) { t += i; } t;", &none_profiled)?;
+    let pure = run_both_with(
+        "let t = 0; for i in range(10) { t += i; } t;",
+        &none_profiled,
+    )?;
     ensure(
         pure.output == serde_json::json!(45.0) && pure.profile.is_some(),
         "profile under Capabilities::none",
@@ -579,8 +577,7 @@ pub fn proof_b17() -> Result<ProofReport, String> {
     let before_merge = profiler.total_instructions();
     profiler.merge(&other);
     ensure(
-        profiler.total_instructions() == before_merge + 10
-            && profiler.hot_lines(1)[0].2 == 40,
+        profiler.total_instructions() == before_merge + 10 && profiler.hot_lines(1)[0].2 == 40,
         "merge aggregates totals and lines",
     )?;
     checks.push("D33 profile_merge_streaming=50+10=60 instructions".to_string());
@@ -608,9 +605,7 @@ pub fn proof_b17() -> Result<ProofReport, String> {
         "D20 profile_fields=instructions,functions,lines,builtins,peak_stack,heap_bytes v{}",
         crate::BYTECODE_VERSION
     ));
-    checks.push(
-        "D41 builtin_attribution=range counted in profile.builtins".to_string(),
-    );
+    checks.push("D41 builtin_attribution=range counted in profile.builtins".to_string());
     ensure(
         profile.builtins.get("range").copied().unwrap_or(0) >= 1,
         "range builtin attributed",
@@ -643,10 +638,13 @@ pub fn proof_b18() -> Result<ProofReport, String> {
     )?];
 
     // Real analysis backend on a Bangla-identifier program.
-    let source = "let নাম = \"শিয়াল\";\nfn greet(hero) {\n    return hero;\n}\ngreet(নাম);\nadd_scnee({});\n";
+    let source =
+        "let নাম = \"শিয়াল\";\nfn greet(hero) {\n    return hero;\n}\ngreet(নাম);\nadd_scnee({});\n";
     let symbols = crate::document_symbols(source);
     ensure(
-        symbols.iter().any(|s| s.name == "greet" && s.kind == "function")
+        symbols
+            .iter()
+            .any(|s| s.name == "greet" && s.kind == "function")
             && symbols.iter().any(|s| s.name == "নাম"),
         format!("document symbols: {symbols:?}"),
     )?;
@@ -712,7 +710,10 @@ pub fn proof_b18() -> Result<ProofReport, String> {
     // Positions: UTF-16 round-trip with Bangla before cursor.
     let pos = byte_to_position(source, source.find("fn greet").ok_or("fn greet offset")?);
     ensure(
-        pos == Position { line: 1, character: 0 },
+        pos == Position {
+            line: 1,
+            character: 0,
+        },
         "byte->position at line 2",
     )?;
     for offset in [0usize, 4, 10, source.len() - 1] {
@@ -850,14 +851,17 @@ pub fn proof_b19() -> Result<ProofReport, String> {
         crate::run_with_options(
             "assert_approx(1, 2, 0.001);",
             &mut NullHost,
-            &Options::default()
+            &Options::default(),
         )
         .is_err(),
         "assert_approx failure is a script error",
     )?;
 
     // Assertions + golden diff with first-difference line.
-    ensure(assert_eq(2, 2, "two").is_ok() && assert_eq(2, 3, "two").is_err(), "assert_eq")?;
+    ensure(
+        assert_eq(2, 2, "two").is_ok() && assert_eq(2, 3, "two").is_err(),
+        "assert_eq",
+    )?;
     ensure(
         assert_approx(std::f64::consts::PI, 3.15, 0.01, "pi").is_ok()
             && assert_true(false, "nope").is_err(),
@@ -888,10 +892,7 @@ pub fn proof_b19() -> Result<ProofReport, String> {
     )?;
     checks.push("D11 deterministic_cases=seed42 names reproducible".to_string());
     checks.push("D20 seed_versioning=case name carries seed+index".to_string());
-    checks.push(format!(
-        "D13 bounded_generation={} cases",
-        cases.len()
-    ));
+    checks.push(format!("D13 bounded_generation={} cases", cases.len()));
 
     let selected = select_cases(&cases, Some("case=1"), Some("generated"));
     ensure(selected.len() == 1, "select by name+tag")?;
@@ -960,9 +961,7 @@ pub fn proof_b20() -> Result<ProofReport, String> {
     )?;
     let mut checks = vec![golden(
         &run,
-        serde_json::json!([
-            "compatible", "breaking", "breaking", 8.0, "none", "সংস্করণ"
-        ]),
+        serde_json::json!(["compatible", "breaking", "breaking", 8.0, "none", "সংস্করণ"]),
         "B20 compatibility builtins",
     )?];
     checks.push("D17 bangla_label=সংস্করণ".to_string());
@@ -995,13 +994,17 @@ pub fn proof_b20() -> Result<ProofReport, String> {
     .collect();
     let labels: Vec<&str> = matrix.iter().map(|(label, _)| *label).collect();
     ensure(
-        labels == vec!["compatible", "compatible", "breaking", "breaking", "breaking"],
+        labels
+            == vec![
+                "compatible",
+                "compatible",
+                "breaking",
+                "breaking",
+                "breaking",
+            ],
         format!("compat matrix: {labels:?}"),
     )?;
-    checks.push(format!(
-        "D19 compat_matrix_diff={}",
-        labels.join(",")
-    ));
+    checks.push(format!("D19 compat_matrix_diff={}", labels.join(",")));
     checks.push("D40 stale_runtime=newer script on older runtime breaking".to_string());
     checks.push("D34 old_script_fallback=1.0 script runs on 1.2 runtime".to_string());
 
@@ -1012,7 +1015,10 @@ pub fn proof_b20() -> Result<ProofReport, String> {
         features.contains(&"optional-chain") && features.contains(&"capabilities-header"),
         "edition 1 features",
     )?;
-    ensure(edition_features(0).is_none() && edition_features(99).is_none(), "unknown edition")?;
+    ensure(
+        edition_features(0).is_none() && edition_features(99).is_none(),
+        "unknown edition",
+    )?;
     checks.push(format!(
         "D28 edition_preset=1 features={}",
         features.join(",")
@@ -1021,7 +1027,10 @@ pub fn proof_b20() -> Result<ProofReport, String> {
     checks.push("D41 edition_boundary=header pins semantics".to_string());
     let exported = serde_json::to_string(&features).map_err(|e| e.to_string())?;
     let restored: Vec<String> = serde_json::from_str(&exported).map_err(|e| e.to_string())?;
-    ensure(restored.len() == features.len(), "edition features round-trip")?;
+    ensure(
+        restored.len() == features.len(),
+        "edition features round-trip",
+    )?;
     checks.push(format!(
         "D08 edition_features_export_digest={}",
         digest_text(&exported)
@@ -1100,7 +1109,12 @@ pub fn proof_b20() -> Result<ProofReport, String> {
 
     push_measured(&mut checks, &run, true, true, true)?;
     checks.push("D49 proof_report=render+digest".to_string());
-    Ok(finish("B20", "Language evolution and compatibility", run, checks))
+    Ok(finish(
+        "B20",
+        "Language evolution and compatibility",
+        run,
+        checks,
+    ))
 }
 
 #[cfg(test)]

@@ -1155,11 +1155,8 @@ impl SessionManager {
                     )
                     .hint("finish or cancel those jobs through the worker host first")
                 })?;
-                let plan = actuator_common::plan_actuation(
-                    &legacy_state,
-                    &record,
-                    project.as_ref(),
-                )?;
+                let plan =
+                    actuator_common::plan_actuation(&legacy_state, &record, project.as_ref())?;
                 let actuation = plan.to_json();
                 let duplicate = plan.duplicate;
                 if !plan.edits.is_empty() {

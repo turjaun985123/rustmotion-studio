@@ -228,13 +228,15 @@ pub fn render_chunk<R: ChunkRenderer>(
     let total = end - start;
     let mut frames = Vec::new();
     for (index, frame) in (start..end).enumerate() {
-        let bytes = renderer.render_frame(&project, frame, &params).map_err(|error| {
-            ExecutorError::new(
+        let bytes = renderer
+            .render_frame(&project, frame, &params)
+            .map_err(|error| {
+                ExecutorError::new(
                 "render_frame_failed",
                 format!("frame {frame} of {start}..{end} failed: {error}"),
                 "fix the project/renderer and resubmit the chunk; no partial manifest was produced",
             )
-        })?;
+            })?;
         if bytes.is_empty() {
             return Err(ExecutorError::new(
                 "render_frame_empty",
@@ -493,14 +495,12 @@ mod tests {
                 Ok(b"png-bytes".to_vec())
             }
         };
-        let error =
-            render_chunk(&mut renderer, &envelope(Value::Null), &mut |_| {}).unwrap_err();
+        let error = render_chunk(&mut renderer, &envelope(Value::Null), &mut |_| {}).unwrap_err();
         assert_eq!(error.code, "render_frame_failed");
         assert!(error.message.contains("frame 11"));
 
-        let mut empty = |_project: &str, _frame: u64, _params: &RenderParams| {
-            Ok::<Vec<u8>, String>(Vec::new())
-        };
+        let mut empty =
+            |_project: &str, _frame: u64, _params: &RenderParams| Ok::<Vec<u8>, String>(Vec::new());
         let error = render_chunk(&mut empty, &envelope(Value::Null), &mut |_| {}).unwrap_err();
         assert_eq!(error.code, "render_frame_empty");
     }

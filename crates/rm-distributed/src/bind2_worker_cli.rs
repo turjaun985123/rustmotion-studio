@@ -120,7 +120,10 @@ impl Default for WorkerRunArgs {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WorkerCommand {
     Run(WorkerRunArgs),
-    Status { journal: String, json: bool },
+    Status {
+        journal: String,
+        json: bool,
+    },
     Drain {
         journal: String,
         /// Phase H: target worker for the live drain

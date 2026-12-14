@@ -74,7 +74,9 @@ impl ClosureRoute {
                 "wire bind4 into the live type/loop, CI green, host-check exercise"
             }
             Self::IntegratorWiring => "wire the existing model into its host/panel/CLI, CI green",
-            Self::HostOrTransport => "build and run the missing host/transport/runtime, then CI proof",
+            Self::HostOrTransport => {
+                "build and run the missing host/transport/runtime, then CI proof"
+            }
             Self::MeasurementHardware => "measured samples on real hardware/browser, judged",
             Self::HumanExternal => "human verdict or external service in place",
             Self::DocsProse => "finished page/guide landed in the existing docs tree",
@@ -194,12 +196,30 @@ pub const PARTIAL_ROUTES: &[(u32, ClosureRoute)] = &[
 /// with the bind4 evidence each one rides on. Promotion
 /// is still the integrator's row-by-row adjudication.
 pub const LIVE_ADOPTION_ITEMS: &[(u32, &str)] = &[
-    (1751, "bind4_live_pack_state: durable job rows with status-2 in state"),
-    (1753, "bind4_render_chunk_handler: executor selection + advertised capabilities"),
-    (1756, "bind4_render_chunk_handler: per-frame sha256 manifest, idempotent receipt"),
-    (1765, "bind4_render_chunk_handler + bind4_drain_poll: monotonic progress, drain events"),
-    (1774, "bind4_coordinator_storage: restore as live storage, resume after restart"),
-    (1800, "h-gh-evidence: exactly-once/at-least-once/best-effort semantics stated"),
+    (
+        1751,
+        "bind4_live_pack_state: durable job rows with status-2 in state",
+    ),
+    (
+        1753,
+        "bind4_render_chunk_handler: executor selection + advertised capabilities",
+    ),
+    (
+        1756,
+        "bind4_render_chunk_handler: per-frame sha256 manifest, idempotent receipt",
+    ),
+    (
+        1765,
+        "bind4_render_chunk_handler + bind4_drain_poll: monotonic progress, drain events",
+    ),
+    (
+        1774,
+        "bind4_coordinator_storage: restore as live storage, resume after restart",
+    ),
+    (
+        1800,
+        "h-gh-evidence: exactly-once/at-least-once/best-effort semantics stated",
+    ),
 ];
 
 pub fn route_of(item: u32) -> Option<ClosureRoute> {
