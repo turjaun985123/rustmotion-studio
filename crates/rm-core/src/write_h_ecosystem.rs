@@ -246,9 +246,7 @@ pub fn migration_problems(plan: &MigrationPlan) -> Vec<String> {
 /// An empty loss list scores 1 only when a comparison
 /// render backs the claim; otherwise it is unproven.
 pub fn migration_fidelity(plan: &MigrationPlan) -> Option<f64> {
-    if plan.comparison_render.is_none() {
-        return None;
-    }
+    plan.comparison_render.as_ref()?;
     if plan.losses.is_empty() {
         return Some(1.0);
     }
