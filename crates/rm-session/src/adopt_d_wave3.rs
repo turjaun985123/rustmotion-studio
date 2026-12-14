@@ -72,6 +72,7 @@ pub struct SubjectSpec {
     pub tutorial: &'static str,
 }
 
+#[allow(clippy::too_many_arguments)]
 const fn spec(
     ws: u8,
     name: &'static str,
@@ -1924,7 +1925,8 @@ mod tests {
         for ws in scoped(18) {
             let mut artifact = by_ws(&artifacts, *ws).clone();
             let before = artifact.digest();
-            let edit = apply_edit(&mut artifact, "adopt_d_wave3_probe", json!(artifact.units));
+            let units = artifact.units;
+            let edit = apply_edit(&mut artifact, "adopt_d_wave3_probe", json!(units));
             assert_ne!(artifact.digest(), before);
             undo_edit(&mut artifact, &edit);
             assert_eq!(artifact.digest(), before, "WS{ws} D18 undo");
@@ -2346,7 +2348,7 @@ mod tests {
         let drifted_pin = [RegistryPin {
             workstream: "D01",
             rm: "RM-5045",
-            commands: &[drifted],
+            commands: Box::leak(vec![drifted].into_boxed_slice()),
         }];
         assert!(!registry_compat_problems(&drifted_pin).is_empty());
         // Served live by command_registry dispatch.

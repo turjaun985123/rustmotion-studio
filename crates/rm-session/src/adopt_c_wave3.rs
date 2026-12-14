@@ -2427,7 +2427,7 @@ mod tests {
         let drifted_pin = [RegistryPin {
             workstream: "C01",
             rm: "RM-4045",
-            commands: &drifted,
+            commands: Box::leak(drifted.into_boxed_slice()),
         }];
         assert!(
             !crate::adopt_a_surfaces::registry_compat_problems(&drifted_pin).is_empty(),
