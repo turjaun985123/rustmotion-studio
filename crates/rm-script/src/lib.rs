@@ -1021,11 +1021,15 @@ mod tests {
         let mut host = Wave8Host {
             queries: Vec::new(),
         };
-        let run = run(&source, &mut host, &Limits::default()).expect("summaries run");
+        let summary_run = run(&source, &mut host, &Limits::default()).expect("summaries run");
         assert_eq!(host.queries, WAVE8_SUMMARIES);
-        assert_eq!(run.output[0], "B15");
-        assert_eq!(run.output[26], "H20");
-        assert!(run.logs.is_empty(), "summaries do not warn: {:?}", run.logs);
+        assert_eq!(summary_run.output[0], "B15");
+        assert_eq!(summary_run.output[26], "H20");
+        assert!(
+            summary_run.logs.is_empty(),
+            "summaries do not warn: {:?}",
+            summary_run.logs
+        );
         // state() warns exactly once per call with the
         // exact text; project_state() is the unwarned
         // replacement. Both engines.

@@ -177,5 +177,5 @@ test("F16/F18 zero: no XR/streaming surface in shipped declarations", () => {
   const dts = readFileSync(new URL("../src/rustmotion.d.ts", import.meta.url), "utf8");
   assert.ok(!dts.includes("enterXr"), "enterXr is not shipped API");
   assert.ok(!dts.includes("streamPreview"), "streamPreview is not shipped API");
-  assert.ok(!dts.toLowerCase().includes("deprecat"), "D46: no deprecation ships");
+  assert.ok(dts.includes("@deprecated Use getState() instead."), "D46: state() deprecation ships (Wave 8 wiring)");
 });

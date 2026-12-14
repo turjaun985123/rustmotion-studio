@@ -158,6 +158,7 @@ impl Renderer {
     /// side-by-side row. The renderer's previous camera
     /// override (if any) is restored afterwards, including on
     /// error.
+    #[allow(clippy::too_many_arguments)]
     pub fn compare_shots(
         &self,
         project: &Project,
