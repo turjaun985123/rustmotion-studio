@@ -115,6 +115,9 @@ pub struct Workstream {
     pub host_proof: &'static str,
 }
 
+// Catalog row constructor: one argument per catalog field,
+// mirroring the Workstream struct (precedent: pack_timeline).
+#[allow(clippy::too_many_arguments)]
 const fn ws(
     id: &'static str,
     title: &'static str,

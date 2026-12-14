@@ -359,12 +359,10 @@ pub fn stream_token_allows(
     if now_ms >= token.expires_at_ms {
         return Err("wf_stream_token_expired");
     }
-    let allowed = match (token.scope, action) {
-        ("publish", _) => true,
-        ("comment", "view" | "comment") => true,
-        ("view", "view") => true,
-        _ => false,
-    };
+    let allowed = matches!(
+        (token.scope, action),
+        ("publish", _) | ("comment", "view" | "comment") | ("view", "view")
+    );
     if allowed {
         Ok(())
     } else {
