@@ -13086,15 +13086,28 @@ mod tests {
     #[test]
     fn execute_all_counted() {
         let subjects = build_subjects(&repo_root()).expect("build subjects");
+        let mut failures: Vec<String> = Vec::new();
         for (id, ws, variant, class) in COUNTED {
             let subject = subjects
                 .get(*ws)
                 .unwrap_or_else(|| panic!("RM-{id:04} no subject for {ws}"));
-            let report = execute_variant(variant, subject)
-                .unwrap_or_else(|e| panic!("RM-{id:04} {variant} ({class}): {e}"));
-            assert_eq!(report["variant"], *variant, "RM-{id:04}");
-            assert_eq!(report["subject"], subject.subject_id, "RM-{id:04}");
-            assert_eq!(report["ok"], true, "RM-{id:04}");
+            match execute_variant(variant, subject) {
+                Ok(report) => {
+                    if report["variant"] != *variant
+                        || report["subject"] != subject.subject_id
+                        || report["ok"] != true
+                    {
+                        failures.push(format!("RM-{id:04} {variant} ({class}): bad report"));
+                    }
+                }
+                Err(e) => failures.push(format!("RM-{id:04} {variant} ({class}): {e}")),
+            }
         }
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
     }
 }
