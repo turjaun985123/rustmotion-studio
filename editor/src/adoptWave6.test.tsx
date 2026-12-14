@@ -9,7 +9,12 @@
 // is claimed nowhere here. B20/C15/H20 stay zero: no
 // semantically tied mounted label.
 
-import { readFileSync } from "node:fs";
+import appTsx from "./App.tsx?raw";
+import panelsTsx from "./panels.tsx?raw";
+import viewportPanelTsx from "./viewportPanel.tsx?raw";
+import finishingPanelTsx from "./finishingPanel.tsx?raw";
+import webPanelTsx from "./webPanel.tsx?raw";
+import assetsPanelTsx from "./assetsPanel.tsx?raw";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -206,9 +211,9 @@ const ROWS = [
 ] as const;
 
 const appSource = [
-  "./App.tsx", "./panels.tsx", "./viewportPanel.tsx",
-  "./finishingPanel.tsx", "./webPanel.tsx", "./assetsPanel.tsx",
-].map((f) => readFileSync(new URL(f, import.meta.url), "utf8")).join("\n");
+  appTsx, panelsTsx, viewportPanelTsx,
+  finishingPanelTsx, webPanelTsx, assetsPanelTsx,
+].join("\n");
 
 describe("Wave 6 D17 mounted EN/BN labels (mounting only)", () => {
   it("panels are mounted in App.tsx and dictionaries fully translated", () => {
