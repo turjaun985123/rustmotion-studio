@@ -26,6 +26,12 @@ pub struct Position {
 /// Byte offset -> LSP position. Columns count UTF-16 units so
 /// editors agree even with Bangla/emoji before the cursor.
 pub fn byte_to_position(source: &str, byte_offset: usize) -> Position {
+    // Snap a mid-character offset down to its char boundary;
+    // editors can send offsets inside a Bangla/emoji scalar.
+    let mut byte_offset = byte_offset.min(source.len());
+    while !source.is_char_boundary(byte_offset) {
+        byte_offset -= 1;
+    }
     let mut line = 0u32;
     let mut line_start = 0usize;
     for (i, c) in source.char_indices() {
@@ -67,7 +73,13 @@ pub fn position_to_byte(source: &str, pos: Position) -> usize {
 /// Word at a byte offset (identifier chars, Unicode-aware).
 pub fn word_at_byte(source: &str, byte_offset: usize) -> Option<(String, usize, usize)> {
     let bytes = source.as_bytes();
-    let mut start = byte_offset.min(bytes.len());
+    // Snap a mid-character offset down to its char boundary
+    // instead of panicking on the slice below.
+    let mut byte_offset = byte_offset.min(bytes.len());
+    while !source.is_char_boundary(byte_offset) {
+        byte_offset -= 1;
+    }
+    let mut start = byte_offset;
     while start > 0 {
         let prev = source[..start].chars().next_back()?;
         if prev.is_alphanumeric() || prev == '_' {
@@ -696,6 +708,12 @@ mod tests {
         let (word, s, e) = word_at_byte(source, 5).unwrap();
         assert_eq!(word, "fox");
         assert_eq!(&source[s..e], "fox");
+        // Mid-character offset inside a Bangla identifier
+        // snaps to the boundary instead of panicking.
+        let bangla = "let \u{09a8}\u{09be}\u{09ae} = 1;";
+        let (word, s, e) = word_at_byte(bangla, 5).unwrap();
+        assert_eq!(&bangla[s..e], word);
+        assert_eq!(word.chars().count(), 3);
         let occ = identifier_occurrences(source, "fox");
         assert_eq!(occ.len(), 2); // declaration + use, not string/comment/fox2
     }
