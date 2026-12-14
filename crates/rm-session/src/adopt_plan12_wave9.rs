@@ -39,7 +39,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use crate::adopt_plan12_wave8::{BLOCKED_HUMAN, EXTERNAL, NEEDS_SHARED};
+use crate::adopt_plan12_wave8::{BLOCKED_HUMAN, EXTERNAL};
 
 /// Counted items: (RM id, workstream, engine variant,
 /// class). 754 = 569 engine + 185 surface.
@@ -1467,7 +1467,8 @@ fn eng_mcp(variant: &str, s: &Subject) -> Report {
             };
             let r1 = apply(&mut state, 0, ids[..1].to_vec(), 30, true)?;
             let stale = apply(&mut state, 0, vec![], 0, false);
-            let r2 = apply(&mut state, r1, state.selection.clone(), 60, false)?;
+            let sel = state.selection.clone();
+            let r2 = apply(&mut state, r1, sel, 60, false)?;
             report(
                 variant,
                 s,
@@ -3146,7 +3147,7 @@ fn eng_project(variant: &str, s: &Subject) -> Report {
             // Orphan detection + cleanup that refuses
             // without a confirmation token.
             let referenced: BTreeSet<String> = {
-                let mut text = String::new();
+                let mut text: Vec<String> = Vec::new();
                 collect_strings(&s.json, &mut text);
                 s.assets
                     .iter()
@@ -5060,7 +5061,7 @@ fn eng_anim(variant: &str, s: &Subject) -> Report {
             // substeps at larger grids.
             let (w, h) = (8usize, 8usize);
             let mut pos: Vec<V3> = (0..w * h)
-                .map(|i| [(i % w) as f64 * 0.1, -(i / w) as f64 * 0.1, 0.0])
+                .map(|i| [(i % w) as f64 * 0.1, -((i / w) as f64) * 0.1, 0.0])
                 .collect();
             let mut prev = pos.clone();
             let substeps = 2usize;
@@ -5961,7 +5962,7 @@ fn eng_camera(variant: &str, s: &Subject) -> Report {
         "camera_smoothing" => {
             // Smoothing that preserves intentional snaps:
             // large jumps pass through, small jitter damped.
-            let path = [0.0, 0.01, -0.01, 0.02, 5.0, 5.01, 4.99];
+            let path: [f64; 7] = [0.0, 0.01, -0.01, 0.02, 5.0, 5.01, 4.99];
             let mut smoothed = Vec::new();
             let mut state = path[0];
             for v in path {
@@ -7041,7 +7042,7 @@ fn eng_subtitle(variant: &str, s: &Subject) -> Report {
             let check = |text: &str| -> Vec<String> {
                 glossary
                     .iter()
-                    .filter(|(term, approved)| text.contains(term) && term != approved)
+                    .filter(|(term, approved)| text.contains(*term) && term != approved)
                     .map(|(term, approved)| format!("use {approved} for {term}"))
                     .collect()
             };
@@ -7698,7 +7699,7 @@ fn eng_comp(variant: &str, s: &Subject) -> Report {
         "trim_paths" => {
             // Trim-path reveal: arc-length window over a
             // polyline (lines/arrows/diagrams).
-            let path = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)];
+            let path: [(f64, f64); 3] = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)];
             let lengths: Vec<f64> = path
                 .windows(2)
                 .map(|w| ((w[1].0 - w[0].0).powi(2) + (w[1].1 - w[0].1).powi(2)).sqrt())
@@ -10956,9 +10957,10 @@ fn eng_collab(variant: &str, s: &Subject) -> Report {
                 "alt-shot".to_string(),
                 vec!["c1".to_string(), "c2".to_string(), "c3".to_string()],
             );
-            let diff: Vec<&String> = branches["alt-shot"]
+            let diff: Vec<String> = branches["alt-shot"]
                 .iter()
                 .filter(|c| !branches["main"].contains(c))
+                .cloned()
                 .collect();
             // Cherry-pick c3 onto main.
             branches.get_mut("main").unwrap().push("c3".to_string());

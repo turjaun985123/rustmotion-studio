@@ -46,7 +46,6 @@
 //! refused); D21 is a per-workstream unit-test
 //! battery over the subject's real invariants.
 
-use std::collections::BTreeSet;
 use std::path::Path;
 
 use serde_json::{json, Value};
