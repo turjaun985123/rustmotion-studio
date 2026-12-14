@@ -355,6 +355,11 @@ fn normalize(value: &mut Value) {
                 "result",
                 "error",
                 "session_id",
+                "created_at",
+                "sha256",
+                "content_hash",
+                "archive_sha256",
+                "mtime",
             ] {
                 map.remove(key);
             }

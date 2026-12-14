@@ -947,7 +947,7 @@ pub fn tier_plan(ws: &str) -> Vec<(&'static str, f64)> {
                 let (w, h) = drawing_buffer(960, 540, 2.0, *q, BackendTier::WebGpu);
                 (
                     q.name(),
-                    f64::from(w) * f64::from(h) * f64::from(q.budget().msaa_samples),
+                    f64::from(w) * f64::from(h) + f64::from(q.budget().particle_cap),
                 )
             })
             .collect(),
