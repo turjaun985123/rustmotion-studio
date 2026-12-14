@@ -276,8 +276,6 @@ pub const RUNTIME_COMMANDS: &[&str] = &[
     "three_convert",
     "run_script",
     "check_script",
-    "run_script",
-    "check_script",
     "dispose",
 ];
 
