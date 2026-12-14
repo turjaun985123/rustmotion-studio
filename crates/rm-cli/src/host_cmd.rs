@@ -1382,8 +1382,8 @@ impl ChunkRenderer for RealChunkRenderer {
                 .map_err(|e| format!("load assets '{project}': {}", e.message))?;
             let compositors = crate::load_compositor(&loaded, &file)
                 .map_err(|e| format!("load compositor '{project}': {}", e.message))?;
-            let renderer = Renderer::new(true)
-                .map_err(|e| format!("software renderer unavailable: {e}"))?;
+            let renderer =
+                Renderer::new(true).map_err(|e| format!("software renderer unavailable: {e}"))?;
             self.cached = Some((
                 project.to_string(),
                 loaded,
@@ -1656,8 +1656,8 @@ fn bind4_check_inner(dir: &std::path::Path) -> Result<Value, CliError> {
         },
     )
     .map_err(CliError::verify)?;
-    let listener = bind_ephemeral_loopback()
-        .map_err(|e| CliError::io(format!("bind4 listener: {e}")))?;
+    let listener =
+        bind_ephemeral_loopback().map_err(|e| CliError::io(format!("bind4 listener: {e}")))?;
     let addr = listener
         .local_addr()
         .map_err(|e| CliError::io(format!("bind4 addr: {e}")))?;
