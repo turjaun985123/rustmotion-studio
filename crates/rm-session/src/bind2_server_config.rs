@@ -484,8 +484,10 @@ mod tests {
     #[test]
     fn corrupt_or_unknown_config_is_refused_untouched() {
         for bytes in [b"{not json".to_vec(), {
-            let mut config = ServerConfig::default();
-            config.version = 99;
+            let config = ServerConfig {
+                version: 99,
+                ..ServerConfig::default()
+            };
             config.canonical_bytes().unwrap()
         }] {
             let mut enforcer = ServerConfigEnforcer::new(MemoryStore {
