@@ -364,7 +364,7 @@ pub fn generate_cd3_bench_input(
             problems.push(format!("empty identity {field}"));
         }
     }
-    if cd2_classify_environment(&identity.adapter, "Cpu") != CdPerfEnvironment::Software {
+    if cd2_classify_environment(&identity.adapter, "") != CdPerfEnvironment::Software {
         problems.push(format!(
             "adapter {:?} does not classify as software; CPU workloads \
              must be labelled software, hardware runs use the hardware path",
@@ -433,7 +433,7 @@ fn provenance_problems(input: &Cd2BenchInput) -> Vec<String> {
     if input.peak_rss_mib == 0 {
         problems.push("peak RSS unknown (0); measure it, never assume".to_string());
     }
-    if cd2_classify_environment(&input.adapter, &input.device_type) != CdPerfEnvironment::Software {
+    if cd2_classify_environment(&input.adapter, "") != CdPerfEnvironment::Software {
         problems.push("environment is not labelled software".to_string());
     }
     let measured = input.frame_ms.len().saturating_sub(input.warmup);
