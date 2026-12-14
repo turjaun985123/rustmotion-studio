@@ -276,6 +276,10 @@ where
     /// settled locally — the coordinator's lease expiry is
     /// the backstop, and the journal holds the truth.
     pub fn run(&mut self, limits: RunLimits) -> HResult<RunOutcome> {
+        // Per-run outcome: inner stats are cumulative over
+        // the host's life, so slice callers (drain poll)
+        // must see only this run's delta.
+        let (completed_before, failed_before, leases_lost_before) = self.inner.stats();
         let mut outcome = RunOutcome::default();
         loop {
             if outcome.iterations >= limits.max_iterations {
@@ -372,9 +376,9 @@ where
             }
         }
         let (completed, failed, leases_lost) = self.inner.stats();
-        outcome.completed = completed;
-        outcome.failed = failed;
-        outcome.leases_lost = leases_lost;
+        outcome.completed = completed - completed_before;
+        outcome.failed = failed - failed_before;
+        outcome.leases_lost = leases_lost - leases_lost_before;
         outcome.final_state = Some(self.inner.state());
         if outcome.stop_reason.is_empty() {
             outcome.stop_reason = "stopped".to_string();
