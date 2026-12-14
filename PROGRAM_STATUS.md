@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 7,548 / 10,000 items closed.**
+**Total: 8,041 / 10,000 items closed.**
 
 ## Wave log
 
@@ -2508,3 +2508,14 @@ D36 consent telemetry, D42 round-trips, D41 hooks, D12
 software samples, D02/D03/D10/D22/D24/D25/D26/D28/D45).
 Newly counted: **823**. 6,725 + 823 = **7,548 / 10,000**.
 Remaining: 2,452. Audits: docs/mega/adopt-{ab,cd,ef,gh}-wave5.md.
+
+## Adoption Wave 6 — D50 owners/drills + remaining surfaces
+
+CI run 49355347326 success on 4837930, all three jobs;
+golden unchanged. D50 role-owner+drill 155, surfaces 338
+(D17 mounted EN/BN 102, D25 named CI gates 60, D28 31,
+D30 40, D41 hooks, D46). Newly counted: **493**.
+7,548 + 493 = **8,041 / 10,000**. Remaining: 1,959.
+Audits: docs/mega/adopt-{d50,surfaces}-wave6.md.
+Note: D50 counted as named ROLE owner + executed drill;
+named-person reading remains user's to overrule.
