@@ -435,7 +435,7 @@ pub const D05_CASES: &[ScriptCase] = &[
         source: "len(asset_matrix().rows);",
         check: |out| {
             assert!(
-                out["output"].as_u64().unwrap_or(0) >= 4,
+                out["output"].as_f64().unwrap_or(0.0) >= 4.0,
                 "H08 partner format matrix rows: {out}"
             )
         },
@@ -460,7 +460,7 @@ pub const D05_CASES: &[ScriptCase] = &[
         source: "asset_report().matrix_rows;",
         check: |out| {
             assert!(
-                out["output"].as_u64().unwrap_or(0) >= 4,
+                out["output"].as_f64().unwrap_or(0.0) >= 4.0,
                 "H11 asset credits/report host query: {out}"
             )
         },
@@ -499,7 +499,7 @@ pub const D05_CASES: &[ScriptCase] = &[
         source: "len(lint_quick_fixes());",
         check: |out| {
             assert!(
-                out["output"].as_u64().unwrap_or(0) > 0,
+                out["output"].as_f64().unwrap_or(0.0) > 0.0,
                 "H15 learner quick fixes: {out}"
             )
         },
