@@ -56,7 +56,7 @@ pub fn write_c_normal_matrix(m: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
         let cols: Vec<usize> = (0..3).filter(|x| *x != c).collect();
         let minor =
             m[rows[0]][cols[0]] * m[rows[1]][cols[1]] - m[rows[0]][cols[1]] * m[rows[1]][cols[0]];
-        if (r + c) % 2 == 0 {
+        if (r + c).is_multiple_of(2) {
             minor
         } else {
             -minor
