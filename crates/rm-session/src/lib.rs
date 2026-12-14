@@ -109,6 +109,16 @@ pub mod bind2_server_config;
 pub mod evidence2_ab_catalog;
 pub mod evidence2_ab_validate;
 
+// Phase G wiring: A+B seeded-envelope models (audited, see
+// docs/mega/g-ab-cells.md) + G+H adoption/catalog
+// (docs/mega/g-gh-cells.md).
+pub mod bind3_pack_job_adoption;
+pub mod bind3_ws16_20_catalog;
+pub mod evidence3_ab_catalog;
+pub mod evidence3_ab_hosts;
+pub mod evidence3_ab_models;
+pub mod evidence3_ab_validate;
+
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};

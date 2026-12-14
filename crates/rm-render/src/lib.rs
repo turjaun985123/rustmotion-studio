@@ -38,6 +38,11 @@ pub mod evidence_cd_render;
 // Phase F wiring: C+D golden producers (docs/mega/f-cd-cells.md).
 pub mod evidence2_cd_render;
 pub mod evidence2_cd_sim;
+
+// Phase G wiring: C+D golden recording + measured bench
+// (docs/mega/g-cd-cells.md).
+pub mod evidence3_cd_bench;
+pub mod evidence3_cd_golden;
 pub mod host_gpu_consumer;
 pub mod host_render_hooks;
 pub mod host_timestamp;

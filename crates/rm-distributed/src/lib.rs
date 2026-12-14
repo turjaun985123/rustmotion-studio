@@ -44,6 +44,12 @@ pub mod bind_job_source;
 // (docs/mega/f-gh-cells.md).
 pub mod bind2_journal_rebuild;
 pub mod bind2_worker_cli;
+
+// Phase G wiring: coordinator restore + worker executors/drain
+// (docs/mega/g-gh-cells.md).
+pub mod bind3_coordinator_restore;
+pub mod bind3_worker_drain;
+pub mod bind3_worker_executors;
 pub mod host_journal;
 pub mod host_transport;
 pub mod host_worker;

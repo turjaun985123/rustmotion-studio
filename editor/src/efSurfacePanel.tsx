@@ -14,6 +14,14 @@ import {
   resolveWorkspace,
   type SurfaceEnv,
 } from "./evidence2EfSurface";
+import {
+  allCellEvidence,
+  auditCellEvidence,
+} from "./evidence3EfCells";
+import {
+  lowResourcePlan,
+  statusSnapshot,
+} from "./evidence3EfRemaining";
 import type { Lang } from "./i18n";
 
 export function EfSurfacePanel(props: { lang: Lang; tauri: boolean }) {
@@ -32,6 +40,15 @@ export function EfSurfacePanel(props: { lang: Lang; tauri: boolean }) {
     env,
   );
   const issues = auditSurfacePlans(plans);
+  // Phase G: separated D06/D17/D30 cell-grade records,
+  // per-workstream low-resource (D34) plans at canvas2d,
+  // and the D16 status snapshot over the live plans.
+  const cellEvidence = allCellEvidence();
+  const cellIssues = auditCellEvidence(cellEvidence);
+  const snapshot = statusSnapshot(plans);
+  const lowResource = WORKSTREAM_ROWS.map((row) =>
+    lowResourcePlan(row.id, { tier: "canvas2d" }),
+  );
   const count = (mount: string) =>
     plans.filter((plan) => plan.mount === mount).length;
   return (
@@ -49,6 +66,35 @@ export function EfSurfacePanel(props: { lang: Lang; tauri: boolean }) {
         {count("panel")} panel · {count("readonly")} readonly ·{" "}
         {count("blocked")} blocked · audit issues {issues.length}
       </p>
+      <p className="muted" data-testid="ef-cell-evidence">
+        {cellEvidence.length} cell-grade records (D06/D17/D30) ·
+        cell audit issues {cellIssues.length} · snapshot{" "}
+        {snapshot.total} plans, blocked{" "}
+        {snapshot.blockedWorkstreams.join(",") || "none"}
+      </p>
+      <ul className="plain" data-testid="ef-cell-records">
+        {cellEvidence.map((record) => (
+          <li
+            key={`${record.ws}-${record.dim}`}
+            data-cell={record.cell}
+            data-dim={record.dim}
+          >
+            <strong>
+              {record.ws} {record.dim} RM-{record.cell}
+            </strong>{" "}
+            <span className="muted">{record.proof[0]}</span>{" "}
+            <span className="muted">#{record.hash}</span>
+          </li>
+        ))}
+      </ul>
+      <ul className="plain" data-testid="ef-low-resource">
+        {lowResource.map((plan) => (
+          <li key={plan.ws} data-low-resource={plan.ws}>
+            <strong>{plan.ws} D34</strong> <span>{plan.mode}</span>{" "}
+            <span className="muted">{plan.losses.join("; ")}</span>
+          </li>
+        ))}
+      </ul>
       <ul className="plain">
         {plans.map((plan) => (
           <li

@@ -10,6 +10,7 @@ pub mod unified;
 
 // Phase B wiring: mega write-all modules (docs/mega/*-cells.md).
 pub mod evidence2_cd_rig;
+pub mod evidence3_cd_rig;
 pub mod evidence_cd_rig;
 pub mod pack_compression;
 pub mod pack_crowd;

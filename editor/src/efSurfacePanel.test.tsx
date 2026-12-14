@@ -15,6 +15,12 @@ describe("EfSurfacePanel mount (D06/D17/D30)", () => {
     expect(html).toContain("40 panel · 0 readonly · 0 blocked");
     expect(html).toContain("audit issues 0");
     expect(html).toContain('aria-label="Viewport"');
+    // Phase G mount: 120 separated cell records + 40 D34 plans.
+    expect(html).toContain('data-testid="ef-cell-evidence"');
+    expect(html).toContain("120 cell-grade records (D06/D17/D30)");
+    expect(html).toContain("cell audit issues 0");
+    expect(html.match(/data-cell=/g)).toHaveLength(120);
+    expect(html.match(/data-low-resource=/g)).toHaveLength(40);
   });
 
   it("browser demo: editable surfaces readonly, XR blocked, BN labels", () => {

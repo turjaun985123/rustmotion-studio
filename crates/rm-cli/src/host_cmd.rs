@@ -43,6 +43,17 @@ use rm_distributed::bind2_worker_cli::{
     parse_worker_args, render_run_outcome_json, render_status_json, WorkerCommand, WorkerRunPlan,
     WORKER_CLI_USAGE,
 };
+use rm_animation::evidence2_cd_rig::produce_cd2_rig_golden;
+use rm_animation::evidence3_cd_rig::{
+    cd3_rig_integration_report, cd3_rig_manifest_to_text, judge_cd3_rig_manifest,
+    parse_cd3_rig_manifest, record_cd3_rig_manifest, Cd3RigGoldenVerdict,
+    CD3_RIG_CI_ENVIRONMENT,
+};
+use rm_distributed::bind3_coordinator_restore::{RestoreOptions, RestoredCoordinator};
+use rm_distributed::bind3_worker_drain::{
+    drain_signal_path, write_drain_signal, DrainDecision, DrainSignal, DrainWatcher,
+};
+use rm_distributed::bind3_worker_executors::{ExecutorError, ExecutorKind, ExecutorRegistry};
 use rm_distributed::bind_coordinator::{Coordinator, CoordinatorCounts, QueuedJobSpec};
 use rm_distributed::bind_job_source::TransportJobSource;
 use rm_distributed::exec_journal::RecordKind;
@@ -57,9 +68,22 @@ use rm_session::actuator_common::{
     ScriptGrantState, SecurityGrantState,
 };
 use rm_session::bind2_encoder_adapter::{EncoderAdapterConfig, FinishingChunkEncoder};
-use rm_session::bind2_pack_job_status::StatusBook;
+use rm_session::bind2_pack_job_status::{PackJobStatus2, StatusBook};
 use rm_session::bind2_server_config::{FileConfigStore, ServerConfigEnforcer};
-use rm_session::bind_delivery_encoder::{execute_delivery, ChunkReceipt, ResumeSet};
+use rm_render::evidence3_cd_bench::{
+    cd3_identity_from_env, generate_cd3_bench_input, judge_cd3_generated, CD3_WORKLOADS,
+};
+use rm_render::evidence3_cd_golden::{
+    cd3_integration_report, cd3_manifest_to_text, judge_cd3_manifest, parse_cd3_manifest,
+    produce_cd3_render_side_rows, record_cd3_manifest, Cd3GoldenVerdict, CD3_CI_ENVIRONMENT,
+};
+use rm_session::bind3_pack_job_adoption::AdoptedJobBook;
+use rm_session::bind_delivery_encoder::{
+    execute_delivery, ChunkEncoder, ChunkReceipt, ResumeSet,
+};
+use rm_session::evidence3_ab_validate::{
+    claimed_cell_count, missing_cell_count, validate_catalog3,
+};
 use rm_session::bind_grant_enforcement::{
     enforce_pending, security_allows, EnforcementReceipt, GrantEnforcer, ENFORCEMENT_PENDING,
 };
@@ -508,6 +532,9 @@ fn cmd_check() -> Result<(), CliError> {
     let journal = journal?;
     let bindings = bindings_check()?;
     let bind2 = bind2_check()?;
+    let bind3 = bind3_check()?;
+    let cd3 = cd3_check()?;
+    let ab3 = ab3_check()?;
 
     let specs = domain_fixture_specs();
     let problems = validate_fixture_specs(&specs);
@@ -546,6 +573,9 @@ fn cmd_check() -> Result<(), CliError> {
         "journal": journal,
         "bindings": bindings,
         "bind2": bind2,
+        "bind3": bind3,
+        "cd3": cd3,
+        "ab3": ab3,
         "golden_coverage": coverage,
         "bench_cases": bench_cases,
         "note": "host diagnostics only; no performance number is claimed and software rendering is not GPU performance",
@@ -983,6 +1013,459 @@ fn bind2_check_inner(dir: &std::path::Path) -> Result<Value, CliError> {
         "status_queued": status_counts.get("queued").copied().unwrap_or(0),
         "worker_cli": worker,
         "note": "real FFmpeg chunk encode + persisted server config + journal rebuild/seed/claim + status overlay; worker executor is echo, no render job claimed",
+    }))
+}
+
+/// Phase G adoption hosts, exercised end to end: pack-job
+/// adoption from a real `PackState` + `LeaseBook` (completed
+/// + leased + cancelled rows, leased row finished through
+/// the adopted book), coordinator restore from a real
+/// journal file (queued/leased/completed/cancelled survive
+/// restart; restored holder reports, queued job claims),
+/// an `encode_chunk` executor dispatch whose handler runs
+/// the real FFmpeg finishing encoder, and a live drain
+/// signal file naming this worker. `PackJobStatus2` is
+/// still not inside the live `PackJobState`, restore is
+/// still a parallel table, and no render handler is
+/// registered — the JSON note says so.
+fn bind3_check() -> Result<Value, CliError> {
+    let dir = std::env::temp_dir().join(format!(
+        "rustmotion-host-check-bind3-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let result = bind3_check_inner(&dir);
+    let _ = std::fs::remove_dir_all(&dir);
+    result
+}
+
+fn bind3_job(job_id: &str, status: PackJobStatus) -> PackJobState {
+    PackJobState {
+        job_id: job_id.to_string(),
+        dedupe_key: job_id.to_string(),
+        kind: "render".to_string(),
+        start_frame: 0,
+        end_frame: Some(90),
+        priority: "normal".to_string(),
+        priority_points: 100,
+        tenant: "local".to_string(),
+        project: None,
+        status,
+        revoke_leases: false,
+        preserve_verified_artifacts: false,
+    }
+}
+
+fn bind3_check_inner(dir: &std::path::Path) -> Result<Value, CliError> {
+    std::fs::create_dir_all(dir)
+        .map_err(|e| CliError::io(format!("bind3 dir: {e}")))?;
+
+    // Adoption: completed + leased + cancelled legacy rows.
+    let mut state = PackState::default();
+    state.jobs.push(bind3_job("adopt-a", PackJobStatus::Queued));
+    state.jobs.push(bind3_job("adopt-b", PackJobStatus::Queued));
+    state
+        .jobs
+        .push(bind3_job("adopt-c", PackJobStatus::Cancelled));
+    let mut leases = LeaseBook::new();
+    let leased_a = leases
+        .lease_next(&state, "w1", &LeaseFilter::default(), 1_000, 60_000)
+        .map_err(CliError::verify)?
+        .ok_or_else(|| CliError::verify("bind3 lease a leased nothing"))?;
+    leases
+        .finish(
+            "adopt-a",
+            "w1",
+            leased_a.lease.generation,
+            true,
+            42,
+            2_000,
+        )
+        .map_err(CliError::verify)?;
+    leases
+        .lease_next(&state, "w2", &LeaseFilter::default(), 2_000, 60_000)
+        .map_err(CliError::verify)?
+        .ok_or_else(|| CliError::verify("bind3 lease b leased nothing"))?;
+    let (mut book, report) = AdoptedJobBook::adopt_state(&state, &leases);
+    if report.adopted != 3
+        || report.completed != 1
+        || report.leased != 1
+        || report.cancelled != 1
+    {
+        return Err(CliError::verify(format!(
+            "bind3 adoption report unexpected: {report:?}"
+        )));
+    }
+    let generation = match book.job("adopt-b").map(|job| &job.status) {
+        Some(PackJobStatus2::Leased { generation, .. }) => *generation,
+        other => {
+            return Err(CliError::verify(format!(
+                "bind3 adopt-b not leased after adoption: {other:?}"
+            )))
+        }
+    };
+    book.finish("adopt-b", "w2", generation, true, 7, 3_000)
+        .map_err(CliError::verify)?;
+    if book.job("adopt-b").map(|job| job.status_label()) != Some("completed") {
+        return Err(CliError::verify("bind3 adopt-b did not finish"));
+    }
+
+    // Restore: real coordinator journal with all four states.
+    let journal_path = dir.join("restore.journal");
+    let payloads: BTreeMap<String, Vec<u8>> = [
+        ("restore-done".to_string(), b"payload-done".to_vec()),
+        ("restore-leased".to_string(), b"payload-leased".to_vec()),
+        ("restore-queued".to_string(), b"payload-queued".to_vec()),
+        ("restore-axed".to_string(), b"payload-axed".to_vec()),
+    ]
+    .into_iter()
+    .collect();
+    {
+        let (journal, _) = JournalFileHost::open_locked(&journal_path, 1, 0)
+            .map_err(|e| CliError::io(format!("bind3 journal open: {e}")))?;
+        let mut coordinator =
+            Coordinator::new(journal, 60_000).map_err(CliError::verify)?;
+        for (job_id, priority) in [
+            ("restore-done", 40),
+            ("restore-leased", 30),
+            ("restore-queued", 20),
+            ("restore-axed", 10),
+        ] {
+            coordinator
+                .submit(QueuedJobSpec {
+                    job_id: job_id.to_string(),
+                    tenant: "local".to_string(),
+                    kind: "render".to_string(),
+                    priority_points: priority,
+                    payload: payloads[job_id].clone(),
+                })
+                .map_err(CliError::verify)?;
+        }
+        coordinator
+            .register_worker("w1", None)
+            .map_err(CliError::verify)?;
+        let claimed = coordinator
+            .claim("w1", 1_000)
+            .map_err(CliError::verify)?
+            .ok_or_else(|| CliError::verify("bind3 coordinator claimed nothing"))?;
+        if claimed.job_id != "restore-done" {
+            return Err(CliError::verify("bind3 first claim was not restore-done"));
+        }
+        coordinator
+            .report("w1", "restore-done", true, b"1234", 1_500)
+            .map_err(CliError::verify)?;
+        let claimed = coordinator
+            .claim("w1", 1_600)
+            .map_err(CliError::verify)?
+            .ok_or_else(|| CliError::verify("bind3 coordinator claimed no second job"))?;
+        if claimed.job_id != "restore-leased" {
+            return Err(CliError::verify(
+                "bind3 second claim was not restore-leased",
+            ));
+        }
+        coordinator
+            .cancel("restore-axed", true)
+            .map_err(CliError::verify)?;
+    }
+    let (journal, _) = JournalFileHost::open_locked(&journal_path, 1, 0)
+        .map_err(|e| CliError::io(format!("bind3 journal reopen: {e}")))?;
+    let rebuilt = rebuild_coordinator(
+        journal.replayed(),
+        RebuildOptions {
+            strict: true,
+            now_ms: None,
+        },
+        &mut |job_id, _len| payloads.get(job_id).cloned(),
+    )
+    .map_err(CliError::verify)?;
+    let mut restored = RestoredCoordinator::restore(
+        &rebuilt,
+        journal,
+        60_000,
+        RestoreOptions {
+            now_ms: Some(2_000),
+            ..RestoreOptions::default()
+        },
+    )
+    .map_err(CliError::verify)?;
+    let counts = restored.counts();
+    if (counts.queued, counts.leased, counts.completed, counts.cancelled)
+        != (1, 1, 1, 1)
+    {
+        return Err(CliError::verify(format!(
+            "bind3 restored counts unexpected: {counts:?}"
+        )));
+    }
+    restored
+        .register_worker("w1", None)
+        .map_err(CliError::verify)?;
+    restored
+        .register_worker("w2", None)
+        .map_err(CliError::verify)?;
+    restored
+        .report("w1", "restore-leased", true, b"out", 2_500)
+        .map_err(CliError::verify)?;
+    let claimed = restored
+        .claim("w2", 3_000)
+        .map_err(CliError::verify)?
+        .ok_or_else(|| CliError::verify("bind3 restored coordinator claimed nothing"))?;
+    if claimed.job_id != "restore-queued"
+        || claimed.payload != b"payload-queued".to_vec()
+    {
+        return Err(CliError::verify("bind3 restored claim mismatch"));
+    }
+
+    // Executor: encode_chunk dispatch, real FFmpeg handler.
+    let frames_dir = dir.join("frames");
+    let output_dir = dir.join("out");
+    std::fs::create_dir_all(&frames_dir)
+        .map_err(|e| CliError::io(format!("bind3 frames dir: {e}")))?;
+    std::fs::create_dir_all(&output_dir)
+        .map_err(|e| CliError::io(format!("bind3 output dir: {e}")))?;
+    for index in 0..12u8 {
+        let frame =
+            image::RgbaImage::from_pixel(64, 36, image::Rgba([48 + index * 8, 96, 160, 255]));
+        frame
+            .save(frames_dir.join(format!("frame_{index:06}.png")))
+            .map_err(|e| CliError::io(format!("bind3 frame {index}: {e}")))?;
+    }
+    let mut encoder =
+        FinishingChunkEncoder::real(EncoderAdapterConfig::new(frames_dir, output_dir));
+    let mut registry = ExecutorRegistry::new();
+    registry.grant_all_for(ExecutorKind::EncodeChunk);
+    registry.register(
+        ExecutorKind::EncodeChunk,
+        move |_job, envelope, progress| {
+            progress(500);
+            let chunk = DeliveryChunk {
+                index: 0,
+                start_frame: envelope.start_frame.unwrap_or(0),
+                frame_count: envelope.frame_count().unwrap_or(6),
+            };
+            let delivery = DeliveryState {
+                delivery_id: "delivery-bind3".to_string(),
+                platform: "preview".to_string(),
+                total_frames: 12,
+                fps: 12,
+                chunk_frames: 6,
+                chunks: vec![chunk.clone()],
+                status: "scheduled".to_string(),
+            };
+            let receipt = encoder.encode_chunk(&delivery, &chunk).map_err(|error| {
+                ExecutorError::new(
+                    "executor_encode_failed",
+                    error,
+                    "check the frames directory and encoder",
+                )
+            })?;
+            Ok((
+                receipt.digest_hex.clone().into_bytes(),
+                json!({
+                    "bytes": receipt.bytes,
+                    "output_name": receipt.output_name,
+                    "encoder": "ffmpeg-real",
+                }),
+            ))
+        },
+    );
+    let envelope = serde_json::to_vec(&json!({
+        "version": 1,
+        "kind": "encode_chunk",
+        "project": "projects/examples/fox-dialogue",
+        "start_frame": 0,
+        "end_frame": 6,
+        "output_name": "chunk-000.mp4",
+        "params": {"profile": "preview"},
+    }))
+    .map_err(|e| CliError::io(format!("bind3 envelope encode: {e}")))?;
+    let mut progress_seen: Vec<u16> = Vec::new();
+    let output = registry
+        .execute_envelope(
+            &ClaimedJob {
+                job_id: "bind3-encode".to_string(),
+                lease_expires_ms: 60_000,
+                payload: envelope,
+            },
+            &mut |permille| progress_seen.push(permille),
+        )
+        .map_err(|error| CliError::verify(error.render()))?;
+    let output: Value = serde_json::from_slice(&output)
+        .map_err(|e| CliError::verify(format!("bind3 executor output JSON: {e}")))?;
+    let encode_bytes = output["receipt"]["bytes"].as_u64().unwrap_or(0);
+    if encode_bytes == 0 || progress_seen.last() != Some(&1000) {
+        return Err(CliError::verify(format!(
+            "bind3 executor output unexpected: {output}"
+        )));
+    }
+
+    // Drain: signal file beside a journal path, fresh nonce.
+    let drain_journal = dir.join("worker.journal");
+    let signal_path = drain_signal_path(&drain_journal);
+    let mut watcher = DrainWatcher::start(signal_path.clone(), "bind3-worker")
+        .map_err(CliError::verify)?;
+    if watcher.poll().map_err(CliError::verify)? != DrainDecision::Continue {
+        return Err(CliError::verify("bind3 drain watcher did not start clean"));
+    }
+    write_drain_signal(
+        &signal_path,
+        &DrainSignal::new("bind3-worker", "bind3-nonce", 4_000)
+            .map_err(CliError::verify)?
+            .with_reason("host check"),
+    )
+    .map_err(CliError::verify)?;
+    let drained = matches!(
+        watcher.poll().map_err(CliError::verify)?,
+        DrainDecision::Drain { .. }
+    );
+    if !drained {
+        return Err(CliError::verify("bind3 drain signal was not obeyed"));
+    }
+
+    Ok(json!({
+        "adoption_adopted": report.adopted,
+        "adoption_completed_before_finish": report.completed,
+        "adoption_leased": report.leased,
+        "adoption_cancelled": report.cancelled,
+        "adoption_finished_label": book.job("adopt-b").map(|job| job.status_label()),
+        "restore_queued": counts.queued,
+        "restore_leased": counts.leased,
+        "restore_completed": counts.completed,
+        "restore_cancelled": counts.cancelled,
+        "restore_claimed": claimed.job_id,
+        "executor_kind": "encode_chunk",
+        "executor_encode_bytes": encode_bytes,
+        "executor_output_name": output["receipt"]["output_name"],
+        "executor_result_sha256": output["result_sha256"],
+        "drain_obeyed": drained,
+        "note": "adoption book + journal restore are parallel tables (live PackJobState/Coordinator fields not yet swapped); encode handler ran real FFmpeg; no render_chunk handler registered, drain is same-host signal file only",
+    }))
+}
+
+/// Phase G C+D recording leg: produce all 40 golden rows,
+/// record versioned manifests (commit from the CI
+/// environment), serialize/parse/judge them, and generate
+/// measured software bench samples for the three new-claim
+/// D12 cases. Bench verdicts are reported, never gated
+/// here and never retuned: D12 counts in the ledger only
+/// for a case whose archived report is Pass with ready
+/// provenance. Table-only records stay labelled; their
+/// D23 image/frame verdicts remain the user's.
+fn cd3_check() -> Result<Value, CliError> {
+    let commit = std::env::var("RM_GIT_COMMIT")
+        .or_else(|_| std::env::var("GITHUB_SHA"))
+        .unwrap_or_else(|_| "unknown".to_string());
+
+    let rows = produce_cd3_render_side_rows();
+    let manifest = record_cd3_manifest(&rows, &commit, CD3_CI_ENVIRONMENT)
+        .map_err(|problems| CliError::verify(problems.join("; ")))?;
+    let text = cd3_manifest_to_text(&manifest);
+    let parsed = parse_cd3_manifest(&text)
+        .map_err(|problems| CliError::verify(problems.join("; ")))?;
+    if judge_cd3_manifest(&parsed, &rows) != Cd3GoldenVerdict::Match {
+        return Err(CliError::verify("cd3 render-side manifest did not judge Match"));
+    }
+    let rig_rows = produce_cd2_rig_golden();
+    let rig_manifest =
+        record_cd3_rig_manifest(&rig_rows, &commit, CD3_RIG_CI_ENVIRONMENT)
+            .map_err(|problems| CliError::verify(problems.join("; ")))?;
+    let rig_text = cd3_rig_manifest_to_text(&rig_manifest);
+    let rig_parsed = parse_cd3_rig_manifest(&rig_text)
+        .map_err(|problems| CliError::verify(problems.join("; ")))?;
+    if judge_cd3_rig_manifest(&rig_parsed, &rig_rows) != Cd3RigGoldenVerdict::Match {
+        return Err(CliError::verify("cd3 rig manifest did not judge Match"));
+    }
+    let records: Vec<Value> = manifest
+        .records
+        .iter()
+        .map(|record| {
+            json!({
+                "ws": record.ws,
+                "id": record.id,
+                "hash": format!("{:016x}", record.hash),
+                "table_only": record.table_only,
+            })
+        })
+        .chain(rig_manifest.records.iter().map(|record| {
+            json!({
+                "ws": record.ws,
+                "id": record.id,
+                "hash": format!("{:016x}", record.hash),
+                "table_only": false,
+            })
+        }))
+        .collect();
+    let report_lines: Vec<String> = cd3_integration_report(&commit)
+        .map_err(|problems| CliError::verify(problems.join("; ")))?
+        .into_iter()
+        .chain(
+            cd3_rig_integration_report(&commit)
+                .map_err(|problems| CliError::verify(problems.join("; ")))?,
+        )
+        .collect();
+
+    let mut identity = cd3_identity_from_env();
+    if identity.cpu == "unknown-cpu" {
+        if let Ok(cpuinfo) = std::fs::read_to_string("/proc/cpuinfo") {
+            if let Some(model) = cpuinfo
+                .lines()
+                .find(|line| line.starts_with("model name"))
+                .and_then(|line| line.split(':').nth(1))
+            {
+                identity.cpu = model.trim().to_string();
+            }
+        }
+    }
+    let mut bench: Vec<Value> = Vec::new();
+    for spec in CD3_WORKLOADS.iter().filter(|spec| spec.d12_new_claim) {
+        let input = generate_cd3_bench_input(spec.case_id, &identity, 5, 60)
+            .map_err(|problems| CliError::verify(problems.join("; ")))?;
+        let judged = judge_cd3_generated(&input)
+            .map_err(|problems| CliError::verify(problems.join("; ")))?;
+        bench.push(json!({
+            "case_id": spec.case_id,
+            "ws": spec.ws,
+            "verdict": format!("{:?}", judged.judgement.verdict),
+            "p50_ms": judged.judgement.p50_ms,
+            "p95_ms": judged.judgement.p95_ms,
+            "peak_rss_mib": input.peak_rss_mib,
+            "provenance_ready": judged.provenance_ready,
+            "d12_countable": judged.d12_countable,
+            "report_lines": judged.report_lines,
+        }));
+    }
+
+    Ok(json!({
+        "commit": commit,
+        "records": records,
+        "record_count": manifest.records.len() + rig_manifest.records.len(),
+        "table_only_count": manifest.records.iter().filter(|r| r.table_only).count(),
+        "verdict": "match",
+        "report_lines": report_lines,
+        "bench": bench,
+        "note": "software-labelled measured samples only (not GPU performance); bench Fail is reported, never retuned; table-only D23 verdicts still await human/hardware",
+    }))
+}
+
+/// Phase G A+B audit exercise: validators, live host
+/// bindings and tutorial execution for all 40 workstreams.
+/// The 851 claimed cells are counted as zero in the Phase
+/// G ledger — the seeded envelope is generic per workstream
+/// (deep-pack precedent); this check proves the machinery
+/// runs, not per-workstream dimension proof.
+fn ab3_check() -> Result<Value, CliError> {
+    let issues = validate_catalog3();
+    if !issues.is_empty() {
+        return Err(CliError::verify(format!(
+            "ab3 catalog validation: {}",
+            issues.join("; ")
+        )));
+    }
+    Ok(json!({
+        "workstreams": 40,
+        "claimed_cells_audited_zero": claimed_cell_count(),
+        "missing_cells": missing_cell_count(),
+        "validation_issues": 0,
+        "note": "generic seeded-envelope models; zero dimension cells counted (Phase D deep-pack precedent)",
     }))
 }
 

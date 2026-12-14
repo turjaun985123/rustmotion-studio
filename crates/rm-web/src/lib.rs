@@ -29,6 +29,11 @@ pub mod evidence_ef_context;
 // Phase F wiring: E+F catalog + surface logic (docs/mega/f-ef-cells.md).
 pub mod evidence2_ef_catalog;
 pub mod evidence2_ef_surface;
+
+// Phase G wiring: E+F cell-grade + remaining tranche
+// (docs/mega/g-ef-cells.md).
+pub mod evidence3_ef_cells;
+pub mod evidence3_ef_remaining;
 pub mod register_pack_commands;
 pub mod register_pack_player;
 
