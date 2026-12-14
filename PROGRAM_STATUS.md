@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 3,654 / 10,000 items closed.**
+**Total: 3,714 / 10,000 items closed.**
 
 ## Wave log
 
@@ -2384,11 +2384,31 @@ template. Zeroed 686.
 
 3,594 + 60 = **3,654 / 10,000**. Remaining: 6,346.
 
+## Fix phase Domain F — Web/XR RM-7001..8000 (60 newly counted)
+
+Merged `mega/w-f` (760 written) into `fix/domain-f`;
+wired write_f_* into rm-web + registry, web node test
+added to CI list. **GREEN — CI run 49257959839 on
+`a5b61fa`, all three jobs**; 2,423 Rust unit tests,
+519 vitest, 27 node web. Two fix rounds (fmt, clippy).
+Fast-forwarded to main. Audit: `docs/mega/fix-f-audit.md`.
+
+Partition: prior-full 240 + written 760 = 1,000;
+h-cdef F claim (100) inside the 760; 14 prior D02
+never recounted. Newly counted: **60** (h-cdef F
+D13/D15/D44 x20 under live SurfaceGate mount; D20/D36
+zero, E precedent). w-f outside h-cdef 0/660 —
+invented surfaces + generic models. Zeroed 686.
+Blocked: D50 owners, D12/D23/D31 hardware/image,
+WebXR device, telemetry transport, DCC, release.
+
+3,654 + 60 = **3,714 / 10,000**. Remaining: 6,286.
+
 ## Next
 
-Fix phase Domain F (Web/XR RM-7001..8000: `mega/w-f`
-+ F slice of h-cdef SurfaceGate, mount already live),
-then G-H. Carried: real-subject replacement, named
-D50 owners, table D23, host adoption, real-device/
-browser proof. Main green; golden unchanged through
-Domain E.
+Fix phase Domain G (Production/Cloud RM-8001..9000:
+`mega/w-g` 807 written + Plan 2 WS16/17 items; h-gh
+slice adjudication), then H. Carried: real-subject
+replacement, named D50 owners, host adoption,
+real-device/browser proof. Main green; golden
+unchanged through Domain F.
