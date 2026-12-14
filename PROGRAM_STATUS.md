@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 1,581 / 10,000 items closed.**
+**Total: 1,975 / 10,000 items closed.**
 
 ## Wave log
 
@@ -1950,11 +1950,120 @@ sandbox).
   installer/container/package-manager channels, doc-check
   CI automation beyond the promotion-gate test.
 
+## Phase E — per-workstream evidence + host bindings integration (387 cells + 7 instances newly counted)
+
+Four writer branches off main `0487a33` merged into
+`mega-phase-e` (`beb1e9f`), then wired centrally: evidence
+modules declared in rm-session (`evidence_ab_catalog/
+validate`), rm-render (`evidence_cd_render/perf_golden`),
+rm-animation (`evidence_cd_rig`), rm-web
+(`evidence_ef_catalog/context`) and binding consumers in
+rm-distributed (`bind_coordinator/job_source`) and
+rm-session (`bind_worker_lease/delivery_encoder/
+grant_enforcement`). Integrator audit tests verify in CI
+that every C+D D02/D09 path+symbol and D26 doc resolves in
+the tree, every E+F D26 doc exists, and every A+B D27 claim
+is runnable-flagged with real registry-command/builtin refs
+(the A+B validators check commands, builtins, error codes
+and schema versions against the live host bindings).
+`App.tsx` now caches the last `pack_state` from pack_command
+outcomes and feeds `buildPanelDispatchContext` into panel
+dispatch, so pipeline retry and plugin enable/disable
+translate from real session state (grant-first plugins with
+lifecycle null still block honestly). `rustmotion host
+check` gained a bindings exercise: coordinator +
+`TransportJobSource` over a real loopback Connection pair
+with real journal files on both sides driving `WorkerHost`
+claim -> execute -> report (2 jobs), plus the session
+bindings over a real `PackState` (lease book
+lease/heartbeat/finish, delivery chunk-plan execution,
+grant enforcement + check side); the encoder/enforcer are
+recording injected IO — no codec ran, no server config was
+written, and the host-check JSON says so.
+**GREEN — CI run 49179755710 on `abfee5e`, all three jobs**
+(core build/test/render, editor Tauri+React, web wasm);
+1,552 Rust test results in the core job, 28 editor-bridge,
+450 vitest, 24 node web tests. Five fix rounds preceded it
+(fmt from CI log + EF thin fields, clippy chars_next_cmp,
+test-helper shadowing + is_multiple_of, fmt, host-check
+grant capability); no gate loosened, golden unchanged.
+Fast-forwarded to main as `abfee5e`.
+
+### Counting method (conservative; claims audited vs 00-dimensions proof + prior counted)
+
+Newly counted: **394** = 387 dimension cells + 7 execution/
+panel instances, each wired and CI-tested on the green run
+above, no double count with Phase B's 724, Phase C's 265 or
+Phase D's 22:
+
+| Slice | Counted | Basis |
+| --- | ---: | --- |
+| A+B evidence (165 claimed) | 125 cells | D01 19, D02 7, D03 24, D09 20, D10 4, D26 17, D27 34; prior Phase B dims excluded by validator-enforced disjointness; D27 counted only where runnable refs verified against live registry/builtins in CI |
+| C+D evidence (360 described) | 154 cells | D01/D02/D03/D09/D10/D26 only: C 120 (render counted zero in Phase B) + D 34 (120 minus 86 already counted in Phase B's rig 172) |
+| E+F evidence (320 described) | 108 cells | D01 40 + D26 40 (doc paths CI-verified) + D02 28 (schema names that are real code symbols; 12 catalog-only schema names excluded) |
+| Binding consumers | 5 instances | coordinator, transport job source, session lease book, delivery encoder execution, grant enforcement — exercised in `host check` |
+| Panel dispatch newly wired | 2 instances | pipeline retry + plugin enable/disable via cached pack_state context (Phase D counted production delivery only) |
+
+1,581 + 394 = **1,975 / 10,000**. Remaining: 8,025.
+
+Counted as **zero** in this round, deliberately: D50
+ownership in all four packs (160 cells — owner is a named
+role + runbook, not a named person; `00-dimensions.md`
+requires a named owner, so D50 stays partial until the
+human names owners); D12 performance in C+D (40 cells —
+labelled `ModelNotMeasured` cost model, no measurement;
+hardware numbers remain the user's Vega 7 PC / real
+browsers); C+D D27 tutorials (40 — step data against real
+symbols, not executed walkthroughs) and E+F D27 (40 — not
+click-tested in the shipped UI); E+F D06 editor surface /
+D30 web surface / D17 accessibility (120 — surface/a11y
+contracts described per workstream, but not every surface
+is wired and no screen-reader/real-display verdict exists;
+Phase C's 12 panels + 25 web commands already counted the
+real surfaces); C+D golden producers (specs only, D23 not
+claimed) and perf-loop judge (no measured samples fed);
+the 93 C+D cells overlapping Phase B's rig claims and the
+12 E+F catalog-only D02 schemas above; Plan 2 WS16-20
+whole items RM-1751..2000 (still partial).
+
+### Remaining / blocked
+
+- Named D50 owners (human decision) + runbook drills;
+  D12 measured samples (per-frame, real hardware);
+  D23 golden producers run + fixtures judged; D27
+  tutorials executed end to end (C+D steps, E+F click
+  tests); E+F D06/D30 surface wiring per workstream +
+  D17 screen-reader pass.
+- Binding consumers beyond host check: worker CLI/session/
+  MCP surfaces, delivery through the real rm-encoding
+  finishing encoder, grant enforcement against a real
+  server-config host, `PackJobStatus` leased/completed
+  variants, coordinator table rebuild from journal replay,
+  remote (non-loopback) transport with TLS/auth, plugin
+  WASM runtime / OS confinement (subprocess stays an API
+  gate), parallel multi-slot worker pool, snapshot writer.
+- Panel context: pack_state is cached only after a
+  mutating apply in the same editor session; a state fetch
+  on shell start and a `failed` job status from a worker
+  host would make retry reachable earlier.
+- Real-device/external proof (user's): Vega 7 real-GPU
+  render and performance numbers, real-display Tauri
+  editor verdict (incl. Packs tab + panel dispatch),
+  WebGPU pixels, XR/mobile/thermal, screen-reader pass.
+- External services: signing keys/first tagged release
+  (no release tagged in Phase E), marketplace/registry,
+  CDN/hosted services, DCC bridges (Blender absent on
+  runner), encoders for KTX2/Basis/ASTC.
+- Product promotion remainder: README rewrite,
+  installer/container/package-manager channels, doc-check
+  CI automation beyond the promotion-gate test.
+
 ## Next
 
-Host bindings + actuator consumers + perf loop call sites
+Named D50 owners + measured D12/D23/D27 proof, E+F surface
+wiring, binding consumers beyond host check (real encoder/
+server-config hosts, worker surfaces), perf loop call sites
 domain by domain (each merge CI-green all jobs + honest
-ledger promotion per dimension), deep-cell promotion only
-on per-workstream evidence, then real-device proof on user
-hardware. Main stays green; golden statistics unchanged
-through Phase D.
+ledger promotion per dimension), then real-device proof on
+user hardware. Main stays green; golden statistics
+unchanged through Phase E.

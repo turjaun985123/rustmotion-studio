@@ -16,6 +16,23 @@ verified on user hardware, not in CI.
 
 ### Added
 
+- **Phase E per-workstream evidence + host bindings.**
+  Four writer branches merged and wired centrally: concrete
+  D01/D02/D03/D09/D10/D26 evidence (plus A+B D27 tutorials
+  with CI-verified runnable refs) for domains A-F, audited
+  against prior counted cells (Phase B rig overlap and
+  catalog-only schemas excluded; D50 role-not-person and
+  D12 model-not-measured counted zero); binding consumers
+  (coordinator + transport job source over real loopback
+  and journal files, session lease book, delivery encoder
+  plan execution, grant enforcement) exercised by
+  `rustmotion host check` with recording injected
+  encoder/enforcer (no codec or server-config claim);
+  editor panel dispatch fed real pipeline/plugin context
+  from cached `pack_state`. CI green all three jobs (run
+  49179755710; 1,552 core Rust test results, 450 vitest,
+  24 node web tests). Ledger: 1,581 -> 1,975 / 10,000
+  (387 cells + 7 instances newly counted; 8,025 remain).
 - **Phase D execution hosts + actuators.** Four writer
   branches merged and wired centrally: loopback transport,
   journal file and worker-loop hosts (rm-distributed);
