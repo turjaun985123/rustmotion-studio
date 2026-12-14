@@ -53,6 +53,7 @@ pub struct SurfaceCase {
     /// Optional setup dispatch (command, args) run through the
     /// same transport before the counted command; setup is
     /// not itself counted evidence.
+    #[allow(clippy::type_complexity)]
     pub setup: Option<(&'static str, fn() -> Value)>,
     pub command: &'static str,
     pub args: fn() -> Value,
@@ -642,6 +643,7 @@ pub const SCRIPT_CASES: &[ScriptCase] = &[
     },
 ];
 
+#[allow(clippy::too_many_arguments)]
 const fn pin(
     name: &'static str,
     category: &'static str,
