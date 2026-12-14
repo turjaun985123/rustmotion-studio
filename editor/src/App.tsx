@@ -149,6 +149,7 @@ import { ScriptPanel as PackScriptPanel } from "./panelScript";
 import { SecurityPanel } from "./panelSecurity";
 import { TrustPanel } from "./panelTrust";
 import { WebRuntimePanel } from "./panelWeb";
+import { EfSurfacePanel } from "./efSurfacePanel";
 import { EditorStore, shouldAutosave } from "./store";
 import {
   clampMove,
@@ -2823,6 +2824,7 @@ export default function App() {
                 projectName={state.project.name}
                 onDispatch={tauri ? packDispatch : undefined}
               />
+              <EfSurfacePanel lang={lang} tauri={tauri} />
             </div>
           )}
         </div>

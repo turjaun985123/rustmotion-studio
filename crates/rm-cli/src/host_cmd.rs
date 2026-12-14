@@ -23,7 +23,7 @@
 //!   software evidence reports AwaitingHardware (exit 0, it is
 //!   a verdict, not a failure), Fail/Invalid exit 5.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -36,7 +36,14 @@ use rm_core::host_golden::{
 };
 use rm_core::perf_stats::MachineMetadata;
 use rm_core::proof_golden::{FrameStats, GoldenVerdict};
-use rm_distributed::bind_coordinator::{Coordinator, QueuedJobSpec};
+use rm_distributed::bind2_journal_rebuild::{
+    rebuild_coordinator, seed_coordinator, RebuildOptions,
+};
+use rm_distributed::bind2_worker_cli::{
+    parse_worker_args, render_run_outcome_json, render_status_json, WorkerCommand,
+    WorkerRunPlan, WORKER_CLI_USAGE,
+};
+use rm_distributed::bind_coordinator::{Coordinator, CoordinatorCounts, QueuedJobSpec};
 use rm_distributed::bind_job_source::TransportJobSource;
 use rm_distributed::exec_journal::RecordKind;
 use rm_distributed::exec_transport::{Hello, MessageKind, DEFAULT_MAX_FRAME_BYTES};
@@ -46,8 +53,12 @@ use rm_distributed::host_worker::{
     ClaimedJob, Clock, LocalQueueSource, RunLimits, SystemClock, ThreadSleeper, WorkerHost,
 };
 use rm_session::actuator_common::{
-    DeliveryChunk, DeliveryState, PackJobState, PackJobStatus, PackState, SecurityGrantState,
+    DeliveryChunk, DeliveryState, PackJobState, PackJobStatus, PackState, PluginState,
+    ScriptGrantState, SecurityGrantState,
 };
+use rm_session::bind2_encoder_adapter::{EncoderAdapterConfig, FinishingChunkEncoder};
+use rm_session::bind2_pack_job_status::StatusBook;
+use rm_session::bind2_server_config::{FileConfigStore, ServerConfigEnforcer};
 use rm_session::bind_delivery_encoder::{execute_delivery, ChunkReceipt, ResumeSet};
 use rm_session::bind_grant_enforcement::{
     enforce_pending, security_allows, EnforcementReceipt, GrantEnforcer, ENFORCEMENT_PENDING,
@@ -486,6 +497,7 @@ fn cmd_check() -> Result<(), CliError> {
     let _ = std::fs::remove_file(&journal_path);
     let journal = journal?;
     let bindings = bindings_check()?;
+    let bind2 = bind2_check()?;
 
     let specs = domain_fixture_specs();
     let problems = validate_fixture_specs(&specs);
@@ -523,6 +535,7 @@ fn cmd_check() -> Result<(), CliError> {
         "worker": worker,
         "journal": journal,
         "bindings": bindings,
+        "bind2": bind2,
         "golden_coverage": coverage,
         "bench_cases": bench_cases,
         "note": "host diagnostics only; no performance number is claimed and software rendering is not GPU performance",
@@ -692,6 +705,533 @@ fn cmd_bench_judge(input_path: &std::path::Path) -> Result<(), CliError> {
             reasons.join("; ")
         ))),
     }
+}
+
+
+/// Phase F real hosts, exercised end to end: the finishing
+/// encoder adapter over real FFmpeg (`FinishingChunkEncoder::
+/// real` on generated PNG frames), the server-config
+/// enforcer over a real config file (enforce, reload, check,
+/// revoke), coordinator rebuild from a real journal file
+/// (submit/cancel, reopen, strict rebuild, seed, claim), the
+/// pack-job status overlay over a real lease book, and the
+/// worker CLI arm (parse/round-trip/remote refusal plus a
+/// spawned `rustmotion worker run` against a loopback
+/// coordinator). Executor semantics stay echo, as in the
+/// Phase D/E checks; no render job is claimed.
+fn bind2_check() -> Result<Value, CliError> {
+    let dir = std::env::temp_dir().join(format!(
+        "rustmotion-host-check-bind2-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let result = bind2_check_inner(&dir);
+    let _ = std::fs::remove_dir_all(&dir);
+    result
+}
+
+fn bind2_check_inner(dir: &std::path::Path) -> Result<Value, CliError> {
+    // Real encoder: 12 generated frames, preview profile,
+    // two chunks through execute_delivery.
+    let frames_dir = dir.join("frames");
+    let output_dir = dir.join("out");
+    std::fs::create_dir_all(&frames_dir)
+        .map_err(|e| CliError::io(format!("bind2 frames dir: {e}")))?;
+    std::fs::create_dir_all(&output_dir)
+        .map_err(|e| CliError::io(format!("bind2 output dir: {e}")))?;
+    for index in 0..12u8 {
+        let frame = image::RgbaImage::from_pixel(
+            64,
+            36,
+            image::Rgba([32 + index * 8, 96, 160, 255]),
+        );
+        frame
+            .save(frames_dir.join(format!("frame_{index:06}.png")))
+            .map_err(|e| CliError::io(format!("bind2 frame {index}: {e}")))?;
+    }
+    let mut delivery = DeliveryState {
+        delivery_id: "delivery-bind2".to_string(),
+        platform: "preview".to_string(),
+        total_frames: 12,
+        fps: 12,
+        chunk_frames: 6,
+        chunks: (0..2)
+            .map(|index| DeliveryChunk {
+                index,
+                start_frame: u64::from(index) * 6,
+                frame_count: 6,
+            })
+            .collect(),
+        status: "scheduled".to_string(),
+    };
+    let mut encoder = FinishingChunkEncoder::real(EncoderAdapterConfig::new(
+        frames_dir,
+        output_dir.clone(),
+    ));
+    let receipt = execute_delivery(
+        &mut delivery,
+        &mut encoder,
+        &ResumeSet::default(),
+        &mut |_, _| {},
+    )
+    .map_err(CliError::verify)?;
+    if receipt.status != "encoded" || receipt.chunks.len() != 2 {
+        return Err(CliError::verify("bind2 delivery did not encode 2 chunks"));
+    }
+    let mut encoder_bytes = 0u64;
+    for chunk in &receipt.chunks {
+        let path = output_dir.join(&chunk.output_name);
+        let bytes = std::fs::metadata(&path)
+            .map_err(|e| CliError::io(format!("bind2 chunk stat: {e}")))?
+            .len();
+        if bytes == 0 || bytes != chunk.bytes {
+            return Err(CliError::verify("bind2 chunk receipt bytes mismatch"));
+        }
+        encoder_bytes += bytes;
+    }
+    let encoder_name = encoder.last_encoder().unwrap_or("").to_string();
+
+    // Real server-config enforcer over a temp config file.
+    let config_path = dir.join("server-config.json");
+    let mut state = PackState::default();
+    state.security_grants.push(SecurityGrantState {
+        capability: "read".to_string(),
+        path_prefix: "projects".to_string(),
+        enforcement: ENFORCEMENT_PENDING.to_string(),
+    });
+    state.plugins.insert(
+        "plugin-bind2".to_string(),
+        PluginState {
+            lifecycle: Some("enabled".to_string()),
+            grants: ["read".to_string()].into_iter().collect(),
+        },
+    );
+    state.script_grants.insert(
+        "pkg-bind2".to_string(),
+        ScriptGrantState {
+            capabilities: ["read.scene".to_string()].into_iter().collect(),
+            write_capable: false,
+        },
+    );
+    let mut enforcer = ServerConfigEnforcer::new(FileConfigStore::new(config_path.clone()));
+    let report = enforce_pending(&mut state, &mut enforcer);
+    if !report.fully_enforced {
+        return Err(CliError::verify("bind2 server-config enforcement failed"));
+    }
+    // Reload from disk: enforcement survives restart, deny
+    // by default holds, revocation is explicit.
+    let mut reloaded = ServerConfigEnforcer::new(FileConfigStore::new(config_path));
+    let config = reloaded.load().map_err(CliError::verify)?;
+    if !config.allows_security("read", "projects/demo")
+        || config.allows_security("write", "projects/demo")
+        || !config.allows_plugin("plugin-bind2", "read")
+        || !config.allows_script("pkg-bind2", "read.scene")
+    {
+        return Err(CliError::verify("bind2 persisted config checks failed"));
+    }
+    let revision = config.revision;
+    reloaded
+        .revoke_security("read", "projects")
+        .map_err(CliError::verify)?;
+    let after_revoke = reloaded.load().map_err(CliError::verify)?;
+    if after_revoke.allows_security("read", "projects/demo") {
+        return Err(CliError::verify("bind2 revocation did not deny"));
+    }
+
+    // Journal rebuild: real coordinator journal, reopen,
+    // strict rebuild, seed a fresh coordinator, claim.
+    let journal_path = dir.join("coordinator.journal");
+    let payloads: BTreeMap<String, Vec<u8>> = [
+        ("rebuild-a".to_string(), b"payload-a".to_vec()),
+        ("rebuild-b".to_string(), b"payload-b".to_vec()),
+    ]
+    .into_iter()
+    .collect();
+    {
+        let (journal, _) = JournalFileHost::open_locked(&journal_path, 1, 0)
+            .map_err(|e| CliError::io(format!("bind2 journal open: {e}")))?;
+        let mut coordinator = Coordinator::new(journal, 60_000).map_err(CliError::verify)?;
+        for (job_id, payload) in &payloads {
+            coordinator
+                .submit(QueuedJobSpec {
+                    job_id: job_id.clone(),
+                    tenant: "local".to_string(),
+                    kind: "render".to_string(),
+                    priority_points: 10,
+                    payload: payload.clone(),
+                })
+                .map_err(CliError::verify)?;
+        }
+        coordinator
+            .cancel("rebuild-b", false)
+            .map_err(CliError::verify)?;
+    }
+    let (journal, _) = JournalFileHost::open_locked(&journal_path, 1, 0)
+        .map_err(|e| CliError::io(format!("bind2 journal reopen: {e}")))?;
+    let rebuilt = rebuild_coordinator(
+        journal.replayed(),
+        RebuildOptions {
+            strict: true,
+            now_ms: None,
+        },
+        &mut |job_id, _len| payloads.get(job_id).cloned(),
+    )
+    .map_err(CliError::verify)?;
+    let rebuilt_counts = rebuilt.counts();
+    if rebuilt_counts.queued != 1
+        || rebuilt_counts.cancelled != 1
+        || rebuilt_counts.seedable != 1
+        || rebuilt_counts.quarantined != 0
+    {
+        return Err(CliError::verify(format!(
+            "bind2 rebuild counts unexpected: {rebuilt_counts:?}"
+        )));
+    }
+    let seed_journal_path = dir.join("seeded.journal");
+    let (seed_journal, _) = JournalFileHost::open_locked(&seed_journal_path, 1, 0)
+        .map_err(|e| CliError::io(format!("bind2 seed journal: {e}")))?;
+    let mut seeded = Coordinator::new(seed_journal, 60_000).map_err(CliError::verify)?;
+    let seed_report = seed_coordinator(&mut seeded, &rebuilt).map_err(CliError::verify)?;
+    if seed_report.submitted != ["rebuild-a".to_string()]
+        || seed_report.skipped.len() != 1
+    {
+        return Err(CliError::verify("bind2 seed report unexpected"));
+    }
+    seeded
+        .register_worker("bind2-worker", None)
+        .map_err(CliError::verify)?;
+    let claimed = seeded
+        .claim("bind2-worker", 1_000)
+        .map_err(CliError::verify)?
+        .ok_or_else(|| CliError::verify("bind2 seeded coordinator claimed nothing"))?;
+    if claimed.job_id != "rebuild-a" || claimed.payload != b"payload-a".to_vec() {
+        return Err(CliError::verify("bind2 seeded claim payload mismatch"));
+    }
+
+    // Pack-job status overlay over a real lease book.
+    let mut status_state = PackState::default();
+    for job_id in ["status-a", "status-b"] {
+        status_state.jobs.push(PackJobState {
+            job_id: job_id.to_string(),
+            dedupe_key: job_id.to_string(),
+            kind: "render".to_string(),
+            start_frame: 0,
+            end_frame: Some(30),
+            priority: "normal".to_string(),
+            priority_points: 10,
+            tenant: "local".to_string(),
+            project: None,
+            status: PackJobStatus::Queued,
+            revoke_leases: false,
+            preserve_verified_artifacts: false,
+        });
+    }
+    let mut book = LeaseBook::new();
+    let leased = book
+        .lease_next(
+            &status_state,
+            "bind2-worker",
+            &LeaseFilter::default(),
+            1_000,
+            60_000,
+        )
+        .map_err(CliError::verify)?
+        .ok_or_else(|| CliError::verify("bind2 lease book leased nothing"))?;
+    book.finish(
+        &leased.job.job_id,
+        "bind2-worker",
+        leased.lease.generation,
+        true,
+        leased.payload.len(),
+        2_000,
+    )
+    .map_err(CliError::verify)?;
+    let mut status_book = StatusBook::new();
+    let conflicts = status_book.sync_from(&status_state, &book);
+    let status_counts = status_book.counts();
+    let restored = StatusBook::import_json(&status_book.export_json())
+        .map_err(CliError::verify)?;
+    if !conflicts.is_empty()
+        || status_counts.get("completed") != Some(&1)
+        || status_counts.get("queued") != Some(&1)
+        || restored.len() != 2
+    {
+        return Err(CliError::verify("bind2 status overlay unexpected"));
+    }
+
+    // Worker CLI logic + spawned arm against a coordinator.
+    let worker = worker_cli_check(dir)?;
+
+    Ok(json!({
+        "encoder_status": receipt.status,
+        "encoder_chunks": receipt.chunks.len(),
+        "encoder_bytes": encoder_bytes,
+        "encoder_name": encoder_name,
+        "enforcer_fully_enforced": report.fully_enforced,
+        "enforcer_enforced_now": report.enforced_now,
+        "enforcer_revision": revision,
+        "enforcer_revoked_denies": true,
+        "rebuild_queued": rebuilt_counts.queued,
+        "rebuild_cancelled": rebuilt_counts.cancelled,
+        "rebuild_seedable": rebuilt_counts.seedable,
+        "rebuild_quarantined": rebuilt_counts.quarantined,
+        "rebuild_seeded": seed_report.submitted.len(),
+        "rebuild_seed_skipped": seed_report.skipped.len(),
+        "rebuild_claimed": claimed.job_id,
+        "status_completed": status_counts.get("completed").copied().unwrap_or(0),
+        "status_queued": status_counts.get("queued").copied().unwrap_or(0),
+        "worker_cli": worker,
+        "note": "real FFmpeg chunk encode + persisted server config + journal rebuild/seed/claim + status overlay; worker executor is echo, no render job claimed",
+    }))
+}
+
+fn worker_cli_check(dir: &std::path::Path) -> Result<Value, CliError> {
+    let argv: Vec<String> = [
+        "run",
+        "--coordinator",
+        "127.0.0.1:7411",
+        "--worker-id",
+        "bind2-worker",
+        "--journal",
+        "worker.journal",
+        "--max-jobs",
+        "1",
+        "--json",
+    ]
+    .iter()
+    .map(|part| part.to_string())
+    .collect();
+    let parsed = parse_worker_args(&argv).map_err(CliError::verify)?;
+    let round_tripped =
+        parse_worker_args(&parsed.to_argv()).map_err(CliError::verify)?;
+    if parsed != round_tripped {
+        return Err(CliError::verify("worker CLI argv round-trip mismatch"));
+    }
+    let remote: Vec<String> = [
+        "run",
+        "--coordinator",
+        "192.0.2.10:7411",
+        "--worker-id",
+        "bind2-worker",
+        "--journal",
+        "worker.journal",
+    ]
+    .iter()
+    .map(|part| part.to_string())
+    .collect();
+    let remote_refused = matches!(
+        parse_worker_args(&remote),
+        Err(error) if error.code == "worker_cli_remote_refused"
+    );
+    if !remote_refused {
+        return Err(CliError::verify("worker CLI remote coordinator not refused"));
+    }
+
+    // Spawned arm: coordinator thread with one job, real
+    // `rustmotion worker run` child claiming + reporting it.
+    let listener =
+        bind_ephemeral_loopback().map_err(|e| CliError::io(format!("worker listener: {e}")))?;
+    let addr = listener
+        .local_addr()
+        .map_err(|e| CliError::io(format!("worker addr: {e}")))?;
+    let coord_journal_path = dir.join("worker-coordinator.journal");
+    let server = std::thread::spawn(move || -> Result<Value, String> {
+        let mut conn = listener
+            .accept_hello(
+                &hello("host-check-worker-coordinator"),
+                &["claim"],
+                Duration::from_secs(15),
+            )
+            .map_err(|e| e.to_string())?;
+        let (journal, _) =
+            JournalFileHost::open_locked(&coord_journal_path, 1, 0)
+                .map_err(|e| e.to_string())?;
+        let mut coordinator = Coordinator::new(journal, 60_000)?;
+        coordinator.submit(QueuedJobSpec {
+            job_id: "worker-cli-job".to_string(),
+            tenant: "local".to_string(),
+            kind: "render".to_string(),
+            priority_points: 10,
+            payload: b"worker-cli-payload".to_vec(),
+        })?;
+        let clock = SystemClock::new();
+        loop {
+            let frame = conn
+                .recv(Duration::from_secs(15), clock.now_ms())
+                .map_err(|e| e.to_string())?
+                .ok_or_else(|| "worker coordinator: no frame".to_string())?;
+            if let Some((kind, bytes)) =
+                coordinator.handle_frame(frame.kind, &frame.payload, clock.now_ms())?
+            {
+                conn.send(kind, bytes, clock.now_ms())
+                    .map_err(|e| e.to_string())?;
+            }
+            if coordinator.counts().completed >= 1 {
+                return Ok(json!({ "completed": coordinator.counts().completed }));
+            }
+        }
+    });
+    let exe = std::env::current_exe()
+        .map_err(|e| CliError::io(format!("worker current_exe: {e}")))?;
+    let worker_journal = dir.join("worker.journal");
+    let output = std::process::Command::new(&exe)
+        .args([
+            "worker",
+            "run",
+            "--coordinator",
+            &addr.to_string(),
+            "--worker-id",
+            "bind2-worker",
+            "--journal",
+            &worker_journal.display().to_string(),
+            "--max-jobs",
+            "1",
+            "--idle-claim-limit",
+            "3",
+            "--json",
+        ])
+        .output()
+        .map_err(|e| CliError::io(format!("worker spawn: {e}")))?;
+    let coordinator = server
+        .join()
+        .map_err(|_| CliError::verify("worker coordinator thread panicked"))?
+        .map_err(CliError::verify)?;
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    if !output.status.success() || !stdout.contains("\"completed\":1") {
+        return Err(CliError::verify(format!(
+            "worker CLI arm failed: status {} stdout {stdout} stderr {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        )));
+    }
+    Ok(json!({
+        "argv_round_trip": true,
+        "remote_refused": remote_refused,
+        "spawned_completed": coordinator["completed"],
+        "spawned_stdout_event": stdout.contains("\"event\":\"worker.run_complete\""),
+    }))
+}
+
+/// `rustmotion worker …` arm (Phase F): typed parse from
+/// `bind2_worker_cli`, loopback-only. `run` drives
+/// `TransportJobSource` + `WorkerHost` with an echo executor
+/// (payload in, payload reported — render execution is a
+/// coordinator job-kind consumer, not invented here);
+/// `status` rebuilds coordinator counts from the journal;
+/// `drain` journals a durable drain request (no live signal
+/// channel exists yet, and the output says so).
+pub fn cmd_worker(args: Vec<String>) -> Result<(), CliError> {
+    let json_requested = args.iter().any(|arg| arg == "--json");
+    let command = parse_worker_args(&args)
+        .map_err(|error| CliError::validation(error.render(json_requested)))?;
+    match command {
+        WorkerCommand::Help => {
+            println!("{WORKER_CLI_USAGE}");
+            Ok(())
+        }
+        WorkerCommand::Run(run) => {
+            let plan = WorkerRunPlan::from_args(run);
+            let addr: std::net::SocketAddr = plan
+                .args
+                .coordinator
+                .parse()
+                .map_err(|e| CliError::validation(format!("coordinator addr: {e}")))?;
+            let client = connect_loopback(
+                addr,
+                &hello(&plan.args.worker_id),
+                &["claim"],
+                Duration::from_secs(10),
+            )
+            .map_err(|e| CliError::io(format!("worker connect: {e}")))?;
+            let (journal, _) =
+                JournalFileHost::open_locked(std::path::Path::new(&plan.args.journal), 1, 0)
+                    .map_err(|e| CliError::io(format!("worker journal: {e}")))?;
+            let mut source = TransportJobSource::new(
+                client,
+                journal,
+                SystemClock::new(),
+                Duration::from_secs(10),
+                DEFAULT_MAX_FRAME_BYTES,
+            )
+            .map_err(CliError::verify)?;
+            if let Some(tenant) = &plan.args.tenant {
+                source = source.with_tenant(tenant).map_err(CliError::verify)?;
+            }
+            let executor =
+                |job: &ClaimedJob, _progress: &mut dyn FnMut(u16)| -> Result<Vec<u8>, String> {
+                    Ok(job.payload.clone())
+                };
+            let mut host = WorkerHost::new(
+                &plan.args.worker_id,
+                1,
+                1_000,
+                source,
+                executor,
+                SystemClock::new(),
+                ThreadSleeper,
+            )
+            .map_err(|e| CliError::verify(format!("worker host: {e}")))?;
+            let outcome = host
+                .run(plan.run_limits())
+                .map_err(|e| CliError::verify(format!("worker run: {e}")))?;
+            let mut event = render_run_outcome_json(&plan.args.worker_id, &outcome);
+            event["summary"] = json!(plan.summary());
+            event["executor"] = json!("echo (payload reported; no render job claimed)");
+            event["lease_ttl_note"] =
+                json!("coordinator owns the granted lease TTL");
+            log_event(event);
+            Ok(())
+        }
+        WorkerCommand::Status { journal, json: _ } => {
+            let counts = worker_journal_counts(&journal)?;
+            let mut event = render_status_json(&counts);
+            event["journal"] = json!(journal);
+            event["note"] =
+                json!("counts rebuilt from journal; worker registrations are not journaled");
+            log_event(event);
+            Ok(())
+        }
+        WorkerCommand::Drain { journal, json: _ } => {
+            let (mut host, _) =
+                JournalFileHost::open_locked(std::path::Path::new(&journal), 1, 0)
+                    .map_err(|e| CliError::io(format!("worker drain journal: {e}")))?;
+            let appended = host
+                .append(
+                    RecordKind::Checkpoint,
+                    "worker-drain",
+                    br#"{"drain_requested":true}"#.to_vec(),
+                )
+                .map_err(|e| CliError::io(format!("worker drain append: {e}")))?;
+            host.sync()
+                .map_err(|e| CliError::io(format!("worker drain sync: {e}")))?;
+            log_event(json!({
+                "event": "worker.drain_requested",
+                "journal": journal,
+                "seq": appended.seq,
+                "note": "drain request journaled durably; no live signal channel to a running worker yet",
+            }));
+            Ok(())
+        }
+    }
+}
+
+fn worker_journal_counts(journal: &str) -> Result<CoordinatorCounts, CliError> {
+    let (host, _) = JournalFileHost::open_locked(std::path::Path::new(journal), 1, 0)
+        .map_err(|e| CliError::io(format!("worker status journal: {e}")))?;
+    let rebuilt = rebuild_coordinator(
+        host.replayed(),
+        RebuildOptions::default(),
+        &mut |_job_id, _len| None,
+    )
+    .map_err(CliError::verify)?;
+    let counts = rebuilt.counts();
+    Ok(CoordinatorCounts {
+        queued: counts.queued,
+        leased: counts.leased,
+        completed: counts.completed,
+        cancelled: counts.cancelled,
+        workers: 0,
+    })
 }
 
 pub fn cmd_host(command: HostCommand) -> Result<(), CliError> {

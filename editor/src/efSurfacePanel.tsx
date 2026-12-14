@@ -1,0 +1,81 @@
+// Phase F integrator mount: D06/D17/D30 surface plans for
+// domains E+F, rendered in the App Packs tab. Every
+// workstream surface gets a live mount decision from
+// `resolveSurface` (panel / readonly / blocked with typed
+// code + fallback text), ARIA role + EN/BN label, lang/dir,
+// keyboard contract and reduced-motion duration. Blocked or
+// readonly surfaces stay visible with their reason — never
+// silently dropped. Screen-reader / real-display verdicts
+// remain the user's; this mount is the wiring, not that proof.
+
+import { WORKSTREAM_ROWS } from "./evidence2EfCatalog";
+import {
+  auditSurfacePlans,
+  resolveWorkspace,
+  type SurfaceEnv,
+} from "./evidence2EfSurface";
+import type { Lang } from "./i18n";
+
+export function EfSurfacePanel(props: { lang: Lang; tauri: boolean }) {
+  const reducedMotion =
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const env: SurfaceEnv = {
+    host: props.tauri ? "tauri" : "browser",
+    lang: props.lang,
+    session: props.tauri,
+    reducedMotion,
+  };
+  const plans = resolveWorkspace(
+    WORKSTREAM_ROWS.map((row) => row.id),
+    env,
+  );
+  const issues = auditSurfacePlans(plans);
+  const count = (mount: string) =>
+    plans.filter((plan) => plan.mount === mount).length;
+  return (
+    <section
+      className="panel ef-surfaces"
+      data-testid="ef-surfaces"
+      aria-label={
+        props.lang === "bn"
+          ? "E+F সারফেস (D06/D17/D30)"
+          : "E+F surfaces (D06/D17/D30)"
+      }
+    >
+      <h3>{props.lang === "bn" ? "E+F সারফেস" : "E+F surfaces"}</h3>
+      <p className="muted">
+        {count("panel")} panel · {count("readonly")} readonly ·{" "}
+        {count("blocked")} blocked · audit issues {issues.length}
+      </p>
+      <ul className="plain">
+        {plans.map((plan) => (
+          <li
+            key={plan.ws}
+            data-ws={plan.ws}
+            data-mount={plan.mount}
+            role={plan.aria.role}
+            aria-label={plan.aria.label}
+            lang={plan.aria.lang}
+            dir={plan.aria.dir}
+            style={{ transitionDuration: `${plan.motionMs}ms` }}
+          >
+            <strong>
+              {plan.ws} {plan.aria.label}
+            </strong>{" "}
+            <span>{plan.mount}</span>{" "}
+            <span className="muted">{plan.panel}</span>
+            {plan.fallback ? (
+              <span>
+                {" "}
+                {plan.fallback} ({plan.code})
+              </span>
+            ) : null}{" "}
+            <span className="muted">{plan.keyboard}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

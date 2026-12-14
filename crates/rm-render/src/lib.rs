@@ -34,6 +34,10 @@ pub mod exec_gpu_plan;
 // hooks (docs/mega/d-perf-cells.md).
 pub mod evidence_cd_perf_golden;
 pub mod evidence_cd_render;
+
+// Phase F wiring: C+D golden producers (docs/mega/f-cd-cells.md).
+pub mod evidence2_cd_render;
+pub mod evidence2_cd_sim;
 pub mod host_gpu_consumer;
 pub mod host_render_hooks;
 pub mod host_timestamp;

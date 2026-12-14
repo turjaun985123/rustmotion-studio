@@ -101,6 +101,14 @@ pub mod deep_session;
 pub mod evidence_ab_catalog;
 pub mod evidence_ab_validate;
 
+// Phase F wiring: remaining-dimension evidence + real hosts
+// (docs/mega/f-ab-cells.md, docs/mega/f-gh-cells.md).
+pub mod bind2_encoder_adapter;
+pub mod bind2_pack_job_status;
+pub mod bind2_server_config;
+pub mod evidence2_ab_catalog;
+pub mod evidence2_ab_validate;
+
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};

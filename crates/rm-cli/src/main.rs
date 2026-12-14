@@ -373,6 +373,14 @@ enum Command {
         #[command(subcommand)]
         command: host_cmd::HostCommand,
     },
+    /// Phase F worker surface: `worker run|status|drain|help`
+    /// (loopback coordinator only; remote refused until
+    /// transport TLS/auth exists). Arguments are parsed by
+    /// `bind2_worker_cli` for stable `worker_cli_*` codes.
+    Worker {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Run the MCP stdio server (live agent control). All
     /// arguments are forwarded to rustmotion-mcp; see
     /// `rustmotion mcp --help` and docs/MCP.md.
@@ -2284,6 +2292,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
         Command::Finish { command } => wave20::cmd_finish(command),
         Command::Pack { args } => cmdpack_cmd::cmd_pack(args),
         Command::Host { command } => host_cmd::cmd_host(command),
+        Command::Worker { args } => host_cmd::cmd_worker(args),
         Command::Mcp { args } => {
             let code = rm_mcp::run_stdio_from_args(&args);
             if code == 0 {

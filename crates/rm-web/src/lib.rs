@@ -25,6 +25,10 @@ pub mod pack_xr;
 // Phase C wiring: pack command registration (docs/mega/c-scriptweb-cells.md).
 pub mod evidence_ef_catalog;
 pub mod evidence_ef_context;
+
+// Phase F wiring: E+F catalog + surface logic (docs/mega/f-ef-cells.md).
+pub mod evidence2_ef_catalog;
+pub mod evidence2_ef_surface;
 pub mod register_pack_commands;
 pub mod register_pack_player;
 

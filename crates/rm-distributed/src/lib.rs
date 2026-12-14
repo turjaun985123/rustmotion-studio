@@ -39,6 +39,11 @@ pub mod exec_worker;
 // Phase D wiring: execution hosts (docs/mega/d-hosts-cells.md).
 pub mod bind_coordinator;
 pub mod bind_job_source;
+
+// Phase F wiring: journal rebuild + worker CLI logic
+// (docs/mega/f-gh-cells.md).
+pub mod bind2_journal_rebuild;
+pub mod bind2_worker_cli;
 pub mod host_journal;
 pub mod host_transport;
 pub mod host_worker;

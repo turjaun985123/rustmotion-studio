@@ -1,0 +1,32 @@
+// Phase F integrator mount test: the E+F surface panel
+// renders all 40 resolveSurface plans with mount decisions,
+// ARIA labels (EN + BN) and honest fallback text.
+
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { EfSurfacePanel } from "./efSurfacePanel";
+
+describe("EfSurfacePanel mount (D06/D17/D30)", () => {
+  it("Tauri: all 40 surfaces mount as panels with audit clean", () => {
+    const html = renderToStaticMarkup(<EfSurfacePanel lang="en" tauri />);
+    expect(html).toContain('data-testid="ef-surfaces"');
+    expect(html.match(/data-ws=/g)).toHaveLength(40);
+    expect(html.match(/data-mount="panel"/g)).toHaveLength(40);
+    expect(html).toContain("40 panel · 0 readonly · 0 blocked");
+    expect(html).toContain("audit issues 0");
+    expect(html).toContain('aria-label="Viewport"');
+  });
+
+  it("browser demo: editable surfaces readonly, XR blocked, BN labels", () => {
+    const html = renderToStaticMarkup(
+      <EfSurfacePanel lang="bn" tauri={false} />,
+    );
+    expect(html.match(/data-ws=/g)).toHaveLength(40);
+    expect(html).toContain('data-mount="readonly"');
+    expect(html).toContain('data-mount="blocked"');
+    expect(html).toContain("EF2_NO_SESSION");
+    expect(html).toContain("EF2_XR_UNSUPPORTED");
+    expect(html).toContain("টাইমলাইন");
+    expect(html).toContain("audit issues 0");
+  });
+});
