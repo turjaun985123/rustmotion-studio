@@ -1058,7 +1058,7 @@ pub fn tier_plan(ws: &str) -> Vec<(&'static str, f64)> {
                 .iter()
                 .filter(|key| plan[**key] == true)
                 .count();
-                (*name, stages as f64)
+                (*name, stages as f64 + 1.0)
             })
             .collect()
         }
