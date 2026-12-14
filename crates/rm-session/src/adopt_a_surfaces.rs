@@ -1244,7 +1244,7 @@ mod tests {
 
         // Negative control: a drifted pin is reported, proving
         // the check can fail (renamed command + wrong capability).
-        let drifted_commands = [
+        static DRIFTED_COMMANDS: &[PinnedCommand] = &[
             pin(
                 "edit_apply_batch",
                 "edit",
@@ -1269,7 +1269,7 @@ mod tests {
         let drifted = [RegistryPin {
             workstream: "A04",
             rm: "RM-2195",
-            commands: &drifted_commands,
+            commands: DRIFTED_COMMANDS,
         }];
         let problems = registry_compat_problems(&drifted);
         assert_eq!(problems.len(), 2, "drift reported: {problems:?}");
