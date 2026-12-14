@@ -293,9 +293,10 @@ pub fn diff_merge(
     let mut merged = base.clone();
     let mut changed = 0usize;
     for (key, value) in left.iter().chain(right.iter()) {
-        if base.get(key) != Some(value) {
-            changed += 1;
+        if base.get(key) == Some(value) {
+            continue;
         }
+        changed += 1;
         match merged.get(key) {
             Some(existing) if existing != value && base.get(key) != Some(existing) => {
                 return Err(format!("merge conflict on {key}"));

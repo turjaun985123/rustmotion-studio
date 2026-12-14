@@ -586,7 +586,7 @@ mod tests {
         assert_eq!(fin["kind"], "final");
         assert_eq!(archival["kind"], "archival");
         assert!(
-            preview["width"].as_u64().unwrap() < review["width"].as_u64().unwrap(),
+            preview["width"].as_f64().unwrap() < review["width"].as_f64().unwrap(),
             "preview < review width"
         );
         assert_eq!(fin["codec"], "h264");
