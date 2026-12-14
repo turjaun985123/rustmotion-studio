@@ -360,6 +360,7 @@ fn normalize(value: &mut Value) {
                 "content_hash",
                 "archive_sha256",
                 "mtime",
+                "destination",
             ] {
                 map.remove(key);
             }

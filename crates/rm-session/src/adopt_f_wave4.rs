@@ -954,8 +954,11 @@ pub fn tier_plan(ws: &str) -> Vec<(&'static str, f64)> {
         "F03" => qualities
             .iter()
             .map(|q| {
-                let (w, _) = drawing_buffer(960, 540, 1.0, *q, BackendTier::WebGl2);
-                (q.name(), f64::from(w))
+                let (w, h) = drawing_buffer(960, 540, 1.0, *q, BackendTier::WebGl2);
+                (
+                    q.name(),
+                    f64::from(w) * f64::from(h) + f64::from(q.budget().particle_cap),
+                )
             })
             .collect(),
         "F05" | "F15" => {
