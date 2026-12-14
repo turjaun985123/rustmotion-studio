@@ -143,7 +143,10 @@ impl WorkerCliError {
             })
             .to_string()
         } else {
-            format!("error [{}]: {}\nhint: {}", self.code, self.message, self.hint)
+            format!(
+                "error [{}]: {}\nhint: {}",
+                self.code, self.message, self.hint
+            )
         }
     }
 }
@@ -325,8 +328,7 @@ fn parse_run(args: &[String]) -> Result<WorkerRunArgs, WorkerCliError> {
             "--tenant" => run.tenant = Some(value("--tenant")?),
             "--max-jobs" => run.max_jobs = parse_u64("--max-jobs", &value("--max-jobs")?)?,
             "--max-iterations" => {
-                run.max_iterations =
-                    parse_u64("--max-iterations", &value("--max-iterations")?)?
+                run.max_iterations = parse_u64("--max-iterations", &value("--max-iterations")?)?
             }
             "--idle-claim-limit" => {
                 run.idle_claim_limit =
@@ -638,7 +640,10 @@ mod tests {
                 json: true
             }
         );
-        assert_eq!(parse_worker_args(&argv(&["help"])).unwrap(), WorkerCommand::Help);
+        assert_eq!(
+            parse_worker_args(&argv(&["help"])).unwrap(),
+            WorkerCommand::Help
+        );
         let status = render_status_json(&CoordinatorCounts {
             queued: 2,
             leased: 1,

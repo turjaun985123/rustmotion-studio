@@ -132,9 +132,13 @@ impl PackJobStatus2 {
                     && next_expiry >= lease_expires_ms
             }
             // Terminal idempotence: identical outcome only.
-            (Completed { success, .. }, Completed { success: next_success, .. }) => {
-                success == next_success
-            }
+            (
+                Completed { success, .. },
+                Completed {
+                    success: next_success,
+                    ..
+                },
+            ) => success == next_success,
             (Cancelled { .. }, Cancelled { .. }) => true,
             (Queued, Queued) => true,
             _ => false,
@@ -262,11 +266,7 @@ impl StatusBook {
 
     /// Apply one validated transition. Unknown job or an
     /// illegal move is an error and changes nothing.
-    pub fn apply_transition(
-        &mut self,
-        job_id: &str,
-        next: PackJobStatus2,
-    ) -> Result<(), String> {
+    pub fn apply_transition(&mut self, job_id: &str, next: PackJobStatus2) -> Result<(), String> {
         let current = self
             .statuses
             .get(job_id)
@@ -286,7 +286,8 @@ impl StatusBook {
     pub fn requeue_after_cancel(&mut self, job_id: &str) -> Result<(), String> {
         match self.statuses.get(job_id) {
             Some(PackJobStatus2::Cancelled { .. }) => {
-                self.statuses.insert(job_id.to_string(), PackJobStatus2::Queued);
+                self.statuses
+                    .insert(job_id.to_string(), PackJobStatus2::Queued);
                 Ok(())
             }
             Some(other) => Err(format!(
@@ -364,7 +365,10 @@ mod tests {
                 preserve_verified_artifacts: true
             }
         );
-        assert_eq!(PackJobStatus2::Queued.to_legacy(), Some(PackJobStatus::Queued));
+        assert_eq!(
+            PackJobStatus2::Queued.to_legacy(),
+            Some(PackJobStatus::Queued)
+        );
         // No silent requeue of leased/finished work.
         assert_eq!(leased("w", 1, 10).to_legacy(), None);
         assert_eq!(
@@ -381,11 +385,13 @@ mod tests {
     #[test]
     fn transition_table_fences_and_terminal_states() {
         assert!(PackJobStatus2::Queued.can_transition_to(&leased("w", 1, 10)));
-        assert!(!PackJobStatus2::Queued.can_transition_to(&PackJobStatus2::Completed {
-            success: true,
-            output_len: 0,
-            finished_at_ms: 1,
-        }));
+        assert!(
+            !PackJobStatus2::Queued.can_transition_to(&PackJobStatus2::Completed {
+                success: true,
+                output_len: 0,
+                finished_at_ms: 1,
+            })
+        );
         // Renewal only by same holder+generation.
         assert!(leased("w", 1, 10).can_transition_to(&leased("w", 1, 20)));
         assert!(!leased("w", 1, 10).can_transition_to(&leased("other", 2, 20)));
@@ -438,7 +444,11 @@ mod tests {
         assert!(conflicts.is_empty());
         assert!(matches!(
             book.status_for(&first.job.job_id),
-            Some(PackJobStatus2::Completed { success: true, output_len: 42, .. })
+            Some(PackJobStatus2::Completed {
+                success: true,
+                output_len: 42,
+                ..
+            })
         ));
         assert!(matches!(
             book.status_for(&second.job.job_id),

@@ -153,7 +153,11 @@ mod tests {
         bad.builtins = &["no_such_builtin"];
         bad.claimed_new_dims = &[11, 25, 25];
         bad.refs = &[
-            (11, "crates/rm-session/src/agent_routing.rs", "no_such_symbol_xyz"),
+            (
+                11,
+                "crates/rm-session/src/agent_routing.rs",
+                "no_such_symbol_xyz",
+            ),
             (25, "docs/mega/no-such-file.md", "cargo test"),
         ];
         let issues = validate_entry2(&bad, &root);
@@ -177,8 +181,8 @@ mod tests {
         let root = repo_root();
         let doc = std::fs::read_to_string(root.join("docs/mega/f-ab-evidence.md"))
             .expect("f-ab evidence doc");
-        let cells = std::fs::read_to_string(root.join("docs/mega/f-ab-cells.md"))
-            .expect("f-ab cells doc");
+        let cells =
+            std::fs::read_to_string(root.join("docs/mega/f-ab-cells.md")).expect("f-ab cells doc");
         for entry in EVIDENCE2_AB {
             assert!(doc.contains(entry.workstream), "{}", entry.workstream);
             assert!(cells.contains(entry.workstream), "{}", entry.workstream);

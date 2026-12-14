@@ -32,8 +32,8 @@ pub enum Cd2RigState {
 /// Same 44 remaining dimensions as domain C: Phase E described
 /// D12/D27/D50 with zero counted and never described the rest.
 pub const CD2_RIG_REMAINING_DIMS: [u32; 44] = [
-    4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 27, 28, 29, 30,
-    31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
+    4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 27, 28, 29, 30, 31,
+    32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,26 +51,186 @@ pub struct Cd2RigWs {
 }
 
 pub const CD2_RIG_WS: &[Cd2RigWs] = &[
-    Cd2RigWs { ws: "D01", title: "Skeleton model", cell_base: 5001, ref_path: "crates/rm-character/src/pack_skeleton.rs", ref_symbol: "humanoid_template", golden_id: "d01-skeleton-roundtrip", prior_dims: &[1, 2, 3, 8, 9, 10, 11, 13, 20, 21, 26, 28] },
-    Cd2RigWs { ws: "D02", title: "Skinning", cell_base: 5051, ref_path: "crates/rm-character/src/pack_skinning.rs", ref_symbol: "skin_point_lbs", golden_id: "d02-skin-poses", prior_dims: &[1, 2, 9, 10, 11, 12, 13, 21, 23, 26] },
-    Cd2RigWs { ws: "D03", title: "Rig builder and control rigs", cell_base: 5101, ref_path: "crates/rm-character/src/pack_control_rig.rs", ref_symbol: "PackControlRig::compose", golden_id: "d03-rig-builder", prior_dims: &[1, 2, 3, 6, 9, 10, 11, 21, 26, 28] },
-    Cd2RigWs { ws: "D04", title: "Auto-rigging", cell_base: 5151, ref_path: "crates/rm-character/src/pack_autorig.rs", ref_symbol: "fit_humanoid", golden_id: "d04-autorig-acceptance", prior_dims: &[1, 2, 9, 11, 16, 21, 24, 26] },
-    Cd2RigWs { ws: "D05", title: "IK and constraints", cell_base: 5201, ref_path: "crates/rm-animation/src/pack_ik.rs", ref_symbol: "solve_two_bone", golden_id: "d05-ik-regression", prior_dims: &[1, 2, 9, 11, 12, 21, 23, 26] },
-    Cd2RigWs { ws: "D06", title: "Retargeting", cell_base: 5251, ref_path: "crates/rm-character/src/pack_retarget.rs", ref_symbol: "transfer_rotation", golden_id: "d06-retarget-poses", prior_dims: &[1, 2, 3, 8, 9, 11, 16, 21, 26, 42] },
-    Cd2RigWs { ws: "D07", title: "Facial rig", cell_base: 5301, ref_path: "crates/rm-character/src/pack_facial.rs", ref_symbol: "expression_preset", golden_id: "d07-facial-fixture", prior_dims: &[1, 2, 9, 10, 11, 21, 26, 28] },
-    Cd2RigWs { ws: "D08", title: "Lip-sync and visemes", cell_base: 5351, ref_path: "crates/rm-animation/src/pack_viseme.rs", ref_symbol: "visemes_for_bangla", golden_id: "d08-lipsync-clips", prior_dims: &[1, 2, 11, 17, 21, 26] },
-    Cd2RigWs { ws: "D09", title: "Locomotion", cell_base: 5401, ref_path: "crates/rm-animation/src/pack_locomotion.rs", ref_symbol: "advance_phase", golden_id: "d09-locomotion-scene", prior_dims: &[1, 2, 11, 16, 21, 26, 28] },
-    Cd2RigWs { ws: "D10", title: "State machines", cell_base: 5451, ref_path: "crates/rm-animation/src/pack_state.rs", ref_symbol: "blend_1d", golden_id: "d10-state-traces", prior_dims: &[1, 2, 3, 9, 10, 11, 16, 21, 26, 28] },
-    Cd2RigWs { ws: "D11", title: "Timeline and clips", cell_base: 5501, ref_path: "crates/rm-animation/src/pack_timeline.rs", ref_symbol: "flatten_nested", golden_id: "d11-timeline-tests", prior_dims: &[1, 2, 9, 10, 11, 18, 21, 26] },
-    Cd2RigWs { ws: "D12", title: "Curve editor", cell_base: 5551, ref_path: "crates/rm-animation/src/pack_curves.rs", ref_symbol: "PackCurve::sample", golden_id: "d12-curve-states", prior_dims: &[1, 2, 5, 9, 10, 11, 21, 26] },
-    Cd2RigWs { ws: "D13", title: "Procedural animation", cell_base: 5601, ref_path: "crates/rm-animation/src/pack_procedural.rs", ref_symbol: "fbm1", golden_id: "d13-procedural-fixtures", prior_dims: &[1, 2, 11, 14, 21, 24, 26] },
-    Cd2RigWs { ws: "D14", title: "Crowds", cell_base: 5651, ref_path: "crates/rm-animation/src/pack_crowd.rs", ref_symbol: "generate_crowd", golden_id: "d14-crowd-bench", prior_dims: &[1, 2, 11, 12, 13, 21, 26, 34, 35] },
-    Cd2RigWs { ws: "D15", title: "Physics rigid bodies", cell_base: 5701, ref_path: "crates/rm-core/src/sim_pack_rigid.rs", ref_symbol: "step_bodies", golden_id: "d15-physics-determinism", prior_dims: &[1, 2, 11, 12, 13, 21, 23, 26] },
-    Cd2RigWs { ws: "D16", title: "Cloth and hair", cell_base: 5751, ref_path: "crates/rm-core/src/sim_pack_cloth.rs", ref_symbol: "PackCloth::step", golden_id: "d16-cloth-scenes", prior_dims: &[1, 2, 11, 12, 21, 26, 35] },
-    Cd2RigWs { ws: "D17", title: "Particles and destruction", cell_base: 5801, ref_path: "crates/rm-core/src/sim_pack_particles.rs", ref_symbol: "fracture_box", golden_id: "d17-effect-replay", prior_dims: &[1, 2, 11, 12, 13, 21, 23, 26] },
-    Cd2RigWs { ws: "D18", title: "Simulation caching", cell_base: 5851, ref_path: "crates/rm-core/src/sim_pack_cache.rs", ref_symbol: "resume_point", golden_id: "d18-cache-replay", prior_dims: &[1, 2, 3, 9, 10, 11, 13, 18, 21, 26, 33] },
-    Cd2RigWs { ws: "D19", title: "Animation compression and export", cell_base: 5901, ref_path: "crates/rm-animation/src/pack_compression.rs", ref_symbol: "fidelity", golden_id: "d19-export-comparison", prior_dims: &[1, 2, 8, 11, 12, 16, 21, 26] },
-    Cd2RigWs { ws: "D20", title: "Character validation", cell_base: 5951, ref_path: "crates/rm-core/src/sim_pack_validate.rs", ref_symbol: "preflight_character", golden_id: "d20-preflight-report", prior_dims: &[1, 2, 9, 10, 11, 16, 21, 26, 47] },
+    Cd2RigWs {
+        ws: "D01",
+        title: "Skeleton model",
+        cell_base: 5001,
+        ref_path: "crates/rm-character/src/pack_skeleton.rs",
+        ref_symbol: "humanoid_template",
+        golden_id: "d01-skeleton-roundtrip",
+        prior_dims: &[1, 2, 3, 8, 9, 10, 11, 13, 20, 21, 26, 28],
+    },
+    Cd2RigWs {
+        ws: "D02",
+        title: "Skinning",
+        cell_base: 5051,
+        ref_path: "crates/rm-character/src/pack_skinning.rs",
+        ref_symbol: "skin_point_lbs",
+        golden_id: "d02-skin-poses",
+        prior_dims: &[1, 2, 9, 10, 11, 12, 13, 21, 23, 26],
+    },
+    Cd2RigWs {
+        ws: "D03",
+        title: "Rig builder and control rigs",
+        cell_base: 5101,
+        ref_path: "crates/rm-character/src/pack_control_rig.rs",
+        ref_symbol: "PackControlRig::compose",
+        golden_id: "d03-rig-builder",
+        prior_dims: &[1, 2, 3, 6, 9, 10, 11, 21, 26, 28],
+    },
+    Cd2RigWs {
+        ws: "D04",
+        title: "Auto-rigging",
+        cell_base: 5151,
+        ref_path: "crates/rm-character/src/pack_autorig.rs",
+        ref_symbol: "fit_humanoid",
+        golden_id: "d04-autorig-acceptance",
+        prior_dims: &[1, 2, 9, 11, 16, 21, 24, 26],
+    },
+    Cd2RigWs {
+        ws: "D05",
+        title: "IK and constraints",
+        cell_base: 5201,
+        ref_path: "crates/rm-animation/src/pack_ik.rs",
+        ref_symbol: "solve_two_bone",
+        golden_id: "d05-ik-regression",
+        prior_dims: &[1, 2, 9, 11, 12, 21, 23, 26],
+    },
+    Cd2RigWs {
+        ws: "D06",
+        title: "Retargeting",
+        cell_base: 5251,
+        ref_path: "crates/rm-character/src/pack_retarget.rs",
+        ref_symbol: "transfer_rotation",
+        golden_id: "d06-retarget-poses",
+        prior_dims: &[1, 2, 3, 8, 9, 11, 16, 21, 26, 42],
+    },
+    Cd2RigWs {
+        ws: "D07",
+        title: "Facial rig",
+        cell_base: 5301,
+        ref_path: "crates/rm-character/src/pack_facial.rs",
+        ref_symbol: "expression_preset",
+        golden_id: "d07-facial-fixture",
+        prior_dims: &[1, 2, 9, 10, 11, 21, 26, 28],
+    },
+    Cd2RigWs {
+        ws: "D08",
+        title: "Lip-sync and visemes",
+        cell_base: 5351,
+        ref_path: "crates/rm-animation/src/pack_viseme.rs",
+        ref_symbol: "visemes_for_bangla",
+        golden_id: "d08-lipsync-clips",
+        prior_dims: &[1, 2, 11, 17, 21, 26],
+    },
+    Cd2RigWs {
+        ws: "D09",
+        title: "Locomotion",
+        cell_base: 5401,
+        ref_path: "crates/rm-animation/src/pack_locomotion.rs",
+        ref_symbol: "advance_phase",
+        golden_id: "d09-locomotion-scene",
+        prior_dims: &[1, 2, 11, 16, 21, 26, 28],
+    },
+    Cd2RigWs {
+        ws: "D10",
+        title: "State machines",
+        cell_base: 5451,
+        ref_path: "crates/rm-animation/src/pack_state.rs",
+        ref_symbol: "blend_1d",
+        golden_id: "d10-state-traces",
+        prior_dims: &[1, 2, 3, 9, 10, 11, 16, 21, 26, 28],
+    },
+    Cd2RigWs {
+        ws: "D11",
+        title: "Timeline and clips",
+        cell_base: 5501,
+        ref_path: "crates/rm-animation/src/pack_timeline.rs",
+        ref_symbol: "flatten_nested",
+        golden_id: "d11-timeline-tests",
+        prior_dims: &[1, 2, 9, 10, 11, 18, 21, 26],
+    },
+    Cd2RigWs {
+        ws: "D12",
+        title: "Curve editor",
+        cell_base: 5551,
+        ref_path: "crates/rm-animation/src/pack_curves.rs",
+        ref_symbol: "PackCurve::sample",
+        golden_id: "d12-curve-states",
+        prior_dims: &[1, 2, 5, 9, 10, 11, 21, 26],
+    },
+    Cd2RigWs {
+        ws: "D13",
+        title: "Procedural animation",
+        cell_base: 5601,
+        ref_path: "crates/rm-animation/src/pack_procedural.rs",
+        ref_symbol: "fbm1",
+        golden_id: "d13-procedural-fixtures",
+        prior_dims: &[1, 2, 11, 14, 21, 24, 26],
+    },
+    Cd2RigWs {
+        ws: "D14",
+        title: "Crowds",
+        cell_base: 5651,
+        ref_path: "crates/rm-animation/src/pack_crowd.rs",
+        ref_symbol: "generate_crowd",
+        golden_id: "d14-crowd-bench",
+        prior_dims: &[1, 2, 11, 12, 13, 21, 26, 34, 35],
+    },
+    Cd2RigWs {
+        ws: "D15",
+        title: "Physics rigid bodies",
+        cell_base: 5701,
+        ref_path: "crates/rm-core/src/sim_pack_rigid.rs",
+        ref_symbol: "step_bodies",
+        golden_id: "d15-physics-determinism",
+        prior_dims: &[1, 2, 11, 12, 13, 21, 23, 26],
+    },
+    Cd2RigWs {
+        ws: "D16",
+        title: "Cloth and hair",
+        cell_base: 5751,
+        ref_path: "crates/rm-core/src/sim_pack_cloth.rs",
+        ref_symbol: "PackCloth::step",
+        golden_id: "d16-cloth-scenes",
+        prior_dims: &[1, 2, 11, 12, 21, 26, 35],
+    },
+    Cd2RigWs {
+        ws: "D17",
+        title: "Particles and destruction",
+        cell_base: 5801,
+        ref_path: "crates/rm-core/src/sim_pack_particles.rs",
+        ref_symbol: "fracture_box",
+        golden_id: "d17-effect-replay",
+        prior_dims: &[1, 2, 11, 12, 13, 21, 23, 26],
+    },
+    Cd2RigWs {
+        ws: "D18",
+        title: "Simulation caching",
+        cell_base: 5851,
+        ref_path: "crates/rm-core/src/sim_pack_cache.rs",
+        ref_symbol: "resume_point",
+        golden_id: "d18-cache-replay",
+        prior_dims: &[1, 2, 3, 9, 10, 11, 13, 18, 21, 26, 33],
+    },
+    Cd2RigWs {
+        ws: "D19",
+        title: "Animation compression and export",
+        cell_base: 5901,
+        ref_path: "crates/rm-animation/src/pack_compression.rs",
+        ref_symbol: "fidelity",
+        golden_id: "d19-export-comparison",
+        prior_dims: &[1, 2, 8, 11, 12, 16, 21, 26],
+    },
+    Cd2RigWs {
+        ws: "D20",
+        title: "Character validation",
+        cell_base: 5951,
+        ref_path: "crates/rm-core/src/sim_pack_validate.rs",
+        ref_symbol: "preflight_character",
+        golden_id: "d20-preflight-report",
+        prior_dims: &[1, 2, 9, 10, 11, 16, 21, 26, 47],
+    },
 ];
 
 fn ws_record(ws: &str) -> Option<&'static Cd2RigWs> {
@@ -123,7 +283,10 @@ pub fn cd2_rig_dim_state(ws: &str, dim: u32) -> Cd2RigState {
 /// 16 D23 + 20 D25 + 4 D12 = 40 (37 if the integrator rules
 /// Phase B cost-model D12 already covers D14/D15/D16).
 pub fn cd2_rig_claim_total() -> usize {
-    CD2_RIG_WS.iter().map(|w| cd2_rig_claim_dims(w.ws).len()).sum()
+    CD2_RIG_WS
+        .iter()
+        .map(|w| cd2_rig_claim_dims(w.ws).len())
+        .sum()
 }
 
 pub fn validate_cd2_rig() -> Vec<String> {
@@ -133,7 +296,9 @@ pub fn validate_cd2_rig() -> Vec<String> {
     }
     let prior_total: usize = CD2_RIG_WS.iter().map(|w| w.prior_dims.len()).sum();
     if prior_total != 172 {
-        problems.push(format!("prior dims total {prior_total} != 172 (Phase B rig claim)"));
+        problems.push(format!(
+            "prior dims total {prior_total} != 172 (Phase B rig claim)"
+        ));
     }
     for (i, w) in CD2_RIG_WS.iter().enumerate() {
         if w.cell_base != 5001 + (i as u32) * 50 {
@@ -178,7 +343,12 @@ pub fn cd2_rig_fnv(text: &str) -> u64 {
 
 fn row(ws: &'static str, id: &'static str, canonical: String) -> Cd2RigGoldenRow {
     let hash = cd2_rig_fnv(&canonical);
-    Cd2RigGoldenRow { ws, id, canonical, hash }
+    Cd2RigGoldenRow {
+        ws,
+        id,
+        canonical,
+        hash,
+    }
 }
 
 fn f3(v: f32) -> String {
@@ -189,8 +359,9 @@ fn v3(v: [f32; 3]) -> String {
     format!("{},{},{}", f3(v[0]), f3(v[1]), f3(v[2]))
 }
 
-pub const CD2_RIG_PRODUCER_WS: [&str; 9] =
-    ["D05", "D08", "D09", "D10", "D11", "D12", "D13", "D14", "D19"];
+pub const CD2_RIG_PRODUCER_WS: [&str; 9] = [
+    "D05", "D08", "D09", "D10", "D11", "D12", "D13", "D14", "D19",
+];
 
 /// Run the nine rm-animation golden producers on fixed inputs.
 pub fn produce_cd2_rig_golden() -> Vec<Cd2RigGoldenRow> {
@@ -198,13 +369,8 @@ pub fn produce_cd2_rig_golden() -> Vec<Cd2RigGoldenRow> {
 
     // D05: two-bone IK (reachable target, analytic residual 0)
     // plus a FABRIK chain.
-    let solution = crate::pack_ik::solve_two_bone(
-        [0.0, 0.0, 0.0],
-        1.0,
-        1.0,
-        [1.0, 0.0, 0.0],
-        [0.0, 0.0, 1.0],
-    );
+    let solution =
+        crate::pack_ik::solve_two_bone([0.0, 0.0, 0.0], 1.0, 1.0, [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
     let fabrik = crate::pack_ik::solve_fabrik(
         &[[0.0, 0.0, 0.0], [0.5, 0.0, 0.0], [1.0, 0.0, 0.0]],
         [0.5, 0.5, 0.0],
@@ -253,19 +419,34 @@ pub fn produce_cd2_rig_golden() -> Vec<Cd2RigGoldenRow> {
 
     // D10: blend tree weights + locomotion machine validation.
     let nodes = vec![
-        crate::pack_state::BlendNode1D { clip: "idle".to_string(), threshold: 0.0 },
-        crate::pack_state::BlendNode1D { clip: "walk".to_string(), threshold: 1.4 },
-        crate::pack_state::BlendNode1D { clip: "run".to_string(), threshold: 4.0 },
+        crate::pack_state::BlendNode1D {
+            clip: "idle".to_string(),
+            threshold: 0.0,
+        },
+        crate::pack_state::BlendNode1D {
+            clip: "walk".to_string(),
+            threshold: 1.4,
+        },
+        crate::pack_state::BlendNode1D {
+            clip: "run".to_string(),
+            threshold: 4.0,
+        },
     ];
     let weights = crate::pack_state::blend_1d(&nodes, 2.7);
     let machine = crate::pack_state::locomotion_machine();
     let issues = crate::pack_state::validate_machine(&machine);
-    let weight_text: Vec<String> =
-        weights.iter().map(|(clip, w)| format!("{clip}={}", f3(*w))).collect();
+    let weight_text: Vec<String> = weights
+        .iter()
+        .map(|(clip, w)| format!("{clip}={}", f3(*w)))
+        .collect();
     out.push(row(
         "D10",
         "d10-state-traces",
-        format!("weights={} machine_issues={}", weight_text.join(","), issues.len()),
+        format!(
+            "weights={} machine_issues={}",
+            weight_text.join(","),
+            issues.len()
+        ),
     ));
 
     // D11: nested timeline flattening (exact frames).
@@ -298,7 +479,11 @@ pub fn produce_cd2_rig_golden() -> Vec<Cd2RigGoldenRow> {
         &[(
             "child".to_string(),
             child,
-            NestedPlacement { sequence_id: "child".to_string(), start_frame: 30, rate: 1.0 },
+            NestedPlacement {
+                sequence_id: "child".to_string(),
+                start_frame: 30,
+                rate: 1.0,
+            },
         )],
         4,
     );
@@ -306,7 +491,11 @@ pub fn produce_cd2_rig_golden() -> Vec<Cd2RigGoldenRow> {
         .iter()
         .map(|s| format!("{}@{}+{}", s.id, s.start_frame, s.duration_frames))
         .collect();
-    out.push(row("D11", "d11-timeline-tests", format!("flat={}", flat_text.join(","))));
+    out.push(row(
+        "D11",
+        "d11-timeline-tests",
+        format!("flat={}", flat_text.join(",")),
+    ));
 
     // D12: curve sample table.
     let curve = crate::pack_curves::PackCurve {
@@ -316,12 +505,18 @@ pub fn produce_cd2_rig_golden() -> Vec<Cd2RigGoldenRow> {
             crate::pack_curves::CurveKey::new(2.0, 0.0),
         ],
     };
-    let samples: Vec<String> =
-        [0.0, 0.5, 1.0, 1.5, 2.0].iter().map(|t| f3(curve.sample(*t))).collect();
+    let samples: Vec<String> = [0.0, 0.5, 1.0, 1.5, 2.0]
+        .iter()
+        .map(|t| f3(curve.sample(*t)))
+        .collect();
     out.push(row(
         "D12",
         "d12-curve-states",
-        format!("samples@0,0.5,1,1.5,2={} issues={}", samples.join(","), curve.validate().len()),
+        format!(
+            "samples@0,0.5,1,1.5,2={} issues={}",
+            samples.join(","),
+            curve.validate().len()
+        ),
     ));
 
     // D13: seeded noise/fBm samples (exact for seed).
@@ -408,7 +603,10 @@ mod tests {
         }
         assert_eq!(cd2_rig_dim_state("D01", 50), Cd2RigState::BlockedHuman);
         assert_eq!(cd2_rig_dim_state("D01", 4), Cd2RigState::Partial);
-        assert_eq!(cd2_rig_dim_state("D14", 34), Cd2RigState::AlreadyCountedPrior);
+        assert_eq!(
+            cd2_rig_dim_state("D14", 34),
+            Cd2RigState::AlreadyCountedPrior
+        );
     }
 
     #[test]

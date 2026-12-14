@@ -40,8 +40,8 @@ use rm_distributed::bind2_journal_rebuild::{
     rebuild_coordinator, seed_coordinator, RebuildOptions,
 };
 use rm_distributed::bind2_worker_cli::{
-    parse_worker_args, render_run_outcome_json, render_status_json, WorkerCommand,
-    WorkerRunPlan, WORKER_CLI_USAGE,
+    parse_worker_args, render_run_outcome_json, render_status_json, WorkerCommand, WorkerRunPlan,
+    WORKER_CLI_USAGE,
 };
 use rm_distributed::bind_coordinator::{Coordinator, CoordinatorCounts, QueuedJobSpec};
 use rm_distributed::bind_job_source::TransportJobSource;
@@ -707,7 +707,6 @@ fn cmd_bench_judge(input_path: &std::path::Path) -> Result<(), CliError> {
     }
 }
 
-
 /// Phase F real hosts, exercised end to end: the finishing
 /// encoder adapter over real FFmpeg (`FinishingChunkEncoder::
 /// real` on generated PNG frames), the server-config
@@ -740,11 +739,8 @@ fn bind2_check_inner(dir: &std::path::Path) -> Result<Value, CliError> {
     std::fs::create_dir_all(&output_dir)
         .map_err(|e| CliError::io(format!("bind2 output dir: {e}")))?;
     for index in 0..12u8 {
-        let frame = image::RgbaImage::from_pixel(
-            64,
-            36,
-            image::Rgba([32 + index * 8, 96, 160, 255]),
-        );
+        let frame =
+            image::RgbaImage::from_pixel(64, 36, image::Rgba([32 + index * 8, 96, 160, 255]));
         frame
             .save(frames_dir.join(format!("frame_{index:06}.png")))
             .map_err(|e| CliError::io(format!("bind2 frame {index}: {e}")))?;
@@ -764,10 +760,8 @@ fn bind2_check_inner(dir: &std::path::Path) -> Result<Value, CliError> {
             .collect(),
         status: "scheduled".to_string(),
     };
-    let mut encoder = FinishingChunkEncoder::real(EncoderAdapterConfig::new(
-        frames_dir,
-        output_dir.clone(),
-    ));
+    let mut encoder =
+        FinishingChunkEncoder::real(EncoderAdapterConfig::new(frames_dir, output_dir.clone()));
     let receipt = execute_delivery(
         &mut delivery,
         &mut encoder,
@@ -892,9 +886,7 @@ fn bind2_check_inner(dir: &std::path::Path) -> Result<Value, CliError> {
         .map_err(|e| CliError::io(format!("bind2 seed journal: {e}")))?;
     let mut seeded = Coordinator::new(seed_journal, 60_000).map_err(CliError::verify)?;
     let seed_report = seed_coordinator(&mut seeded, &rebuilt).map_err(CliError::verify)?;
-    if seed_report.submitted != ["rebuild-a".to_string()]
-        || seed_report.skipped.len() != 1
-    {
+    if seed_report.submitted != ["rebuild-a".to_string()] || seed_report.skipped.len() != 1 {
         return Err(CliError::verify("bind2 seed report unexpected"));
     }
     seeded
@@ -949,8 +941,7 @@ fn bind2_check_inner(dir: &std::path::Path) -> Result<Value, CliError> {
     let mut status_book = StatusBook::new();
     let conflicts = status_book.sync_from(&status_state, &book);
     let status_counts = status_book.counts();
-    let restored = StatusBook::import_json(&status_book.export_json())
-        .map_err(CliError::verify)?;
+    let restored = StatusBook::import_json(&status_book.export_json()).map_err(CliError::verify)?;
     if !conflicts.is_empty()
         || status_counts.get("completed") != Some(&1)
         || status_counts.get("queued") != Some(&1)
@@ -1002,8 +993,7 @@ fn worker_cli_check(dir: &std::path::Path) -> Result<Value, CliError> {
     .map(|part| part.to_string())
     .collect();
     let parsed = parse_worker_args(&argv).map_err(CliError::verify)?;
-    let round_tripped =
-        parse_worker_args(&parsed.to_argv()).map_err(CliError::verify)?;
+    let round_tripped = parse_worker_args(&parsed.to_argv()).map_err(CliError::verify)?;
     if parsed != round_tripped {
         return Err(CliError::verify("worker CLI argv round-trip mismatch"));
     }
@@ -1024,7 +1014,9 @@ fn worker_cli_check(dir: &std::path::Path) -> Result<Value, CliError> {
         Err(error) if error.code == "worker_cli_remote_refused"
     );
     if !remote_refused {
-        return Err(CliError::verify("worker CLI remote coordinator not refused"));
+        return Err(CliError::verify(
+            "worker CLI remote coordinator not refused",
+        ));
     }
 
     // Spawned arm: coordinator thread with one job, real
@@ -1044,8 +1036,7 @@ fn worker_cli_check(dir: &std::path::Path) -> Result<Value, CliError> {
             )
             .map_err(|e| e.to_string())?;
         let (journal, _) =
-            JournalFileHost::open_locked(&coord_journal_path, 1, 0)
-                .map_err(|e| e.to_string())?;
+            JournalFileHost::open_locked(&coord_journal_path, 1, 0).map_err(|e| e.to_string())?;
         let mut coordinator = Coordinator::new(journal, 60_000)?;
         coordinator.submit(QueuedJobSpec {
             job_id: "worker-cli-job".to_string(),
@@ -1071,8 +1062,8 @@ fn worker_cli_check(dir: &std::path::Path) -> Result<Value, CliError> {
             }
         }
     });
-    let exe = std::env::current_exe()
-        .map_err(|e| CliError::io(format!("worker current_exe: {e}")))?;
+    let exe =
+        std::env::current_exe().map_err(|e| CliError::io(format!("worker current_exe: {e}")))?;
     let worker_journal = dir.join("worker.journal");
     let output = std::process::Command::new(&exe)
         .args([
@@ -1157,10 +1148,9 @@ pub fn cmd_worker(args: Vec<String>) -> Result<(), CliError> {
             if let Some(tenant) = &plan.args.tenant {
                 source = source.with_tenant(tenant).map_err(CliError::verify)?;
             }
-            let executor =
-                |job: &ClaimedJob, _progress: &mut dyn FnMut(u16)| -> Result<Vec<u8>, String> {
-                    Ok(job.payload.clone())
-                };
+            let executor = |job: &ClaimedJob,
+                            _progress: &mut dyn FnMut(u16)|
+             -> Result<Vec<u8>, String> { Ok(job.payload.clone()) };
             let mut host = WorkerHost::new(
                 &plan.args.worker_id,
                 1,
@@ -1177,8 +1167,7 @@ pub fn cmd_worker(args: Vec<String>) -> Result<(), CliError> {
             let mut event = render_run_outcome_json(&plan.args.worker_id, &outcome);
             event["summary"] = json!(plan.summary());
             event["executor"] = json!("echo (payload reported; no render job claimed)");
-            event["lease_ttl_note"] =
-                json!("coordinator owns the granted lease TTL");
+            event["lease_ttl_note"] = json!("coordinator owns the granted lease TTL");
             log_event(event);
             Ok(())
         }
@@ -1192,9 +1181,8 @@ pub fn cmd_worker(args: Vec<String>) -> Result<(), CliError> {
             Ok(())
         }
         WorkerCommand::Drain { journal, json: _ } => {
-            let (mut host, _) =
-                JournalFileHost::open_locked(std::path::Path::new(&journal), 1, 0)
-                    .map_err(|e| CliError::io(format!("worker drain journal: {e}")))?;
+            let (mut host, _) = JournalFileHost::open_locked(std::path::Path::new(&journal), 1, 0)
+                .map_err(|e| CliError::io(format!("worker drain journal: {e}")))?;
             let appended = host
                 .append(
                     RecordKind::Checkpoint,

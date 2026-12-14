@@ -14,7 +14,12 @@ use crate::evidence2_cd_render::{cd2_fnv, Cd2GoldenRow};
 
 fn row(ws: &'static str, id: &'static str, canonical: String) -> Cd2GoldenRow {
     let hash = cd2_fnv(&canonical);
-    Cd2GoldenRow { ws, id, canonical, hash }
+    Cd2GoldenRow {
+        ws,
+        id,
+        canonical,
+        hash,
+    }
 }
 
 fn f3(v: f32) -> String {
@@ -55,13 +60,22 @@ pub fn produce_cd2_sim_golden() -> Vec<Cd2GoldenRow> {
     };
     let weights = VertexWeights {
         influences: vec![
-            Influence { bone: 0, weight: 0.25 },
-            Influence { bone: 1, weight: 0.75 },
+            Influence {
+                bone: 0,
+                weight: 0.25,
+            },
+            Influence {
+                bone: 1,
+                weight: 0.75,
+            },
         ],
     };
     let bones = [
         BoneTransform::IDENTITY,
-        BoneTransform { rotation: [0.0, 0.0, 0.0, 1.0], translation: [2.0, 0.0, 0.0] },
+        BoneTransform {
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            translation: [2.0, 0.0, 0.0],
+        },
     ];
     out.push(row(
         "D02",
@@ -94,7 +108,10 @@ pub fn produce_cd2_sim_golden() -> Vec<Cd2GoldenRow> {
     // D04: auto-rig fit on fixed bounds, no landmarks.
     use rm_character::pack_autorig::{fit_humanoid, Landmarks, MeshBounds};
     let report = fit_humanoid(
-        &MeshBounds { min: [-0.4, 0.0, -0.2], max: [0.4, 1.8, 0.2] },
+        &MeshBounds {
+            min: [-0.4, 0.0, -0.2],
+            max: [0.4, 1.8, 0.2],
+        },
         &Landmarks::default(),
     );
     out.push(row(
@@ -132,8 +149,7 @@ pub fn produce_cd2_sim_golden() -> Vec<Cd2GoldenRow> {
 
     // D07: facial preset channel vector.
     let channels = rm_character::pack_facial::standard_channels();
-    let happy = rm_character::pack_facial::expression_preset("happy")
-        .expect("happy preset exists");
+    let happy = rm_character::pack_facial::expression_preset("happy").expect("happy preset exists");
     let mut values: Vec<String> = happy
         .values
         .iter()
@@ -150,12 +166,25 @@ pub fn produce_cd2_sim_golden() -> Vec<Cd2GoldenRow> {
     // falling sphere). Deterministic state after 30 steps.
     use rm_core::sim_pack_rigid::{step_bodies, PackBody, PackCollider, StepConfig};
     let mut bodies = vec![
-        PackBody::dynamic(1, [0.0, 0.25, 0.0], PackCollider::Sphere { radius: 0.25 }, 1.0),
-        PackBody::dynamic(2, [0.5, 1.0, 0.0], PackCollider::Sphere { radius: 0.25 }, 1.0),
+        PackBody::dynamic(
+            1,
+            [0.0, 0.25, 0.0],
+            PackCollider::Sphere { radius: 0.25 },
+            1.0,
+        ),
+        PackBody::dynamic(
+            2,
+            [0.5, 1.0, 0.0],
+            PackCollider::Sphere { radius: 0.25 },
+            1.0,
+        ),
         PackBody::dynamic(
             3,
             [0.0, 0.0, 0.0],
-            PackCollider::Plane { normal: [0.0, 1.0, 0.0], offset: 0.0 },
+            PackCollider::Plane {
+                normal: [0.0, 1.0, 0.0],
+                offset: 0.0,
+            },
             0.0,
         ),
     ];
@@ -236,9 +265,7 @@ pub fn produce_cd2_sim_golden() -> Vec<Cd2GoldenRow> {
     ));
 
     // D20: preflight report on a summary missing roles/weights.
-    use rm_core::sim_pack_validate::{
-        preflight_character, CharacterSummary, PreflightBudgets,
-    };
+    use rm_core::sim_pack_validate::{preflight_character, CharacterSummary, PreflightBudgets};
     let summary = CharacterSummary {
         name: "fixture".to_string(),
         bone_count: 20,

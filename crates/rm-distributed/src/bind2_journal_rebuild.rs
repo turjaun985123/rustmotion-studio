@@ -327,8 +327,8 @@ pub fn rebuild_coordinator(
                     }
                     continue;
                 }
-                let payload = resolve_payload(job_id, payload_len)
-                    .filter(|bytes| bytes.len() == payload_len);
+                let payload =
+                    resolve_payload(job_id, payload_len).filter(|bytes| bytes.len() == payload_len);
                 index.insert(job_id.to_string(), rebuilt.jobs.len());
                 rebuilt.jobs.push(RebuiltJob {
                     job_id: job_id.to_string(),
@@ -371,10 +371,7 @@ pub fn rebuild_coordinator(
                     match record.kind {
                         RecordKind::JobClaimed => {
                             if job.state != RebuiltState::Queued {
-                                return Err(format!(
-                                    "claim of a job in state {:?}",
-                                    job.state
-                                ));
+                                return Err(format!("claim of a job in state {:?}", job.state));
                             }
                             let worker_id = str_field(&body, "worker_id")?.to_string();
                             let generation = u64_field(&body, "generation")?;
@@ -424,10 +421,7 @@ pub fn rebuild_coordinator(
                                 return Err("cancel after completion".to_string());
                             }
                             if !matches!(job.state, RebuiltState::Cancelled { .. }) {
-                                let preserve = bool_field(
-                                    &body,
-                                    "preserve_verified_artifacts",
-                                )?;
+                                let preserve = bool_field(&body, "preserve_verified_artifacts")?;
                                 job.generation += 1;
                                 job.state = RebuiltState::Cancelled {
                                     preserve_verified_artifacts: preserve,
@@ -514,9 +508,10 @@ where
             continue;
         }
         let Some(spec) = job.spec() else {
-            report
-                .skipped
-                .push((job.job_id.clone(), "payload vanished before seed".to_string()));
+            report.skipped.push((
+                job.job_id.clone(),
+                "payload vanished before seed".to_string(),
+            ));
             continue;
         };
         match coordinator.submit(spec)? {
@@ -607,7 +602,12 @@ mod tests {
             rebuild_coordinator(&replay, RebuildOptions::default(), &mut resolve).unwrap();
         let counts = rebuilt.counts();
         assert_eq!(
-            (counts.queued, counts.leased, counts.completed, counts.cancelled),
+            (
+                counts.queued,
+                counts.leased,
+                counts.completed,
+                counts.cancelled
+            ),
             (1, 1, 1, 1)
         );
         assert_eq!(counts.seedable, 1);
@@ -706,7 +706,11 @@ mod tests {
                 serde_json::json!({"preserve_verified_artifacts": false}),
             ),
             (RecordKind::JobSubmitted, "job-a", submitted("t", 0, true)),
-            (RecordKind::JobSubmitted, "job-a", submitted("other", 0, true)),
+            (
+                RecordKind::JobSubmitted,
+                "job-a",
+                submitted("other", 0, true),
+            ),
         ]);
         let mut resolve = resolver(&[]);
         let rebuilt =

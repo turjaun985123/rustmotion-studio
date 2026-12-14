@@ -121,8 +121,7 @@ pub struct RealFinishRunner;
 
 impl FinishRunner for RealFinishRunner {
     fn run_finish(&mut self, request: &FinishRequest) -> Result<FinishOutcome, String> {
-        let report =
-            encode_finish(request).map_err(|e| format!("finishing encode failed: {e}"))?;
+        let report = encode_finish(request).map_err(|e| format!("finishing encode failed: {e}"))?;
         if report.partial {
             return Err(format!(
                 "finishing encode of {} is partial; refusing chunk receipt",
@@ -199,9 +198,14 @@ pub fn chunk_output_name(
         || id.contains("..")
         || id.chars().any(|c| c.is_control())
     {
-        return Err(format!("unsafe delivery_id '{delivery_id}' for chunk output"));
+        return Err(format!(
+            "unsafe delivery_id '{delivery_id}' for chunk output"
+        ));
     }
-    let container = container.trim().trim_start_matches('.').to_ascii_lowercase();
+    let container = container
+        .trim()
+        .trim_start_matches('.')
+        .to_ascii_lowercase();
     if container.is_empty() || !container.chars().all(|c| c.is_ascii_alphanumeric()) {
         return Err(format!("unsafe container '{container}' for chunk output"));
     }
@@ -401,10 +405,7 @@ mod tests {
             profile_for_platform("reels", None).unwrap().name,
             "reels-9x16"
         );
-        assert_eq!(
-            profile_for_platform("final", None).unwrap().name,
-            "final"
-        );
+        assert_eq!(profile_for_platform("final", None).unwrap().name, "final");
         // Loudness-only platform: no invented rendition.
         assert!(profile_for_platform("spotify", None).is_err());
         assert_eq!(
@@ -502,7 +503,9 @@ mod tests {
         ] {
             let mut encoder =
                 FinishingChunkEncoder::new(config(), move |_: &FinishRequest| Ok(outcome.clone()));
-            assert!(encoder.encode_chunk(&delivery, &delivery.chunks[0]).is_err());
+            assert!(encoder
+                .encode_chunk(&delivery, &delivery.chunks[0])
+                .is_err());
         }
     }
 

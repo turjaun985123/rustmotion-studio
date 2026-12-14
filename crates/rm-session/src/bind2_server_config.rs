@@ -227,16 +227,18 @@ impl ConfigStore for FileConfigStore {
         match std::fs::read(&self.path) {
             Ok(bytes) => Ok(Some(bytes)),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(format!("read server config {}: {error}", self.path.display())),
+            Err(error) => Err(format!(
+                "read server config {}: {error}",
+                self.path.display()
+            )),
         }
     }
 
     fn write_config(&mut self, bytes: &[u8]) -> Result<(), String> {
         if let Some(parent) = self.path.parent() {
             if !parent.as_os_str().is_empty() {
-                std::fs::create_dir_all(parent).map_err(|e| {
-                    format!("create server config dir {}: {e}", parent.display())
-                })?;
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| format!("create server config dir {}: {e}", parent.display()))?;
             }
         }
         let tmp = self.path.with_extension("json.tmp");
@@ -446,8 +448,13 @@ mod tests {
     fn enforce_persists_and_check_side_denies_by_default() {
         let mut enforcer = ServerConfigEnforcer::new(MemoryStore::default());
         // Nothing enforced yet: deny all.
-        assert!(!enforcer.load().unwrap().allows_security("read", "projects/a"));
-        let receipt = enforcer.enforce_security_grant(&grant("read", "projects/a")).unwrap();
+        assert!(!enforcer
+            .load()
+            .unwrap()
+            .allows_security("read", "projects/a"));
+        let receipt = enforcer
+            .enforce_security_grant(&grant("read", "projects/a"))
+            .unwrap();
         assert!(receipt.receipt_id.starts_with("server-config-r1-"));
         let config = enforcer.load().unwrap();
         assert!(config.allows_security("read", "projects/a/scene.json"));
@@ -459,11 +466,17 @@ mod tests {
     #[test]
     fn reenforce_is_idempotent_and_change_bumps_revision() {
         let mut enforcer = ServerConfigEnforcer::new(MemoryStore::default());
-        let first = enforcer.enforce_security_grant(&grant("read", "projects/a")).unwrap();
-        let again = enforcer.enforce_security_grant(&grant("read", "projects/a")).unwrap();
+        let first = enforcer
+            .enforce_security_grant(&grant("read", "projects/a"))
+            .unwrap();
+        let again = enforcer
+            .enforce_security_grant(&grant("read", "projects/a"))
+            .unwrap();
         assert_eq!(first, again);
         assert_eq!(enforcer.store().writes, 1);
-        let second = enforcer.enforce_security_grant(&grant("write", "projects/a")).unwrap();
+        let second = enforcer
+            .enforce_security_grant(&grant("write", "projects/a"))
+            .unwrap();
         assert!(second.receipt_id.starts_with("server-config-r2-"));
         assert_eq!(enforcer.store().writes, 2);
     }
@@ -479,7 +492,9 @@ mod tests {
                 bytes: Some(bytes.clone()),
                 ..MemoryStore::default()
             });
-            assert!(enforcer.enforce_security_grant(&grant("read", "projects/a")).is_err());
+            assert!(enforcer
+                .enforce_security_grant(&grant("read", "projects/a"))
+                .is_err());
             assert_eq!(enforcer.store().bytes.as_deref(), Some(bytes.as_slice()));
             assert_eq!(enforcer.store().writes, 0);
         }
@@ -541,7 +556,10 @@ mod tests {
         });
         let report = enforce_pending(&mut state, &mut failing);
         assert!(!report.fully_enforced);
-        assert_eq!(state.security_grants[0].enforcement, "pending_server_config");
+        assert_eq!(
+            state.security_grants[0].enforcement,
+            "pending_server_config"
+        );
         // Working store: flips to enforced, config allows.
         let mut enforcer = ServerConfigEnforcer::new(MemoryStore::default());
         let report = enforce_pending(&mut state, &mut enforcer);
@@ -556,10 +574,18 @@ mod tests {
     #[test]
     fn invalid_grants_are_refused_before_any_write() {
         let mut enforcer = ServerConfigEnforcer::new(MemoryStore::default());
-        assert!(enforcer.enforce_security_grant(&grant("admin", "projects/a")).is_err());
-        assert!(enforcer.enforce_security_grant(&grant("read", "../escape")).is_err());
         assert!(enforcer
-            .enforce_plugin_grants("a/b", Some("enabled"), &["x".to_string()].into_iter().collect())
+            .enforce_security_grant(&grant("admin", "projects/a"))
+            .is_err());
+        assert!(enforcer
+            .enforce_security_grant(&grant("read", "../escape"))
+            .is_err());
+        assert!(enforcer
+            .enforce_plugin_grants(
+                "a/b",
+                Some("enabled"),
+                &["x".to_string()].into_iter().collect()
+            )
             .is_err());
         assert_eq!(enforcer.store().writes, 0);
     }

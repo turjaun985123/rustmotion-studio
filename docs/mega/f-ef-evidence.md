@@ -1135,7 +1135,7 @@ Subject: downgrade/feature-loss report. D06 panel `editor/src/panelWeb.tsx` role
 
 ## F04 JS/TS API (RM-7151..7200)
 
-Subject: API inventory/parameter validation. D06 panel `editor/src/panelWeb.tsx` role `region`; D17 label EN "JS/TS API" / BN "JS/TS API", keyboard: examples keyboard-runnable; D30 fallback: ES module over WASM ABI; editable: no. Refs: `crates/rm-web/src/pack_api.rs`, `web/src/pack-player.ts`.
+Subject: API inventory/parameter validation. D06 panel `editor/src/panelWeb.tsx` role `region`; D17 label EN "JS/TS API" / BN "JS/TS এপিআই", keyboard: examples keyboard-runnable; D30 fallback: ES module over WASM ABI; editable: no. Refs: `crates/rm-web/src/pack_api.rs`, `web/src/pack-player.ts`.
 
 | Cell | Dim | Status | Concrete evidence / blocker |
 | --- | --- | --- | --- |

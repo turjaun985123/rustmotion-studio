@@ -50,8 +50,8 @@ pub enum Cd2State {
 /// dimension it never described: 44 of 50. D01/D02/D03/D09/D10/
 /// D26 are excluded (counted in Phase E for domain C).
 pub const CD2_REMAINING_DIMS: [u32; 44] = [
-    4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 27, 28, 29, 30,
-    31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
+    4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 27, 28, 29, 30, 31,
+    32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
 ];
 
 /// Dimensions counted for domain C in Phase E (excluded above).
@@ -74,26 +74,186 @@ pub struct Cd2Ws {
 }
 
 pub const CD2_RENDER_WS: &[Cd2Ws] = &[
-    Cd2Ws { ws: "C01", title: "Scene graph", cell_base: 4001, ref_path: "crates/rm-core/src/render_pack_scene.rs", ref_symbol: "diff_hierarchies", golden_id: "c01-scene-conformance", golden_table_only: false },
-    Cd2Ws { ws: "C02", title: "Transform hierarchy", cell_base: 4051, ref_path: "crates/rm-core/src/render_pack_scene.rs", ref_symbol: "Hierarchy::world_matrices", golden_id: "c02-transform-math", golden_table_only: false },
-    Cd2Ws { ws: "C03", title: "Geometry and mesh", cell_base: 4101, ref_path: "crates/rm-render/src/pack_geometry.rs", ref_symbol: "unit_cube", golden_id: "c03-mesh-golden", golden_table_only: false },
-    Cd2Ws { ws: "C04", title: "Materials and PBR", cell_base: 4151, ref_path: "crates/rm-core/src/render_pack_material.rs", ref_symbol: "eval_brdf", golden_id: "c04-material-matrix", golden_table_only: false },
-    Cd2Ws { ws: "C05", title: "Textures and samplers", cell_base: 4201, ref_path: "crates/rm-core/src/render_pack_material.rs", ref_symbol: "mip_chain", golden_id: "c05-texture-fixtures", golden_table_only: false },
-    Cd2Ws { ws: "C06", title: "Lighting", cell_base: 4251, ref_path: "crates/rm-core/src/render_pack_lighting.rs", ref_symbol: "distance_attenuation", golden_id: "c06-lighting-scenes", golden_table_only: false },
-    Cd2Ws { ws: "C07", title: "Shadows", cell_base: 4301, ref_path: "crates/rm-core/src/render_pack_lighting.rs", ref_symbol: "cascade_splits", golden_id: "c07-shadow-golden", golden_table_only: true },
-    Cd2Ws { ws: "C08", title: "Cameras", cell_base: 4351, ref_path: "crates/rm-core/src/render_pack_camera.rs", ref_symbol: "ProjectionPlan::matrix", golden_id: "c08-camera-conformance", golden_table_only: false },
-    Cd2Ws { ws: "C09", title: "Culling and LOD", cell_base: 4401, ref_path: "crates/rm-render/src/perf_culling.rs", ref_symbol: "cull_items", golden_id: "c09-culling-bench", golden_table_only: false },
-    Cd2Ws { ws: "C10", title: "Instancing and batching", cell_base: 4451, ref_path: "crates/rm-render/src/pack_instancing.rs", ref_symbol: "plan_instancing", golden_id: "c10-instancing-bench", golden_table_only: false },
-    Cd2Ws { ws: "C11", title: "Render graph", cell_base: 4501, ref_path: "crates/rm-render/src/pack_graph.rs", ref_symbol: "RenderGraphPlan::compile", golden_id: "c11-graph-snapshots", golden_table_only: false },
-    Cd2Ws { ws: "C12", title: "WebGPU backend", cell_base: 4551, ref_path: "crates/rm-render/src/pack_graph.rs", ref_symbol: "CapabilityPlan::downgrades", golden_id: "c12-webgpu-matrix", golden_table_only: true },
-    Cd2Ws { ws: "C13", title: "WebGL2 fallback", cell_base: 4601, ref_path: "crates/rm-render/src/pack_graph.rs", ref_symbol: "CapabilityPlan::tier", golden_id: "c13-fallback-comparison", golden_table_only: true },
-    Cd2Ws { ws: "C14", title: "Post-processing", cell_base: 4651, ref_path: "crates/rm-render/src/pack_post.rs", ref_symbol: "bloom_chain", golden_id: "c14-post-golden", golden_table_only: true },
-    Cd2Ws { ws: "C15", title: "Color management", cell_base: 4701, ref_path: "crates/rm-core/src/render_pack_color.rs", ref_symbol: "rgb_srgb_to_linear", golden_id: "c15-color-roundtrip", golden_table_only: false },
-    Cd2Ws { ws: "C16", title: "Particles and effects", cell_base: 4751, ref_path: "crates/rm-render/src/pack_post.rs", ref_symbol: "step_particles", golden_id: "c16-effect-scenes", golden_table_only: false },
-    Cd2Ws { ws: "C17", title: "Terrain and environment", cell_base: 4801, ref_path: "crates/rm-render/src/pack_post.rs", ref_symbol: "height_fog_factor", golden_id: "c17-environment-scene", golden_table_only: true },
-    Cd2Ws { ws: "C18", title: "Text and 2D overlays", cell_base: 4851, ref_path: "crates/rm-render/src/pack_instancing.rs", ref_symbol: "pack_glyph_atlas", golden_id: "c18-text-golden", golden_table_only: true },
-    Cd2Ws { ws: "C19", title: "Performance and GPU memory", cell_base: 4901, ref_path: "crates/rm-render/src/perf_bench.rs", ref_symbol: "standard_suite", golden_id: "c19-perf-dashboard", golden_table_only: true },
-    Cd2Ws { ws: "C20", title: "Renderer verification", cell_base: 4951, ref_path: "crates/rm-render/src/host_timestamp.rs", ref_symbol: "timing_report_lines", golden_id: "c20-compat-matrix", golden_table_only: true },
+    Cd2Ws {
+        ws: "C01",
+        title: "Scene graph",
+        cell_base: 4001,
+        ref_path: "crates/rm-core/src/render_pack_scene.rs",
+        ref_symbol: "diff_hierarchies",
+        golden_id: "c01-scene-conformance",
+        golden_table_only: false,
+    },
+    Cd2Ws {
+        ws: "C02",
+        title: "Transform hierarchy",
+        cell_base: 4051,
+        ref_path: "crates/rm-core/src/render_pack_scene.rs",
+        ref_symbol: "Hierarchy::world_matrices",
+        golden_id: "c02-transform-math",
+        golden_table_only: false,
+    },
+    Cd2Ws {
+        ws: "C03",
+        title: "Geometry and mesh",
+        cell_base: 4101,
+        ref_path: "crates/rm-render/src/pack_geometry.rs",
+        ref_symbol: "unit_cube",
+        golden_id: "c03-mesh-golden",
+        golden_table_only: false,
+    },
+    Cd2Ws {
+        ws: "C04",
+        title: "Materials and PBR",
+        cell_base: 4151,
+        ref_path: "crates/rm-core/src/render_pack_material.rs",
+        ref_symbol: "eval_brdf",
+        golden_id: "c04-material-matrix",
+        golden_table_only: false,
+    },
+    Cd2Ws {
+        ws: "C05",
+        title: "Textures and samplers",
+        cell_base: 4201,
+        ref_path: "crates/rm-core/src/render_pack_material.rs",
+        ref_symbol: "mip_chain",
+        golden_id: "c05-texture-fixtures",
+        golden_table_only: false,
+    },
+    Cd2Ws {
+        ws: "C06",
+        title: "Lighting",
+        cell_base: 4251,
+        ref_path: "crates/rm-core/src/render_pack_lighting.rs",
+        ref_symbol: "distance_attenuation",
+        golden_id: "c06-lighting-scenes",
+        golden_table_only: false,
+    },
+    Cd2Ws {
+        ws: "C07",
+        title: "Shadows",
+        cell_base: 4301,
+        ref_path: "crates/rm-core/src/render_pack_lighting.rs",
+        ref_symbol: "cascade_splits",
+        golden_id: "c07-shadow-golden",
+        golden_table_only: true,
+    },
+    Cd2Ws {
+        ws: "C08",
+        title: "Cameras",
+        cell_base: 4351,
+        ref_path: "crates/rm-core/src/render_pack_camera.rs",
+        ref_symbol: "ProjectionPlan::matrix",
+        golden_id: "c08-camera-conformance",
+        golden_table_only: false,
+    },
+    Cd2Ws {
+        ws: "C09",
+        title: "Culling and LOD",
+        cell_base: 4401,
+        ref_path: "crates/rm-render/src/perf_culling.rs",
+        ref_symbol: "cull_items",
+        golden_id: "c09-culling-bench",
+        golden_table_only: false,
+    },
+    Cd2Ws {
+        ws: "C10",
+        title: "Instancing and batching",
+        cell_base: 4451,
+        ref_path: "crates/rm-render/src/pack_instancing.rs",
+        ref_symbol: "plan_instancing",
+        golden_id: "c10-instancing-bench",
+        golden_table_only: false,
+    },
+    Cd2Ws {
+        ws: "C11",
+        title: "Render graph",
+        cell_base: 4501,
+        ref_path: "crates/rm-render/src/pack_graph.rs",
+        ref_symbol: "RenderGraphPlan::compile",
+        golden_id: "c11-graph-snapshots",
+        golden_table_only: false,
+    },
+    Cd2Ws {
+        ws: "C12",
+        title: "WebGPU backend",
+        cell_base: 4551,
+        ref_path: "crates/rm-render/src/pack_graph.rs",
+        ref_symbol: "CapabilityPlan::downgrades",
+        golden_id: "c12-webgpu-matrix",
+        golden_table_only: true,
+    },
+    Cd2Ws {
+        ws: "C13",
+        title: "WebGL2 fallback",
+        cell_base: 4601,
+        ref_path: "crates/rm-render/src/pack_graph.rs",
+        ref_symbol: "CapabilityPlan::tier",
+        golden_id: "c13-fallback-comparison",
+        golden_table_only: true,
+    },
+    Cd2Ws {
+        ws: "C14",
+        title: "Post-processing",
+        cell_base: 4651,
+        ref_path: "crates/rm-render/src/pack_post.rs",
+        ref_symbol: "bloom_chain",
+        golden_id: "c14-post-golden",
+        golden_table_only: true,
+    },
+    Cd2Ws {
+        ws: "C15",
+        title: "Color management",
+        cell_base: 4701,
+        ref_path: "crates/rm-core/src/render_pack_color.rs",
+        ref_symbol: "rgb_srgb_to_linear",
+        golden_id: "c15-color-roundtrip",
+        golden_table_only: false,
+    },
+    Cd2Ws {
+        ws: "C16",
+        title: "Particles and effects",
+        cell_base: 4751,
+        ref_path: "crates/rm-render/src/pack_post.rs",
+        ref_symbol: "step_particles",
+        golden_id: "c16-effect-scenes",
+        golden_table_only: false,
+    },
+    Cd2Ws {
+        ws: "C17",
+        title: "Terrain and environment",
+        cell_base: 4801,
+        ref_path: "crates/rm-render/src/pack_post.rs",
+        ref_symbol: "height_fog_factor",
+        golden_id: "c17-environment-scene",
+        golden_table_only: true,
+    },
+    Cd2Ws {
+        ws: "C18",
+        title: "Text and 2D overlays",
+        cell_base: 4851,
+        ref_path: "crates/rm-render/src/pack_instancing.rs",
+        ref_symbol: "pack_glyph_atlas",
+        golden_id: "c18-text-golden",
+        golden_table_only: true,
+    },
+    Cd2Ws {
+        ws: "C19",
+        title: "Performance and GPU memory",
+        cell_base: 4901,
+        ref_path: "crates/rm-render/src/perf_bench.rs",
+        ref_symbol: "standard_suite",
+        golden_id: "c19-perf-dashboard",
+        golden_table_only: true,
+    },
+    Cd2Ws {
+        ws: "C20",
+        title: "Renderer verification",
+        cell_base: 4951,
+        ref_path: "crates/rm-render/src/host_timestamp.rs",
+        ref_symbol: "timing_report_lines",
+        golden_id: "c20-compat-matrix",
+        golden_table_only: true,
+    },
 ];
 
 /// Dimensions claimed (after CI) for one C workstream. Base
@@ -157,7 +317,10 @@ pub fn cd2_render_claim_total() -> usize {
 pub fn validate_cd2_render() -> Vec<String> {
     let mut problems = Vec::new();
     if CD2_RENDER_WS.len() != 20 {
-        problems.push(format!("expected 20 workstreams, got {}", CD2_RENDER_WS.len()));
+        problems.push(format!(
+            "expected 20 workstreams, got {}",
+            CD2_RENDER_WS.len()
+        ));
     }
     if CD2_REMAINING_DIMS.len() + CD2_PHASE_E_COUNTED.len() != 50 {
         problems.push("remaining + phase-E dims must cover 50".to_string());
@@ -174,7 +337,10 @@ pub fn validate_cd2_render() -> Vec<String> {
                 problems.push(format!("{} claims non-remaining D{dim}", w.ws));
             }
         }
-        if CD2_RENDER_WS[..i].iter().any(|p| p.golden_id == w.golden_id) {
+        if CD2_RENDER_WS[..i]
+            .iter()
+            .any(|p| p.golden_id == w.golden_id)
+        {
             problems.push(format!("{} duplicate golden id", w.ws));
         }
     }
@@ -207,7 +373,12 @@ pub fn cd2_fnv(text: &str) -> u64 {
 
 fn row(ws: &'static str, id: &'static str, canonical: String) -> Cd2GoldenRow {
     let hash = cd2_fnv(&canonical);
-    Cd2GoldenRow { ws, id, canonical, hash }
+    Cd2GoldenRow {
+        ws,
+        id,
+        canonical,
+        hash,
+    }
 }
 
 fn f3(v: f32) -> String {
@@ -257,16 +428,30 @@ pub fn produce_cd2_render_golden() -> Vec<Cd2GoldenRow> {
 
     // C02: world matrix translation composes parent + child.
     let mut parent = node(1, None, "root");
-    parent.local = Trs { translation: [10.0, 0.0, 0.0], ..Trs::default() };
+    parent.local = Trs {
+        translation: [10.0, 0.0, 0.0],
+        ..Trs::default()
+    };
     let mut child = node(2, Some(1), "child");
-    child.local = Trs { translation: [1.0, 2.0, 3.0], ..Trs::default() };
+    child.local = Trs {
+        translation: [1.0, 2.0, 3.0],
+        ..Trs::default()
+    };
     let hierarchy = Hierarchy::build(vec![parent, child]).expect("fixture hierarchy");
     let world = hierarchy.world_matrices();
     let m = world[&2];
     out.push(row(
         "C02",
         "c02-transform-math",
-        format!("world_t={},{},{} diag={},{},{}", f3(m[12]), f3(m[13]), f3(m[14]), f3(m[0]), f3(m[5]), f3(m[10])),
+        format!(
+            "world_t={},{},{} diag={},{},{}",
+            f3(m[12]),
+            f3(m[13]),
+            f3(m[14]),
+            f3(m[0]),
+            f3(m[5]),
+            f3(m[10])
+        ),
     ));
 
     // C03: unit cube geometry.
@@ -286,9 +471,18 @@ pub fn produce_cd2_render_golden() -> Vec<Cd2GoldenRow> {
     ));
 
     // C04: BRDF samples, dielectric vs metal at normal incidence.
-    let dielectric = eval_brdf(&PbrParams::default(), [0.0, 0.0, 1.0], [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
+    let dielectric = eval_brdf(
+        &PbrParams::default(),
+        [0.0, 0.0, 1.0],
+        [0.0, 0.0, 1.0],
+        [0.0, 0.0, 1.0],
+    );
     let metal = eval_brdf(
-        &PbrParams { metallic: 1.0, roughness: 0.25, ..PbrParams::default() },
+        &PbrParams {
+            metallic: 1.0,
+            roughness: 0.25,
+            ..PbrParams::default()
+        },
         [0.0, 0.0, 1.0],
         [0.0, 0.0, 1.0],
         [0.0, 0.0, 1.0],
@@ -306,7 +500,11 @@ pub fn produce_cd2_render_golden() -> Vec<Cd2GoldenRow> {
     out.push(row(
         "C05",
         "c05-texture-fixtures",
-        format!("levels={} sizes={} pixels={pixels}", chain.len(), sizes.join(",")),
+        format!(
+            "levels={} sizes={} pixels={pixels}",
+            chain.len(),
+            sizes.join(",")
+        ),
     ));
 
     // C06: attenuation samples.
@@ -314,19 +512,41 @@ pub fn produce_cd2_render_golden() -> Vec<Cd2GoldenRow> {
         .iter()
         .map(|d| f3(distance_attenuation(*d, 16.0)))
         .collect();
-    out.push(row("C06", "c06-lighting-scenes", format!("attenuation@1,2,4,8={}", att.join(","))));
+    out.push(row(
+        "C06",
+        "c06-lighting-scenes",
+        format!("attenuation@1,2,4,8={}", att.join(",")),
+    ));
 
     // C07: cascade splits table (image golden awaiting verdict).
-    let splits: Vec<String> = cascade_splits(0.1, 100.0, 4, 0.5).iter().map(|s| f3(*s)).collect();
-    out.push(row("C07", "c07-shadow-golden", format!("splits={}", splits.join(","))));
+    let splits: Vec<String> = cascade_splits(0.1, 100.0, 4, 0.5)
+        .iter()
+        .map(|s| f3(*s))
+        .collect();
+    out.push(row(
+        "C07",
+        "c07-shadow-golden",
+        format!("splits={}", splits.join(",")),
+    ));
 
     // C08: projection matrix elements.
-    let proj = ProjectionPlan::Perspective { fov_y_deg: 60.0, aspect: 16.0 / 9.0, near: 0.1, far: 100.0 };
+    let proj = ProjectionPlan::Perspective {
+        fov_y_deg: 60.0,
+        aspect: 16.0 / 9.0,
+        near: 0.1,
+        far: 100.0,
+    };
     let pm = proj.matrix();
     out.push(row(
         "C08",
         "c08-camera-conformance",
-        format!("m0={} m5={} m10={} m14={}", f3(pm[0]), f3(pm[5]), f3(pm[10]), f3(pm[14])),
+        format!(
+            "m0={} m5={} m10={} m14={}",
+            f3(pm[0]),
+            f3(pm[5]),
+            f3(pm[10]),
+            f3(pm[14])
+        ),
     ));
 
     // C09: seeded cull scene -- visible, frustum, layer, distance.
@@ -489,7 +709,10 @@ pub fn produce_cd2_render_golden() -> Vec<Cd2GoldenRow> {
             Some(0.0),
         );
     }
-    let pos_sum: f32 = particles.iter().map(|p| p.position[0] + p.position[1] + p.position[2]).sum();
+    let pos_sum: f32 = particles
+        .iter()
+        .map(|p| p.position[0] + p.position[1] + p.position[2])
+        .sum();
     out.push(row(
         "C16",
         "c16-effect-scenes",
@@ -498,13 +721,22 @@ pub fn produce_cd2_render_golden() -> Vec<Cd2GoldenRow> {
 
     // C17: fog + sky samples (scene golden awaiting verdict).
     let fog = crate::pack_post::height_fog_factor(2.0, 0.0, 50.0, 0.02, 0.1);
-    let sky = crate::pack_post::sky_gradient(1.0, [0.8, 0.85, 0.9], [0.2, 0.4, 0.8], [0.3, 0.25, 0.2]);
-    out.push(row("C17", "c17-environment-scene", format!("fog={} sky_zenith={}", f3(fog), v3(sky))));
+    let sky =
+        crate::pack_post::sky_gradient(1.0, [0.8, 0.85, 0.9], [0.2, 0.4, 0.8], [0.3, 0.25, 0.2]);
+    out.push(row(
+        "C17",
+        "c17-environment-scene",
+        format!("fog={} sky_zenith={}", f3(fog), v3(sky)),
+    ));
 
     // C18: glyph atlas packing (Bangla frame awaiting shaping proof).
     use crate::pack_instancing::{pack_glyph_atlas, GlyphRectPlan};
     let glyphs: Vec<GlyphRectPlan> = (0..12u32)
-        .map(|id| GlyphRectPlan { id, width: 16 + (id % 3) * 8, height: 24 })
+        .map(|id| GlyphRectPlan {
+            id,
+            width: 16 + (id % 3) * 8,
+            height: 24,
+        })
         .collect();
     let (placements, pages) = pack_glyph_atlas(&glyphs, 128, 2);
     let placed: Vec<String> = placements
@@ -614,7 +846,10 @@ pub fn validate_cd2_bench_input(input: &Cd2BenchInput) -> Vec<String> {
         problems.push(format!("unknown perf case {}", input.case_id));
     }
     if input.sample_kind != "per-frame" {
-        problems.push(format!("sample_kind {} is not per-frame", input.sample_kind));
+        problems.push(format!(
+            "sample_kind {} is not per-frame",
+            input.sample_kind
+        ));
     }
     for (field, value) in [
         ("adapter", &input.adapter),
@@ -642,9 +877,7 @@ pub fn validate_cd2_bench_input(input: &Cd2BenchInput) -> Vec<String> {
 /// Judge one measured input against its Phase E perf case.
 /// Returns validation problems instead of a judgement when the
 /// input shape is wrong -- an aggregate can never pass by accident.
-pub fn judge_cd2_bench_input(
-    input: &Cd2BenchInput,
-) -> Result<CdPerfJudgement, Vec<String>> {
+pub fn judge_cd2_bench_input(input: &Cd2BenchInput) -> Result<CdPerfJudgement, Vec<String>> {
     let problems = validate_cd2_bench_input(input);
     if !problems.is_empty() {
         return Err(problems);
@@ -654,7 +887,10 @@ pub fn judge_cd2_bench_input(
         .find(|c| c.id == input.case_id)
         .expect("validated case id");
     let hash_stable = !input.frame_hashes.is_empty()
-        && input.frame_hashes.iter().all(|h| h == &input.frame_hashes[0]);
+        && input
+            .frame_hashes
+            .iter()
+            .all(|h| h == &input.frame_hashes[0]);
     Ok(judge_cd_perf(
         case,
         &CdPerfSamples {
@@ -686,11 +922,26 @@ pub fn cd2_synthetic_judge_vectors() -> Vec<(&'static str, Cd2BenchInput)> {
         sample_kind: "per-frame",
     };
     vec![
-        ("c09-software-pass", base("c09-culling-large-scene", "llvmpipe", 4.0, 60)),
-        ("c10-software-over-budget", base("c10-instancing-draws", "llvmpipe", 99.0, 60)),
-        ("c19-software-undecidable", base("c19-frame-budget", "llvmpipe", 4.0, 60)),
-        ("c19-no-samples-awaiting", base("c19-frame-budget", "llvmpipe", 4.0, 0)),
-        ("d15-insufficient", base("d15-physics-step", "llvmpipe", 1.0, 10)),
+        (
+            "c09-software-pass",
+            base("c09-culling-large-scene", "llvmpipe", 4.0, 60),
+        ),
+        (
+            "c10-software-over-budget",
+            base("c10-instancing-draws", "llvmpipe", 99.0, 60),
+        ),
+        (
+            "c19-software-undecidable",
+            base("c19-frame-budget", "llvmpipe", 4.0, 60),
+        ),
+        (
+            "c19-no-samples-awaiting",
+            base("c19-frame-budget", "llvmpipe", 4.0, 0),
+        ),
+        (
+            "d15-insufficient",
+            base("d15-physics-step", "llvmpipe", 1.0, 10),
+        ),
     ]
 }
 
