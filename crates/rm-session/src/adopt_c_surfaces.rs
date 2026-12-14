@@ -108,11 +108,11 @@ pub const SURFACE_CASES: &[SurfaceCase] = &[
         args: || json!({"path": "projects/examples/scene-graph-showcase/assets/Fox.glb"}),
         check: |out| {
             assert!(
-                out["meshes"].as_u64().unwrap_or(0) >= 1,
+                out["report"]["meshes"].as_u64().unwrap_or(0) >= 1,
                 "C03 meshes: {out}"
             );
             assert!(
-                out["triangles"].as_u64().unwrap_or(0) > 0,
+                out["report"]["triangles"].as_u64().unwrap_or(0) > 0,
                 "C03 triangles: {out}"
             );
             assert!(out["vertices"].as_u64().unwrap_or(0) > 0, "C03 vertices");
