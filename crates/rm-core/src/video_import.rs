@@ -353,7 +353,7 @@ pub fn proxy_dimensions(width: u32, height: u32, spec: &ProxySpec) -> (u32, u32)
         .min(1.0);
     let even = |value: f64| -> u32 {
         let rounded = (value.round() as u32).max(2);
-        if rounded % 2 == 0 {
+        if rounded.is_multiple_of(2) {
             rounded
         } else {
             rounded - 1

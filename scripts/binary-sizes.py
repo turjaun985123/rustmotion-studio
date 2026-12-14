@@ -99,10 +99,13 @@ def self_test():
         assert entry["sizes"] == {"big": 9, "small": 5}, entry
         assert budget["history"][-1] is entry
         # Override path wins over the budget path.
+        with open(os.path.join(tmp, "tiny.bin"), "wb") as handle:
+            handle.write(b"123")
         report = measure(
-            budget, overrides={"big": os.path.join(tmp, "small.bin")}, root=tmp
+            budget, overrides={"big": os.path.join(tmp, "tiny.bin")}, root=tmp
         )
         assert report["artifacts"]["big"]["status"] == "ok", report
+        assert report["artifacts"]["big"]["bytes"] == 3, report
     print("binary-sizes self-test: ok")
     return 0
 
