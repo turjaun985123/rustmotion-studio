@@ -108,11 +108,11 @@ pub const SURFACE_CASES: &[SurfaceCase] = &[
         args: || json!({"path": "projects/examples/scene-graph-showcase/assets/Fox.glb"}),
         check: |out| {
             assert!(
-                out["report"]["meshes"].as_u64().unwrap_or(0) >= 1,
+                out["meshes"].as_u64().unwrap_or(0) >= 1,
                 "C03 meshes: {out}"
             );
             assert!(
-                out["report"]["triangles"].as_u64().unwrap_or(0) > 0,
+                out["triangles"].as_u64().unwrap_or(0) > 0,
                 "C03 triangles: {out}"
             );
             assert!(out["vertices"].as_u64().unwrap_or(0) > 0, "C03 vertices");
@@ -565,11 +565,21 @@ pub const CLI_CASES: &[CliCase] = &[
             "projects/examples/scene-graph-showcase/assets/Fox.glb",
         ],
         check: |out| {
+            // cmd_inspect nests the InspectReport under
+            // "report" (event "model.inspect").
+            assert_eq!(out["event"], "model.inspect", "C03 D29 event: {out}");
             assert!(
-                out["triangles"].as_u64().unwrap_or(0) > 0,
+                out["report"]["triangles"].as_u64().unwrap_or(0) > 0,
                 "C03 D29 triangles: {out}"
             );
-            assert!(out["meshes"].as_u64().unwrap_or(0) >= 1, "C03 D29 meshes");
+            assert!(
+                out["report"]["meshes"].as_u64().unwrap_or(0) >= 1,
+                "C03 D29 meshes"
+            );
+            assert!(
+                out["report"]["vertices"].as_u64().unwrap_or(0) > 0,
+                "C03 D29 vertices"
+            );
         },
     },
     CliCase {
@@ -707,14 +717,18 @@ pub const CLI_CASES: &[CliCase] = &[
             "contract",
             "--backend",
             "webgl2",
+            // WebGL2 tier caps shadow cascades at 1
+            // (feature_matrix); 2 exits validation (code 2).
             "--shadow-cascades",
-            "2",
+            "1",
         ],
         check: |out| {
+            assert_eq!(out["event"], "renderer.contract", "C13 D29 event: {out}");
             assert_eq!(
                 out["contract"]["backend"], "WebGl2",
                 "C13 D29 backend: {out}"
             );
+            assert_eq!(out["contract"]["shadow_cascades"], 1, "C13 cascades");
         },
     },
     CliCase {
