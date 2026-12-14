@@ -24,6 +24,7 @@ use rm_session::{Capabilities, SessionConfig, SessionManager};
 use serde_json::{json, Value};
 
 pub mod http;
+pub mod adopt_b_surfaces;
 
 /// MCP protocol revisions this server speaks. Negotiation echoes
 /// the client's version when supported, otherwise answers with

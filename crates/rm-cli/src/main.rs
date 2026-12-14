@@ -22,6 +22,8 @@ mod wave18;
 mod wave19;
 mod wave20;
 mod wave5;
+mod adopt_b_surfaces;
+mod adopt_d_surfaces;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;

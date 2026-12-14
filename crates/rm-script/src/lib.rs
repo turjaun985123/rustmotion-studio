@@ -57,6 +57,7 @@ pub mod write_b_core;
 pub mod write_b_ops;
 pub mod write_b_runtime;
 pub mod write_b_tools;
+pub mod adopt_b_surfaces;
 
 use std::collections::BTreeMap;
 use std::fmt;

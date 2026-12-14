@@ -142,6 +142,9 @@ pub mod write_a_06_10;
 pub mod write_a_11_15;
 pub mod write_a_16_20;
 pub mod write_a_common;
+pub mod adopt_a_surfaces;
+pub mod adopt_b_surfaces;
+pub mod adopt_c_surfaces;
 
 use std::collections::HashMap;
 use std::io::Write;
