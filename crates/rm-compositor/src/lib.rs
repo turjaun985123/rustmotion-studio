@@ -17,6 +17,9 @@
 
 pub mod subtitles;
 
+// Final product wave: blend modes + GPU/CPU parity (RM-0537).
+pub mod blend;
+
 // Phase B wiring: mega write-all modules (docs/mega/*-cells.md).
 pub mod pack_localization;
 pub mod pack_subtitle_qa;

@@ -56,6 +56,18 @@ pub mod proof_cdef_cd;
 pub mod write_c_domain;
 pub mod write_c_runtime;
 
+// Final product wave: real execution wiring for the
+// zeroed-shared renderer items (RM-0177/RM-0732 timing,
+// RM-0196 shader hot-reload, RM-0375 shot comparison,
+// RM-0537 GPU compositor, RM-0733 device selection,
+// RM-0789 CPU reference comparison).
+pub mod cpu_reference;
+pub mod device_select;
+pub mod frame_timing;
+pub mod gpu_compositor;
+pub mod shader_reload;
+pub mod shot_compare;
+
 pub use rm_core::render_graph::{
     feature_matrix, feature_set, graph_for_project, select_web_tier, AdapterCandidate,
     AdapterLimits, AdapterPreference, BackendTier, ContractError, DrawClass, EffectiveLimits,
@@ -63,11 +75,12 @@ pub use rm_core::render_graph::{
     RendererContract,
 };
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
+use std::time::{Duration, Instant};
 
 use rm_character::{AlphaMode, Model};
 use rm_core::materials::{
@@ -789,12 +802,27 @@ type EnvironmentCacheEntry = (wgpu::TextureView, [[f32; 3]; 9], u32);
 pub struct Renderer {
     pub(crate) device: wgpu::Device,
     pub(crate) queue: wgpu::Queue,
-    pipeline: wgpu::RenderPipeline,
-    pipeline_double_sided: wgpu::RenderPipeline,
-    pipeline_blend: wgpu::RenderPipeline,
-    pipeline_blend_double_sided: wgpu::RenderPipeline,
-    pipeline_premul: wgpu::RenderPipeline,
-    pipeline_premul_double_sided: wgpu::RenderPipeline,
+    pub(crate) pipeline: RefCell<wgpu::RenderPipeline>,
+    pub(crate) pipeline_double_sided: RefCell<wgpu::RenderPipeline>,
+    pub(crate) pipeline_blend: RefCell<wgpu::RenderPipeline>,
+    pub(crate) pipeline_blend_double_sided: RefCell<wgpu::RenderPipeline>,
+    pub(crate) pipeline_premul: RefCell<wgpu::RenderPipeline>,
+    pub(crate) pipeline_premul_double_sided: RefCell<wgpu::RenderPipeline>,
+    /// Retained for shader hot-reload pipeline rebuilds
+    /// (RM-0196).
+    pub(crate) pipeline_layout: wgpu::PipelineLayout,
+    pub(crate) shader_source: RefCell<String>,
+    pub(crate) hot_reload_enabled: Cell<bool>,
+    /// Device created with TIMESTAMP_QUERY enabled
+    /// (RM-0177); false = GPU pass times honestly absent.
+    pub(crate) timestamp_supported: bool,
+    pub(crate) last_timing: RefCell<Option<frame_timing::FrameTimingReport>>,
+    /// Accumulated queue.write_buffer time for the current
+    /// frame (RM-0177 upload phase).
+    pub(crate) upload_accum: Cell<Duration>,
+    /// Explicit camera for shot comparison (RM-0375); wins
+    /// over the evaluated project camera while set.
+    pub(crate) camera_override: RefCell<Option<Camera>>,
     pub(crate) bind_group_layout: wgpu::BindGroupLayout,
     pub(crate) white_texture_view: wgpu::TextureView,
     /// 1x1 flat tangent-space normal (128,128,255), linear.
@@ -856,7 +884,7 @@ pub(crate) fn make_instance() -> wgpu::Instance {
     wgpu::Instance::new(desc)
 }
 
-fn candidate_of(adapter: &wgpu::Adapter) -> AdapterCandidate {
+pub(crate) fn candidate_of(adapter: &wgpu::Adapter) -> AdapterCandidate {
     let info = adapter.get_info();
     let limits = adapter.limits();
     AdapterCandidate {
@@ -880,6 +908,110 @@ fn candidate_of(adapter: &wgpu::Adapter) -> AdapterCandidate {
     }
 }
 
+/// Build the six legacy scene pipelines (opaque/blend/
+/// premultiplied x culled/double-sided) for a shader module.
+/// Shared by device creation and shader hot-reload (RM-0196)
+/// so a reload rebuilds exactly the production pipeline set.
+pub(crate) fn build_legacy_pipelines(
+    device: &wgpu::Device,
+    pipeline_layout: &wgpu::PipelineLayout,
+    shader: &wgpu::ShaderModule,
+) -> [wgpu::RenderPipeline; 6] {
+    let vertex_attributes = [
+        wgpu::VertexAttribute {
+            format: wgpu::VertexFormat::Float32x3,
+            offset: 0,
+            shader_location: 0,
+        },
+        wgpu::VertexAttribute {
+            format: wgpu::VertexFormat::Float32x3,
+            offset: 12,
+            shader_location: 1,
+        },
+        wgpu::VertexAttribute {
+            format: wgpu::VertexFormat::Float32x2,
+            offset: 24,
+            shader_location: 2,
+        },
+        wgpu::VertexAttribute {
+            format: wgpu::VertexFormat::Float32x4,
+            offset: 32,
+            shader_location: 3,
+        },
+    ];
+
+    // blend: 0 opaque, 1 alpha blending, 2 premultiplied (RM-1224).
+    let make_pipeline = |label: &str, cull_mode: Option<wgpu::Face>, blend: u8| {
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            cache: None,
+            label: Some(label),
+            layout: Some(pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: shader,
+                entry_point: Some("vs_main"),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: 48,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &vertex_attributes,
+                })],
+                compilation_options: Default::default(),
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: shader,
+                entry_point: Some("fs_main"),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: TARGET_FORMAT,
+                    blend: match blend {
+                        1 => Some(wgpu::BlendState::ALPHA_BLENDING),
+                        2 => Some(wgpu::BlendState {
+                            color: wgpu::BlendComponent {
+                                src_factor: wgpu::BlendFactor::One,
+                                dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+                                operation: wgpu::BlendOperation::Add,
+                            },
+                            alpha: wgpu::BlendComponent {
+                                src_factor: wgpu::BlendFactor::One,
+                                dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+                                operation: wgpu::BlendOperation::Add,
+                            },
+                        }),
+                        _ => None,
+                    },
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+                compilation_options: Default::default(),
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                front_face: wgpu::FrontFace::Ccw,
+                cull_mode,
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH_FORMAT,
+                depth_write_enabled: Some(blend == 0),
+                depth_compare: Some(wgpu::CompareFunction::Less),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: wgpu::MultisampleState::default(),
+            multiview_mask: None,
+        })
+    };
+    [
+        make_pipeline("rustmotion pipeline", Some(wgpu::Face::Back), 0),
+        make_pipeline("rustmotion pipeline double-sided", None, 0),
+        make_pipeline("rustmotion pipeline blend", Some(wgpu::Face::Back), 1),
+        make_pipeline("rustmotion pipeline blend double-sided", None, 1),
+        make_pipeline(
+            "rustmotion pipeline premultiplied",
+            Some(wgpu::Face::Back),
+            2,
+        ),
+        make_pipeline("rustmotion pipeline premultiplied double-sided", None, 2),
+    ]
+}
+
 impl Renderer {
     /// Create a renderer. With `force_fallback_adapter`, only the
     /// software (CPU) adapter is accepted — CI uses this so the
@@ -887,6 +1019,15 @@ impl Renderer {
     /// Environment preference (RUSTMOTION_ADAPTER/BACKEND/POWER)
     /// applies when not forcing the fallback.
     pub fn new(force_fallback_adapter: bool) -> Result<Renderer, RenderError> {
+        if !force_fallback_adapter {
+            // RM-0733: index / force-fallback environment
+            // overrides complete the name/backend/power set
+            // AdapterPreference::from_env already covered.
+            let env_override = device_select::AdapterOverride::from_env();
+            if env_override.index.is_some() || env_override.force_fallback {
+                return Self::new_with_override(env_override);
+            }
+        }
         let mut preference = AdapterPreference::from_env();
         preference.force_fallback = force_fallback_adapter;
         Self::new_with_preference(preference)
@@ -951,7 +1092,7 @@ impl Renderer {
         Self::from_adapter(adapter, preference, scored).await
     }
 
-    async fn from_adapter(
+    pub(crate) async fn from_adapter(
         adapter: wgpu::Adapter,
         preference: AdapterPreference,
         scored: Vec<ScoredAdapter>,
@@ -982,10 +1123,19 @@ impl Renderer {
             max_bind_groups: adapter_limits.max_bind_groups.min(8),
             ..wgpu::Limits::default()
         };
+        // RM-0177: enable timestamp queries when the adapter
+        // advertises them; absence degrades GPU pass timings
+        // to honest None, never a creation failure.
+        let timestamp_supported = adapter.features().contains(wgpu::Features::TIMESTAMP_QUERY);
+        let required_features = if timestamp_supported {
+            wgpu::Features::TIMESTAMP_QUERY
+        } else {
+            wgpu::Features::empty()
+        };
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("rustmotion device"),
-                required_features: wgpu::Features::empty(),
+                required_features,
                 required_limits,
                 ..Default::default()
             })
@@ -1043,99 +1193,8 @@ impl Renderer {
             immediate_size: 0,
         });
 
-        let vertex_attributes = [
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x3,
-                offset: 0,
-                shader_location: 0,
-            },
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x3,
-                offset: 12,
-                shader_location: 1,
-            },
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x2,
-                offset: 24,
-                shader_location: 2,
-            },
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x4,
-                offset: 32,
-                shader_location: 3,
-            },
-        ];
-
-        // blend: 0 opaque, 1 alpha blending, 2 premultiplied (RM-1224).
-        let make_pipeline = |label: &str, cull_mode: Option<wgpu::Face>, blend: u8| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                cache: None,
-                label: Some(label),
-                layout: Some(&pipeline_layout),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some("vs_main"),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: 48,
-                        step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &vertex_attributes,
-                    })],
-                    compilation_options: Default::default(),
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some("fs_main"),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: TARGET_FORMAT,
-                        blend: match blend {
-                            1 => Some(wgpu::BlendState::ALPHA_BLENDING),
-                            2 => Some(wgpu::BlendState {
-                                color: wgpu::BlendComponent {
-                                    src_factor: wgpu::BlendFactor::One,
-                                    dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-                                    operation: wgpu::BlendOperation::Add,
-                                },
-                                alpha: wgpu::BlendComponent {
-                                    src_factor: wgpu::BlendFactor::One,
-                                    dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-                                    operation: wgpu::BlendOperation::Add,
-                                },
-                            }),
-                            _ => None,
-                        },
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                    compilation_options: Default::default(),
-                }),
-                primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleList,
-                    front_face: wgpu::FrontFace::Ccw,
-                    cull_mode,
-                    ..Default::default()
-                },
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: DEPTH_FORMAT,
-                    depth_write_enabled: Some(blend == 0),
-                    depth_compare: Some(wgpu::CompareFunction::Less),
-                    stencil: Default::default(),
-                    bias: Default::default(),
-                }),
-                multisample: wgpu::MultisampleState::default(),
-                multiview_mask: None,
-            })
-        };
-        let pipeline = make_pipeline("rustmotion pipeline", Some(wgpu::Face::Back), 0);
-        let pipeline_double_sided = make_pipeline("rustmotion pipeline double-sided", None, 0);
-        let pipeline_blend = make_pipeline("rustmotion pipeline blend", Some(wgpu::Face::Back), 1);
-        let pipeline_blend_double_sided =
-            make_pipeline("rustmotion pipeline blend double-sided", None, 1);
-        let pipeline_premul = make_pipeline(
-            "rustmotion pipeline premultiplied",
-            Some(wgpu::Face::Back),
-            2,
-        );
-        let pipeline_premul_double_sided =
-            make_pipeline("rustmotion pipeline premultiplied double-sided", None, 2);
+        let [pipeline, pipeline_double_sided, pipeline_blend, pipeline_blend_double_sided, pipeline_premul, pipeline_premul_double_sided] =
+            build_legacy_pipelines(&device, &pipeline_layout, &shader);
 
         // 1x1 white texture bound for untextured draws.
         let white_texture = device.create_texture(&wgpu::TextureDescriptor {
@@ -1221,12 +1280,19 @@ impl Renderer {
         Ok(Renderer {
             device,
             queue,
-            pipeline,
-            pipeline_double_sided,
-            pipeline_blend,
-            pipeline_blend_double_sided,
-            pipeline_premul,
-            pipeline_premul_double_sided,
+            pipeline: RefCell::new(pipeline),
+            pipeline_double_sided: RefCell::new(pipeline_double_sided),
+            pipeline_blend: RefCell::new(pipeline_blend),
+            pipeline_blend_double_sided: RefCell::new(pipeline_blend_double_sided),
+            pipeline_premul: RefCell::new(pipeline_premul),
+            pipeline_premul_double_sided: RefCell::new(pipeline_premul_double_sided),
+            pipeline_layout,
+            shader_source: RefCell::new(SHADER.to_string()),
+            hot_reload_enabled: Cell::new(shader_reload::hot_reload_default()),
+            timestamp_supported,
+            last_timing: RefCell::new(None),
+            upload_accum: Cell::new(Duration::ZERO),
+            camera_override: RefCell::new(None),
             bind_group_layout,
             white_texture_view,
             flat_normal_view,
@@ -1282,6 +1348,16 @@ impl Renderer {
         let fresh = Self::new_with_preference(self.preference.clone())?;
         *self = fresh;
         Ok(())
+    }
+
+    /// Camera for this frame: the shot-comparison override
+    /// (RM-0375) when set, else the project's evaluated
+    /// camera (camera nodes / animation included).
+    pub(crate) fn effective_camera(&self, project: &Project, frame: u64) -> Camera {
+        match &*self.camera_override.borrow() {
+            Some(camera) => camera.clone(),
+            None => project.evaluated_camera(frame),
+        }
     }
 
     pub(crate) fn check_device(&self) -> Result<(), RenderError> {
@@ -2379,7 +2455,7 @@ impl Renderer {
                         let chosen = if lod.is_empty() {
                             *geometry
                         } else {
-                            let camera_pos = project.evaluated_camera(frame).position;
+                            let camera_pos = self.effective_camera(project, frame).position;
                             let distance = (entry.world_sphere.center - camera_pos).length();
                             let thresholds: Vec<f32> =
                                 lod.iter().map(|level| level.max_distance).collect();
@@ -2668,7 +2744,11 @@ impl Renderer {
             }),
         };
         drop(pool);
+        // RM-0177 upload phase: staging-copy CPU time.
+        let upload_start = Instant::now();
         self.queue.write_buffer(&buffer, 0, data);
+        self.upload_accum
+            .set(self.upload_accum.get() + upload_start.elapsed());
         buffer
     }
 
@@ -2722,6 +2802,10 @@ impl Renderer {
         height: u32,
     ) -> Result<RenderedFrame, RenderError> {
         self.check_device()?;
+        // RM-0177: CPU phase timings + upload accumulator for
+        // this frame (advanced path shares the accumulator).
+        let frame_start = Instant::now();
+        self.reset_upload_timer();
         // Wave 12: animated look/background evaluate into a
         // frame-local project clone (only when they differ).
         let animated_project;
@@ -2766,9 +2850,15 @@ impl Renderer {
             return advanced::render_advanced(self, project, assets, &lights, frame, width, height);
         }
         let device = &self.device;
+        let prepare_start = Instant::now();
         let mut items = self.prepare_draw_items(project, assets, frame)?;
+        let prepare_ms = frame_timing::elapsed_ms(prepare_start);
         // Transparent items draw after opaque, back-to-front.
-        let camera_pos = project.evaluated_camera(frame).position;
+        // The legacy path has no frustum culling; this
+        // ordering stage is its culling-phase equivalent and
+        // is reported as such (see timing notes).
+        let culling_start = Instant::now();
+        let camera_pos = self.effective_camera(project, frame).position;
         items.sort_by(|a, b| {
             let da = dist2(a.centroid, camera_pos);
             let db = dist2(b.centroid, camera_pos);
@@ -2776,6 +2866,7 @@ impl Renderer {
                 .cmp(&b.transparent)
                 .then_with(|| db.partial_cmp(&da).unwrap_or(std::cmp::Ordering::Equal))
         });
+        let culling_ms = frame_timing::elapsed_ms(culling_start);
 
         let target = self.cached_target(
             width,
@@ -2797,7 +2888,7 @@ impl Renderer {
         );
         let depth_view = depth.create_view(&wgpu::TextureViewDescriptor::default());
 
-        let camera = project.evaluated_camera(frame);
+        let camera = self.effective_camera(project, frame);
         let aspect = width as f32 / height as f32;
         let view = Mat4::look_at(camera.position, camera.look_at, Vec3::new(0.0, 1.0, 0.0));
         let projection = camera_projection(&camera, aspect);
@@ -2814,6 +2905,10 @@ impl Renderer {
         });
 
         let mut used_buffers: Vec<wgpu::Buffer> = Vec::new();
+        // RM-0177/RM-0732: real timestamp query set for the
+        // scene pass when the device supports it.
+        let mut gpu_timer = frame_timing::GpuPassTimer::new(self, 1);
+        let scene_encode_start = Instant::now();
         {
             let bg = project.background;
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -2840,7 +2935,7 @@ impl Renderer {
                     }),
                     stencil_ops: None,
                 }),
-                timestamp_writes: None,
+                timestamp_writes: gpu_timer.register("scene"),
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
@@ -2849,16 +2944,15 @@ impl Renderer {
                 if item.indices.is_empty() || item.vertices.is_empty() {
                     continue;
                 }
-                pass.set_pipeline(
-                    match (item.transparent, item.premultiplied, item.double_sided) {
-                        (true, true, true) => &self.pipeline_premul_double_sided,
-                        (true, true, false) => &self.pipeline_premul,
-                        (true, false, true) => &self.pipeline_blend_double_sided,
-                        (true, false, false) => &self.pipeline_blend,
-                        (false, _, true) => &self.pipeline_double_sided,
-                        (false, _, false) => &self.pipeline,
-                    },
-                );
+                let pipeline = match (item.transparent, item.premultiplied, item.double_sided) {
+                    (true, true, true) => self.pipeline_premul_double_sided.borrow(),
+                    (true, true, false) => self.pipeline_premul.borrow(),
+                    (true, false, true) => self.pipeline_blend_double_sided.borrow(),
+                    (true, false, false) => self.pipeline_blend.borrow(),
+                    (false, _, true) => self.pipeline_double_sided.borrow(),
+                    (false, _, false) => self.pipeline.borrow(),
+                };
+                pass.set_pipeline(&pipeline);
                 let mvp = view_projection * item.model;
 
                 let mut uniforms = Vec::with_capacity(208);
@@ -2945,7 +3039,11 @@ impl Renderer {
             }
         }
 
+        let scene_encode_ms = frame_timing::elapsed_ms(scene_encode_start);
+        gpu_timer.resolve_into(&mut encoder);
+
         // Readback with 256-byte row alignment.
+        let readback_start = Instant::now();
         let padded_row = padded_row_bytes(width);
         let readback = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("rustmotion readback"),
@@ -3000,13 +3098,39 @@ impl Renderer {
         let rgba = strip_padding(&mapped, width, height, padded_row);
         drop(mapped);
         readback.unmap();
+        let readback_ms = frame_timing::elapsed_ms(readback_start);
+
+        // RM-0177/RM-0732: decode GPU timestamps (honest None
+        // when unsupported/failed) and publish the report.
+        let (passes, timing_note) = gpu_timer.read(self, &[scene_encode_ms]);
+        let upload_ms = self.upload_ms();
+        let mut report = self.timing_report_shell("legacy", width, height);
+        report.notes.push(
+            "legacy path: culling_ms is transparent ordering (no frustum culling); upload_ms counts pooled-buffer staging copies".into(),
+        );
+        if let Some(note) = timing_note {
+            report.notes.push(note);
+        }
+        let report = frame_timing::finish_report(
+            report,
+            frame_timing::CpuPhaseTimings {
+                prepare_ms,
+                culling_ms,
+                upload_ms,
+                draw_encode_ms: (scene_encode_ms - upload_ms).max(0.0),
+                readback_ms,
+                total_ms: frame_timing::elapsed_ms(frame_start),
+            },
+            passes,
+        );
+        self.store_timing(report);
 
         *self.diagnostics.borrow_mut() = GraphDiagnostics {
             timings: vec![PassTiming {
                 pass: "scene".into(),
                 kind: PassKind::Opaque,
                 draw_calls: items.len() as u32,
-                encode_ms: 0.0,
+                encode_ms: scene_encode_ms,
             }],
             total_draw_calls: items.len() as u32,
             culled: Default::default(),
