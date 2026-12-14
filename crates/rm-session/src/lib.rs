@@ -150,6 +150,8 @@ pub mod adopt_g_wave4;
 pub mod adopt_gh_wave5;
 pub mod adopt_h_surfaces;
 pub mod adopt_h_wave4;
+pub mod adopt_plan12_wave8;
+pub mod adopt_shared_wave8;
 pub mod adopt_surfaces_wave6;
 pub mod domain_a_registry;
 pub mod proof_a_01_05;
