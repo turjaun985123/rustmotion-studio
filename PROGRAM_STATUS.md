@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 3,461 / 10,000 items closed.**
+**Total: 3,536 / 10,000 items closed.**
 
 ## Wave log
 
@@ -2318,11 +2318,34 @@ signing/tag.
 
 3,247 + 214 = **3,461 / 10,000**. Remaining: 6,539.
 
+## Fix phase Domain C — 3D/Render RM-4001..5000 (75 newly counted)
+
+Merged `mega/w-c` (676 written) + whole `mega/h-cdef`
+into `fix/domain-c`; wired write_c_* (rm-core/rm-render),
+proof_cdef_cd (rm-render), proof_cdef_enforce (rm-web +
+editor TS), `domain_c_registry`. D/E/F h-cdef slices
+landed wired but UNCOUNTED pending their audits.
+**GREEN — CI run 49240379859 on `67fdbae`, all three
+jobs**; 2,128 core Rust (+56), 488 vitest (+8), 28
+editor-bridge, 24 node web. Two clippy fix rounds.
+Fast-forwarded to main as `67fdbae`. Audit:
+`docs/mega/fix-c-audit.md`.
+
+Newly counted: **75** of 736 candidates (h-cdef C
+D15x20+D20x20=40, D27 zero; w-c D34x17+D35x18=35).
+Partition: prior 264 + claimed 60 + written 676 =
+1,000. Decisive finding: w-c session commands are 60
+invented names over generic template state — zeroed
+like w-b. Zeroed 661. Blocked-human 30: D50x20, D12
+C19/C20 hardware, D23 table-only x8.
+
+3,461 + 75 = **3,536 / 10,000**. Remaining: 6,464.
+
 ## Next
 
-Fix phase Domain C (3D/Render RM-4001..5000:
-`mega/w-c` + C slice of `mega/h-cdef`), then D-H.
-Carried: generic-envelope replacement with real
-subjects, named D50 owners, table-only D23 verdicts,
-host adoption, E+F enforcement, real-device proof.
-Main stays green; golden unchanged through Domain B.
+Fix phase Domain D (Rig/Anim/Sim RM-5001..6000:
+`mega/w-d` + D slice of h-cdef already wired), then
+E-H. Carried: real-subject replacement for template
+engines, named D50 owners, table D23 verdicts, host
+adoption, E+F enforcement adjudication, real-device
+proof. Main green; golden unchanged through Domain C.
