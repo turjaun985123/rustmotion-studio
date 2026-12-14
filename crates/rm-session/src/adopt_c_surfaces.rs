@@ -816,16 +816,19 @@ pub const CLI_CASES: &[CliCase] = &[
     },
 ];
 
+#[cfg(test)]
 fn repo_root() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+#[cfg(test)]
 fn manager() -> SessionManager {
     let mut config = SessionConfig::new(repo_root());
     config.force_fallback_adapter = true;
     SessionManager::new(config).expect("session manager")
 }
 
+#[cfg(test)]
 fn open(mgr: &mut SessionManager, project: Option<&str>) {
     if let Some(path) = project {
         mgr.dispatch("project_open", &json!({"path": path}))

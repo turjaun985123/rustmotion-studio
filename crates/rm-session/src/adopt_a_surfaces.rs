@@ -177,6 +177,7 @@ pub struct PinnedCommand {
     pub args: &'static [(&'static str, &'static str, bool)],
 }
 
+#[allow(clippy::too_many_arguments)]
 const fn pin(
     name: &'static str,
     category: &'static str,
