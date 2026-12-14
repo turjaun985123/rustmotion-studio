@@ -42,6 +42,13 @@ pub mod builtin_pack_registry;
 pub mod builtin_pack_scene;
 pub mod builtin_pack_stdlib;
 
+// Phase H wiring: domain B real per-workstream proof
+// replacing the Phase G envelope (docs/mega/h-b-cells.md).
+pub mod proof_b_catalog;
+pub mod proof_b_core;
+pub mod proof_b_runtime;
+pub mod proof_b_tools;
+
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;

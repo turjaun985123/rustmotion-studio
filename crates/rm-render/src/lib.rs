@@ -47,6 +47,10 @@ pub mod host_gpu_consumer;
 pub mod host_render_hooks;
 pub mod host_timestamp;
 
+// Phase H wiring: C+D provenance/migration/tutorial
+// proof over producer rows (docs/mega/h-cdef-cells.md).
+pub mod proof_cdef_cd;
+
 pub use rm_core::render_graph::{
     feature_matrix, feature_set, graph_for_project, select_web_tier, AdapterCandidate,
     AdapterLimits, AdapterPreference, BackendTier, ContractError, DrawClass, EffectiveLimits,

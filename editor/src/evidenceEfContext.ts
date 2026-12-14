@@ -52,7 +52,24 @@ export const PLUGIN_LIFECYCLE_STATES = [
  *  panel retry reachable; until then specs extracted here
  *  serve cancel/retry translation but retry of a queued or
  *  cancelled job is the host's call, not invented here. */
-export const PACK_JOB_STATUSES = ["queued", "cancelled"] as const;
+export const PACK_JOB_STATUSES = [
+  "queued",
+  "leased",
+  "completed",
+  "cancelled",
+] as const;
+
+/** Job status label from either pack-state shape: legacy
+ * `"status": "queued"` or adopted (Phase H)
+ * `"status": {"state": "leased", ...}`. */
+function jobStatusLabel(raw: Record<string, unknown>): string | undefined {
+  const status = raw.status;
+  if (typeof status === "string" && status.trim() !== "")
+    return status.trim();
+  if (isRecord(status) && typeof status.state === "string")
+    return status.state;
+  return undefined;
+}
 
 export interface RejectedEntry {
   id: string;
@@ -143,11 +160,11 @@ export function pipelineJobSpecsFromPackState(
       });
       continue;
     }
-    const status = optString(raw, "status");
+    const status = jobStatusLabel(raw);
     if (!status || !(PACK_JOB_STATUSES as readonly string[]).includes(status)) {
       out.rejected.push({
         id: jobId,
-        reason: `status '${String(raw.status)}' is not queued|cancelled`,
+        reason: `status '${JSON.stringify(raw.status)}' is not queued|leased|completed|cancelled`,
       });
       continue;
     }

@@ -37,6 +37,10 @@ pub mod evidence3_ef_remaining;
 pub mod register_pack_commands;
 pub mod register_pack_player;
 
+// Phase H wiring: E+F real-surface enforcement gate
+// (docs/mega/h-cdef-cells.md).
+pub mod proof_cdef_enforce;
+
 use rm_core::render_graph::{
     feature_matrix, graph_for_project, select_web_tier, BackendTier, RendererContract,
 };

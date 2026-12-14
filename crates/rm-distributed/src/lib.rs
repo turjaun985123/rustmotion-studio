@@ -54,6 +54,11 @@ pub mod host_journal;
 pub mod host_transport;
 pub mod host_worker;
 
+// Phase H wiring: G+H live adoption (docs/mega/h-gh-cells.md).
+pub mod bind4_coordinator_storage;
+pub mod bind4_drain_poll;
+pub mod bind4_render_chunk_handler;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 

@@ -11,7 +11,11 @@ describe("EfSurfacePanel mount (D06/D17/D30)", () => {
     const html = renderToStaticMarkup(<EfSurfacePanel lang="en" tauri />);
     expect(html).toContain('data-testid="ef-surfaces"');
     expect(html.match(/data-ws=/g)).toHaveLength(40);
-    expect(html.match(/data-mount="panel"/g)).toHaveLength(40);
+    // 40 plan rows + 40 Phase H enforced rows.
+    expect(html.match(/data-mount="panel"/g)).toHaveLength(80);
+    expect(html).toContain('data-testid="ef-enforcement"');
+    expect(html).toContain("40/40 surfaces enforced");
+    expect(html.match(/data-enforced=/g)).toHaveLength(40);
     expect(html).toContain("40 panel · 0 readonly · 0 blocked");
     expect(html).toContain("audit issues 0");
     expect(html).toContain('aria-label="Viewport"');

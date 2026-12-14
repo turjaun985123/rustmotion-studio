@@ -119,6 +119,18 @@ pub mod evidence3_ab_hosts;
 pub mod evidence3_ab_models;
 pub mod evidence3_ab_validate;
 
+// Phase H wiring: domain A real per-workstream proof
+// (docs/mega/h-a-cells.md) + G+H live adoption
+// (docs/mega/h-gh-cells.md).
+pub mod bind4_live_pack_state;
+pub mod bind4_ws16_20_partials;
+pub mod proof_a_01_05;
+pub mod proof_a_06_10;
+pub mod proof_a_11_15;
+pub mod proof_a_16_20;
+pub mod proof_a_common;
+pub mod proof_a_validate;
+
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
@@ -361,12 +373,16 @@ struct Session {
     /// grants, layout) consume these records as they land —
     /// a recorded plan is never presented as executed I/O.
     pack_records: Vec<Value>,
-    /// Phase D actuated pack state (actuator_common): the
-    /// typed state the 16 mutating pack commands execute
-    /// against (task plans, queued jobs, deliveries, grants,
-    /// layout, poses, ...). Hosts consume it; an actuated
-    /// plan is state, never presented as executed I/O.
-    pack_state: actuator_common::PackState,
+    /// Phase D actuated pack state, adopted in Phase H:
+    /// `AdoptedPackState` (bind4_live_pack_state) — same
+    /// fields as legacy `PackState`, but job rows carry
+    /// `PackJobStatus2` (queued/leased/completed/cancelled)
+    /// owned by the adoption book, so `state_json` never
+    /// reads a leased/completed job as queued. Actuator
+    /// planning still runs on the legacy projection and is
+    /// refused honestly while leased/completed rows exist
+    /// (see cmd_cmdpack); hosts consume the adopted state.
+    pack_state: bind4_live_pack_state::AdoptedPackState,
 }
 
 impl Session {
@@ -379,7 +395,7 @@ impl Session {
             jobs: HashMap::new(),
             script_reload: None,
             pack_records: Vec::new(),
-            pack_state: actuator_common::PackState::default(),
+            pack_state: bind4_live_pack_state::AdoptedPackState::default(),
         }
     }
 
@@ -1123,8 +1139,24 @@ impl SessionManager {
                     .editor
                     .as_ref()
                     .map(|editor| editor.project().clone());
+                // Phase H adoption: actuator planning runs on
+                // the legacy projection of the adopted state.
+                // While leased/completed rows (or undo
+                // inverses) exist the projection refuses by
+                // job id instead of silently requeueing
+                // finished work; nothing mutates on refusal.
+                let mut legacy_state = session.pack_state.to_legacy().map_err(|ids| {
+                    StructuredError::new(
+                        "pack_state_adopted_rows",
+                        format!(
+                            "pack actuation refused while leased/completed jobs exist: {}",
+                            ids.join(", ")
+                        ),
+                    )
+                    .hint("finish or cancel those jobs through the worker host first")
+                })?;
                 let plan = actuator_common::plan_actuation(
-                    &session.pack_state,
+                    &legacy_state,
                     &record,
                     project.as_ref(),
                 )?;
@@ -1133,7 +1165,12 @@ impl SessionManager {
                 if !plan.edits.is_empty() {
                     session.editor_mut()?.apply_batch(&plan.edits)?;
                 }
-                actuator_common::commit_actuation(&mut session.pack_state, plan);
+                actuator_common::commit_actuation(&mut legacy_state, plan);
+                session.pack_state = bind4_live_pack_state::AdoptedPackState::from_legacy(
+                    &legacy_state,
+                    &bind_worker_lease::LeaseBook::new(),
+                )
+                .0;
                 if duplicate {
                     out["recorded"] = json!(false);
                 } else {
@@ -1222,7 +1259,7 @@ impl SessionManager {
         session.editor = Some(editor);
         session.script_reload = None;
         session.pack_records.clear();
-        session.pack_state = actuator_common::PackState::default();
+        session.pack_state = bind4_live_pack_state::AdoptedPackState::default();
         session.playhead_frame = 0;
         session.selection = None;
         let value = self.state_json_for(session_id, false)?;
@@ -1243,7 +1280,7 @@ impl SessionManager {
         session.editor = Some(editor);
         session.script_reload = None;
         session.pack_records.clear();
-        session.pack_state = actuator_common::PackState::default();
+        session.pack_state = bind4_live_pack_state::AdoptedPackState::default();
         session.playhead_frame = 0;
         session.selection = None;
         let value = self.state_json_for(session_id, false)?;
@@ -1269,7 +1306,7 @@ impl SessionManager {
         session.editor = None;
         session.script_reload = None;
         session.pack_records.clear();
-        session.pack_state = actuator_common::PackState::default();
+        session.pack_state = bind4_live_pack_state::AdoptedPackState::default();
         session.selection = None;
         self.emit(
             session_id,

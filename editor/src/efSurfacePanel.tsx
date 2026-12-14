@@ -22,6 +22,7 @@ import {
   lowResourcePlan,
   statusSnapshot,
 } from "./evidence3EfRemaining";
+import { SurfaceGate } from "./proofCdefEnforce";
 import type { Lang } from "./i18n";
 
 export function EfSurfacePanel(props: { lang: Lang; tauri: boolean }) {
@@ -39,6 +40,22 @@ export function EfSurfacePanel(props: { lang: Lang; tauri: boolean }) {
     WORKSTREAM_ROWS.map((row) => row.id),
     env,
   );
+  // Phase H: every live surface resolution is enforced
+  // through SurfaceGate (D13 budget/cache, D15 provenance,
+  // D20 migration, D36 opt-in telemetry, D44 redacted
+  // export). No consent UI exists yet, so opt-in stays
+  // false: no telemetry event is created in the panel.
+  const gate = new SurfaceGate(false);
+  const enforced = WORKSTREAM_ROWS.map((row) =>
+    gate.enforceSurface(row.id, env, {
+      actorRole: "editor-panel",
+      extraStateBytes: 0,
+      durationMs: 0,
+      rawRecord: { ws: row.id },
+    }),
+  );
+  const enforcedOk = enforced.filter((r) => r.ok).length;
+  const gateCache = gate.cacheStats();
   const issues = auditSurfacePlans(plans);
   // Phase G: separated D06/D17/D30 cell-grade records,
   // per-workstream low-resource (D34) plans at canvas2d,
@@ -86,6 +103,40 @@ export function EfSurfacePanel(props: { lang: Lang; tauri: boolean }) {
             <span className="muted">#{record.hash}</span>
           </li>
         ))}
+      </ul>
+      <p className="muted" data-testid="ef-enforcement">
+        {enforcedOk}/{enforced.length} surfaces enforced
+        (D13/D15/D20/D36/D44) · cache {gateCache.entries}{" "}
+        entries · denied {gate.deniedCount()} · telemetry
+        queued {gate.telemetryQueued()} (opt-in off)
+      </p>
+      <ul className="plain" data-testid="ef-enforced">
+        {enforced.map((result, index) => {
+          const ws = WORKSTREAM_ROWS[index]?.id ?? "?";
+          return result.ok ? (
+            <li
+              key={ws}
+              data-enforced={ws}
+              data-mount={result.value.mount}
+            >
+              <strong>{ws}</strong> <span>{result.value.mount}</span>{" "}
+              <span className="muted">
+                {result.value.payloadBytes}B/
+                {result.value.budgetBytes}B · prov #
+                {result.value.provenanceIndex}{" "}
+                {result.value.provenanceHash} · export{" "}
+                {Object.keys(result.value.exportRecord).join(",")}
+              </span>
+            </li>
+          ) : (
+            <li key={ws} data-enforced={ws} data-mount="denied">
+              <strong>{ws}</strong> <span>denied</span>{" "}
+              <span className="muted">
+                {result.problems.join("; ")}
+              </span>
+            </li>
+          );
+        })}
       </ul>
       <ul className="plain" data-testid="ef-low-resource">
         {lowResource.map((plan) => (

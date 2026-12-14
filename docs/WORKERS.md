@@ -79,6 +79,15 @@ rustmotion assemble projects/examples/three-scene-story \
   commit wins is the rule, leases only bound duplicate work.
   Assembly still verifies every frame's size/hash/dimensions
   against the plan, so a lying digest cannot smuggle frames.
+- **Best-effort signals.** Drain signals, progress
+  permille, heartbeats and operator logs may be lost,
+  throttled or stale without corrupting job state. A
+  stale or corrupt drain signal never drains a worker;
+  a lost heartbeat only costs the lease, which expiry
+  then fences. Nothing best-effort is load-bearing for
+  a terminal fact. (Phase H, RM-1800: this section is
+  the delivery-semantics statement for both the
+  directory queue and the `host worker` coordinator.)
 - **Retries are bounded.** Each claim is one attempt
   (`--max-attempts`, default 3). A recorded failure returns
   the job to pending with exponential backoff (5 s, 10 s,
@@ -103,3 +112,21 @@ assets; the queue carries the plan, not the project. It fits
 a small trusted render pool sharing a directory. The
 production renderer remains the user's own GPU machine; CI
 workers are llvmpipe proof renders, never a render farm.
+
+## Host worker (`rustmotion host worker`, Phase H)
+
+`host worker run --coordinator <loopback> --worker-id <id>
+--journal <path> [--executor <kinds>]` runs against the
+loopback coordinator (remote refused: no TLS/auth yet).
+`--executor` selects the kinds this worker advertises and
+executes (`echo` default, `render_chunk` renders through
+the real project renderer and commits a per-frame SHA-256
+manifest; kinds with no host handler refuse startup).
+`host worker drain --journal <path> --worker-id <id>`
+journals the request and writes the live drain signal
+file beside the journal; the running worker polls it
+between slices, finishes current work, and claims
+nothing new (same-host only). `host worker status`
+counts come from the live coordinator storage restored
+over the journal, so a restarted coordinator resumes
+queued/leased/completed/cancelled exactly as journaled.
