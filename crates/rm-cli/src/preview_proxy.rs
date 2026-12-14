@@ -159,7 +159,7 @@ impl ProxyPlan {
 
 fn even_dimension(value: f64) -> u32 {
     let rounded = (value.round() as u32).max(2);
-    if rounded % 2 == 0 {
+    if rounded.is_multiple_of(2) {
         rounded
     } else {
         rounded - 1
@@ -197,7 +197,7 @@ pub fn plan_proxy(source: &ProxySource, params: &ProxyParams) -> Result<ProxyPla
     let proxy_height = even_dimension(source.height as f64 * scale);
 
     let fps = source.fps as u64;
-    let mut divisors: Vec<u64> = (1..=fps).filter(|d| fps % d == 0).collect();
+    let mut divisors: Vec<u64> = (1..=fps).filter(|d| fps.is_multiple_of(*d)).collect();
     divisors.sort_unstable();
     let frame_step = divisors
         .iter()
@@ -608,11 +608,15 @@ mod tests {
     fn plan_rejects_invalid_inputs() {
         assert!(plan_proxy(&source(0, 360, 30, 60), &ProxyParams::default()).is_err());
         assert!(plan_proxy(&source(640, 360, 30, 0), &ProxyParams::default()).is_err());
-        let mut params = ProxyParams::default();
-        params.max_width = 1;
+        let params = ProxyParams {
+            max_width: 1,
+            ..ProxyParams::default()
+        };
         assert!(plan_proxy(&source(640, 360, 30, 60), &params).is_err());
-        let mut params = ProxyParams::default();
-        params.max_frames = 0;
+        let params = ProxyParams {
+            max_frames: 0,
+            ..ProxyParams::default()
+        };
         assert!(plan_proxy(&source(640, 360, 30, 60), &params).is_err());
     }
 

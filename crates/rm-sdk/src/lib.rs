@@ -172,6 +172,7 @@ impl SdkConfig {
 /// `Command` directly is useful for batching/logging automation
 /// plans before executing them.
 #[derive(Debug, Clone)]
+#[allow(clippy::large_enum_variant)] // typed automation command; Edit payload is the point
 pub enum Command {
     OpenProject {
         path: String,

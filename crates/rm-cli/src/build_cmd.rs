@@ -353,6 +353,7 @@ pub fn plan_build(args: &BuildArgs, facts: &ProjectFacts) -> Result<BuildPlan, C
 /// keys, which are lifted into the report; non-empty
 /// validation failures fail the build at the encode stage
 /// (exit 5) even when ffmpeg itself succeeded.
+#[allow(clippy::result_large_err)] // BuildFailure is the structured report
 pub fn execute_plan<F>(plan: &BuildPlan, mut run_stage: F) -> Result<BuildReport, BuildFailure>
 where
     F: FnMut(BuildStage, &BuildPlan) -> Result<Value, StageError>,
@@ -434,6 +435,7 @@ where
 /// events from the reused stage commands, and a final
 /// `build.complete` / `build.failed` event carrying the full
 /// structured report.
+#[allow(clippy::result_large_err)]
 pub fn run_build(args: &BuildArgs) -> Result<BuildReport, BuildFailure> {
     let (project, _file) = load_project(&args.project).map_err(|error| {
         // Plan-less failure: attribute to validate, the first
