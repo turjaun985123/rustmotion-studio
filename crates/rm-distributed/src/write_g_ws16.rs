@@ -91,52 +91,282 @@ pub struct Ws16Item {
 
 /// The 46 WS16 items not counted in Phase G.
 pub const WS16_ITEMS: &[Ws16Item] = &[
-    Ws16Item { id: 1751, status: ItemStatus::Partial, evidence: "JobRecord::validate", gap: "durable store adoption in live coordinator" },
-    Ws16Item { id: 1752, status: ItemStatus::Partial, evidence: "DeadLetterPolicy + visibility_deadline + fair_pick", gap: "persistent queue transport" },
-    Ws16Item { id: 1753, status: ItemStatus::Partial, evidence: "WorkerRecord::admit + heartbeat_stale", gap: "registration transport" },
-    Ws16Item { id: 1755, status: ItemStatus::Partial, evidence: "classify_failure + backoff_schedule", gap: "wire into live retry loop" },
-    Ws16Item { id: 1756, status: ItemStatus::Partial, evidence: "CommitStore::commit", gap: "artifact store adoption" },
-    Ws16Item { id: 1757, status: ItemStatus::Model, evidence: "MemoryBackend + backend_address", gap: "network/object-storage clients (external)" },
-    Ws16Item { id: 1758, status: ItemStatus::Model, evidence: "ContentCache", gap: "persisted cache index" },
-    Ws16Item { id: 1759, status: ItemStatus::Model, evidence: "execution_waves", gap: "wire waves into queue execution" },
-    Ws16Item { id: 1760, status: ItemStatus::Model, evidence: "match_worker", gap: "live fleet matching" },
-    Ws16Item { id: 1761, status: ItemStatus::Model, evidence: "GpuPool::validate + benchmark_judge", gap: "device probing + measured benchmarks (hardware)" },
-    Ws16Item { id: 1762, status: ItemStatus::Partial, evidence: "PriorityClass::weight", gap: "scheduler adoption" },
-    Ws16Item { id: 1763, status: ItemStatus::Model, evidence: "QuotaBook::admit", gap: "hosted quota enforcement" },
-    Ws16Item { id: 1765, status: ItemStatus::Partial, evidence: "ProgressStream::push", gap: "streaming transport" },
-    Ws16Item { id: 1766, status: ItemStatus::Partial, evidence: "LogBook::query", gap: "central log service" },
-    Ws16Item { id: 1767, status: ItemStatus::Model, evidence: "cost_estimate_ws16", gap: "caller-supplied rates only" },
-    Ws16Item { id: 1768, status: ItemStatus::Model, evidence: "BudgetLedger", gap: "hosted budget enforcement" },
-    Ws16Item { id: 1769, status: ItemStatus::Partial, evidence: "tenant_access_allowed", gap: "hosted multi-tenant service" },
-    Ws16Item { id: 1770, status: ItemStatus::Partial, evidence: "secret_injection_plan + leak_scan", gap: "vault/resolver (external)" },
-    Ws16Item { id: 1771, status: ItemStatus::Partial, evidence: "sandbox_check", gap: "OS sandbox enforcement" },
-    Ws16Item { id: 1772, status: ItemStatus::Model, evidence: "reconciliation_repair_plan", gap: "live artifact scan inputs" },
-    Ws16Item { id: 1773, status: ItemStatus::Partial, evidence: "work_fingerprint + DedupeBook", gap: "cross-job adoption in coordinator" },
-    Ws16Item { id: 1774, status: ItemStatus::Partial, evidence: "checkpoint_resume_plan", gap: "live checkpoint store" },
-    Ws16Item { id: 1775, status: ItemStatus::Partial, evidence: "autoscale_plan", gap: "actuator (external infrastructure)" },
-    Ws16Item { id: 1776, status: ItemStatus::Model, evidence: "slo_judge", gap: "metrics exporter" },
-    Ws16Item { id: 1777, status: ItemStatus::Model, evidence: "audit_completeness", gap: "host audit emission" },
-    Ws16Item { id: 1778, status: ItemStatus::Partial, evidence: "webhook_delivery_schedule + replay_window_ok", gap: "HTTP delivery sender" },
-    Ws16Item { id: 1779, status: ItemStatus::Model, evidence: "route_http", gap: "HTTP server" },
-    Ws16Item { id: 1780, status: ItemStatus::Partial, evidence: "mcp_job_tools", gap: "MCP registry wiring for new tools" },
-    Ws16Item { id: 1781, status: ItemStatus::Partial, evidence: "AnchoredComment::validate", gap: "unify with live comments store" },
-    Ws16Item { id: 1782, status: ItemStatus::Partial, evidence: "FrameAnnotation::validate", gap: "editor annotation surface" },
-    Ws16Item { id: 1783, status: ItemStatus::Partial, evidence: "ApprovalBook", gap: "live approval adoption" },
-    Ws16Item { id: 1784, status: ItemStatus::Model, evidence: "PresenceBook", gap: "realtime transport" },
-    Ws16Item { id: 1785, status: ItemStatus::Partial, evidence: "LockBook", gap: "multi-process lock service" },
-    Ws16Item { id: 1786, status: ItemStatus::Model, evidence: "semantic_diff", gap: "project-format adapter" },
-    Ws16Item { id: 1787, status: ItemStatus::Model, evidence: "merge_entities", gap: "project-format adapter" },
-    Ws16Item { id: 1788, status: ItemStatus::Model, evidence: "BranchBook", gap: "persisted branch store" },
-    Ws16Item { id: 1789, status: ItemStatus::Partial, evidence: "Snapshot::verify (SHA-256)", gap: "snapshot writer" },
-    Ws16Item { id: 1790, status: ItemStatus::Model, evidence: "HistoryBook::between", gap: "live history emission" },
-    Ws16Item { id: 1791, status: ItemStatus::Model, evidence: "selective_restore", gap: "project-format adapter" },
-    Ws16Item { id: 1793, status: ItemStatus::Model, evidence: "ShareLink (SHA-256 token hash)", gap: "hosted share service" },
-    Ws16Item { id: 1794, status: ItemStatus::Partial, evidence: "NotificationBook::fanout", gap: "email/push transport (external)" },
-    Ws16Item { id: 1796, status: ItemStatus::Model, evidence: "run_chaos_scenario", gap: "chaos against real processes" },
-    Ws16Item { id: 1797, status: ItemStatus::Partial, evidence: "operator_runbook", gap: "prose docs page expansion" },
-    Ws16Item { id: 1798, status: ItemStatus::Model, evidence: "dashboard_snapshot", gap: "dashboard UI" },
-    Ws16Item { id: 1799, status: ItemStatus::Model, evidence: "acceptance_production_script", gap: "end-to-end multi-user execution" },
-    Ws16Item { id: 1800, status: ItemStatus::Partial, evidence: "semantics_table", gap: "standalone semantics docs page" },
+    Ws16Item {
+        id: 1751,
+        status: ItemStatus::Partial,
+        evidence: "JobRecord::validate",
+        gap: "durable store adoption in live coordinator",
+    },
+    Ws16Item {
+        id: 1752,
+        status: ItemStatus::Partial,
+        evidence: "DeadLetterPolicy + visibility_deadline + fair_pick",
+        gap: "persistent queue transport",
+    },
+    Ws16Item {
+        id: 1753,
+        status: ItemStatus::Partial,
+        evidence: "WorkerRecord::admit + heartbeat_stale",
+        gap: "registration transport",
+    },
+    Ws16Item {
+        id: 1755,
+        status: ItemStatus::Partial,
+        evidence: "classify_failure + backoff_schedule",
+        gap: "wire into live retry loop",
+    },
+    Ws16Item {
+        id: 1756,
+        status: ItemStatus::Partial,
+        evidence: "CommitStore::commit",
+        gap: "artifact store adoption",
+    },
+    Ws16Item {
+        id: 1757,
+        status: ItemStatus::Model,
+        evidence: "MemoryBackend + backend_address",
+        gap: "network/object-storage clients (external)",
+    },
+    Ws16Item {
+        id: 1758,
+        status: ItemStatus::Model,
+        evidence: "ContentCache",
+        gap: "persisted cache index",
+    },
+    Ws16Item {
+        id: 1759,
+        status: ItemStatus::Model,
+        evidence: "execution_waves",
+        gap: "wire waves into queue execution",
+    },
+    Ws16Item {
+        id: 1760,
+        status: ItemStatus::Model,
+        evidence: "match_worker",
+        gap: "live fleet matching",
+    },
+    Ws16Item {
+        id: 1761,
+        status: ItemStatus::Model,
+        evidence: "GpuPool::validate + benchmark_judge",
+        gap: "device probing + measured benchmarks (hardware)",
+    },
+    Ws16Item {
+        id: 1762,
+        status: ItemStatus::Partial,
+        evidence: "PriorityClass::weight",
+        gap: "scheduler adoption",
+    },
+    Ws16Item {
+        id: 1763,
+        status: ItemStatus::Model,
+        evidence: "QuotaBook::admit",
+        gap: "hosted quota enforcement",
+    },
+    Ws16Item {
+        id: 1765,
+        status: ItemStatus::Partial,
+        evidence: "ProgressStream::push",
+        gap: "streaming transport",
+    },
+    Ws16Item {
+        id: 1766,
+        status: ItemStatus::Partial,
+        evidence: "LogBook::query",
+        gap: "central log service",
+    },
+    Ws16Item {
+        id: 1767,
+        status: ItemStatus::Model,
+        evidence: "cost_estimate_ws16",
+        gap: "caller-supplied rates only",
+    },
+    Ws16Item {
+        id: 1768,
+        status: ItemStatus::Model,
+        evidence: "BudgetLedger",
+        gap: "hosted budget enforcement",
+    },
+    Ws16Item {
+        id: 1769,
+        status: ItemStatus::Partial,
+        evidence: "tenant_access_allowed",
+        gap: "hosted multi-tenant service",
+    },
+    Ws16Item {
+        id: 1770,
+        status: ItemStatus::Partial,
+        evidence: "secret_injection_plan + leak_scan",
+        gap: "vault/resolver (external)",
+    },
+    Ws16Item {
+        id: 1771,
+        status: ItemStatus::Partial,
+        evidence: "sandbox_check",
+        gap: "OS sandbox enforcement",
+    },
+    Ws16Item {
+        id: 1772,
+        status: ItemStatus::Model,
+        evidence: "reconciliation_repair_plan",
+        gap: "live artifact scan inputs",
+    },
+    Ws16Item {
+        id: 1773,
+        status: ItemStatus::Partial,
+        evidence: "work_fingerprint + DedupeBook",
+        gap: "cross-job adoption in coordinator",
+    },
+    Ws16Item {
+        id: 1774,
+        status: ItemStatus::Partial,
+        evidence: "checkpoint_resume_plan",
+        gap: "live checkpoint store",
+    },
+    Ws16Item {
+        id: 1775,
+        status: ItemStatus::Partial,
+        evidence: "autoscale_plan",
+        gap: "actuator (external infrastructure)",
+    },
+    Ws16Item {
+        id: 1776,
+        status: ItemStatus::Model,
+        evidence: "slo_judge",
+        gap: "metrics exporter",
+    },
+    Ws16Item {
+        id: 1777,
+        status: ItemStatus::Model,
+        evidence: "audit_completeness",
+        gap: "host audit emission",
+    },
+    Ws16Item {
+        id: 1778,
+        status: ItemStatus::Partial,
+        evidence: "webhook_delivery_schedule + replay_window_ok",
+        gap: "HTTP delivery sender",
+    },
+    Ws16Item {
+        id: 1779,
+        status: ItemStatus::Model,
+        evidence: "route_http",
+        gap: "HTTP server",
+    },
+    Ws16Item {
+        id: 1780,
+        status: ItemStatus::Partial,
+        evidence: "mcp_job_tools",
+        gap: "MCP registry wiring for new tools",
+    },
+    Ws16Item {
+        id: 1781,
+        status: ItemStatus::Partial,
+        evidence: "AnchoredComment::validate",
+        gap: "unify with live comments store",
+    },
+    Ws16Item {
+        id: 1782,
+        status: ItemStatus::Partial,
+        evidence: "FrameAnnotation::validate",
+        gap: "editor annotation surface",
+    },
+    Ws16Item {
+        id: 1783,
+        status: ItemStatus::Partial,
+        evidence: "ApprovalBook",
+        gap: "live approval adoption",
+    },
+    Ws16Item {
+        id: 1784,
+        status: ItemStatus::Model,
+        evidence: "PresenceBook",
+        gap: "realtime transport",
+    },
+    Ws16Item {
+        id: 1785,
+        status: ItemStatus::Partial,
+        evidence: "LockBook",
+        gap: "multi-process lock service",
+    },
+    Ws16Item {
+        id: 1786,
+        status: ItemStatus::Model,
+        evidence: "semantic_diff",
+        gap: "project-format adapter",
+    },
+    Ws16Item {
+        id: 1787,
+        status: ItemStatus::Model,
+        evidence: "merge_entities",
+        gap: "project-format adapter",
+    },
+    Ws16Item {
+        id: 1788,
+        status: ItemStatus::Model,
+        evidence: "BranchBook",
+        gap: "persisted branch store",
+    },
+    Ws16Item {
+        id: 1789,
+        status: ItemStatus::Partial,
+        evidence: "Snapshot::verify (SHA-256)",
+        gap: "snapshot writer",
+    },
+    Ws16Item {
+        id: 1790,
+        status: ItemStatus::Model,
+        evidence: "HistoryBook::between",
+        gap: "live history emission",
+    },
+    Ws16Item {
+        id: 1791,
+        status: ItemStatus::Model,
+        evidence: "selective_restore",
+        gap: "project-format adapter",
+    },
+    Ws16Item {
+        id: 1793,
+        status: ItemStatus::Model,
+        evidence: "ShareLink (SHA-256 token hash)",
+        gap: "hosted share service",
+    },
+    Ws16Item {
+        id: 1794,
+        status: ItemStatus::Partial,
+        evidence: "NotificationBook::fanout",
+        gap: "email/push transport (external)",
+    },
+    Ws16Item {
+        id: 1796,
+        status: ItemStatus::Model,
+        evidence: "run_chaos_scenario",
+        gap: "chaos against real processes",
+    },
+    Ws16Item {
+        id: 1797,
+        status: ItemStatus::Partial,
+        evidence: "operator_runbook",
+        gap: "prose docs page expansion",
+    },
+    Ws16Item {
+        id: 1798,
+        status: ItemStatus::Model,
+        evidence: "dashboard_snapshot",
+        gap: "dashboard UI",
+    },
+    Ws16Item {
+        id: 1799,
+        status: ItemStatus::Model,
+        evidence: "acceptance_production_script",
+        gap: "end-to-end multi-user execution",
+    },
+    Ws16Item {
+        id: 1800,
+        status: ItemStatus::Partial,
+        evidence: "semantics_table",
+        gap: "standalone semantics docs page",
+    },
 ];
 
 /// RM-1754, RM-1764, RM-1792, RM-1795 counted in Phase G.
@@ -243,12 +473,7 @@ impl WorkerRecord {
 
     /// Admission: version floor, capability present, free
     /// capacity, fresh heartbeat, not draining.
-    pub fn admit(
-        &self,
-        now_s: u64,
-        min_version: (u32, u32),
-        capability: &str,
-    ) -> Ws16Result<()> {
+    pub fn admit(&self, now_s: u64, min_version: (u32, u32), capability: &str) -> Ws16Result<()> {
         let mut blockers = Vec::new();
         if self.version < min_version {
             blockers.push(format!("worker {} version too old", self.id));
@@ -332,11 +557,7 @@ pub fn classify_failure(code: &str) -> FailureClass {
 /// Bounded exponential backoff with deterministic jitter
 /// from the job id hash; permanent/poison/budget failures
 /// do not retry.
-pub fn backoff_schedule(
-    job_id: &str,
-    class: FailureClass,
-    max_attempts: u32,
-) -> Vec<u64> {
+pub fn backoff_schedule(job_id: &str, class: FailureClass, max_attempts: u32) -> Vec<u64> {
     if class != FailureClass::Transient {
         return Vec::new();
     }
@@ -367,12 +588,7 @@ pub struct CommitStore {
 }
 
 impl CommitStore {
-    pub fn commit(
-        &mut self,
-        job: &str,
-        task: &str,
-        digest: &str,
-    ) -> Ws16Result<CommitReceipt> {
+    pub fn commit(&mut self, job: &str, task: &str, digest: &str) -> Ws16Result<CommitReceipt> {
         let key = format!("{job}|{task}");
         match self.commits.get(&key) {
             Some(existing) if existing == digest => Ok(CommitReceipt {
@@ -425,11 +641,9 @@ pub fn backend_address(kind: BackendKind, tenant: &str, digest: &str) -> String 
 pub fn backend_execution(kind: BackendKind) -> Ws16Result<()> {
     match kind {
         BackendKind::Local => Ok(()),
-        BackendKind::Network | BackendKind::ObjectStorage => {
-            Err(Ws16Error::UnsupportedExecution(format!(
-                "{kind:?} backend client not built; addressing only"
-            )))
-        }
+        BackendKind::Network | BackendKind::ObjectStorage => Err(Ws16Error::UnsupportedExecution(
+            format!("{kind:?} backend client not built; addressing only"),
+        )),
     }
 }
 
@@ -443,7 +657,9 @@ pub struct MemoryBackend {
 impl MemoryBackend {
     pub fn put(&mut self, bytes: &[u8]) -> String {
         let digest = sha256_hex(bytes);
-        self.objects.entry(digest.clone()).or_insert_with(|| bytes.to_vec());
+        self.objects
+            .entry(digest.clone())
+            .or_insert_with(|| bytes.to_vec());
         digest
     }
 
@@ -528,9 +744,7 @@ impl ContentCache {
 /// simulation -> render -> audio -> encode shape): each
 /// wave's tasks depend only on earlier waves. Cycles and
 /// unknown dependencies are refused.
-pub fn execution_waves(
-    deps: &BTreeMap<String, Vec<String>>,
-) -> Ws16Result<Vec<Vec<String>>> {
+pub fn execution_waves(deps: &BTreeMap<String, Vec<String>>) -> Ws16Result<Vec<Vec<String>>> {
     for (task, needs) in deps {
         for need in needs {
             if !deps.contains_key(need) {
@@ -549,7 +763,7 @@ pub fn execution_waves(
             .collect();
         if wave.is_empty() {
             return Err(Ws16Error::Blocked(vec![
-                "dependency cycle detected".to_string(),
+                "dependency cycle detected".to_string()
             ]));
         }
         wave.sort();
@@ -581,10 +795,7 @@ pub struct WorkerResources {
 
 /// Match score, or the reasons a worker cannot take the
 /// job. Software fallback is explicit and scored lower.
-pub fn match_worker(
-    need: &ResourceNeed,
-    worker: &WorkerResources,
-) -> Result<u32, Vec<String>> {
+pub fn match_worker(need: &ResourceNeed, worker: &WorkerResources) -> Result<u32, Vec<String>> {
     let mut reasons = Vec::new();
     if worker.cpu_cores < need.cpu_cores {
         reasons.push("cpu".to_string());
@@ -809,9 +1020,7 @@ impl BudgetLedger {
     pub fn reserve(&mut self, amount_milli: u64) -> Ws16Result<bool> {
         let committed = self.reserved_milli + self.spent_milli;
         if committed.saturating_add(amount_milli) > self.cap_milli {
-            return Err(Ws16Error::Blocked(vec![
-                "budget cap hard stop".to_string(),
-            ]));
+            return Err(Ws16Error::Blocked(vec!["budget cap hard stop".to_string()]));
         }
         self.reserved_milli += amount_milli;
         let warn = (self.reserved_milli + self.spent_milli) * 100 >= self.cap_milli * 80;
@@ -859,10 +1068,7 @@ pub struct SecretInjection {
 
 /// Injection plan carries references and env names only,
 /// never secret values.
-pub fn secret_injection_plan(
-    scope: &str,
-    refs: &[&str],
-) -> Ws16Result<Vec<SecretInjection>> {
+pub fn secret_injection_plan(scope: &str, refs: &[&str]) -> Ws16Result<Vec<SecretInjection>> {
     let mut plan = Vec::new();
     for secret_ref in refs {
         if !secret_ref.starts_with(&format!("secret://{scope}/")) {
@@ -942,9 +1148,7 @@ pub struct RepairAction {
 
 /// Repair plan: missing/corrupt re-render, duplicates
 /// dedupe to one, orphans quarantine (never auto-delete).
-pub fn reconciliation_repair_plan(
-    scan: &[(String, ArtifactState)],
-) -> Vec<RepairAction> {
+pub fn reconciliation_repair_plan(scan: &[(String, ArtifactState)]) -> Vec<RepairAction> {
     scan.iter()
         .filter_map(|(digest, state)| {
             let action = match state {
@@ -1035,7 +1239,9 @@ pub fn autoscale_plan(
     seconds_since_last_scale: u64,
     cooldown_s: u64,
 ) -> AutoscalePlan {
-    let desired = ((queue_depth / 10) as u32).max(min_workers).min(max_workers);
+    let desired = ((queue_depth / 10) as u32)
+        .max(min_workers)
+        .min(max_workers);
     let target = if seconds_since_last_scale < cooldown_s {
         current_workers
     } else {
@@ -1176,9 +1382,7 @@ pub fn route_http(method: &str, path: &str) -> Ws16Result<HttpRoute> {
 
 /// Stable HTTP error shape.
 pub fn http_error_body(code: &str, message: &str) -> String {
-    format!(
-        "{{\"error\":{{\"code\":\"{code}\",\"message\":\"{message}\"}}}}"
-    )
+    format!("{{\"error\":{{\"code\":\"{code}\",\"message\":\"{message}\"}}}}")
 }
 
 // --------------------------------------------- RM-1780 MCP tools
@@ -1458,8 +1662,11 @@ pub fn merge_entities(
 ) -> (BTreeMap<String, String>, Vec<String>) {
     let mut merged = BTreeMap::new();
     let mut conflicts = Vec::new();
-    let mut keys: Vec<&String> =
-        base.keys().chain(ours.keys()).chain(theirs.keys()).collect();
+    let mut keys: Vec<&String> = base
+        .keys()
+        .chain(ours.keys())
+        .chain(theirs.keys())
+        .collect();
     keys.sort();
     keys.dedup();
     for key in keys {
@@ -1641,12 +1848,7 @@ pub struct NotificationBook {
 impl NotificationBook {
     /// Fan out to recipients, deduplicated by key+recipient.
     /// Returns how many new notifications were queued.
-    pub fn fanout(
-        &mut self,
-        recipients: &[&str],
-        kind: &'static str,
-        dedupe_key: &str,
-    ) -> usize {
+    pub fn fanout(&mut self, recipients: &[&str], kind: &'static str, dedupe_key: &str) -> usize {
         let mut added = 0;
         for recipient in recipients {
             let exists = self
@@ -1829,21 +2031,37 @@ pub struct AcceptanceStep16 {
 /// Execution end-to-end remains owed.
 pub fn acceptance_production_script() -> Vec<AcceptanceStep16> {
     vec![
-        AcceptanceStep16 { actor: "human-director", action: "create project and branch client variant" },
-        AcceptanceStep16 { actor: "agent-animator", action: "submit render jobs with dedupe fingerprints" },
-        AcceptanceStep16 { actor: "worker-fleet", action: "claim chunks under lease, commit idempotently" },
-        AcceptanceStep16 { actor: "human-director", action: "annotate frames and approve shots" },
-        AcceptanceStep16 { actor: "agent-finisher", action: "encode, verify manifest, archive backup" },
-        AcceptanceStep16 { actor: "human-director", action: "sign off production acceptance" },
+        AcceptanceStep16 {
+            actor: "human-director",
+            action: "create project and branch client variant",
+        },
+        AcceptanceStep16 {
+            actor: "agent-animator",
+            action: "submit render jobs with dedupe fingerprints",
+        },
+        AcceptanceStep16 {
+            actor: "worker-fleet",
+            action: "claim chunks under lease, commit idempotently",
+        },
+        AcceptanceStep16 {
+            actor: "human-director",
+            action: "annotate frames and approve shots",
+        },
+        AcceptanceStep16 {
+            actor: "agent-finisher",
+            action: "encode, verify manifest, archive backup",
+        },
+        AcceptanceStep16 {
+            actor: "human-director",
+            action: "sign off production acceptance",
+        },
     ]
 }
 
 pub fn validate_acceptance_script(steps: &[AcceptanceStep16]) -> Ws16Result<()> {
     let actors: Vec<&str> = steps.iter().map(|s| s.actor).collect();
     if !actors.contains(&"human-director") || !actors.iter().any(|a| a.starts_with("agent-")) {
-        return Err(invalid(
-            "acceptance needs both human and agent actors",
-        ));
+        return Err(invalid("acceptance needs both human and agent actors"));
     }
     if steps.len() < 4 {
         return Err(invalid("acceptance script too short"));
@@ -1889,7 +2107,10 @@ mod tests {
         for id in 1751..=1800u32 {
             let counted = WS16_COUNTED_PRIOR.contains(&id);
             let written = ids.contains(&id);
-            assert!(counted ^ written, "RM-{id} counted={counted} written={written}");
+            assert!(
+                counted ^ written,
+                "RM-{id} counted={counted} written={written}"
+            );
         }
         let partial = WS16_ITEMS
             .iter()
@@ -1900,7 +2121,9 @@ mod tests {
             .filter(|i| i.status == ItemStatus::Model)
             .count();
         assert_eq!((partial, model), (24, 22));
-        assert!(WS16_ITEMS.iter().all(|i| !i.evidence.is_empty() && !i.gap.is_empty()));
+        assert!(WS16_ITEMS
+            .iter()
+            .all(|i| !i.evidence.is_empty() && !i.gap.is_empty()));
     }
 
     #[test]
@@ -1964,8 +2187,7 @@ mod tests {
         assert!(store.commit("j", "t", "d1").unwrap().duplicate);
         assert!(store.commit("j", "t", "d2").is_err());
 
-        assert!(backend_address(BackendKind::ObjectStorage, "t", "d")
-            .starts_with("s3://"));
+        assert!(backend_address(BackendKind::ObjectStorage, "t", "d").starts_with("s3://"));
         assert!(backend_execution(BackendKind::Local).is_ok());
         assert_eq!(
             backend_execution(BackendKind::Network).unwrap_err().code(),
@@ -2096,7 +2318,10 @@ mod tests {
         let plan = secret_injection_plan("studio", &["secret://studio/api-key"]).unwrap();
         assert_eq!(plan[0].env_name, "RM_SECRET_API_KEY");
         assert!(secret_injection_plan("studio", &["secret://other/key"]).is_err());
-        assert_eq!(leak_scan("token=fixture-secret-value", &["fixture-secret-value"]).len(), 1);
+        assert_eq!(
+            leak_scan("token=fixture-secret-value", &["fixture-secret-value"]).len(),
+            1
+        );
         assert!(leak_scan("token=[redacted]", &["fixture-secret-value"]).is_empty());
 
         sandbox_check(&["render"], &["/work"], "render", &["/work/a.png"]).unwrap();
@@ -2125,9 +2350,21 @@ mod tests {
         );
 
         let units = vec![
-            CheckpointUnit { unit: "u1".into(), digest: "d1".into(), verified: true },
-            CheckpointUnit { unit: "u2".into(), digest: "d2".into(), verified: false },
-            CheckpointUnit { unit: "u3".into(), digest: "wrong".into(), verified: true },
+            CheckpointUnit {
+                unit: "u1".into(),
+                digest: "d1".into(),
+                verified: true,
+            },
+            CheckpointUnit {
+                unit: "u2".into(),
+                digest: "d2".into(),
+                verified: false,
+            },
+            CheckpointUnit {
+                unit: "u3".into(),
+                digest: "wrong".into(),
+                verified: true,
+            },
         ];
         let mut expected = BTreeMap::new();
         expected.insert("u1".to_string(), "d1".to_string());
@@ -2158,7 +2395,10 @@ mod tests {
         assert!(!replay_window_ok(1000, 990, 300, "n1", &["n1"]));
         assert!(!replay_window_ok(2000, 990, 300, "n2", &[]));
 
-        assert_eq!(route_http("POST", "/v1/jobs").unwrap().handler, "jobs.submit");
+        assert_eq!(
+            route_http("POST", "/v1/jobs").unwrap().handler,
+            "jobs.submit"
+        );
         assert_eq!(
             route_http("POST", "/v1/jobs/j1/cancel").unwrap().job_id,
             Some("j1".to_string())
@@ -2203,7 +2443,9 @@ mod tests {
         assert_eq!(presence.active(200, 30).len(), 0);
 
         let mut locks = LockBook::default();
-        locks.acquire("fox", "agent-a", "animate walk", 0, 60).unwrap();
+        locks
+            .acquire("fox", "agent-a", "animate walk", 0, 60)
+            .unwrap();
         assert!(locks.acquire("fox", "agent-b", "edit rig", 10, 60).is_err());
         locks.acquire("fox", "agent-b", "edit rig", 61, 60).unwrap();
         assert!(!locks.release("fox", "agent-a"));
@@ -2212,10 +2454,14 @@ mod tests {
 
     #[test]
     fn diff_merge_branches_snapshots_history_restore() {
-        let base: BTreeMap<String, String> =
-            [("a", "1"), ("b", "2")].iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
-        let ours: BTreeMap<String, String> =
-            [("a", "9")].iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let base: BTreeMap<String, String> = [("a", "1"), ("b", "2")]
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        let ours: BTreeMap<String, String> = [("a", "9")]
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
         let diff = semantic_diff(&base, &ours);
         assert_eq!(diff.get("a"), Some(&"changed"));
         assert_eq!(diff.get("b"), Some(&"removed"));
@@ -2242,8 +2488,16 @@ mod tests {
         assert!(!snapshot.verify(b"tampered"));
 
         let mut history = HistoryBook::default();
-        history.record(HistoryEvent { at_s: 20, kind: "render", summary: "r".into() });
-        history.record(HistoryEvent { at_s: 10, kind: "edit", summary: "e".into() });
+        history.record(HistoryEvent {
+            at_s: 20,
+            kind: "render",
+            summary: "r".into(),
+        });
+        history.record(HistoryEvent {
+            at_s: 10,
+            kind: "edit",
+            summary: "e".into(),
+        });
         assert_eq!(history.between(0, 15).len(), 1);
         assert_eq!(history.between(0, 30).len(), 2);
     }

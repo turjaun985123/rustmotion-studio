@@ -1166,12 +1166,11 @@ impl SessionManager {
                     session.editor_mut()?.apply_batch(&plan.edits)?;
                 }
                 actuator_common::commit_actuation(&mut session.pack_state, plan);
-                session.adopted_pack_state =
-                    bind4_live_pack_state::AdoptedPackState::from_legacy(
-                        &session.pack_state,
-                        &bind_worker_lease::LeaseBook::new(),
-                    )
-                    .0;
+                session.adopted_pack_state = bind4_live_pack_state::AdoptedPackState::from_legacy(
+                    &session.pack_state,
+                    &bind_worker_lease::LeaseBook::new(),
+                )
+                .0;
                 if duplicate {
                     out["recorded"] = json!(false);
                 } else {

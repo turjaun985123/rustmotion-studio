@@ -57,9 +57,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::actuator_common::{
-    DeliveryState, EditorLayoutState, Inverse, LicenseDecisionState,
-    PackJobState, PackState, PerfProfileState, PluginState, ProofClaimState, ScriptGrantState,
-    SecurityGrantState,
+    DeliveryState, EditorLayoutState, Inverse, LicenseDecisionState, PackJobState, PackState,
+    PerfProfileState, PluginState, ProofClaimState, ScriptGrantState, SecurityGrantState,
     TaskPlanState, UndoEntry,
 };
 use crate::bind2_pack_job_status::PackJobStatus2;
@@ -382,7 +381,11 @@ impl AdoptedPackState {
             web_quality: state.web_quality.clone(),
             facial_poses: state.facial_poses.clone(),
             applied_digests: state.applied_digests.clone(),
-            undo_stack: state.undo_stack.iter().map(UndoEntry2::from_legacy).collect(),
+            undo_stack: state
+                .undo_stack
+                .iter()
+                .map(UndoEntry2::from_legacy)
+                .collect(),
         };
         (adopted, report)
     }
@@ -609,7 +612,8 @@ impl AdoptedPackState {
         ttl_ms: u64,
         accepts: &dyn Fn(&PackJobState2) -> bool,
     ) -> Result<Option<PackJobState2>, String> {
-        self.jobs_book.lease_next(worker_id, now_ms, ttl_ms, accepts)
+        self.jobs_book
+            .lease_next(worker_id, now_ms, ttl_ms, accepts)
     }
 
     pub fn heartbeat(
@@ -644,7 +648,8 @@ impl AdoptedPackState {
         generation: u64,
         now_ms: u64,
     ) -> Result<(), String> {
-        self.jobs_book.release(job_id, worker_id, generation, now_ms)
+        self.jobs_book
+            .release(job_id, worker_id, generation, now_ms)
     }
 
     pub fn expire_leases(&mut self, now_ms: u64) -> Vec<String> {
@@ -791,8 +796,7 @@ mod tests {
         assert!(matches!(inverse, Some(Inverse2::RestoreJob { .. })));
         assert_eq!(state.job("job-c").unwrap().status_label(), "queued");
         // Fresh pre-completed row is a forged fact: refused.
-        let mut forged =
-            PackJobState2::adopt(&legacy_job("job-e", PackJobStatus::Queued), None);
+        let mut forged = PackJobState2::adopt(&legacy_job("job-e", PackJobStatus::Queued), None);
         forged.status = PackJobStatus2::Completed {
             success: true,
             output_len: 1,
@@ -880,6 +884,9 @@ mod tests {
             .finish_job("job-a", "w1", generation, true, 9, 3_000)
             .unwrap();
         assert_eq!(state.job_counts()["completed"], 1);
-        assert!(state.lease_next("w2", 4_000, 60_000, &|_| true).unwrap().is_none());
+        assert!(state
+            .lease_next("w2", 4_000, 60_000, &|_| true)
+            .unwrap()
+            .is_none());
     }
 }

@@ -183,7 +183,8 @@ where
         output: &[u8],
         now_ms: u64,
     ) -> Result<(), String> {
-        self.inner.report(worker_id, job_id, success, output, now_ms)
+        self.inner
+            .report(worker_id, job_id, success, output, now_ms)
     }
 
     pub fn cancel(
@@ -347,11 +348,7 @@ where
     /// blocked (bytes owed, exact length); leased
     /// entries keep holder/generation/expiry; completed
     /// entries judge duplicates by success + length.
-    pub fn from_snapshot(
-        snapshot: &Value,
-        journal: J,
-        lease_ttl_ms: u64,
-    ) -> Result<Self, String> {
+    pub fn from_snapshot(snapshot: &Value, journal: J, lease_ttl_ms: u64) -> Result<Self, String> {
         let parsed: CoordinatorSnapshot = serde_json::from_value(snapshot.clone())
             .map_err(|e| format!("coordinator snapshot decode: {e}"))?;
         if parsed.version != COORDINATOR_SNAPSHOT_VERSION {
@@ -386,9 +383,7 @@ struct CoordinatorSnapshot {
 /// Convert snapshot entries back into the rebuilt shape
 /// restore validates. Payload bytes are absent by
 /// construction; `payload_len` carries the truth.
-fn rebuilt_from_entries(
-    entries: &[RestoredEntry],
-) -> Result<RebuiltCoordinator, String> {
+fn rebuilt_from_entries(entries: &[RestoredEntry]) -> Result<RebuiltCoordinator, String> {
     use crate::bind2_journal_rebuild::{RebuiltJob, RebuiltState};
     let mut jobs = Vec::new();
     for entry in entries {
@@ -513,8 +508,7 @@ mod tests {
     #[test]
     fn fresh_and_restored_share_one_storage_and_protocol() {
         // Fresh: submit, register, claim over frames.
-        let mut fresh =
-            LiveCoordinator::new(RecordingJournal::default(), 60_000).unwrap();
+        let mut fresh = LiveCoordinator::new(RecordingJournal::default(), 60_000).unwrap();
         fresh.submit(spec("job-a", 100)).unwrap();
         let (_, bytes) = fresh
             .handle_frame(MessageKind::ClaimRequest, &frame("register", "w1"), 1_000)
@@ -569,7 +563,12 @@ mod tests {
         .unwrap();
         let counts = restored.counts();
         assert_eq!(
-            (counts.queued, counts.leased, counts.completed, counts.cancelled),
+            (
+                counts.queued,
+                counts.leased,
+                counts.completed,
+                counts.cancelled
+            ),
             (1, 1, 1, 1)
         );
         restored.register_worker("w1", None).unwrap();
@@ -581,8 +580,12 @@ mod tests {
             .report("w1", "job-leased", true, b"out", 2_000)
             .unwrap();
         // Duplicate completed report judged by length.
-        restored.report("w1", "job-done", true, b"1234", 2_000).unwrap();
-        assert!(restored.report("w1", "job-done", true, b"123", 2_000).is_err());
+        restored
+            .report("w1", "job-done", true, b"1234", 2_000)
+            .unwrap();
+        assert!(restored
+            .report("w1", "job-done", true, b"123", 2_000)
+            .is_err());
         // Queued job claims with its resolved payload.
         let claimed = restored.claim("w2", 2_000).unwrap().unwrap();
         assert_eq!(claimed.job_id, "job-queued");
@@ -628,18 +631,16 @@ mod tests {
         // No payload bytes anywhere in the snapshot.
         assert!(!snapshot.to_string().contains("abc"));
 
-        let mut restored = LiveCoordinator::from_snapshot(
-            &snapshot,
-            RecordingJournal::default(),
-            60_000,
-        )
-        .unwrap();
+        let mut restored =
+            LiveCoordinator::from_snapshot(&snapshot, RecordingJournal::default(), 60_000).unwrap();
         assert_eq!(restored.blocked_payloads(), vec!["job-queued".to_string()]);
         restored.register_worker("w1", None).unwrap();
         // Blocked: visible, never claimable with invented bytes.
         assert!(restored.claim("w1", 1_000).unwrap().is_none());
         // Wrong length refused; exact length unblocks.
-        assert!(restored.resolve_payload("job-queued", b"ab".to_vec()).is_err());
+        assert!(restored
+            .resolve_payload("job-queued", b"ab".to_vec())
+            .is_err());
         restored
             .resolve_payload("job-queued", b"xyz".to_vec())
             .unwrap();
@@ -652,7 +653,9 @@ mod tests {
             other => panic!("expected leased, got {other:?}"),
         }
         // Completed duplicate still judged by length.
-        restored.report("w1", "job-done", true, b"1234", 2_000).unwrap();
+        restored
+            .report("w1", "job-done", true, b"1234", 2_000)
+            .unwrap();
         assert!(LiveCoordinator::from_snapshot(
             &json!({"version": 99, "entries": []}),
             RecordingJournal::default(),
@@ -678,33 +681,25 @@ mod tests {
 
     #[test]
     fn snapshot_includes_post_restore_submits() {
-        let mut live =
-            LiveCoordinator::new(RecordingJournal::default(), 60_000).unwrap();
+        let mut live = LiveCoordinator::new(RecordingJournal::default(), 60_000).unwrap();
         live.submit(spec("job-new", 100)).unwrap();
         let snapshot = live.snapshot_json();
         let entries = snapshot["entries"].as_array().unwrap();
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0]["job_id"], "job-new");
-        let restored = LiveCoordinator::from_snapshot(
-            &snapshot,
-            RecordingJournal::default(),
-            60_000,
-        )
-        .unwrap();
+        let restored =
+            LiveCoordinator::from_snapshot(&snapshot, RecordingJournal::default(), 60_000).unwrap();
         assert_eq!(restored.counts().queued, 1);
         assert_eq!(restored.blocked_payloads().len(), 1);
     }
 
     #[test]
     fn malformed_frames_refused_not_answered() {
-        let mut live =
-            LiveCoordinator::new(RecordingJournal::default(), 60_000).unwrap();
+        let mut live = LiveCoordinator::new(RecordingJournal::default(), 60_000).unwrap();
         assert!(live
             .handle_frame(MessageKind::ClaimRequest, b"{not json", 1_000)
             .is_err());
-        assert!(live
-            .handle_frame(MessageKind::Hello, b"{}", 1_000)
-            .is_err());
+        assert!(live.handle_frame(MessageKind::Hello, b"{}", 1_000).is_err());
         let (_, bytes) = live
             .handle_frame(MessageKind::ClaimRequest, &frame("bogus", "w1"), 1_000)
             .unwrap()

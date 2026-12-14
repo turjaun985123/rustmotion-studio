@@ -372,8 +372,8 @@ pub fn cli_spec(p: &WorkstreamProfile) -> CliSpec {
 /// Machine-readable CLI output must carry the contract
 /// fields with the right entity; anything else is refused.
 pub fn parse_cli_output(p: &WorkstreamProfile, json: &str) -> SurfaceResult<u64> {
-    let value: serde_json::Value = serde_json::from_str(json)
-        .map_err(|e| SurfaceError::Invalid(format!("cli json: {e}")))?;
+    let value: serde_json::Value =
+        serde_json::from_str(json).map_err(|e| SurfaceError::Invalid(format!("cli json: {e}")))?;
     for field in cli_spec(p).json_fields {
         if value.get(field).is_none() {
             return Err(SurfaceError::Invalid(format!(
@@ -594,10 +594,7 @@ mod tests {
                 assert!(validate_preset(p, &bad).is_err());
             }
             if has(p, 29) {
-                let json = format!(
-                    "{{\"ok\":true,\"entity\":\"{}\",\"revision\":7}}",
-                    p.entity
-                );
+                let json = format!("{{\"ok\":true,\"entity\":\"{}\",\"revision\":7}}", p.entity);
                 assert_eq!(parse_cli_output(p, &json).unwrap(), 7);
                 assert!(parse_cli_output(p, "{}").is_err());
                 assert!(parse_cli_output(p, "not json").is_err());

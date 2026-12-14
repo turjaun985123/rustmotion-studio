@@ -81,56 +81,306 @@ pub struct Ws17Item {
 
 /// All 50 WS17 items; none counted through Phase G.
 pub const WS17_ITEMS: &[Ws17Item] = &[
-    Ws17Item { id: 1801, status: ItemStatus::Partial, evidence: "performance_budgets", gap: "wire into session/CLI reporting" },
-    Ws17Item { id: 1802, status: ItemStatus::Partial, evidence: "benchmark_suite + repeatability_judge", gap: "runner on real hardware" },
-    Ws17Item { id: 1803, status: ItemStatus::Model, evidence: "PhaseBreakdown", gap: "instrumentation hooks in eval/render" },
-    Ws17Item { id: 1804, status: ItemStatus::Model, evidence: "PassTimingRecord", gap: "wgpu timestamp query wiring" },
-    Ws17Item { id: 1805, status: ItemStatus::Partial, evidence: "ReusePool", gap: "apply to wgpu buffer/texture/pipeline pools" },
-    Ws17Item { id: 1806, status: ItemStatus::Partial, evidence: "SpatialGrid::query_aabb", gap: "renderer culling adoption" },
-    Ws17Item { id: 1807, status: ItemStatus::Partial, evidence: "plan_batches", gap: "GPU instance-buffer submission" },
-    Ws17Item { id: 1808, status: ItemStatus::Partial, evidence: "select_lod + anim_lod_stride", gap: "mesh LOD assets + evaluator hook" },
-    Ws17Item { id: 1809, status: ItemStatus::Model, evidence: "plan_stream_loads", gap: "async asset loader integration" },
-    Ws17Item { id: 1810, status: ItemStatus::Model, evidence: "MemoryBudgets::check", gap: "live usage accounting feed" },
-    Ws17Item { id: 1811, status: ItemStatus::Model, evidence: "AllocTracker::leaks", gap: "allocator/site instrumentation" },
-    Ws17Item { id: 1812, status: ItemStatus::Partial, evidence: "worker_pool_plan", gap: "executor thread wiring" },
-    Ws17Item { id: 1813, status: ItemStatus::Partial, evidence: "partition_weighted + plan_waves", gap: "apply to anim/physics/render-prep" },
-    Ws17Item { id: 1814, status: ItemStatus::Model, evidence: "VmBudget::hot_opcodes", gap: "hook into rm-script VM dispatch" },
-    Ws17Item { id: 1815, status: ItemStatus::Model, evidence: "KeyframeIndex::lookup", gap: "adopt in rm-animation sampling" },
-    Ws17Item { id: 1816, status: ItemStatus::Partial, evidence: "skinning_cost + prune_influences + pack_bone_palette", gap: "GPU skinning path selection" },
-    Ws17Item { id: 1817, status: ItemStatus::Model, evidence: "broadphase_pairs + sim_cost", gap: "adopt in sim solver" },
-    Ws17Item { id: 1818, status: ItemStatus::Partial, evidence: "fit_texture_budget", gap: "compression/streaming pipeline" },
-    Ws17Item { id: 1819, status: ItemStatus::Model, evidence: "ShaderVariantBudget::check", gap: "audit real variant axes" },
-    Ws17Item { id: 1820, status: ItemStatus::Model, evidence: "pipeline_cache_key", gap: "platform cache serialize/restore" },
-    Ws17Item { id: 1821, status: ItemStatus::Model, evidence: "plan_startup", gap: "classify real startup tasks" },
-    Ws17Item { id: 1822, status: ItemStatus::Model, evidence: "editor_frame_budget_ms", gap: "editor HUD/gate wiring" },
-    Ws17Item { id: 1823, status: ItemStatus::Model, evidence: "FramePacer", gap: "rm-web player wiring" },
-    Ws17Item { id: 1824, status: ItemStatus::Blocked, evidence: "device_profile(Mobile)", gap: "real-device matrix (user hardware)" },
-    Ws17Item { id: 1825, status: ItemStatus::Model, evidence: "LargeSceneSpec::generate", gap: "materialize fixture + run" },
-    Ws17Item { id: 1826, status: ItemStatus::Model, evidence: "stress_spec_set", gap: "materialize + run" },
-    Ws17Item { id: 1827, status: ItemStatus::Partial, evidence: "regression_gate", gap: "measured samples with machine metadata" },
-    Ws17Item { id: 1828, status: ItemStatus::Partial, evidence: "FrameTimeStats", gap: "feed from frame loop" },
-    Ws17Item { id: 1829, status: ItemStatus::Model, evidence: "ReadbackQueue", gap: "wgpu map_async wiring" },
-    Ws17Item { id: 1830, status: ItemStatus::Model, evidence: "StagingRing", gap: "wgpu upload path wiring" },
-    Ws17Item { id: 1831, status: ItemStatus::Model, evidence: "sort_batches + count_state_changes", gap: "apply in render submission" },
-    Ws17Item { id: 1832, status: ItemStatus::Partial, evidence: "DrawCallReport", gap: "report in bench/showcase output" },
-    Ws17Item { id: 1833, status: ItemStatus::Model, evidence: "plan_ui_batches", gap: "overlay renderer wiring" },
-    Ws17Item { id: 1834, status: ItemStatus::Model, evidence: "effect_tier", gap: "emitter wiring" },
-    Ws17Item { id: 1835, status: ItemStatus::Model, evidence: "cloth_hair_fallback", gap: "solver wiring" },
-    Ws17Item { id: 1836, status: ItemStatus::Partial, evidence: "SpatialGrid::query_radius", gap: "editor picking wiring" },
-    Ws17Item { id: 1837, status: ItemStatus::Model, evidence: "plan_io_chunks", gap: "parallel importer wiring" },
-    Ws17Item { id: 1838, status: ItemStatus::Model, evidence: "warming_plan", gap: "preview/render warm-up hook" },
-    Ws17Item { id: 1839, status: ItemStatus::Model, evidence: "BuildTimeRecord", gap: "CI recording step" },
-    Ws17Item { id: 1840, status: ItemStatus::Model, evidence: "binary_size_delta", gap: "CI recording step" },
-    Ws17Item { id: 1841, status: ItemStatus::Partial, evidence: "wasm_budget_judge", gap: "measured startup on real browsers" },
-    Ws17Item { id: 1842, status: ItemStatus::Model, evidence: "thermal_note", gap: "docs page with measured data (user devices)" },
-    Ws17Item { id: 1843, status: ItemStatus::Partial, evidence: "quality_settings", gap: "renderer settings application" },
-    Ws17Item { id: 1844, status: ItemStatus::Blocked, evidence: "CapabilityEntry::validate", gap: "populate from real devices/browsers" },
-    Ws17Item { id: 1845, status: ItemStatus::Model, evidence: "named_profiles", gap: "docs page + measured validation" },
-    Ws17Item { id: 1846, status: ItemStatus::Blocked, evidence: "production_acceptance_criteria", gap: "run on user Vega 7 PC" },
-    Ws17Item { id: 1847, status: ItemStatus::Partial, evidence: "web_acceptance_criteria", gap: "formalize browser acceptance bench" },
-    Ws17Item { id: 1848, status: ItemStatus::Model, evidence: "optimization_backlog", gap: "feed from real profiles" },
-    Ws17Item { id: 1849, status: ItemStatus::Model, evidence: "ResourceLedger::verify_cleanup", gap: "scene/job teardown hooks" },
-    Ws17Item { id: 1850, status: ItemStatus::Blocked, evidence: "BaselineRecord::validate", gap: "baselines need user-PC measured runs" },
+    Ws17Item {
+        id: 1801,
+        status: ItemStatus::Partial,
+        evidence: "performance_budgets",
+        gap: "wire into session/CLI reporting",
+    },
+    Ws17Item {
+        id: 1802,
+        status: ItemStatus::Partial,
+        evidence: "benchmark_suite + repeatability_judge",
+        gap: "runner on real hardware",
+    },
+    Ws17Item {
+        id: 1803,
+        status: ItemStatus::Model,
+        evidence: "PhaseBreakdown",
+        gap: "instrumentation hooks in eval/render",
+    },
+    Ws17Item {
+        id: 1804,
+        status: ItemStatus::Model,
+        evidence: "PassTimingRecord",
+        gap: "wgpu timestamp query wiring",
+    },
+    Ws17Item {
+        id: 1805,
+        status: ItemStatus::Partial,
+        evidence: "ReusePool",
+        gap: "apply to wgpu buffer/texture/pipeline pools",
+    },
+    Ws17Item {
+        id: 1806,
+        status: ItemStatus::Partial,
+        evidence: "SpatialGrid::query_aabb",
+        gap: "renderer culling adoption",
+    },
+    Ws17Item {
+        id: 1807,
+        status: ItemStatus::Partial,
+        evidence: "plan_batches",
+        gap: "GPU instance-buffer submission",
+    },
+    Ws17Item {
+        id: 1808,
+        status: ItemStatus::Partial,
+        evidence: "select_lod + anim_lod_stride",
+        gap: "mesh LOD assets + evaluator hook",
+    },
+    Ws17Item {
+        id: 1809,
+        status: ItemStatus::Model,
+        evidence: "plan_stream_loads",
+        gap: "async asset loader integration",
+    },
+    Ws17Item {
+        id: 1810,
+        status: ItemStatus::Model,
+        evidence: "MemoryBudgets::check",
+        gap: "live usage accounting feed",
+    },
+    Ws17Item {
+        id: 1811,
+        status: ItemStatus::Model,
+        evidence: "AllocTracker::leaks",
+        gap: "allocator/site instrumentation",
+    },
+    Ws17Item {
+        id: 1812,
+        status: ItemStatus::Partial,
+        evidence: "worker_pool_plan",
+        gap: "executor thread wiring",
+    },
+    Ws17Item {
+        id: 1813,
+        status: ItemStatus::Partial,
+        evidence: "partition_weighted + plan_waves",
+        gap: "apply to anim/physics/render-prep",
+    },
+    Ws17Item {
+        id: 1814,
+        status: ItemStatus::Model,
+        evidence: "VmBudget::hot_opcodes",
+        gap: "hook into rm-script VM dispatch",
+    },
+    Ws17Item {
+        id: 1815,
+        status: ItemStatus::Model,
+        evidence: "KeyframeIndex::lookup",
+        gap: "adopt in rm-animation sampling",
+    },
+    Ws17Item {
+        id: 1816,
+        status: ItemStatus::Partial,
+        evidence: "skinning_cost + prune_influences + pack_bone_palette",
+        gap: "GPU skinning path selection",
+    },
+    Ws17Item {
+        id: 1817,
+        status: ItemStatus::Model,
+        evidence: "broadphase_pairs + sim_cost",
+        gap: "adopt in sim solver",
+    },
+    Ws17Item {
+        id: 1818,
+        status: ItemStatus::Partial,
+        evidence: "fit_texture_budget",
+        gap: "compression/streaming pipeline",
+    },
+    Ws17Item {
+        id: 1819,
+        status: ItemStatus::Model,
+        evidence: "ShaderVariantBudget::check",
+        gap: "audit real variant axes",
+    },
+    Ws17Item {
+        id: 1820,
+        status: ItemStatus::Model,
+        evidence: "pipeline_cache_key",
+        gap: "platform cache serialize/restore",
+    },
+    Ws17Item {
+        id: 1821,
+        status: ItemStatus::Model,
+        evidence: "plan_startup",
+        gap: "classify real startup tasks",
+    },
+    Ws17Item {
+        id: 1822,
+        status: ItemStatus::Model,
+        evidence: "editor_frame_budget_ms",
+        gap: "editor HUD/gate wiring",
+    },
+    Ws17Item {
+        id: 1823,
+        status: ItemStatus::Model,
+        evidence: "FramePacer",
+        gap: "rm-web player wiring",
+    },
+    Ws17Item {
+        id: 1824,
+        status: ItemStatus::Blocked,
+        evidence: "device_profile(Mobile)",
+        gap: "real-device matrix (user hardware)",
+    },
+    Ws17Item {
+        id: 1825,
+        status: ItemStatus::Model,
+        evidence: "LargeSceneSpec::generate",
+        gap: "materialize fixture + run",
+    },
+    Ws17Item {
+        id: 1826,
+        status: ItemStatus::Model,
+        evidence: "stress_spec_set",
+        gap: "materialize + run",
+    },
+    Ws17Item {
+        id: 1827,
+        status: ItemStatus::Partial,
+        evidence: "regression_gate",
+        gap: "measured samples with machine metadata",
+    },
+    Ws17Item {
+        id: 1828,
+        status: ItemStatus::Partial,
+        evidence: "FrameTimeStats",
+        gap: "feed from frame loop",
+    },
+    Ws17Item {
+        id: 1829,
+        status: ItemStatus::Model,
+        evidence: "ReadbackQueue",
+        gap: "wgpu map_async wiring",
+    },
+    Ws17Item {
+        id: 1830,
+        status: ItemStatus::Model,
+        evidence: "StagingRing",
+        gap: "wgpu upload path wiring",
+    },
+    Ws17Item {
+        id: 1831,
+        status: ItemStatus::Model,
+        evidence: "sort_batches + count_state_changes",
+        gap: "apply in render submission",
+    },
+    Ws17Item {
+        id: 1832,
+        status: ItemStatus::Partial,
+        evidence: "DrawCallReport",
+        gap: "report in bench/showcase output",
+    },
+    Ws17Item {
+        id: 1833,
+        status: ItemStatus::Model,
+        evidence: "plan_ui_batches",
+        gap: "overlay renderer wiring",
+    },
+    Ws17Item {
+        id: 1834,
+        status: ItemStatus::Model,
+        evidence: "effect_tier",
+        gap: "emitter wiring",
+    },
+    Ws17Item {
+        id: 1835,
+        status: ItemStatus::Model,
+        evidence: "cloth_hair_fallback",
+        gap: "solver wiring",
+    },
+    Ws17Item {
+        id: 1836,
+        status: ItemStatus::Partial,
+        evidence: "SpatialGrid::query_radius",
+        gap: "editor picking wiring",
+    },
+    Ws17Item {
+        id: 1837,
+        status: ItemStatus::Model,
+        evidence: "plan_io_chunks",
+        gap: "parallel importer wiring",
+    },
+    Ws17Item {
+        id: 1838,
+        status: ItemStatus::Model,
+        evidence: "warming_plan",
+        gap: "preview/render warm-up hook",
+    },
+    Ws17Item {
+        id: 1839,
+        status: ItemStatus::Model,
+        evidence: "BuildTimeRecord",
+        gap: "CI recording step",
+    },
+    Ws17Item {
+        id: 1840,
+        status: ItemStatus::Model,
+        evidence: "binary_size_delta",
+        gap: "CI recording step",
+    },
+    Ws17Item {
+        id: 1841,
+        status: ItemStatus::Partial,
+        evidence: "wasm_budget_judge",
+        gap: "measured startup on real browsers",
+    },
+    Ws17Item {
+        id: 1842,
+        status: ItemStatus::Model,
+        evidence: "thermal_note",
+        gap: "docs page with measured data (user devices)",
+    },
+    Ws17Item {
+        id: 1843,
+        status: ItemStatus::Partial,
+        evidence: "quality_settings",
+        gap: "renderer settings application",
+    },
+    Ws17Item {
+        id: 1844,
+        status: ItemStatus::Blocked,
+        evidence: "CapabilityEntry::validate",
+        gap: "populate from real devices/browsers",
+    },
+    Ws17Item {
+        id: 1845,
+        status: ItemStatus::Model,
+        evidence: "named_profiles",
+        gap: "docs page + measured validation",
+    },
+    Ws17Item {
+        id: 1846,
+        status: ItemStatus::Blocked,
+        evidence: "production_acceptance_criteria",
+        gap: "run on user Vega 7 PC",
+    },
+    Ws17Item {
+        id: 1847,
+        status: ItemStatus::Partial,
+        evidence: "web_acceptance_criteria",
+        gap: "formalize browser acceptance bench",
+    },
+    Ws17Item {
+        id: 1848,
+        status: ItemStatus::Model,
+        evidence: "optimization_backlog",
+        gap: "feed from real profiles",
+    },
+    Ws17Item {
+        id: 1849,
+        status: ItemStatus::Model,
+        evidence: "ResourceLedger::verify_cleanup",
+        gap: "scene/job teardown hooks",
+    },
+    Ws17Item {
+        id: 1850,
+        status: ItemStatus::Blocked,
+        evidence: "BaselineRecord::validate",
+        gap: "baselines need user-PC measured runs",
+    },
 ];
 
 // ------------------------------------------- RM-1801 budgets
@@ -253,8 +503,11 @@ impl PhaseBreakdown {
     /// Hottest phase first, ties by name: the optimization
     /// backlog order.
     pub fn hottest(&self) -> Vec<(String, u64)> {
-        let mut phases: Vec<(String, u64)> =
-            self.phases_ms.iter().map(|(k, v)| (k.clone(), *v)).collect();
+        let mut phases: Vec<(String, u64)> = self
+            .phases_ms
+            .iter()
+            .map(|(k, v)| (k.clone(), *v))
+            .collect();
         phases.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         phases
     }
@@ -396,9 +649,7 @@ impl SpatialGrid {
                     (bounds.min.1 + bounds.max.1) / 2,
                     (bounds.min.2 + bounds.max.2) / 2,
                 );
-                let d = (c.0 - center.0).pow(2)
-                    + (c.1 - center.1).pow(2)
-                    + (c.2 - center.2).pow(2);
+                let d = (c.0 - center.0).pow(2) + (c.1 - center.1).pow(2) + (c.2 - center.2).pow(2);
                 d <= limit
             })
             .map(|(entity, _)| entity.clone())
@@ -547,11 +798,7 @@ pub struct MemoryBudgets {
 
 impl MemoryBudgets {
     pub fn total_mb(&self) -> u64 {
-        self.meshes_mb
-            + self.textures_mb
-            + self.animation_mb
-            + self.physics_mb
-            + self.caches_mb
+        self.meshes_mb + self.textures_mb + self.animation_mb + self.physics_mb + self.caches_mb
     }
 
     /// Over-budget categories, named.
@@ -661,9 +908,7 @@ pub fn partition_weighted(weights: &[u64], parts: u32) -> Vec<Vec<usize>> {
 
 /// Parallel waves over independent tasks (anim/physics/
 /// render-prep): tasks in a wave have no interdependency.
-pub fn plan_waves(
-    deps: &BTreeMap<String, Vec<String>>,
-) -> Ws17Result<Vec<Vec<String>>> {
+pub fn plan_waves(deps: &BTreeMap<String, Vec<String>>) -> Ws17Result<Vec<Vec<String>>> {
     let mut done: Vec<String> = Vec::new();
     let mut waves = Vec::new();
     while done.len() < deps.len() {
@@ -788,11 +1033,7 @@ pub fn prune_influences(weights_milli: &[u32], threshold_milli: u32) -> Vec<usiz
         .map(|(i, _)| i)
         .collect();
     if kept.is_empty() {
-        if let Some((strongest, _)) = weights_milli
-            .iter()
-            .enumerate()
-            .max_by_key(|(_, w)| **w)
-        {
+        if let Some((strongest, _)) = weights_milli.iter().enumerate().max_by_key(|(_, w)| **w) {
             kept.push(strongest);
         }
     }
@@ -1074,10 +1315,22 @@ pub struct StressSpec {
 
 pub fn stress_spec_set() -> Vec<StressSpec> {
     vec![
-        StressSpec { name: "rigs-100", scale: 100 },
-        StressSpec { name: "particles-1m", scale: 1_000_000 },
-        StressSpec { name: "timeline-10k-keys", scale: 10_000 },
-        StressSpec { name: "nodes-10k", scale: 10_000 },
+        StressSpec {
+            name: "rigs-100",
+            scale: 100,
+        },
+        StressSpec {
+            name: "particles-1m",
+            scale: 1_000_000,
+        },
+        StressSpec {
+            name: "timeline-10k-keys",
+            scale: 10_000,
+        },
+        StressSpec {
+            name: "nodes-10k",
+            scale: 10_000,
+        },
     ]
 }
 
@@ -1120,13 +1373,17 @@ pub fn regression_gate(
             reason: "baseline must be positive".to_string(),
         };
     }
-    let regression_milli = ((current_p95_ms as i64 - baseline_p95_ms as i64) * 1000)
-        / baseline_p95_ms as i64;
+    let regression_milli =
+        ((current_p95_ms as i64 - baseline_p95_ms as i64) * 1000) / baseline_p95_ms as i64;
     let pass = regression_milli <= threshold_milli as i64;
     RegressionVerdict {
         pass,
         regression_milli,
-        reason: format!("{} on {}", if pass { "within" } else { "over" }, machine.machine),
+        reason: format!(
+            "{} on {}",
+            if pass { "within" } else { "over" },
+            machine.machine
+        ),
     }
 }
 
@@ -1698,20 +1955,41 @@ mod tests {
         let mut grid = SpatialGrid::new(10);
         grid.insert(
             "fox",
-            Aabb { min: (0, 0, 0), max: (2, 2, 2) },
+            Aabb {
+                min: (0, 0, 0),
+                max: (2, 2, 2),
+            },
         );
         grid.insert(
             "tree",
-            Aabb { min: (50, 0, 50), max: (52, 5, 52) },
+            Aabb {
+                min: (50, 0, 50),
+                max: (52, 5, 52),
+            },
         );
-        let view = Aabb { min: (-5, -5, -5), max: (10, 10, 10) };
+        let view = Aabb {
+            min: (-5, -5, -5),
+            max: (10, 10, 10),
+        };
         assert_eq!(grid.query_aabb(&view), vec!["fox".to_string()]);
         assert_eq!(grid.query_radius((1, 1, 1), 5), vec!["fox".to_string()]);
 
         let items = vec![
-            DrawItem { mesh: "bulb".into(), material: "leaf".into(), instances: 500 },
-            DrawItem { mesh: "bulb".into(), material: "leaf".into(), instances: 300 },
-            DrawItem { mesh: "rock".into(), material: "stone".into(), instances: 10 },
+            DrawItem {
+                mesh: "bulb".into(),
+                material: "leaf".into(),
+                instances: 500,
+            },
+            DrawItem {
+                mesh: "bulb".into(),
+                material: "leaf".into(),
+                instances: 300,
+            },
+            DrawItem {
+                mesh: "rock".into(),
+                material: "stone".into(),
+                instances: 10,
+            },
         ];
         let report = draw_call_report(&items);
         assert_eq!(report.draws_before, 810);
@@ -1725,11 +2003,29 @@ mod tests {
         assert_eq!(anim_lod_stride(100), 8);
 
         let ranges = vec![
-            StreamingRange { asset: "near".into(), center_m: 10, radius_m: 20, bytes: 100 },
-            StreamingRange { asset: "far".into(), center_m: 500, radius_m: 20, bytes: 100 },
-            StreamingRange { asset: "mid".into(), center_m: 25, radius_m: 20, bytes: 100 },
+            StreamingRange {
+                asset: "near".into(),
+                center_m: 10,
+                radius_m: 20,
+                bytes: 100,
+            },
+            StreamingRange {
+                asset: "far".into(),
+                center_m: 500,
+                radius_m: 20,
+                bytes: 100,
+            },
+            StreamingRange {
+                asset: "mid".into(),
+                center_m: 25,
+                radius_m: 20,
+                bytes: 100,
+            },
         ];
-        assert_eq!(plan_stream_loads(&ranges, 12, 150), vec!["near".to_string()]);
+        assert_eq!(
+            plan_stream_loads(&ranges, 12, 150),
+            vec!["near".to_string()]
+        );
     }
 
     #[test]
@@ -1742,7 +2038,10 @@ mod tests {
             caches_mb: 256,
         };
         assert_eq!(budgets.total_mb(), 2048);
-        let usage = MemoryBudgets { textures_mb: 2048, ..budgets };
+        let usage = MemoryBudgets {
+            textures_mb: 2048,
+            ..budgets
+        };
         assert_eq!(budgets.check(&usage), vec!["textures"]);
 
         let mut tracker = AllocTracker::default();
@@ -1793,9 +2092,18 @@ mod tests {
         assert_eq!(palette.get(&3), Some(&0));
 
         let boxes = vec![
-            Aabb { min: (0, 0, 0), max: (2, 2, 2) },
-            Aabb { min: (1, 1, 1), max: (3, 3, 3) },
-            Aabb { min: (10, 10, 10), max: (12, 12, 12) },
+            Aabb {
+                min: (0, 0, 0),
+                max: (2, 2, 2),
+            },
+            Aabb {
+                min: (1, 1, 1),
+                max: (3, 3, 3),
+            },
+            Aabb {
+                min: (10, 10, 10),
+                max: (12, 12, 12),
+            },
         ];
         assert_eq!(broadphase_pairs(&boxes), vec![(0, 1)]);
         assert!(sim_cost(10, 5, 100, 1000) > 0);
@@ -1803,9 +2111,14 @@ mod tests {
 
     #[test]
     fn texture_shader_cache_startup_pacing_profiles() {
-        assert_eq!(texture_bytes(1024, 1024, TextureFormatClass::Rgba8, false), 4_194_304);
-        assert!(texture_bytes(1024, 1024, TextureFormatClass::Bc7, false)
-            < texture_bytes(1024, 1024, TextureFormatClass::Rgba8, false));
+        assert_eq!(
+            texture_bytes(1024, 1024, TextureFormatClass::Rgba8, false),
+            4_194_304
+        );
+        assert!(
+            texture_bytes(1024, 1024, TextureFormatClass::Bc7, false)
+                < texture_bytes(1024, 1024, TextureFormatClass::Rgba8, false)
+        );
         assert_eq!(
             fit_texture_budget(1024, 1024, TextureFormatClass::Rgba8, 10_000_000),
             0
@@ -1820,9 +2133,21 @@ mod tests {
         assert!(pipeline_cache_key("abc", "vulkan", "radv").contains("abc"));
 
         let tasks = vec![
-            StartupTask { name: "window", phase: InitPhase::Essential, cost_ms: 100 },
-            StartupTask { name: "thumbnails", phase: InitPhase::Deferred, cost_ms: 500 },
-            StartupTask { name: "plugins", phase: InitPhase::Lazy, cost_ms: 300 },
+            StartupTask {
+                name: "window",
+                phase: InitPhase::Essential,
+                cost_ms: 100,
+            },
+            StartupTask {
+                name: "thumbnails",
+                phase: InitPhase::Deferred,
+                cost_ms: 500,
+            },
+            StartupTask {
+                name: "plugins",
+                phase: InitPhase::Lazy,
+                cost_ms: 300,
+            },
         ];
         let (essential, deferred) = plan_startup(&tasks);
         assert_eq!(essential, 100);
@@ -1878,9 +2203,18 @@ mod tests {
     #[test]
     fn ui_effects_io_warming_sizes_wasm_quality() {
         let elements = vec![
-            UiElement { kind: "text", atlas: "bn".into() },
-            UiElement { kind: "text", atlas: "bn".into() },
-            UiElement { kind: "overlay", atlas: "icons".into() },
+            UiElement {
+                kind: "text",
+                atlas: "bn".into(),
+            },
+            UiElement {
+                kind: "text",
+                atlas: "bn".into(),
+            },
+            UiElement {
+                kind: "overlay",
+                atlas: "icons".into(),
+            },
         ];
         assert_eq!(plan_ui_batches(&elements).len(), 2);
         assert_eq!(effect_tier(8, 16), EffectTier::Full);

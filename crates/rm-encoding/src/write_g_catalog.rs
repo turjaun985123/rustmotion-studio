@@ -831,11 +831,35 @@ pub fn validate_catalog() -> Result<usize, String> {
             return Err(format!("{}: bad base {}", p.code, p.base));
         }
         let fields = [
-            p.title, p.outcome, p.non_goal, p.user, p.entity, p.command,
-            p.panel, p.format_in, p.format_out, p.preset, p.cli, p.chunk_unit,
-            p.approval, p.backup, p.hook, p.interop, p.privacy, p.deprecated,
-            p.acceptance, p.proof, p.owner_role, p.golden, p.label_bn, p.loss,
-            p.capability, p.metric, p.undo, p.collab, p.migration,
+            p.title,
+            p.outcome,
+            p.non_goal,
+            p.user,
+            p.entity,
+            p.command,
+            p.panel,
+            p.format_in,
+            p.format_out,
+            p.preset,
+            p.cli,
+            p.chunk_unit,
+            p.approval,
+            p.backup,
+            p.hook,
+            p.interop,
+            p.privacy,
+            p.deprecated,
+            p.acceptance,
+            p.proof,
+            p.owner_role,
+            p.golden,
+            p.label_bn,
+            p.loss,
+            p.capability,
+            p.metric,
+            p.undo,
+            p.collab,
+            p.migration,
         ];
         if fields.iter().any(|f| f.trim().is_empty()) {
             return Err(format!("{}: empty profile field", p.code));
@@ -849,9 +873,7 @@ pub fn validate_catalog() -> Result<usize, String> {
         let mut claimed = p.claimed.to_vec();
         claimed.sort_unstable();
         claimed.dedup();
-        if claimed.len() != p.claimed.len()
-            || claimed.iter().any(|d| !(1..=50).contains(d))
-        {
+        if claimed.len() != p.claimed.len() || claimed.iter().any(|d| !(1..=50).contains(d)) {
             return Err(format!("{}: claimed dims not unique in 1..=50", p.code));
         }
         if remaining_dims(p).len() + p.claimed.len() != 50 {
@@ -923,8 +945,7 @@ mod tests {
         let cells = all_remaining_cells();
         let count = |class: CellClass| cells.iter().filter(|c| c.3 == class).count();
         assert_eq!(
-            count(CellClass::Model) + count(CellClass::Partial)
-                + count(CellClass::Blocked),
+            count(CellClass::Model) + count(CellClass::Partial) + count(CellClass::Blocked),
             276
         );
         // Blocked cells exist (web/telemetry/DCC/acceptance/

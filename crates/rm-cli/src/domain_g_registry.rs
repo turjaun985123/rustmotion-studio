@@ -39,8 +39,8 @@ use rm_encoding::write_g_surfaces as enc_surfaces;
 /// h-gh bind4 G-slice cell evidences (docs/mega/
 /// h-gh-cells.md), H cells excluded for Domain H.
 pub const BIND4_G_CELLS: &[u32] = &[
-    8260, 8266, 8268, 8270, 8271, 8289, 8310, 8314, 8316, 8321, 8329, 8368, 8371,
-    8389, 8668, 8671, 8689, 8721, 8910, 8916, 8921, 8929,
+    8260, 8266, 8268, 8270, 8271, 8289, 8310, 8314, 8316, 8321, 8329, 8368, 8371, 8389, 8668, 8671,
+    8689, 8721, 8910, 8916, 8921, 8929,
 ];
 
 /// WS16 whole items newly countable after bind4 live

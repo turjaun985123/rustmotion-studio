@@ -84,8 +84,12 @@ pub fn validate_id(p: &WorkstreamProfile, id: &str) -> Result<u64, String> {
     {
         return Err(format!("id {id:?} malformed"));
     }
-    let seq: u64 = seq_text.parse().map_err(|_| format!("id {id:?} seq overflow"))?;
-    let check: u64 = check_text.parse().map_err(|_| format!("id {id:?} bad checksum"))?;
+    let seq: u64 = seq_text
+        .parse()
+        .map_err(|_| format!("id {id:?} seq overflow"))?;
+    let check: u64 = check_text
+        .parse()
+        .map_err(|_| format!("id {id:?} bad checksum"))?;
     if check != checksum(seq) {
         return Err(format!("id {id:?} checksum mismatch"));
     }
@@ -539,7 +543,11 @@ pub fn merge3(
 ) -> (BTreeMap<String, String>, Vec<String>) {
     let mut merged = BTreeMap::new();
     let mut conflicts = Vec::new();
-    let mut keys: Vec<&String> = base.keys().chain(ours.keys()).chain(theirs.keys()).collect();
+    let mut keys: Vec<&String> = base
+        .keys()
+        .chain(ours.keys())
+        .chain(theirs.keys())
+        .collect();
     keys.sort();
     keys.dedup();
     for key in keys {
@@ -626,9 +634,21 @@ pub struct QualityTier {
 
 pub fn quality_tiers(p: &WorkstreamProfile) -> Vec<QualityTier> {
     vec![
-        QualityTier { name: "preview", scale_percent: 25, budget_ms: p.budget_ms / 4 },
-        QualityTier { name: "review", scale_percent: 50, budget_ms: p.budget_ms / 2 },
-        QualityTier { name: "final", scale_percent: 100, budget_ms: p.budget_ms },
+        QualityTier {
+            name: "preview",
+            scale_percent: 25,
+            budget_ms: p.budget_ms / 4,
+        },
+        QualityTier {
+            name: "review",
+            scale_percent: 50,
+            budget_ms: p.budget_ms / 2,
+        },
+        QualityTier {
+            name: "final",
+            scale_percent: 100,
+            budget_ms: p.budget_ms,
+        },
         QualityTier {
             name: "archival",
             scale_percent: 100,
@@ -806,11 +826,7 @@ impl<T> VersionedValue<T> {
         Self { version: 0, value }
     }
 
-    pub fn compare_and_swap(
-        &mut self,
-        expected_version: u64,
-        value: T,
-    ) -> HardenResult<u64> {
+    pub fn compare_and_swap(&mut self, expected_version: u64, value: T) -> HardenResult<u64> {
         if expected_version != self.version {
             return Err(HardenError::Stale {
                 expected: self.version,
@@ -850,8 +866,7 @@ pub fn plugin_hook(p: &WorkstreamProfile) -> PluginHook {
 
 pub fn plugin_compat(p: &WorkstreamProfile, api_version: u32, granted: &[&str]) -> bool {
     let hook = plugin_hook(p);
-    (hook.min_api..=hook.max_api).contains(&api_version)
-        && granted.contains(&hook.capability)
+    (hook.min_api..=hook.max_api).contains(&api_version) && granted.contains(&hook.capability)
 }
 
 // --------------------------------------------------------- D42 interop
@@ -1235,7 +1250,10 @@ mod tests {
 
     #[test]
     fn privacy_api_deprecation_release_ownership() {
-        assert_eq!(redact("token=abc123 ok", &["abc123"]), "token=[redacted] ok");
+        assert_eq!(
+            redact("token=abc123 ok", &["abc123"]),
+            "token=[redacted] ok"
+        );
         assert!(api_compat((2, 1), (2, 0)));
         assert!(!api_compat((2, 1), (3, 0)));
         assert!(!api_compat((2, 1), (2, 2)));

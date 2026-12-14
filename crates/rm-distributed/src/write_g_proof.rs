@@ -165,10 +165,7 @@ pub fn golden_manifest(p: &WorkstreamProfile, payload: &[u8]) -> GoldenManifest 
     }
 }
 
-pub fn judge_golden(
-    expected: &GoldenManifest,
-    actual: &GoldenManifest,
-) -> ProofResult<()> {
+pub fn judge_golden(expected: &GoldenManifest, actual: &GoldenManifest) -> ProofResult<()> {
     if expected.fixture != actual.fixture || expected.sha256 != actual.sha256 {
         return Err(ProofError::Mismatch {
             expected: format!("{}:{}", expected.fixture, expected.sha256),

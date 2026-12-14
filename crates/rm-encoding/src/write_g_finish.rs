@@ -290,18 +290,14 @@ impl FormatHeader {
 /// Stepwise migration execution plan; multi-scene
 /// downgrade is refused, single-scene downgrade is the
 /// one lossless case.
-pub fn format_migration_steps(
-    from: u32,
-    to: u32,
-    scenes: u32,
-) -> FinishResult<Vec<String>> {
+pub fn format_migration_steps(from: u32, to: u32, scenes: u32) -> FinishResult<Vec<String>> {
     if from == to {
         return Err(invalid(format!("already at format v{to}")));
     }
     if to < from {
         if scenes > 1 {
             return Err(FinishError::Blocked(vec![
-                "multi-scene downgrade refused".to_string(),
+                "multi-scene downgrade refused".to_string()
             ]));
         }
         return Ok(vec![format!("downgrade single-scene v{from} -> v{to}")]);
@@ -313,9 +309,7 @@ pub fn format_migration_steps(
 
 /// Reference graph validation: unknown references and
 /// cycles are named.
-pub fn reference_graph_check(
-    refs: &BTreeMap<String, Vec<String>>,
-) -> FinishResult<()> {
+pub fn reference_graph_check(refs: &BTreeMap<String, Vec<String>>) -> FinishResult<()> {
     for (node, targets) in refs {
         for target in targets {
             if !refs.contains_key(target) {
@@ -328,11 +322,7 @@ pub fn reference_graph_check(
     loop {
         let leaves: Vec<String> = remaining
             .iter()
-            .filter(|node| {
-                refs[*node]
-                    .iter()
-                    .all(|target| !remaining.contains(target))
-            })
+            .filter(|node| refs[*node].iter().all(|target| !remaining.contains(target)))
             .cloned()
             .collect();
         if leaves.is_empty() {
@@ -613,7 +603,10 @@ pub fn verify_delivery_package(package: &DeliveryPackage) -> FinishResult<()> {
     }
     for file in &package.files {
         if file.name.contains("..") || file.name.starts_with('/') || file.bytes == 0 {
-            return Err(invalid(format!("unsafe or empty delivery file {}", file.name)));
+            return Err(invalid(format!(
+                "unsafe or empty delivery file {}",
+                file.name
+            )));
         }
     }
     let actual = delivery_manifest_hash(&package.files);
@@ -683,7 +676,10 @@ pub fn check_rights(record: &LicenseRecord, commercial_distribution: bool) -> Ve
     let mut blockers = Vec::new();
     match record.kind {
         LicenseKind::Unknown => {
-            blockers.push(format!("{}: unknown license blocks distribution", record.asset));
+            blockers.push(format!(
+                "{}: unknown license blocks distribution",
+                record.asset
+            ));
         }
         LicenseKind::CcByNc if commercial_distribution => {
             blockers.push(format!(
@@ -692,7 +688,13 @@ pub fn check_rights(record: &LicenseRecord, commercial_distribution: bool) -> Ve
             ));
         }
         LicenseKind::CcBy | LicenseKind::CcByNc => {
-            if record.attribution.as_deref().unwrap_or("").trim().is_empty() {
+            if record
+                .attribution
+                .as_deref()
+                .unwrap_or("")
+                .trim()
+                .is_empty()
+            {
                 blockers.push(format!("{}: attribution required", record.asset));
             }
         }
@@ -701,10 +703,7 @@ pub fn check_rights(record: &LicenseRecord, commercial_distribution: bool) -> Ve
     if commercial_distribution && !record.commercial_use && record.kind != LicenseKind::Owned {
         // Only add when not already blocked for the same reason.
         if blockers.is_empty() {
-            blockers.push(format!(
-                "{}: commercial use not granted",
-                record.asset
-            ));
+            blockers.push(format!("{}: commercial use not granted", record.asset));
         }
     }
     blockers
@@ -855,17 +854,16 @@ mod tests {
         assert!(truncated.verify(&expected).is_err());
 
         assert!(quarantine_judge(true, true, 10, 100, true).is_empty());
-        assert_eq!(
-            quarantine_judge(false, false, 200, 100, false).len(),
-            4
-        );
+        assert_eq!(quarantine_judge(false, false, 200, 100, false).len(), 4);
         assert!(quarantine_release(&[], true).is_ok());
         assert!(quarantine_release(&[], false).is_err());
         assert!(quarantine_release(&[QuarantineReason::Oversize], true).is_err());
 
         let plan = derivative_plan(1_600_000);
         assert_eq!(plan.len(), 3);
-        assert!(plan.windows(2).all(|w| w[0].estimated_bytes >= w[1].estimated_bytes));
+        assert!(plan
+            .windows(2)
+            .all(|w| w[0].estimated_bytes >= w[1].estimated_bytes));
     }
 
     #[test]
@@ -976,7 +974,10 @@ mod tests {
         };
         assert!(loudness_judge(&report, -14_000, 500, -1_000).is_empty());
         assert_eq!(loudness_judge(&report, -23_000, 500, -1_000).len(), 1);
-        assert_eq!(normalize_gain_milli_db(&report, -14_000, -1_000).unwrap(), 0);
+        assert_eq!(
+            normalize_gain_milli_db(&report, -14_000, -1_000).unwrap(),
+            0
+        );
         let quiet = LoudnessReport {
             integrated_milli_lufs: -20_000,
             true_peak_milli_dbtp: -500,
@@ -999,8 +1000,16 @@ mod tests {
         ];
         assert!(subtitle_qa(&cues, 20, 80).is_empty());
         let overlapping = vec![
-            SubtitleCue { start_ms: 0, end_ms: 2000, text: "a".into() },
-            SubtitleCue { start_ms: 1000, end_ms: 3000, text: "b".into() },
+            SubtitleCue {
+                start_ms: 0,
+                end_ms: 2000,
+                text: "a".into(),
+            },
+            SubtitleCue {
+                start_ms: 1000,
+                end_ms: 3000,
+                text: "b".into(),
+            },
         ];
         assert!(!subtitle_qa(&overlapping, 20, 80).is_empty());
 
