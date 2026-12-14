@@ -1002,8 +1002,7 @@ fn worker_cli_check(dir: &std::path::Path) -> Result<Value, CliError> {
     .iter()
     .map(|part| part.to_string())
     .collect();
-    let parsed = parse_worker_args(&argv)
-        .map_err(|e| CliError::verify(e.to_string()))?;
+    let parsed = parse_worker_args(&argv).map_err(|e| CliError::verify(e.to_string()))?;
     let round_tripped = parse_worker_args(&parsed.to_argv())
         .map_err(|e| CliError::verify(e.to_string()))?;
     if parsed != round_tripped {
