@@ -119,6 +119,25 @@ pub mod evidence3_ab_hosts;
 pub mod evidence3_ab_models;
 pub mod evidence3_ab_validate;
 
+// Domain A fix phase (docs/mega/fix-a-audit.md): Phase H
+// per-workstream real proofs (mega/h-a) + write-only
+// remaining-dimension engines (mega/w-a), wired in the
+// documented order. `domain_a_registry` is the reachable
+// registry surface over the write_a profiles/subjects and
+// the proof_a partition validator.
+pub mod domain_a_registry;
+pub mod proof_a_01_05;
+pub mod proof_a_06_10;
+pub mod proof_a_11_15;
+pub mod proof_a_16_20;
+pub mod proof_a_common;
+pub mod proof_a_validate;
+pub mod write_a_01_05;
+pub mod write_a_06_10;
+pub mod write_a_11_15;
+pub mod write_a_16_20;
+pub mod write_a_common;
+
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};

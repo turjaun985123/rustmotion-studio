@@ -297,7 +297,11 @@ pub struct LabelPackVerdict {
     pub contrast_passes_aa: bool,
 }
 
-pub fn label_pack_verdict(profile: &Profile, fg: (u8, u8, u8), bg: (u8, u8, u8)) -> LabelPackVerdict {
+pub fn label_pack_verdict(
+    profile: &Profile,
+    fg: (u8, u8, u8),
+    bg: (u8, u8, u8),
+) -> LabelPackVerdict {
     let mut missing = Vec::new();
     if profile.label_en.trim().is_empty() {
         missing.push("en".to_string());
@@ -421,10 +425,7 @@ pub fn digest_map(subject: &Subject) -> BTreeMap<String, u64> {
         .collect()
 }
 
-pub fn semantic_diff(
-    base: &BTreeMap<String, u64>,
-    other: &BTreeMap<String, u64>,
-) -> SemanticDiff {
+pub fn semantic_diff(base: &BTreeMap<String, u64>, other: &BTreeMap<String, u64>) -> SemanticDiff {
     let mut diff = SemanticDiff::default();
     for (id, digest) in other {
         match base.get(id) {
@@ -511,7 +512,10 @@ pub struct VersionedRecord {
     pub migration_note: String,
 }
 
-pub fn migrate_record(record: &VersionedRecord, target_version: u32) -> Result<VersionedRecord, String> {
+pub fn migrate_record(
+    record: &VersionedRecord,
+    target_version: u32,
+) -> Result<VersionedRecord, String> {
     if record.schema_version > 2 {
         return Err(format!(
             "record schema v{} is newer than supported v2: refusing",
@@ -564,12 +568,20 @@ pub fn instantiate_template(
     for required in profile.template_params {
         match params.get(*required) {
             Some(value) if !value.trim().is_empty() => {}
-            _ => return Err(format!("template {} missing param {required}", profile.template_name)),
+            _ => {
+                return Err(format!(
+                    "template {} missing param {required}",
+                    profile.template_name
+                ))
+            }
         }
     }
     for key in params.keys() {
         if !profile.template_params.contains(&key.as_str()) {
-            return Err(format!("template {} has no param {key}", profile.template_name));
+            return Err(format!(
+                "template {} has no param {key}",
+                profile.template_name
+            ));
         }
     }
     let seed = params
@@ -628,9 +640,7 @@ pub fn parse_cli(profile: &Profile, argv: &[&str]) -> Result<CliPlan, String> {
             },
             "--dry-run" => plan.dry_run = true,
             "--target" => match iter.next() {
-                Some(value) if !value.starts_with("--") => {
-                    plan.target = Some(value.to_string())
-                }
+                Some(value) if !value.starts_with("--") => plan.target = Some(value.to_string()),
                 _ => return Err("cli.missing_value: --target".to_string()),
             },
             other => return Err(format!("cli.unknown_flag: {other}")),
@@ -923,7 +933,11 @@ pub struct LowResourcePlan {
     pub within_budget: bool,
 }
 
-pub fn low_resource_plan(profile: &Profile, subject: &Subject, ram_budget_bytes: u64) -> LowResourcePlan {
+pub fn low_resource_plan(
+    profile: &Profile,
+    subject: &Subject,
+    ram_budget_bytes: u64,
+) -> LowResourcePlan {
     let needed = subject.total_bytes().max(1);
     if needed <= ram_budget_bytes {
         return LowResourcePlan {
@@ -1141,7 +1155,8 @@ pub fn approval_gate(
     let gated = matches!(
         risk,
         GateRisk::Destructive | GateRisk::External | GateRisk::Publish
-    ) || (risk == GateRisk::Expensive && estimated_cost_units > approval_threshold_units);
+    ) || (risk == GateRisk::Expensive
+        && estimated_cost_units > approval_threshold_units);
     if gated {
         GateDecision::RequireApproval {
             action: profile.approval_action.to_string(),
@@ -1228,7 +1243,10 @@ pub fn hook_plan(profile: &Profile, hooks: &[PluginHook], granted: Capability) -
     let mut blocked = Vec::new();
     for hook in hooks {
         if !profile.plugin_hooks.contains(&hook.name.as_str()) {
-            blocked.push((hook.name.clone(), "hook not in workstream boundary".to_string()));
+            blocked.push((
+                hook.name.clone(),
+                "hook not in workstream boundary".to_string(),
+            ));
         } else if hook.api_major != PLUGIN_API_MAJOR {
             blocked.push((
                 hook.name.clone(),
@@ -1609,7 +1627,11 @@ pub fn runbook(profile: &Profile) -> Runbook {
         workstream: profile.workstream.to_string(),
         owner: profile.owner.to_string(),
         escalation: profile.escalation.to_string(),
-        steps: profile.runbook_steps.iter().map(|s| s.to_string()).collect(),
+        steps: profile
+            .runbook_steps
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
     }
 }
 
@@ -1676,7 +1698,10 @@ mod tests {
         let chunked: usize = chunks.iter().map(|c| c.item_ids.len()).sum();
         assert_eq!(chunked, 3);
         assert!(verify_chunk_artifact(&chunks[0], chunks[0].expected_digest));
-        assert!(!verify_chunk_artifact(&chunks[0], chunks[0].expected_digest ^ 1));
+        assert!(!verify_chunk_artifact(
+            &chunks[0],
+            chunks[0].expected_digest ^ 1
+        ));
         let mut journal = UndoJournal::new("start", 11);
         journal.apply("edit", 22);
         assert_eq!(journal.undo(), Some(11));

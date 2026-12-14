@@ -10,8 +10,7 @@ mod tests {
     use serde_json::json;
 
     use crate::agent_critique::{
-        qa_gate, triage_observations, QaGateSummary, QaObservation, RegressionClass,
-        TriageVerdict,
+        qa_gate, triage_observations, QaGateSummary, QaObservation, RegressionClass, TriageVerdict,
     };
     use crate::agent_eval::{
         judge_asset, render_handoff, score_handoff, AssetCandidate, DistributionPolicy,
@@ -26,8 +25,7 @@ mod tests {
     };
     use crate::agent_safety::{redact_secrets, ProvenanceLog};
     use crate::proof_a_common::{
-        backup, export_json, import_json, manifest_matches, proof_manifest, restore,
-        within_budget,
+        backup, export_json, import_json, manifest_matches, proof_manifest, restore, within_budget,
     };
 
     fn observation(metric: &str, baseline: f64, current: f64, detail: &str) -> QaObservation {
@@ -48,16 +46,31 @@ mod tests {
             observation("sharpness", 0.6, 0.3, "preview soft"),
             observation("bone_weight_error", 0.001, 0.05, "rig weights"),
             observation("contrast", 0.40, 0.41, "fine"),
-            observation("subtitle_contrast_বাংলা", 0.8, 0.79, "Bangla subtitles readable"),
+            observation(
+                "subtitle_contrast_বাংলা",
+                0.8,
+                0.79,
+                "Bangla subtitles readable",
+            ),
         ];
         let verdicts = triage_observations(&observations, 0.05);
         // A16 D23 golden triage + D17 Bangla metric preserved.
         assert!(verdicts[0].is_regression, "A16 D23 sharpness regressed");
-        assert_eq!(verdicts[0].class, RegressionClass::Visual, "A16 D23 visual class");
+        assert_eq!(
+            verdicts[0].class,
+            RegressionClass::Visual,
+            "A16 D23 visual class"
+        );
         assert_eq!(verdicts[1].class, RegressionClass::Rig, "A16 D23 rig class");
         assert!(!verdicts[2].is_regression, "A16 D23 contrast fine");
-        assert_eq!(verdicts[3].metric, "subtitle_contrast_বাংলা", "A16 D17 Bangla metric");
-        assert!(!verdicts[3].is_regression, "A16 D17 Bangla subtitle metric fine");
+        assert_eq!(
+            verdicts[3].metric, "subtitle_contrast_বাংলা",
+            "A16 D17 Bangla metric"
+        );
+        assert!(
+            !verdicts[3].is_regression,
+            "A16 D17 Bangla subtitle metric fine"
+        );
         // A16 D38 gate: regressions block the QA gate.
         let gate = qa_gate(&verdicts);
         assert_eq!(gate.total, 4, "A16 D38 total");
@@ -65,15 +78,26 @@ mod tests {
         assert!(!gate.gate_passes, "A16 D38 gate blocks");
         assert!(gate.worst_metric.is_some(), "A16 D38 worst named");
         let clean_gate = qa_gate(&triage_observations(&observations[2..], 0.05));
-        assert!(clean_gate.gate_passes, "A16 D48 clean observations pass the gate");
+        assert!(
+            clean_gate.gate_passes,
+            "A16 D48 clean observations pass the gate"
+        );
         // A16 D14/D24 fail-closed: non-finite measurements are
         // regressions, never silently fine.
         let nan = triage_observations(&[observation("sharpness", 0.6, f64::NAN, "broken")], 0.05);
         assert!(nan[0].is_regression, "A16 D24 non-finite is a regression");
         assert!(!qa_gate(&nan).gate_passes, "A16 D14 non-finite blocks gate");
         // A16 D15 provenance of the triage run.
-        let mut log = ProvenanceLog { entries: Vec::new() };
-        log.append(1, "qa-agent", "triage_observations", "fox-preview", "digest-1");
+        let mut log = ProvenanceLog {
+            entries: Vec::new(),
+        };
+        log.append(
+            1,
+            "qa-agent",
+            "triage_observations",
+            "fox-preview",
+            "digest-1",
+        );
         assert_eq!(log.verify(), Ok(()), "A16 D15 chain verifies");
         // A16 D44 privacy: secret in an observation detail.
         let (clean, count) = redact_secrets("ci log api_key=FAKEFAKE12345678 leaked");
@@ -83,7 +107,10 @@ mod tests {
         let exported = export_json(&verdicts);
         let imported: Vec<TriageVerdict> = import_json(&exported).expect("A16 D08 imports");
         assert_eq!(imported, verdicts, "A16 D08 lossless");
-        assert!(import_json::<Vec<TriageVerdict>>("[{\"metric\":1}]").is_err(), "A16 D08 malformed");
+        assert!(
+            import_json::<Vec<TriageVerdict>>("[{\"metric\":1}]").is_err(),
+            "A16 D08 malformed"
+        );
         // A16 D12 performance: triage 10,000 observations.
         let many: Vec<QaObservation> = (0..10_000)
             .map(|i| observation("sharpness", 0.6, if i % 2 == 0 { 0.6 } else { 0.3 }, "x"))
@@ -124,7 +151,11 @@ mod tests {
         let cc_by = fox_asset("CC-BY-4.0");
         let verdict = judge_asset(&cc_by, DistributionPolicy::Commercial);
         // A17 D23 golden verdict + D17 Bangla title preserved.
-        assert!(verdict.allowed, "A17 D23 CC-BY commercial allowed: {:?}", verdict.reasons);
+        assert!(
+            verdict.allowed,
+            "A17 D23 CC-BY commercial allowed: {:?}",
+            verdict.reasons
+        );
         assert!(verdict.attribution_required, "A17 D23 attribution required");
         assert!(cc_by.title.contains("শিয়ালের"), "A17 D17 Bangla asset title");
         // A17 D35 policy tiers: NC license is internal-only.
@@ -139,7 +170,11 @@ mod tests {
         );
         // A17 D24 fail-closed malformed/unknown inputs.
         assert!(
-            !judge_asset(&fox_asset("LicenseRef-Unknown"), DistributionPolicy::Internal).allowed,
+            !judge_asset(
+                &fox_asset("LicenseRef-Unknown"),
+                DistributionPolicy::Internal
+            )
+            .allowed,
             "A17 D24 unknown license fails closed"
         );
         let mut no_source = fox_asset("MIT");
@@ -167,8 +202,12 @@ mod tests {
         let scouts = discover(&catalog, Some("A17"), SkillCapability::Read);
         assert_eq!(scouts.len(), 1, "A17 D22 one A17 skill");
         assert_eq!(scouts[0].id, "asset-scout", "A17 D22 asset-scout skill");
-        let decision = route("asset license texture provenance", &catalog, SkillCapability::Read)
-            .expect("A17 D31 route succeeds natively");
+        let decision = route(
+            "asset license texture provenance",
+            &catalog,
+            SkillCapability::Read,
+        )
+        .expect("A17 D31 route succeeds natively");
         assert_eq!(
             decision.selected().map(|c| c.skill_id.as_str()),
             Some("asset-scout"),
@@ -181,7 +220,10 @@ mod tests {
         assert!(!clean.contains("FAKEFAKE"), "A17 D44 secret gone");
         // A17 D48 acceptance: a CC0 asset passes public use.
         let cc0 = judge_asset(&fox_asset("CC0-1.0"), DistributionPolicy::PublicRelease);
-        assert!(cc0.allowed && !cc0.attribution_required, "A17 D48 CC0 public passes");
+        assert!(
+            cc0.allowed && !cc0.attribution_required,
+            "A17 D48 CC0 public passes"
+        );
         // A17 D12 performance: judge 10,000 candidates.
         let allowed = within_budget("A17 D12 judge x10000", 5_000, || {
             (0..10_000)
@@ -199,7 +241,10 @@ mod tests {
             &exported,
             json!({"asset_id": verdict.asset_id, "allowed": verdict.allowed}),
         );
-        assert!(manifest_matches(&manifest, &exported), "A17 D49 manifest matches");
+        assert!(
+            manifest_matches(&manifest, &exported),
+            "A17 D49 manifest matches"
+        );
     }
 
     /// A18 Agent-driven production scheduling (RM-2851–2900).
@@ -215,19 +260,32 @@ mod tests {
             plan.tasks.iter().any(|t| t.title.contains("বাজার")),
             "A18 D17 Bangla scene title"
         );
-        assert!(plan.tasks.iter().all(|t| t.id.is_ascii()), "A18 D17 ids ASCII");
+        assert!(
+            plan.tasks.iter().all(|t| t.id.is_ascii()),
+            "A18 D17 ids ASCII"
+        );
         // A18 D23 golden totals for the two-scene audio film.
         assert_eq!(plan.tasks.len(), 13, "A18 D23 task count");
         let total = plan.total_cost_units();
         assert!(total > 0, "A18 D23 total cost");
         let full = schedule_within_budget(&plan, total).expect("A18 D48 full schedule");
-        assert_eq!(full.kept.len(), 13, "A18 D48 everything scheduled at full budget");
-        assert!(full.dropped_over_budget.is_empty(), "A18 D48 nothing dropped");
+        assert_eq!(
+            full.kept.len(),
+            13,
+            "A18 D48 everything scheduled at full budget"
+        );
+        assert!(
+            full.dropped_over_budget.is_empty(),
+            "A18 D48 nothing dropped"
+        );
         assert_eq!(full.spent_cost_units, total, "A18 D23 spend equals total");
         // A18 D19 diff: a capped schedule differs by named
         // dropped tasks, kept set is a strict subset.
         let capped = schedule_within_budget(&plan, 5).expect("A18 capped schedule");
-        assert!(capped.kept.len() < full.kept.len(), "A18 D19 capped keeps fewer");
+        assert!(
+            capped.kept.len() < full.kept.len(),
+            "A18 D19 capped keeps fewer"
+        );
         assert!(
             capped.kept.iter().all(|id| full.kept.contains(id)),
             "A18 D19 kept subset of full"
@@ -238,7 +296,10 @@ mod tests {
         );
         let report = budget_report(&plan, 5);
         assert!(!report.within_budget, "A18 over-budget reported");
-        assert!(!report.expensive_tasks.is_empty(), "A18 expensive tasks named");
+        assert!(
+            !report.expensive_tasks.is_empty(),
+            "A18 expensive tasks named"
+        );
         // A18 D24 malformed schedule input refused.
         let broken = TaskPlan::new(
             "broken",
@@ -249,7 +310,10 @@ mod tests {
             )
             .after(&["ghost"])],
         );
-        assert!(schedule_within_budget(&broken, 100).is_err(), "A18 D24 broken plan refused");
+        assert!(
+            schedule_within_budget(&broken, 100).is_err(),
+            "A18 D24 broken plan refused"
+        );
         // A18 D44 privacy: secret in production notes redacts.
         let (clean, count) = redact_secrets("schedule note token=FAKEFAKE12345678");
         assert_eq!(count, 1, "A18 D44 redacted");
@@ -258,7 +322,10 @@ mod tests {
         let exported = export_json(&capped);
         let imported: CappedSchedule = import_json(&exported).expect("A18 D08 imports");
         assert_eq!(imported, capped, "A18 D08 lossless");
-        assert!(import_json::<CappedSchedule>("{\"kept\":1}").is_err(), "A18 D08 malformed");
+        assert!(
+            import_json::<CappedSchedule>("{\"kept\":1}").is_err(),
+            "A18 D08 malformed"
+        );
         // A18 D39 backup/restore of the plan re-schedules equal.
         let restored: TaskPlan = restore(&backup(&plan)).expect("A18 D39 restores");
         assert_eq!(
@@ -272,7 +339,10 @@ mod tests {
             &exported,
             json!({"kept": capped.kept.len(), "spent": capped.spent_cost_units}),
         );
-        assert!(manifest_matches(&manifest, &exported), "A18 D49 manifest matches");
+        assert!(
+            manifest_matches(&manifest, &exported),
+            "A18 D49 manifest matches"
+        );
     }
 
     fn fox_handoff() -> HandoffState {
@@ -320,12 +390,25 @@ mod tests {
             verification: Vec::new(),
         };
         let empty_score = score_handoff(&empty);
-        assert!(!empty_score.resumable, "A19 D14 empty handoff not resumable");
-        assert!(empty_score.missing.contains(&"next_steps".to_string()), "A19 D24 missing named");
-        assert!(render_handoff(&empty).contains("none recorded"), "A19 D24 empty rendered honestly");
+        assert!(
+            !empty_score.resumable,
+            "A19 D14 empty handoff not resumable"
+        );
+        assert!(
+            empty_score.missing.contains(&"next_steps".to_string()),
+            "A19 D24 missing named"
+        );
+        assert!(
+            render_handoff(&empty).contains("none recorded"),
+            "A19 D24 empty rendered honestly"
+        );
         // A19 D43 asset pipeline: artifacts are named paths the
         // next agent can open.
-        assert_eq!(state.artifacts, vec!["projects/fox".to_string()], "A19 D43 artifact named");
+        assert_eq!(
+            state.artifacts,
+            vec!["projects/fox".to_string()],
+            "A19 D43 artifact named"
+        );
         // A19 D22/D31/D18 integration, native: handoff +
         // checkpoint agree on goal and resume point.
         let checkpoint = crate::agent_coordination::AgentCheckpoint {
@@ -340,7 +423,10 @@ mod tests {
         };
         crate::agent_coordination::validate_checkpoint(&checkpoint, "state-abc")
             .expect("A19 D22 checkpoint validates natively");
-        assert_eq!(checkpoint.goal, state.goal, "A19 D31 handoff/checkpoint agree");
+        assert_eq!(
+            checkpoint.goal, state.goal,
+            "A19 D31 handoff/checkpoint agree"
+        );
         assert!(score.resumable, "A19 D18 resume from handoff+checkpoint");
         // A19 D44 privacy: secret in handoff notes redacts
         // before the document is shared.
@@ -351,7 +437,10 @@ mod tests {
         let exported = export_json(&state);
         let imported: HandoffState = import_json(&exported).expect("A19 D08 imports");
         assert_eq!(imported, state, "A19 D08 lossless");
-        assert!(import_json::<HandoffState>("{\"goal\":1}").is_err(), "A19 D08 malformed");
+        assert!(
+            import_json::<HandoffState>("{\"goal\":1}").is_err(),
+            "A19 D08 malformed"
+        );
         // A19 D12 performance: render+score 5,000 handoffs.
         let resumable = within_budget("A19 D12 render+score x5000", 5_000, || {
             (0..5000)
@@ -364,7 +453,11 @@ mod tests {
         assert_eq!(resumable, 5000, "A19 D12 stable handoffs at scale");
         // A19 D39 backup/restore re-renders identically.
         let restored: HandoffState = restore(&backup(&state)).expect("A19 D39 restores");
-        assert_eq!(render_handoff(&restored), doc, "A19 D39 rendered doc identical");
+        assert_eq!(
+            render_handoff(&restored),
+            doc,
+            "A19 D39 rendered doc identical"
+        );
         let restored_score: HandoffScore = score_handoff(&restored);
         assert!(restored_score.resumable, "A19 D39 still resumable");
         // A19 D49 proof artifact.
@@ -373,7 +466,10 @@ mod tests {
             &exported,
             json!({"score": score.score, "resumable": score.resumable}),
         );
-        assert!(manifest_matches(&manifest, &exported), "A19 D49 manifest matches");
+        assert!(
+            manifest_matches(&manifest, &exported),
+            "A19 D49 manifest matches"
+        );
     }
 
     fn good_manifest() -> SkillPackageManifest {
@@ -419,30 +515,55 @@ mod tests {
             }),
             "A20 D23 major bump incompatible"
         );
-        assert_eq!(manifest_pkg.version.to_string(), "1.2.0", "A20 D23 version renders");
+        assert_eq!(
+            manifest_pkg.version.to_string(),
+            "1.2.0",
+            "A20 D23 version renders"
+        );
         // A20 D24 malformed packages refused by category.
         let mut bad = manifest_pkg.clone();
         bad.license_spdx = "GPL-3.0-only".to_string();
-        assert_eq!(validate_package(&bad), Err(RoutingError::LicenseNotAllowed), "A20 D24 license");
+        assert_eq!(
+            validate_package(&bad),
+            Err(RoutingError::LicenseNotAllowed),
+            "A20 D24 license"
+        );
         let mut bad = manifest_pkg.clone();
         bad.checksum_sha256 = "xyz".to_string();
-        assert_eq!(validate_package(&bad), Err(RoutingError::ChecksumMalformed), "A20 D24 checksum");
+        assert_eq!(
+            validate_package(&bad),
+            Err(RoutingError::ChecksumMalformed),
+            "A20 D24 checksum"
+        );
         let mut bad = manifest_pkg.clone();
         bad.signature = None;
-        assert_eq!(validate_package(&bad), Err(RoutingError::UnsignedPackage), "A20 D24 unsigned");
+        assert_eq!(
+            validate_package(&bad),
+            Err(RoutingError::UnsignedPackage),
+            "A20 D24 unsigned"
+        );
         let mut bad = manifest_pkg.clone();
         bad.entrypoint = "../escape.md".to_string();
-        assert_eq!(validate_package(&bad), Err(RoutingError::InvalidManifest), "A20 D24 entrypoint");
+        assert_eq!(
+            validate_package(&bad),
+            Err(RoutingError::InvalidManifest),
+            "A20 D24 entrypoint"
+        );
         // A20 D34/D35 capability tiers: discovery under a read
         // cap hides write/export skills (named low-resource
         // fallback), full grant shows the whole catalog.
         let catalog = builtin_catalog();
         let read_only = discover(&catalog, None, SkillCapability::Read);
         assert!(
-            read_only.iter().all(|s| s.required_capability <= SkillCapability::Read),
+            read_only
+                .iter()
+                .all(|s| s.required_capability <= SkillCapability::Read),
             "A20 D34 read cap respected"
         );
-        assert!(read_only.len() < catalog.len(), "A20 D34 fallback is a subset");
+        assert!(
+            read_only.len() < catalog.len(),
+            "A20 D34 fallback is a subset"
+        );
         let all = discover(&catalog, None, SkillCapability::Export);
         assert_eq!(all.len(), catalog.len(), "A20 D35 export tier sees all");
         assert!(
@@ -456,7 +577,10 @@ mod tests {
             .map(|s| s.id.as_str())
             .filter(|id| !read_only.iter().any(|s| &s.id == id))
             .collect();
-        assert!(hidden.contains(&"render-producer"), "A20 D19 publish skill hidden at read tier");
+        assert!(
+            hidden.contains(&"render-producer"),
+            "A20 D19 publish skill hidden at read tier"
+        );
         // A20 D16 observability: catalog status counts.
         assert_eq!(catalog.len(), 6, "A20 D16 builtin catalog size");
         assert_eq!(read_only.len(), 2, "A20 D16 read-tier count");
@@ -466,7 +590,9 @@ mod tests {
         assert!(!clean.contains("FAKEFAKE"), "A20 D44 secret gone");
         // A20 D12 performance: validate 10,000 manifests.
         let valid = within_budget("A20 D12 validate_package x10000", 5_000, || {
-            (0..10_000).filter(|_| validate_package(&manifest_pkg).is_ok()).count()
+            (0..10_000)
+                .filter(|_| validate_package(&manifest_pkg).is_ok())
+                .count()
         });
         assert_eq!(valid, 10_000, "A20 D12 stable validation at scale");
         // A20 D39 backup/restore revalidates as a package.
@@ -481,6 +607,9 @@ mod tests {
             &exported,
             json!({"id": manifest_pkg.id, "version": manifest_pkg.version.to_string()}),
         );
-        assert!(manifest_matches(&manifest, &exported), "A20 D49 manifest matches");
+        assert!(
+            manifest_matches(&manifest, &exported),
+            "A20 D49 manifest matches"
+        );
     }
 }
