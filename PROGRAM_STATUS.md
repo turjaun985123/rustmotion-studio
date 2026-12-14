@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 6,725 / 10,000 items closed.**
+**Total: 7,548 / 10,000 items closed.**
 
 ## Wave log
 
@@ -2499,3 +2499,12 @@ CI run 49338645302 success on 559ecff, all three jobs;
 golden unchanged. E340 F296 G360 H381. Newly counted:
 **1,377**. 5,348 + 1,377 = **6,725 / 10,000**.
 Remaining: 3,275. Audits: docs/mega/adopt-{e,f,g,h}-wave4.md.
+
+## Adoption Wave 5 — leftovers A-H
+
+CI run 49346940279 success on 10980c1, all three jobs;
+golden unchanged. AB119 CD213 EF222 GH269 (D32 loopback,
+D36 consent telemetry, D42 round-trips, D41 hooks, D12
+software samples, D02/D03/D10/D22/D24/D25/D26/D28/D45).
+Newly counted: **823**. 6,725 + 823 = **7,548 / 10,000**.
+Remaining: 2,452. Audits: docs/mega/adopt-{ab,cd,ef,gh}-wave5.md.
