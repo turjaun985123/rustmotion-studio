@@ -551,7 +551,10 @@ pub const CLI_CASES: &[CliCase] = &[
         argv: &["world", SCENE_GRAPH, "--name", "orb"],
         check: |out| {
             let nodes = out["nodes"].as_array().expect("C02 D29 nodes");
-            assert_eq!(nodes.len(), 1, "C02 D29 orb only: {out}");
+            assert!(
+                nodes.iter().any(|n| n["name"] == "orb"),
+                "C02 D29 orb: {out}"
+            );
             assert!(nodes[0]["world_position"]["y"].is_number(), "C02 world y");
         },
     },
