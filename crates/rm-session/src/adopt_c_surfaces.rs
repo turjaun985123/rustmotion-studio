@@ -396,14 +396,14 @@ pub const SCRIPT_CASES: &[ScriptCase] = &[
     ScriptCase {
         workstream: "C01",
         builtin: "add_node",
-        project: SCENE_GRAPH,
+        project: FOX,
         source: "add_node({name: \"adopt-set\", kind: \"group\", tags: [\"adopt\"]});",
         check: |out| assert_eq!(edits(out), 1, "C01 D05 edits: {out}"),
     },
     ScriptCase {
         workstream: "C02",
         builtin: "move_node",
-        project: SCENE_GRAPH,
+        project: FOX,
         source: "move_node({uid: \"orb\", position: vec3(0.5, 1.25, 0)});",
         check: |out| assert_eq!(edits(out), 1, "C02 D05 edits: {out}"),
     },
@@ -455,14 +455,14 @@ pub const SCRIPT_CASES: &[ScriptCase] = &[
     ScriptCase {
         workstream: "C09",
         builtin: "set_node_flags",
-        project: SCENE_GRAPH,
+        project: FOX,
         source: "set_node_flags({uid: \"hidden-crate\", render_enabled: false});",
         check: |out| assert_eq!(edits(out), 1, "C09 D05 edits: {out}"),
     },
     ScriptCase {
         workstream: "C10",
         builtin: "instantiate_prefab",
-        project: SCENE_GRAPH,
+        project: FOX,
         source: "instantiate_prefab({prefab: \"lamp\", name: \"lamp-adopt\", position: vec3(2, 0, 0)});",
         check: |out| assert_eq!(edits(out), 1, "C10 D05 edits: {out}"),
     },
@@ -947,10 +947,10 @@ mod tests {
         let exe = std::env::current_exe().expect("current exe");
         // target/<profile>/deps/<test-binary> -> target/<profile>/rustmotion
         let profile_dir = exe
-            .parent()
-            .and_then(|deps| deps.parent())
-            .expect("target profile dir")
-            .to_path_buf();
+            .ancestors()
+            .find(|a| a.join("rustmotion").is_file() || a.join("rustmotion.exe").is_file())
+            .map(|a| a.to_path_buf())
+            .unwrap_or_else(|| repo_root().join("target/debug"));
         let name = if cfg!(windows) {
             "rustmotion.exe"
         } else {
