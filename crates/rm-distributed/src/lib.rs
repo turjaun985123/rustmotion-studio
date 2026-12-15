@@ -922,3 +922,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 }
+
+// Local-first external substitutes wave
+// (docs/mega/local-first-wave.md): loopback telemetry/
+// crash collector, artifact backends, signed local
+// marketplace index, share/review/webhook/job API
+// server, offline versioned docs bundle.
+pub mod local_first;

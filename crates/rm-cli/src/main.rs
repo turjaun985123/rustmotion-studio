@@ -24,6 +24,7 @@ mod cmdpack_cmd;
 mod domain_g_registry;
 mod domain_h_registry;
 mod host_cmd;
+mod local_first_cmd;
 mod preview_proxy;
 mod script_cmd;
 mod wave10;
@@ -603,6 +604,14 @@ enum Command {
         /// Untrusted text to scan.
         #[arg(long)]
         text: Option<String>,
+    },
+    /// Local-first external substitutes: loopback
+    /// server, consent telemetry, artifact backends,
+    /// signed local marketplace, offline docs bundle.
+    /// See docs/mega/local-first-wave.md.
+    LocalFirst {
+        #[command(subcommand)]
+        command: local_first_cmd::LocalFirstCommand,
     },
 }
 
@@ -2372,6 +2381,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
             "untrusted-content-scan",
             &serde_json::json!({"text": text}),
         ),
+        Command::LocalFirst { command } => local_first_cmd::cmd_local_first(command),
         Command::Pack { args } => cmdpack_cmd::cmd_pack(args),
         Command::Host { command } => host_cmd::cmd_host(command),
         Command::Mcp { args } => {
