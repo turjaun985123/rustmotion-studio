@@ -8,6 +8,10 @@ Environment:
                          (rustmotion asset export + manifest)
     RUSTMOTION_ACTION    import (default) | export
     RUSTMOTION_OUTPUT    GLB output path for export
+    RUSTMOTION_CLEAR_SCENE  1 = empty the scene before import
+                         (deterministic automation/CI round-trips;
+                         default keeps the current scene, normal
+                         DCC behaviour)
 
 The bridge is deliberately thin: glTF is the interchange
 format, the manifest carries units/up-axis/stats so both
@@ -41,6 +45,8 @@ def do_import(manifest):
     glb = manifest.get("glb") or os.environ.get("RUSTMOTION_GLB", "")
     if not glb:
         raise SystemExit("manifest has no 'glb' path and RUSTMOTION_GLB is unset")
+    if os.environ.get("RUSTMOTION_CLEAR_SCENE") == "1":
+        bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=glb)
     print(f"rustmotion bridge: imported {glb}")
 

@@ -3069,6 +3069,7 @@ jobs:
           EXPECT_TRIANGLES=$(python3 -c "import json; print(json.load(open('output/blender-dcc/proof/fixture-stats.json'))['triangles'])")
           echo "expecting meshes=$EXPECT_MESHES triangles=$EXPECT_TRIANGLES back in Blender"
           RUSTMOTION_ACTION=import \
+          RUSTMOTION_CLEAR_SCENE=1 \
           RUSTMOTION_GLB="$PWD/output/blender-dcc/roundtrip.glb" \
           RM_EXPECT_MESHES="$EXPECT_MESHES" \
           RM_EXPECT_TRIANGLES="$EXPECT_TRIANGLES" \
