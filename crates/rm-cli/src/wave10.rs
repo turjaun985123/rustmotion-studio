@@ -217,7 +217,7 @@ pub(crate) fn write_converted(
 /// Canonical project hash for RON-vs-RMS comparison: UIDs
 /// stripped (session assigns its own), parents by name, nodes
 /// in canonical order, serialized RON hashed.
-fn canonical_project_hash(project: &rm_core::Project) -> Result<String, CliError> {
+fn canonical_project_ron(project: &rm_core::Project) -> Result<String, CliError> {
     let mut normalized = project.clone();
     let uid_to_name: std::collections::BTreeMap<String, String> = normalized
         .nodes
@@ -248,10 +248,15 @@ fn canonical_project_hash(project: &rm_core::Project) -> Result<String, CliError
     for track in &mut normalized.tracks {
         track.uid = String::new();
     }
-    let ron = normalized
+    normalized
         .to_ron()
-        .map_err(|e| CliError::validation(e.to_string()))?;
-    Ok(rm_core::sha256_hex(ron.as_bytes()))
+        .map_err(|e| CliError::validation(e.to_string()))
+}
+
+fn canonical_project_hash(project: &rm_core::Project) -> Result<String, CliError> {
+    Ok(rm_core::sha256_hex(
+        canonical_project_ron(project)?.as_bytes(),
+    ))
 }
 
 fn scene_stats_json(project: &rm_core::Project) -> serde_json::Value {
@@ -313,8 +318,8 @@ pub(crate) fn verify_rms_leg(
     let mut diff = Vec::new();
     if !hash_match {
         // Name the first differing RON lines for diagnosis.
-        let ron_text = converted.project.to_ron().unwrap_or_default();
-        let rms_text = rms_project.to_ron().unwrap_or_default();
+        let ron_text = canonical_project_ron(&converted.project).unwrap_or_default();
+        let rms_text = canonical_project_ron(&rms_project).unwrap_or_default();
         let ron_lines: Vec<&str> = ron_text.lines().collect();
         let rms_lines: Vec<&str> = rms_text.lines().collect();
         for i in 0..ron_lines.len().max(rms_lines.len()) {
@@ -322,7 +327,7 @@ pub(crate) fn verify_rms_leg(
             let b = rms_lines.get(i).copied().unwrap_or("<missing>");
             if a != b {
                 diff.push(format!("line {}: RON {a:?} vs RMS {b:?}", i + 1));
-                if diff.len() >= 8 {
+                if diff.len() >= 16 {
                     break;
                 }
             }
