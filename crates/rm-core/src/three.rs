@@ -328,6 +328,11 @@ fn points2(value: Option<&Value>) -> Vec<[f32; 2]> {
 
 fn points3(value: Option<&Value>) -> Vec<Vec3> {
     let mut out = Vec::new();
+    // BufferAttribute form: {"array": [...], "itemSize": 3}.
+    let value = match value {
+        Some(Value::Object(map)) => map.get("array"),
+        other => other,
+    };
     if let Some(Value::Array(items)) = value {
         // Flat [x,y,z,x,y,z...] or nested [[x,y,z],...].
         if items.iter().all(|i| i.is_number()) {
@@ -348,6 +353,11 @@ fn points3(value: Option<&Value>) -> Vec<Vec3> {
 }
 
 fn flat_numbers(value: Option<&Value>) -> Vec<f32> {
+    // BufferAttribute form: {"array": [...], "itemSize": n}.
+    let value = match value {
+        Some(Value::Object(map)) => map.get("array"),
+        other => other,
+    };
     match value {
         Some(Value::Array(items)) => items.iter().map(|v| num(Some(v)).unwrap_or(0.0)).collect(),
         _ => Vec::new(),
@@ -3441,6 +3451,50 @@ mod tests {
         assert!(converted.rmscript.contains("let material_a = {"));
         assert!(converted.rmscript.contains("material: material_a"));
         assert!(converted.rmscript.contains("let geometry_cube = \"cube\""));
+    }
+
+    #[test]
+    fn buffer_attribute_array_form() {
+        // Object3D.toJSON BufferAttribute shape
+        // {"array": [...], "itemSize": n} for raw mesh,
+        // Points and Line positions.
+        let converted = convert_three_scene(&scene(json!([
+            {"type": "Mesh", "name": "raw",
+             "geometry": {"type": "BufferGeometry",
+                          "attributes": {
+                              "position": {"array": [0, 0, 0, 1, 0, 0, 0, 1, 0], "itemSize": 3},
+                              "uv": {"array": [0, 0, 1, 0, 0, 1], "itemSize": 2}},
+                          "index": {"array": [0, 1, 2], "itemSize": 1}},
+             "material": {"type": "MeshStandardMaterial", "color": 65280}},
+            {"type": "Points", "name": "sparks",
+             "geometry": {"type": "BufferGeometry",
+                          "attributes": {"position": {"array": [0, 1, 0, 1, 2, 0], "itemSize": 3}}},
+             "material": {"type": "PointsMaterial", "color": 16777215, "size": 0.1}},
+            {"type": "Line", "name": "guide",
+             "geometry": {"type": "BufferGeometry",
+                          "attributes": {"position": {"array": [0, 0, 0, 1, 1, 0], "itemSize": 3}}},
+             "material": {"type": "LineBasicMaterial", "color": 16777215}}
+        ])))
+        .expect("convert");
+        let names: Vec<&str> = converted
+            .project
+            .nodes
+            .iter()
+            .map(|n| n.name.as_str())
+            .collect();
+        assert!(names.contains(&"raw"), "{names:?}");
+        assert!(names.contains(&"sparks"), "{names:?}");
+        assert!(names.contains(&"guide"), "{names:?}");
+        assert!(
+            !converted
+                .report
+                .skipped
+                .iter()
+                .any(|e| e.detail.contains("without")),
+            "{:?}",
+            converted.report.skipped
+        );
+        converted.project.validate().expect("valid project");
     }
 
     #[test]
