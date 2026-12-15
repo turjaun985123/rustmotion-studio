@@ -20,6 +20,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Vega 7 test pack script (help/dry-run only)
+        run: |
+          bash -n scripts/vega7-test-pack.sh
+          scripts/vega7-test-pack.sh --help | grep -q "dry-run"
+          scripts/vega7-test-pack.sh --dry-run | tee /tmp/vega7-plan.txt
+          grep -q "VEGA7 TEST PACK PLAN" /tmp/vega7-plan.txt
+          grep -q "renderer bench" /tmp/vega7-plan.txt
+          grep -q "no quality reduction" /tmp/vega7-plan.txt
+          test -f docs/VEGA7-TEST-PACK.md
+
       - name: Install Mesa lavapipe (software Vulkan)
         run: |
           sudo apt-get update
