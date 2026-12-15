@@ -652,14 +652,13 @@ mod tests {
             "skinned-morph.json",
             "source-scene.js",
         ] {
-            let converted =
-                match convert_three_input(&root.join("examples/three").join(fixture)) {
-                    Ok(converted) => converted,
-                    Err(e) => {
-                        failures.push(format!("{fixture} convert: {e:?}"));
-                        continue;
-                    }
-                };
+            let converted = match convert_three_input(&root.join("examples/three").join(fixture)) {
+                Ok(converted) => converted,
+                Err(e) => {
+                    failures.push(format!("{fixture} convert: {e:?}"));
+                    continue;
+                }
+            };
             let scratch = std::env::current_dir()
                 .expect("cwd")
                 .join("target/three-verify-test")
