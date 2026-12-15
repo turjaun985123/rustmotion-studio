@@ -204,8 +204,15 @@ fn redact_token(tok: &str) -> Option<String> {
     if tok.contains('/') || tok.contains('\\') || tok.contains('@') {
         return None;
     }
-    // Strip a trailing :line:col location.
-    let base = tok.split(':').next().unwrap_or(tok);
+    // Strip trailing :line:col locations, keeping :: paths.
+    let mut base = tok;
+    while let Some((head, tail)) = base.rsplit_once(':') {
+        if !tail.is_empty() && tail.chars().all(|c| c.is_ascii_digit()) {
+            base = head;
+        } else {
+            break;
+        }
+    }
     if base.is_empty() {
         None
     } else {
