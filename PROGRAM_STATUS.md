@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 9,742 / 10,000 items closed.**
+**Total: 9,774 / 10,000 items closed.**
 
 ## Wave log
 
@@ -2591,3 +2591,22 @@ Remaining: 258 ledger units. Audit:
 docs/mega/local-first-wave.md. Tag/signing deferred by
 user 2026-12-15; Blender D42 per-workstream wave in
 progress on wave/blender-d42.
+
+## Blender D42 per-workstream wave
+
+CI run 49463491224 success on 571752e, all jobs;
+blender-dcc job ran 36/36 distinct per-workstream
+subjects (G03-G20, H01-H07/H09-H13/H15-H20) through
+real Blender 4.2.23 headless: bridge export, CLI
+inspect/import/validate/convert, import back, exact
+stats agreement, digest-bound proof per cell, pairwise
+distinctness asserted. Coordinator adjudication: 32
+counted firm; weakest four (G10 RM-8492 cost, H09
+RM-9442 governance, H19 RM-9942 adoption, H20 RM-9992
+research — visualisation scenes, no genuine DCC aspect)
+left unclaimed pending user ruling. F16/F18 D42 remain
+blocked-external (XR/streaming). Named loss: RustMotion
+converted GLB does not preserve glTF extras (0/36).
+Newly counted: **32**. 9,742 + 32 = **9,774 / 10,000**.
+Remaining: 226 ledger units. Audit:
+docs/mega/blender-d42-wave.md.
