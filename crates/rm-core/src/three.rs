@@ -2245,6 +2245,14 @@ impl Converter {
                     .map(|a| a.to_degrees().clamp(0.0, 90.0))
                     .unwrap_or(35.0);
                 let penumbra = num(node.get("penumbra")).unwrap_or(0.0).clamp(0.0, 1.0);
+                if boolean(node.get("castShadow")).unwrap_or(false) {
+                    self.skipped(
+                        path,
+                        &kind,
+                        "spot light castShadow dropped (no spot shadow maps; directional only)"
+                            .to_string(),
+                    );
+                }
                 self.lights.spot.push(SpotLight {
                     id: id.clone(),
                     position: transform.position,
@@ -2258,7 +2266,6 @@ impl Converter {
                     range: num(node.get("distance")).unwrap_or(0.0),
                     inner_cone_degrees: angle_deg * (1.0 - penumbra),
                     outer_cone_degrees: angle_deg,
-                    cast_shadow: boolean(node.get("castShadow")).unwrap_or(false),
                     ..Default::default()
                 });
                 self.converted(
@@ -2293,6 +2300,13 @@ impl Converter {
                 );
                 let direction = target - transform.position;
                 let id = self.unique_name(node, "area-light");
+                if boolean(node.get("castShadow")).unwrap_or(false) {
+                    self.skipped(
+                        path,
+                        &kind,
+                        "rect area light castShadow dropped (no area shadow maps)".to_string(),
+                    );
+                }
                 self.lights.area.push(crate::AreaLight {
                     id: id.clone(),
                     position: transform.position,

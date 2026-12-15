@@ -642,6 +642,9 @@ mod tests {
     #[test]
     fn three_fixtures_dual_output_verify() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        // Collect every fixture failure so one CI round
+        // names all mismatches, not just the first.
+        let mut failures: Vec<String> = Vec::new();
         for fixture in [
             "product-scene.json",
             "animated-scene.json",
@@ -649,24 +652,27 @@ mod tests {
             "skinned-morph.json",
             "source-scene.js",
         ] {
-            let converted = convert_three_input(&root.join("examples/three").join(fixture))
-                .unwrap_or_else(|e| panic!("{fixture} convert: {e:?}"));
+            let converted =
+                match convert_three_input(&root.join("examples/three").join(fixture)) {
+                    Ok(converted) => converted,
+                    Err(e) => {
+                        failures.push(format!("{fixture} convert: {e:?}"));
+                        continue;
+                    }
+                };
             let scratch = std::env::current_dir()
                 .expect("cwd")
                 .join("target/three-verify-test")
                 .join(format!("{}-{}", std::process::id(), fixture));
             std::fs::create_dir_all(&scratch).expect("scratch");
-            let verification = verify_rms_leg(&converted, &scratch)
-                .unwrap_or_else(|e| panic!("{fixture} verify: {e:?}"));
+            let verification = verify_rms_leg(&converted, &scratch);
             let _ = std::fs::remove_dir_all(&scratch);
-            assert_eq!(
-                verification["hash_match"], true,
-                "{fixture} hash mismatch: {verification}"
-            );
-            assert_eq!(
-                verification["stats_match"], true,
-                "{fixture} stats mismatch: {verification}"
-            );
+            match verification {
+                Ok(v) if v["hash_match"] == true && v["stats_match"] == true => {}
+                Ok(v) => failures.push(format!("{fixture} mismatch: {v}")),
+                Err(e) => failures.push(format!("{fixture} verify: {e:?}")),
+            }
         }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 }
