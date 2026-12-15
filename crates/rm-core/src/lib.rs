@@ -9,11 +9,14 @@
 pub mod acting;
 pub mod animation;
 pub mod assets;
+pub mod geometry;
 pub mod governance;
 pub mod materials;
 pub mod render_graph;
 pub mod rig;
 pub mod sim;
+pub mod three;
+pub mod three_source;
 pub mod video_import;
 pub mod world;
 
@@ -635,12 +638,54 @@ fn is_legacy_units(u: &LightUnits) -> bool {
 }
 
 /// Primitive geometry kinds in the data model. Cube, plane, and
-/// sphere all render in Phase 1; imported models arrive in Phase 2.
+/// sphere are the legacy kinds; cylinder/cone/torus/capsule/
+/// circle/ring arrived with the Three.js converter upgrade and
+/// tessellate in `geometry::primitive_mesh_data` (unit bounds,
+/// node scale carries real dimensions). Arbitrary geometry is
+/// `NodeKind::CustomMesh`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PrimitiveKind {
     Cube,
     Plane,
     Sphere,
+    Cylinder,
+    Cone,
+    Torus,
+    Capsule,
+    Circle,
+    Ring,
+}
+
+impl PrimitiveKind {
+    /// Lowercase script/authoring name (`add_node` geometry).
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            PrimitiveKind::Cube => "cube",
+            PrimitiveKind::Plane => "plane",
+            PrimitiveKind::Sphere => "sphere",
+            PrimitiveKind::Cylinder => "cylinder",
+            PrimitiveKind::Cone => "cone",
+            PrimitiveKind::Torus => "torus",
+            PrimitiveKind::Capsule => "capsule",
+            PrimitiveKind::Circle => "circle",
+            PrimitiveKind::Ring => "ring",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<PrimitiveKind> {
+        Some(match text.to_ascii_lowercase().as_str() {
+            "cube" | "box" => PrimitiveKind::Cube,
+            "plane" => PrimitiveKind::Plane,
+            "sphere" => PrimitiveKind::Sphere,
+            "cylinder" => PrimitiveKind::Cylinder,
+            "cone" => PrimitiveKind::Cone,
+            "torus" => PrimitiveKind::Torus,
+            "capsule" => PrimitiveKind::Capsule,
+            "circle" => PrimitiveKind::Circle,
+            "ring" => PrimitiveKind::Ring,
+            _ => return None,
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

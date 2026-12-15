@@ -38,13 +38,24 @@ pub enum WebCommand {
         #[arg(long, default_value = "RustMotion scene")]
         title: String,
     },
-    /// Convert a Three.js scene JSON subset to a project RON.
+    /// Convert a Three.js scene JSON or JS/TS source subset
+    /// to a project RON plus equivalent RMScript (same shared
+    /// converter the browser build uses).
     ThreeConvert {
-        /// Three.js scene JSON file.
+        /// Three.js scene JSON or JS/TS source file.
         scene: PathBuf,
-        /// Output project.ron path.
+        /// Output `.ron` file (or project directory).
         #[arg(long)]
         output: PathBuf,
+        /// Also write the equivalent RMScript here.
+        #[arg(long, alias = "rmscript")]
+        rms: Option<PathBuf>,
+        /// Also write the conversion report JSON here.
+        #[arg(long)]
+        report: Option<PathBuf>,
+        /// Cross-check the RMS leg through a session.
+        #[arg(long)]
+        verify: bool,
     },
 }
 
@@ -69,35 +80,41 @@ pub fn cmd_web(command: WebCommand) -> Result<(), CliError> {
             log_event(json!({"event": "embed_code", "code": code}));
             Ok(())
         }
-        WebCommand::ThreeConvert { scene, output } => {
-            let text = std::fs::read_to_string(&scene)
-                .map_err(|e| CliError::io(format!("{}: {e}", scene.display())))?;
-            let value: serde_json::Value = serde_json::from_str(&text)
-                .map_err(|e| CliError::validation(format!("invalid scene JSON: {e}")))?;
-            let mut runtime = rm_web::runtime::WebRuntime::new();
-            let result = runtime.handle(&json!({"cmd": "three_convert", "scene": value}));
-            if result["ok"] != true {
-                return Err(CliError::validation(
-                    result["error"]["message"]
-                        .as_str()
-                        .unwrap_or("conversion failed")
-                        .to_string(),
-                ));
-            }
-            let ron = result["ron"].as_str().unwrap_or_default();
-            if let Some(parent) = output.parent() {
-                if !parent.as_os_str().is_empty() {
-                    std::fs::create_dir_all(parent)
-                        .map_err(|e| CliError::io(format!("{}: {e}", parent.display())))?;
-                }
-            }
-            std::fs::write(&output, ron)
-                .map_err(|e| CliError::io(format!("{}: {e}", output.display())))?;
-            log_event(json!({
+        WebCommand::ThreeConvert {
+            scene,
+            output,
+            rms,
+            report,
+            verify,
+        } => {
+            let converted = crate::wave10::convert_three_input(&scene)?;
+            let project_dir = crate::wave10::write_converted(
+                &converted,
+                &output,
+                rms.as_deref(),
+                report.as_deref(),
+            )?;
+            let mut event = json!({
                 "event": "three_converted",
                 "output": output.display().to_string(),
-                "report": result["report"]
-            }));
+                "rms": rms.as_ref().map(|p| p.display().to_string()),
+                "report": converted.report.to_json(),
+                "warnings": converted.warnings,
+            });
+            if verify {
+                let verification = crate::wave10::verify_rms_leg(&converted, &project_dir)?;
+                let matched =
+                    verification["hash_match"] == true && verification["stats_match"] == true;
+                event["verify"] = verification;
+                log_event(event);
+                if !matched {
+                    return Err(CliError::verify(
+                        "RMS leg does not match RON leg (see verify diff in event)",
+                    ));
+                }
+                return Ok(());
+            }
+            log_event(event);
             Ok(())
         }
     }

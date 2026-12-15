@@ -1171,6 +1171,22 @@ pub fn primitive_mesh(kind: PrimitiveKind, name: &str) -> IxMesh {
             }
         }
         PrimitiveKind::Sphere => sphere_mesh(name, 0.5, 24, 16),
+        other => {
+            let data = crate::geometry::primitive_mesh_data(other)
+                .expect("non-legacy primitive tessellation");
+            IxMesh {
+                name: name.into(),
+                positions: data.positions.iter().map(|p| p.to_array()).collect(),
+                normals: data.normals.iter().map(|n| n.to_array()).collect(),
+                uvs: data.uvs,
+                colors: Vec::new(),
+                indices: data.indices,
+                material: None,
+                morph_targets: Vec::new(),
+                joints: Vec::new(),
+                weights: Vec::new(),
+            }
+        }
     }
 }
 

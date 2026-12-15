@@ -368,6 +368,11 @@ pub enum Edit {
         height: u32,
         fps: u32,
         duration_frames: u64,
+        /// Optional background color (Three.js converter RMS);
+        /// absent/null leaves the background untouched, so
+        /// existing editor senders keep their behavior.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        background: Option<Color>,
     },
     /// Add a scene (migrates a single-scene project to v4 first).
     AddScene {
@@ -2589,7 +2594,11 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
             height,
             fps,
             duration_frames,
+            background,
         } => {
+            if let Some(background) = background {
+                project.background = *background;
+            }
             project.name = name.clone();
             project.width = *width;
             project.height = *height;
@@ -2793,9 +2802,14 @@ fn apply_edit(project: &mut Project, edit: &Edit) -> Result<(), EditorError> {
             keys,
             loop_mode,
         } => {
-            if !project.objects.iter().any(|o| &o.id == target) {
+            // Tracks target legacy objects or scene-graph nodes
+            // (node_evaluation applies tracks by node name; the
+            // Three.js converter emits node tracks).
+            if !project.objects.iter().any(|o| &o.id == target)
+                && !project.nodes.iter().any(|n| &n.name == target)
+            {
                 return Err(EditorError::Edit(format!(
-                    "animation track targets unknown object '{target}'"
+                    "animation track targets unknown object/node '{target}'"
                 )));
             }
             let existing = project

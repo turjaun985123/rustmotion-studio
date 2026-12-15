@@ -22,7 +22,7 @@ are typed errors that name the problem. If RustMotion says
 a build is green, it can show you why.
 
 **Status: v0.1.0 released; 10,000-item program at
-9,688 / 10,000 items closed — see
+9,774 / 10,000 items closed — see
 [PROGRAM_STATUS.md](PROGRAM_STATUS.md).** CI proof runs on
 Mesa llvmpipe software Vulkan: it proves the pipeline is
 correct, it is not a GPU performance claim. Real-GPU

@@ -1361,9 +1361,18 @@ export async function createRuntime(opts = {}) {
       return state.capabilities;
     },
 
-    /** Convert a Three.js scene JSON subset to RustMotion RON via the core. */
+    /**
+     * Convert a Three.js scene JSON subset to RustMotion via
+     * the core. Returns { ron, rmscript, report } where report
+     * has converted/skipped/manual buckets.
+     */
     convertThreeScene(scene) {
       return bridge.call({ cmd: "three_convert", scene });
+    },
+
+    /** Convert Three.js JS/TS source (documented subset). */
+    convertThreeSource(source) {
+      return bridge.call({ cmd: "three_convert", source });
     },
 
     /** Verify bytes against a sha256 hex digest via the core. */

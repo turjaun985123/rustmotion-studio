@@ -7,9 +7,9 @@
 <style>body{font-family:system-ui,sans-serif;margin:2rem}textarea{width:100%;height:10rem;font-family:monospace}pre{background:#111;color:#eee;padding:1rem;overflow:auto;max-height:20rem}canvas{width:480px;max-width:100%;aspect-ratio:16/9;background:#000}</style>
 </head>
 <body>
-<h1>Three.js scene → RustMotion RON</h1>
+<h1>Three.js scene → RustMotion RON + RMScript</h1>
 <p>Paste a Three.js scene JSON subset, convert it through the WASM core, inspect
-the conversion report, then load the resulting RON for a preview.</p>
+the converted/skipped/manual report, then load the resulting RON for a preview. The RMScript rebuilds the same scene through scene builtins.</p>
 <textarea id="input">{"type":"Scene","children":[{"type":"Mesh","name":"cube","geometry":{"type":"BoxGeometry","width":1,"height":1,"depth":1},"material":{"type":"MeshStandardMaterial","color":16711680},"position":[0,0,0]}]}</textarea>
 <p><button id="convert">Convert</button> <button id="preview" disabled>Load preview</button> <span id="status"></span></p>
 <pre id="output"></pre>
@@ -30,7 +30,9 @@ document.getElementById("convert").addEventListener("click", () => {
     lastRon = result.ron;
     document.getElementById("output").textContent =
       "converted: " + JSON.stringify(result.report.converted) + "\n" +
-      "skipped:   " + JSON.stringify(result.report.skipped) + "\n\n" + result.ron;
+      "skipped:   " + JSON.stringify(result.report.skipped) + "\n" +
+      "manual:    " + JSON.stringify(result.report.manual) + "\n\n" +
+      result.rmscript + "\n" + result.ron;
     document.getElementById("preview").disabled = false;
     status.textContent = "converted";
   } catch (error) {
