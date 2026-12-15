@@ -8,8 +8,8 @@
 use std::time::Instant;
 
 use rm_core::{
-    Camera, CameraProjection, Color, DirectionalLight, InstanceData, LookSettings, Material,
-    NodeKind, PrimitiveKind, Project, RenderProfile, SceneNode, ToneMapping, Transform, Vec3,
+    Camera, Color, DirectionalLight, InstanceData, LookSettings, Material, NodeKind, PrimitiveKind,
+    Project, RenderProfile, SceneNode, ToneMapping, Transform, Vec3,
 };
 use serde::Serialize;
 use serde_json::{json, Value};
