@@ -35,7 +35,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # Reproducible-builds convention: every timestamp we emit
       # derives from the tagged commit, never from wall clock.
@@ -92,7 +92,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set SOURCE_DATE_EPOCH from tag commit
         run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
@@ -185,7 +185,7 @@ jobs:
       attestations: write
     steps:
       - name: Checkout (for release notes and SBOM inputs)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set SOURCE_DATE_EPOCH from tag commit
         run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
