@@ -173,8 +173,10 @@ def check_subject(spec, args, proof_dir):
         expected_actions.append(f"RM_{ws}_Action")
     if spec["shape_key"]:
         expected_actions.append("KeyAction")
+    animation_names = [a["name"] if isinstance(a, dict) else a
+                       for a in stats["animations"]]
     for action in expected_actions:
-        check(f"rm_animation_{action}", action in stats["animations"],
+        check(f"rm_animation_{action}", action in animation_names,
               stats["animations"])
     check("convert_glb_verified",
           convert["verification"]["verified"] is True

@@ -61,6 +61,10 @@ def do_export(manifest):
         export_animations=True,
         export_skins=True,
         export_morph=True,
+        # Dense morph accessors: RustMotion rejects glTF sparse
+        # accessors with a typed error telling the DCC side to
+        # bake them, so the shipped bridge bakes by default.
+        export_try_sparse_sk=False,
         export_cameras=True,
         export_lights=True,
         export_extras=True,
