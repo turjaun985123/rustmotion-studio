@@ -101,7 +101,7 @@ jobs:
           cat plan.json
 
       - name: Upload plan
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: render-plan
           path: plan.json
@@ -160,7 +160,7 @@ jobs:
           cat chunk-output/chunk-manifest.json
 
       - name: Upload chunk frames and manifest
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: chunk-${{ matrix.chunk }}-frames-${{ matrix.frame_start }}-${{ matrix.frame_end }}
           path: chunk-output
@@ -249,7 +249,7 @@ jobs:
           ls -la output/final.mp4 output/still.png
 
       - name: Upload final MP4, still, plan, and chunk manifests
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: rustmotion-final-mp4
           path: |

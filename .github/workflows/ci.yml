@@ -238,7 +238,7 @@ jobs:
             --expect-count 60 --width 640 --height 360
 
       - name: Upload frames and manifest
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: spinning-cube-frames
           path: output/spinning-cube
@@ -266,7 +266,7 @@ jobs:
             --expect-count 90 --width 640 --height 360
 
       - name: Upload character frames and manifest
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: character-walk-frames
           path: output/character-walk
@@ -326,7 +326,7 @@ jobs:
             --expect-count 4 --width 640 --height 360
 
       - name: Upload MP4, stills, subtitles, and probe report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fox-dialogue-mp4
           path: |
@@ -397,7 +397,7 @@ jobs:
           EOF
 
       - name: Upload distributed-render proof (plan, manifests, MP4)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fox-dialogue-distributed
           path: |
@@ -457,7 +457,7 @@ jobs:
             --expect-count 4 --width 640 --height 360
 
       - name: Upload three-scene MP4, stills, subtitles, probe
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: three-scene-story-mp4
           path: |
@@ -502,7 +502,7 @@ jobs:
           EOF
 
       - name: Upload distributed three-scene proof
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: three-scene-story-distributed
           path: |
@@ -555,7 +555,7 @@ jobs:
           EOF
 
       - name: Upload migration proof
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: migration-proof
           path: |
@@ -689,7 +689,7 @@ jobs:
           EOF
 
       - name: Upload showcase proof (stills, MP4, probe, logs)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: render-quality-showcase
           path: |
@@ -1022,7 +1022,7 @@ jobs:
           EOF
 
       - name: Upload Wave 5 proof (report, logs, queue MP4)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wave5-collaboration-proof
           path: |
@@ -1082,7 +1082,7 @@ jobs:
           cp docs/dashboard/index.html docs/dashboard/trend.json output/wave6/
 
       - name: Upload Wave 6 trust proof
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wave6-trust-proof
           path: |
@@ -1148,7 +1148,7 @@ jobs:
             -frames:v 1 output/scripted-still-sunset.png
 
       - name: Upload Wave 7 RMScript proof
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wave7-rmscript-proof
           path: |
@@ -1298,7 +1298,7 @@ jobs:
           PYEOF
 
       - name: Upload Wave 8 RMScript runtime proof
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wave8-rmscript-runtime-proof
           path: |
@@ -1445,7 +1445,7 @@ jobs:
           cat output/wave9/stage-frame-stats.json
 
       - name: Upload Wave 9 scene-graph proof
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wave9-scene-graph-proof
           path: |
@@ -1561,7 +1561,7 @@ jobs:
           PYEOF2
 
       - name: Upload Wave 10 renderer proof
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wave10-renderer-proof
           path: |
@@ -1728,7 +1728,7 @@ jobs:
           PYEOF3
 
       - name: Upload Wave 11 material studio proof
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wave11-material-studio-proof
           path: |
@@ -1864,7 +1864,7 @@ jobs:
           PYEOF4
 
       - name: Upload Wave 12 animation showcase proof
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wave12-animation-showcase-proof
           path: |
@@ -2044,7 +2044,7 @@ jobs:
           PYEOF5
 
       - name: Upload Wave 13 rig showcase proof
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wave13-rig-showcase-proof
           path: |
@@ -2195,7 +2195,7 @@ jobs:
           PYEOF6
 
       - name: Upload Wave 14 character showcase proof
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wave14-character-showcase-proof
           path: |
@@ -2382,7 +2382,7 @@ jobs:
           PYEOF7
 
       - name: Upload Wave 15 simulation showcase proof
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wave15-simulation-showcase-proof
           path: |
@@ -2408,7 +2408,7 @@ jobs:
           ls -la output/wave16/blocking-summary.json output/wave16/project/.rustmotion-viewport.json
 
       - name: Upload Wave 16 viewport blocking proof
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wave16-viewport-blocking-proof
           path: |
@@ -2598,7 +2598,7 @@ jobs:
           ls -la output/wave18/stills/
 
       - name: Upload Wave 18 assets proof
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wave18-assets-proof
           path: |
@@ -2706,7 +2706,7 @@ jobs:
           ls -la output/wave20 output/wave20/batch output/wave20/audio
 
       - name: Upload Wave 20 finishing proof
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wave20-finishing-proof
           path: |
@@ -2815,7 +2815,7 @@ jobs:
           test "$SIZE" -gt 30000
 
       - name: Upload editor screenshot
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: editor-screenshot
           path: output/editor/editor.png
@@ -2920,7 +2920,7 @@ jobs:
           PY
 
       - name: Upload web proof artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: web-runtime-proof
           path: |
@@ -3121,7 +3121,7 @@ jobs:
 
       - name: Upload Blender DCC proof (logs and stats only)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: blender-dcc-proof
           path: output/blender-dcc/proof
