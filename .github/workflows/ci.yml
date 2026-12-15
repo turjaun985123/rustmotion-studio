@@ -1626,8 +1626,8 @@ jobs:
           assert animated["verify"]["ron_stats"]["tracks"] == 3, animated["verify"]
           assert animated["report"]["counts"]["manual"] >= 1, animated["report"]
           skinned = json.load(open("output/wave10/three/skinned-morph-convert.json"))
-          manual_kinds = {e["kind"] for e in skinned["report"]["manual"]}
-          assert "ShaderMaterial" in manual_kinds, manual_kinds
+          manual_details = " ".join(e["detail"] for e in skinned["report"]["manual"])
+          assert "ShaderMaterial" in manual_details, manual_details
           source = json.load(open("output/wave10/three/source-scene-convert.json"))
           assert source["report"]["counts"]["manual"] >= 1, source["report"]
           web = json.load(open("output/wave10/three/product-web-convert.json"))

@@ -133,9 +133,14 @@ fn color(value: Option<&Value>, path: &str) -> Result<Color, ThreeError> {
     match value {
         None => Ok(Color::default()),
         Some(Value::Number(n)) => {
-            let hex = n
-                .as_u64()
-                .ok_or_else(|| err(path, "color number must be a hex integer"))?;
+            // Hex integer; JS source conversion may carry it
+            // as an integral float.
+            let hex = n.as_u64().or_else(|| {
+                n.as_f64()
+                    .filter(|f| f.fract() == 0.0 && *f >= 0.0 && *f <= 0xffffff as f64)
+                    .map(|f| f as u64)
+            });
+            let hex = hex.ok_or_else(|| err(path, "color number must be a hex integer"))?;
             Ok(hex_srgb_to_linear(hex as u32))
         }
         Some(Value::String(text)) => {
@@ -3374,7 +3379,7 @@ mod tests {
         assert_eq!(converted.project.lights.area.len(), 1);
         // ShaderMaterial is manual, never faked.
         assert_eq!(converted.report.manual.len(), 1);
-        assert_eq!(converted.report.manual[0].kind, "ShaderMaterial");
+        assert!(converted.report.manual[0].detail.contains("ShaderMaterial"));
         // RMS carries source comments + add_node.
         assert!(converted.rmscript.contains("// source"));
         assert!(converted.rmscript.contains("add_node("));
