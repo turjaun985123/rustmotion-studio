@@ -1520,6 +1520,7 @@ jobs:
               "output/wave10/three/$fixture/textures/ground-albedo.png"
             cp projects/examples/material-studio/assets/checker-normal.png \
               "output/wave10/three/$fixture/textures/ground-normal.png"
+            ls -la "output/wave10/three/$fixture/textures"
             if [ "$fixture" != "skinned-morph" ]; then
               $BIN preview "output/wave10/three/$fixture" --frame 0 \
                 --output "output/wave10/three/$fixture.png" \
