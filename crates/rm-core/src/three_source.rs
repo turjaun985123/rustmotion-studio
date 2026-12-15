@@ -775,7 +775,7 @@ impl Interpreter {
                         .get(member)
                         .cloned()
                         .ok_or_else(|| format!("no field '{member}'"))?,
-                    _ => Err(format!("member .{member} on non-object")),
+                    _ => return Err(format!("member .{member} on non-object")),
                 }
             }
             Expr::Assign(target, value) => {
