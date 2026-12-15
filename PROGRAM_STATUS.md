@@ -8,7 +8,7 @@ with a CI gate, a manifest/proof, and an honest limitation
 list. An item counts as done only when it is implemented and
 tested in CI — this ledger never inflates.
 
-**Total: 9,709 / 10,000 items closed.**
+**Total: 9,742 / 10,000 items closed.**
 
 ## Wave log
 
@@ -2573,3 +2573,21 @@ external 42); 189 instance-unit discrepancy documented.
 Audit: docs/mega/final-product-wave.md. Everything left
 needs user decisions, hardware verdicts, or external
 services — no CI-closable cells remain.
+
+## Local-first external substitutes wave
+
+CI run 49462231903 success on 9d2bbfe, all five jobs
+(incl. new local-first-dist Docker/packaging job);
+golden unchanged. 33 Plan 1/2 external items closed in
+honest local/loopback form (D32/D36 precedent: real
+execution, loopback/local only, non-loopback refused,
+limit stated): telemetry/crash 4, object storage 7
+(S3-shaped multipart locally, not AWS/SigV4),
+marketplace/local-index 8, streaming/share/webhook/API
+8, offline docs/distribution 6. Unclaimed: RM-0987,
+RM-1977 (registry publishing), RM-1988 (partner marks).
+Newly counted: **33**. 9,709 + 33 = **9,742 / 10,000**.
+Remaining: 258 ledger units. Audit:
+docs/mega/local-first-wave.md. Tag/signing deferred by
+user 2026-12-15; Blender D42 per-workstream wave in
+progress on wave/blender-d42.
