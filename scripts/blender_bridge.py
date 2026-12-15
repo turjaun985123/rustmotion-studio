@@ -15,8 +15,10 @@ Environment:
 
 The bridge is deliberately thin: glTF is the interchange
 format, the manifest carries units/up-axis/stats so both
-sides agree. Executed headlessly in CI by the blender-dcc
-job (pinned Blender tarball): fixture scene -> bridge export
+sides agree. Export carries custom properties as glTF node
+extras (export_extras=True), so scene-borne metadata
+(workstream identity, per-part props) survives the exchange.
+Executed headlessly in CI by the blender-dcc job (pinned Blender tarball): fixture scene -> bridge export
 -> RustMotion import/convert -> bridge import back, with
 mesh/triangle counts asserted on both sides. The manifest
 contract is additionally tested in Rust.
@@ -61,6 +63,7 @@ def do_export(manifest):
         export_morph=True,
         export_cameras=True,
         export_lights=True,
+        export_extras=True,
         export_yup=True,
     )
     print(f"rustmotion bridge: exported {output}")
