@@ -1,0 +1,15 @@
+# WinGet manifest (validated in CI; submission to the
+# winget-pkgs repository is external and not claimed).
+PackageIdentifier: turjaun985123.RustMotion
+PackageVersion: 0.1.0
+PackageName: RustMotion Studio
+Publisher: turjaun985123
+License: MIT
+ShortDescription: Deterministic, agent-authorable 3D video production
+Installers:
+  - Architecture: x64
+    InstallerType: zip
+    InstallerUrl: https://github.com/turjaun985123/rustmotion-studio/releases/download/v0.1.0/rustmotion-0.1.0-x86_64-pc-windows-msvc.zip
+    InstallerSha256: "0000000000000000000000000000000000000000000000000000000000000000"
+ManifestType: singleton
+ManifestVersion: 1.6.0

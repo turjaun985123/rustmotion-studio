@@ -1,0 +1,13 @@
+Source: rustmotion
+Section: video
+Priority: optional
+Maintainer: RustMotion Studio contributors
+Build-Depends: debhelper-compat (= 13), cargo, rustc
+Standards-Version: 4.6.2
+Homepage: https://github.com/turjaun985123/rustmotion-studio
+
+Package: rustmotion
+Architecture: amd64
+Depends: ffmpeg, libvulkan1
+Description: Deterministic, agent-authorable 3D video production
+ Headless renderer and CLI for RustMotion Studio projects.

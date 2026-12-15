@@ -3110,3 +3110,23 @@ jobs:
           path: output/blender-dcc/proof
           retention-days: 14
           if-no-files-found: error
+
+  local-first-dist:
+    name: Local-first container image and packaging manifests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate package-manager manifests
+        run: python3 scripts/validate-packaging.py
+
+      - name: Build container image (headless rendering / CI)
+        run: docker build -t rustmotion:local-first .
+
+      - name: Smoke-run container image
+        run: |
+          docker run --rm rustmotion:local-first --version
+          docker run --rm rustmotion:local-first local-first --help | grep -q "serve"
+          docker run --rm rustmotion:local-first --help | grep -q "local-first"
