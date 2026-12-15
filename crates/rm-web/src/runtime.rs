@@ -180,6 +180,22 @@ fn primitive_triangles(kind: PrimitiveKind, quality: &str) -> Vec<[Vec3; 3]> {
             }
             out
         }
+        // Converter-era primitives share rm-core tessellation
+        // with the native renderer.
+        other => {
+            let data = rm_core::geometry::primitive_mesh_data(other)
+                .expect("non-legacy primitive tessellation");
+            data.indices
+                .chunks_exact(3)
+                .map(|tri| {
+                    [
+                        data.positions[tri[0] as usize],
+                        data.positions[tri[1] as usize],
+                        data.positions[tri[2] as usize],
+                    ]
+                })
+                .collect()
+        }
     }
 }
 
@@ -201,6 +217,46 @@ impl DrawList {
         quality: &str,
     ) {
         for tri in primitive_triangles(kind, quality) {
+            let world = [
+                apply_transform(tri[0], transform),
+                apply_transform(tri[1], transform),
+                apply_transform(tri[2], transform),
+            ];
+            let normal = normalize(cross(sub(world[1], world[0]), sub(world[2], world[0])));
+            let diffuse = dot(normal, light_dir).max(0.0);
+            let shade = (ambient + diffuse).clamp(0.0, 1.6);
+            let lit = Color::new(
+                color.r * shade + emissive.r,
+                color.g * shade + emissive.g,
+                color.b * shade + emissive.b,
+                color.a,
+            );
+            let presented = present_color(lit, 1.0);
+            for v in world {
+                self.vertices.extend_from_slice(&[
+                    v.x,
+                    v.y,
+                    v.z,
+                    presented[0],
+                    presented[1],
+                    presented[2],
+                    presented[3],
+                ]);
+            }
+        }
+        self.draw_calls += 1;
+    }
+
+    fn push_triangles(
+        &mut self,
+        triangles: &[[Vec3; 3]],
+        transform: &Transform,
+        color: Color,
+        emissive: Color,
+        light_dir: Vec3,
+        ambient: f32,
+    ) {
+        for tri in triangles {
             let world = [
                 apply_transform(tri[0], transform),
                 apply_transform(tri[1], transform),
@@ -592,6 +648,32 @@ impl WebRuntime {
                     }
                     node_count += 1;
                 }
+                NodeKind::CustomMesh {
+                    positions,
+                    indices,
+                    material,
+                    ..
+                } => {
+                    let triangles: Vec<[Vec3; 3]> = indices
+                        .chunks_exact(3)
+                        .filter_map(|tri| {
+                            Some([
+                                *positions.get(tri[0] as usize)?,
+                                *positions.get(tri[1] as usize)?,
+                                *positions.get(tri[2] as usize)?,
+                            ])
+                        })
+                        .collect();
+                    draw.push_triangles(
+                        &triangles,
+                        &node.world_transform,
+                        material.base_color,
+                        material.emissive,
+                        light_dir,
+                        ambient,
+                    );
+                    node_count += 1;
+                }
                 _ => {}
             }
         }
@@ -800,220 +882,45 @@ impl WebRuntime {
         }
     }
 
-    /// Three.js scene JSON subset -> project RON (RM-1680).
-    /// Supported: Scene/Object3D groups, Mesh with
-    /// Box/Sphere/Plane geometry, MeshStandard/Basic material
-    /// color, position/rotation/scale, PerspectiveCamera,
-    /// Directional/Ambient lights. Anything else is reported
-    /// in `report.skipped`, never silently faked.
+    /// Three.js scene JSON / JS-TS source -> project RON +
+    /// RMScript + report, via the shared rm-core converter
+    /// (same code path as the native CLI). Request:
+    /// `{cmd: "three_convert", scene: {...}}` or
+    /// `{cmd: "three_convert", source: "..."}`.
     fn cmd_three_convert(&self, request: &Value) -> Value {
-        let Some(scene) = request.get("scene") else {
-            return err("invalid_argument", "three_convert needs 'scene'");
+        let converted = if let Some(source) = request.get("source").and_then(Value::as_str) {
+            rm_core::three_source::convert_three_source(source)
+        } else if let Some(scene) = request.get("scene") {
+            rm_core::three::convert_three_scene(scene)
+        } else {
+            return err(
+                "invalid_argument",
+                "three_convert needs 'scene' (JSON) or 'source' (JS/TS)",
+            );
         };
-        match convert_three_scene(scene) {
-            Ok((ron, report)) => json!({"ok": true, "ron": ron, "report": report}),
-            Err(e) => err("three_unsupported", e),
-        }
-    }
-}
-
-fn three_vec3(value: Option<&Value>, fallback: [f64; 3]) -> [f64; 3] {
-    match value {
-        Some(Value::Array(items)) if items.len() >= 3 => [
-            items[0].as_f64().unwrap_or(fallback[0]),
-            items[1].as_f64().unwrap_or(fallback[1]),
-            items[2].as_f64().unwrap_or(fallback[2]),
-        ],
-        Some(Value::Object(map)) => [
-            map.get("x").and_then(Value::as_f64).unwrap_or(fallback[0]),
-            map.get("y").and_then(Value::as_f64).unwrap_or(fallback[1]),
-            map.get("z").and_then(Value::as_f64).unwrap_or(fallback[2]),
-        ],
-        _ => fallback,
-    }
-}
-
-fn convert_three_scene(scene: &Value) -> Result<(String, Value), String> {
-    let mut objects: Vec<Value> = Vec::new();
-    let mut converted: Vec<String> = Vec::new();
-    let mut skipped: Vec<String> = Vec::new();
-    let mut camera: Option<Value> = None;
-    let mut directional: Option<Value> = None;
-    let mut ambient_intensity = 0.25f64;
-
-    #[allow(clippy::too_many_arguments)]
-    fn walk(
-        node: &Value,
-        objects: &mut Vec<Value>,
-        converted: &mut Vec<String>,
-        skipped: &mut Vec<String>,
-        camera: &mut Option<Value>,
-        directional: &mut Option<Value>,
-        ambient: &mut f64,
-        counter: &mut usize,
-    ) {
-        let kind = node.get("type").and_then(Value::as_str).unwrap_or("");
-        let name = node
-            .get("name")
-            .and_then(Value::as_str)
-            .unwrap_or(kind)
-            .to_string();
-        match kind {
-            "Scene" | "Object3D" | "Group" => {}
-            "Mesh" => {
-                let geometry = node
-                    .get("geometry")
-                    .and_then(|g| g.get("type"))
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
-                let primitive = match geometry {
-                    "BoxGeometry" | "BoxBufferGeometry" => Some("Cube"),
-                    "SphereGeometry" | "SphereBufferGeometry" => Some("Sphere"),
-                    "PlaneGeometry" | "PlaneBufferGeometry" => Some("Plane"),
-                    _ => None,
+        match converted {
+            Ok(converted) => {
+                let ron = match converted.project.to_ron() {
+                    Ok(ron) => ron,
+                    Err(e) => return err("three_unsupported", e.to_string()),
                 };
-                match primitive {
-                    Some(primitive) => {
-                        *counter += 1;
-                        let id = if name.is_empty() || name == "Mesh" {
-                            format!("mesh{counter}")
-                        } else {
-                            name.clone()
-                        };
-                        let color_hex = node
-                            .get("material")
-                            .and_then(|m| m.get("color"))
-                            .and_then(Value::as_u64)
-                            .unwrap_or(0xcccccc);
-                        let srgb = [
-                            ((color_hex >> 16) & 0xff) as f64 / 255.0,
-                            ((color_hex >> 8) & 0xff) as f64 / 255.0,
-                            (color_hex & 0xff) as f64 / 255.0,
-                        ];
-                        // sRGB -> linear for the project model.
-                        let linear: Vec<f64> = srgb
-                            .iter()
-                            .map(|c| {
-                                if *c <= 0.04045 {
-                                    c / 12.92
-                                } else {
-                                    ((c + 0.055) / 1.055).powf(2.4)
-                                }
-                            })
-                            .collect();
-                        let position = three_vec3(node.get("position"), [0.0, 0.0, 0.0]);
-                        let rotation = three_vec3(node.get("rotation"), [0.0, 0.0, 0.0]);
-                        let scale = three_vec3(node.get("scale"), [1.0, 1.0, 1.0]);
-                        objects.push(json!({
-                            "id": id,
-                            "kind": primitive,
-                            "position": position,
-                            "rotation_deg": [
-                                rotation[0].to_degrees(),
-                                rotation[1].to_degrees(),
-                                rotation[2].to_degrees()
-                            ],
-                            "scale": scale,
-                            "color": linear
-                        }));
-                        converted.push(format!("Mesh {id} ({geometry})"));
-                    }
-                    None => skipped.push(format!("Mesh {name}: geometry {geometry} unsupported")),
+                // Generated RON must parse back in our own model.
+                if let Err(e) = Project::from_ron(&ron) {
+                    return err(
+                        "three_unsupported",
+                        format!("converted project invalid: {e}"),
+                    );
                 }
+                json!({
+                    "ok": true,
+                    "ron": ron,
+                    "rmscript": converted.rmscript,
+                    "report": converted.report.to_json(),
+                })
             }
-            "PerspectiveCamera" => {
-                let position = three_vec3(node.get("position"), [0.0, 2.0, 6.0]);
-                *camera = Some(json!({
-                    "position": position,
-                    "fov": node.get("fov").and_then(Value::as_f64).unwrap_or(45.0)
-                }));
-                converted.push("PerspectiveCamera".into());
-            }
-            "DirectionalLight" => {
-                let position = three_vec3(node.get("position"), [0.5, 1.0, 0.3]);
-                *directional = Some(json!({
-                    "direction": position,
-                    "intensity": node.get("intensity").and_then(Value::as_f64).unwrap_or(1.0)
-                }));
-                converted.push("DirectionalLight".into());
-            }
-            "AmbientLight" => {
-                *ambient = node
-                    .get("intensity")
-                    .and_then(Value::as_f64)
-                    .unwrap_or(0.25);
-                converted.push("AmbientLight".into());
-            }
-            other => skipped.push(format!("{other} {name}: unsupported in web bridge subset")),
-        }
-        if let Some(children) = node.get("children").and_then(Value::as_array) {
-            for child in children {
-                walk(
-                    child,
-                    objects,
-                    converted,
-                    skipped,
-                    camera,
-                    directional,
-                    ambient,
-                    counter,
-                );
-            }
+            Err(e) => err("three_unsupported", e.to_string()),
         }
     }
-
-    let mut counter = 0usize;
-    walk(
-        scene,
-        &mut objects,
-        &mut converted,
-        &mut skipped,
-        &mut camera,
-        &mut directional,
-        &mut ambient_intensity,
-        &mut counter,
-    );
-    if objects.is_empty() {
-        return Err("no convertible Mesh objects in Three.js scene".into());
-    }
-
-    let mut ron = String::from(
-        "(format_version: 4, name: \"three-migration\", width: 960, height: 540, fps: 30, duration_frames: 180, background: (r: 0.02, g: 0.02, b: 0.04, a: 1.0),\n",
-    );
-    if let Some(cam) = &camera {
-        let p = &cam["position"];
-        ron.push_str(&format!(
-            "camera: (position: (x: {}, y: {}, z: {}), look_at: (x: 0.0, y: 0.5, z: 0.0), fov_degrees: {}),\n",
-            p[0], p[1], p[2], cam["fov"]
-        ));
-    }
-    ron.push_str("lights: (");
-    if let Some(dir) = &directional {
-        let d = &dir["direction"];
-        ron.push_str(&format!(
-            "directional: Some((direction: (x: {}, y: {}, z: {}), intensity: {})), ",
-            d[0], d[1], d[2], dir["intensity"]
-        ));
-    }
-    ron.push_str(&format!(
-        "ambient: (intensity: {ambient_intensity})),\nobjects: [\n"
-    ));
-    for object in &objects {
-        let p = &object["position"];
-        let r = &object["rotation_deg"];
-        let s = &object["scale"];
-        let c = &object["color"];
-        ron.push_str(&format!(
-            "(id: {:?}, kind: {}, transform: (position: (x: {}, y: {}, z: {}), rotation_euler_deg: (x: {}, y: {}, z: {}), scale: (x: {}, y: {}, z: {})), material: (base_color: (r: {}, g: {}, b: {}, a: 1.0))),\n",
-            object["id"].as_str().unwrap_or("mesh"),
-            object["kind"].as_str().unwrap_or("Cube"),
-            p[0], p[1], p[2], r[0], r[1], r[2], s[0], s[1], s[2], c[0], c[1], c[2]
-        ));
-    }
-    ron.push_str("])\n");
-    // The generated RON must parse in our own model.
-    Project::from_ron(&ron).map_err(|e| format!("converted project invalid: {e}"))?;
-    Ok((ron, json!({"converted": converted, "skipped": skipped})))
 }
 
 #[cfg(test)]
@@ -1168,15 +1075,21 @@ mod tests {
                      "material": {"type": "MeshStandardMaterial", "color": 16711680},
                      "position": [0, 0.5, 0], "rotation": [0, 0.5, 0], "scale": [1, 1, 1]},
                     {"type": "Mesh", "name": "torus",
-                     "geometry": {"type": "TorusGeometry"}},
+                     "geometry": {"type": "TorusGeometry", "radius": 0.7, "tube": 0.2},
+                     "material": {"type": "MeshStandardMaterial", "color": 255},
+                     "position": [1.5, 0.5, 0]},
+                    {"type": "Mesh", "name": "shader",
+                     "geometry": {"type": "BoxGeometry"},
+                     "material": {"type": "ShaderMaterial"}},
                     {"type": "PerspectiveCamera", "position": [0, 2, 6], "fov": 50},
                     {"type": "DirectionalLight", "position": [1, 2, 1], "intensity": 1.2}
                 ]
             }
         }));
         assert_eq!(result["ok"], true, "{result}");
-        assert_eq!(result["report"]["converted"].as_array().unwrap().len(), 3);
-        assert_eq!(result["report"]["skipped"].as_array().unwrap().len(), 1);
+        assert!(result["report"]["converted"].as_array().unwrap().len() >= 4);
+        assert_eq!(result["report"]["manual"].as_array().unwrap().len(), 1);
+        assert!(result["rmscript"].as_str().unwrap().contains("add_node"));
         let ron = result["ron"].as_str().unwrap();
         let loaded = runtime.handle(&json!({"cmd": "load_project", "ron": ron}));
         assert_eq!(loaded["ok"], true, "{loaded}");

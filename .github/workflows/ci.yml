@@ -1490,11 +1490,78 @@ jobs:
           $BIN renderer three-convert examples/three/product-scene.json \
             --output output/wave10/converted \
             --rmscript output/wave10/converted-product.rms \
+            --report output/wave10/three/product-report.json \
+            --verify \
             | tee output/wave10/three-convert.json
           $BIN validate output/wave10/converted
           $BIN preview output/wave10/converted --frame 0 \
             --output output/wave10/converted-product.png \
             --force-fallback-adapter
+          # Three.js converter dual-output fixtures: convert ->
+          # RON validates + renders still; RMS runs through a
+          # session and must hash/stat-match the RON leg.
+          mkdir -p output/wave10/three
+          for fixture in animated-scene instanced-points-fog skinned-morph; do
+            $BIN renderer three-convert "examples/three/$fixture.json" \
+              --output "output/wave10/three/$fixture" \
+              --rms "output/wave10/three/$fixture.rms" \
+              --report "output/wave10/three/$fixture-report.json" \
+              --verify \
+              > "output/wave10/three/$fixture-convert.json"
+            # Textures/assets convert by reference (manual-
+            # copy in the report); supply repo checker
+            # textures + fox GLB at the referenced paths
+            # before validate (validate loads assets).
+            mkdir -p "output/wave10/three/$fixture/textures" \
+              "output/wave10/three/$fixture/assets"
+            cp projects/examples/material-studio/assets/checker-base.png \
+              "output/wave10/three/$fixture/textures/glow.png"
+            cp projects/examples/material-studio/assets/checker-base.png \
+              "output/wave10/three/$fixture/textures/ground-albedo.png"
+            cp projects/examples/material-studio/assets/checker-normal.png \
+              "output/wave10/three/$fixture/textures/ground-normal.png"
+            cp projects/examples/character-walk/assets/Fox.glb \
+              "output/wave10/three/$fixture/assets/hero.glb"
+            $BIN validate "output/wave10/three/$fixture"
+            $BIN script check "output/wave10/three/$fixture.rms"
+            if [ "$fixture" != "skinned-morph" ]; then
+              $BIN preview "output/wave10/three/$fixture" --frame 0 \
+                --output "output/wave10/three/$fixture.png" \
+                --force-fallback-adapter
+              $BIN frame-stats "output/wave10/three/$fixture.png" \
+                > "output/wave10/three/$fixture-frame-stats.json"
+            fi
+          done
+          # Skinned still (hero.glb supplied in the loop).
+          $BIN preview output/wave10/three/skinned-morph --frame 0 \
+            --output output/wave10/three/skinned-morph.png \
+            --force-fallback-adapter
+          $BIN frame-stats output/wave10/three/skinned-morph.png \
+            > output/wave10/three/skinned-morph-frame-stats.json
+          # Animated fixture mid-animation still (tracks applied).
+          $BIN preview output/wave10/three/animated-scene --frame 30 \
+            --output output/wave10/three/animated-scene-f30.png \
+            --force-fallback-adapter
+          # JS source subset (loop preserved as RMS for loop).
+          $BIN renderer three-convert examples/three/source-scene.js \
+            --output output/wave10/three/source-scene \
+            --rms output/wave10/three/source-scene.rms \
+            --report output/wave10/three/source-scene-report.json \
+            --verify \
+            > output/wave10/three/source-scene-convert.json
+          $BIN validate output/wave10/three/source-scene
+          $BIN script check output/wave10/three/source-scene.rms
+          grep -q 'for i in range(5)' output/wave10/three/source-scene.rms
+          $BIN preview output/wave10/three/source-scene --frame 0 \
+            --output output/wave10/three/source-scene.png \
+            --force-fallback-adapter
+          # Web surface dual output (RON file back-compat).
+          $BIN web three-convert examples/three/product-scene.json \
+            --output output/wave10/three/product-web.ron \
+            --rms output/wave10/three/product-web.rms \
+            --report output/wave10/three/product-web-report.json \
+            --verify \
+            > output/wave10/three/product-web-convert.json
           $BIN script check examples/scripts/product-scene.rms
           $BIN new output/wave10/product-project
           $BIN script run examples/scripts/product-scene.rms \
@@ -1553,6 +1620,30 @@ jobs:
           assert "llvmpipe" in bench["note"] or "software" in bench["note"]
           drill = json.load(open("output/wave10/device-loss.json"))
           assert drill["hash_match"] is True, drill
+          # Three.js dual-output cross-checks.
+          for fixture in ["animated-scene", "instanced-points-fog",
+                          "skinned-morph", "source-scene"]:
+              event = json.load(open(f"output/wave10/three/{fixture}-convert.json"))
+              assert event["verify"]["hash_match"] is True, (fixture, event["verify"])
+              assert event["verify"]["stats_match"] is True, (fixture, event["verify"])
+              assert event["report"]["counts"]["converted"] >= 3, (fixture, event["report"])
+              print(f"  three {fixture}: nodes={event['nodes']} "
+                    f"converted={event['report']['counts']['converted']} "
+                    f"skipped={event['report']['counts']['skipped']} "
+                    f"manual={event['report']['counts']['manual']} "
+                    f"hash={event['verify']['ron_hash'][:12]}")
+          animated = json.load(open("output/wave10/three/animated-scene-convert.json"))
+          assert animated["verify"]["ron_stats"]["tracks"] == 3, animated["verify"]
+          assert animated["report"]["counts"]["manual"] >= 1, animated["report"]
+          skinned = json.load(open("output/wave10/three/skinned-morph-convert.json"))
+          manual_details = " ".join(e["detail"] for e in skinned["report"]["manual"])
+          assert "ShaderMaterial" in manual_details, manual_details
+          source = json.load(open("output/wave10/three/source-scene-convert.json"))
+          assert source["report"]["counts"]["manual"] >= 1, source["report"]
+          web = json.load(open("output/wave10/three/product-web-convert.json"))
+          assert web["verify"]["hash_match"] is True, web["verify"]
+          product = json.load(open("output/wave10/three-convert.json"))
+          assert product["verify"]["hash_match"] is True, product["verify"]
           print("Wave 10 renderer proof OK")
           for case in bench["cases"]:
               print(f"  bench {case['name']}: {case['ms_per_frame']:.2f} ms/frame "
@@ -1571,6 +1662,7 @@ jobs:
             output/wave10/contract-ok.json
             output/wave10/contract-bad.json
             output/wave10/three-convert.json
+            output/wave10/three
             output/wave10/converted-product.rms
             output/wave10/converted-product.png
             output/wave10/product-scene.png

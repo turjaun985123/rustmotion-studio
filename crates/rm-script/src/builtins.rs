@@ -1673,27 +1673,259 @@ fn string_list_json(map: &BTreeMap<String, Value>, key: &str, span: Span) -> Scr
     }
 }
 
+/// Full material JSON from flat fields on `map`, with an
+/// optional nested `material: {...}` record taking precedence
+/// field-by-field. This is what lets generated RMScript bind a
+/// reused material to a variable (`let mat_hero = {...};
+/// add_node({..., material: mat_hero})`) while hand-written
+/// scripts keep using flat fields. Defaults match
+/// `Material::default()` exactly.
+fn material_json(map: &BTreeMap<String, Value>, span: Span) -> ScriptResult<Json> {
+    let nested = match field(map, "material") {
+        Some(value) => Some(record(value, "field 'material'", span)?.clone()),
+        None => None,
+    };
+    // Field lookup: nested material record wins over flat fields.
+    let get = |key: &str| -> Option<&Value> {
+        nested
+            .as_ref()
+            .and_then(|m| field(m, key))
+            .or_else(|| field(map, key))
+    };
+    let num_or = |key: &str, default: f64| -> ScriptResult<f64> {
+        match get(key) {
+            Some(v) => num(v, &format!("material field '{key}'"), span),
+            None => Ok(default),
+        }
+    };
+    let bool_or = |key: &str, default: bool| -> ScriptResult<bool> {
+        match get(key) {
+            Some(Value::Bool(b)) => Ok(*b),
+            Some(other) => Err(ScriptError::new(
+                ErrorKind::Type,
+                format!(
+                    "material field '{key}' must be a bool, got {}",
+                    other.type_name()
+                ),
+                Some(span),
+            )),
+            None => Ok(default),
+        }
+    };
+    let color_or = |key: &str, default: [f64; 4]| -> ScriptResult<Json> {
+        match get(key) {
+            Some(v) => color_json(v, &format!("material field '{key}'"), span),
+            None => Ok(json!({"r": default[0], "g": default[1], "b": default[2], "a": default[3]})),
+        }
+    };
+    let alpha_mode = match get("alpha_mode") {
+        Some(v) => capitalized(&string(v, "material field 'alpha_mode'", span)?.to_lowercase()),
+        None => "Opaque".to_string(),
+    };
+    let textures = match get("textures") {
+        Some(value) => {
+            let tex = record(value, "material field 'textures'", span)?;
+            let slot = |key: &str| -> ScriptResult<Json> {
+                match field(tex, key) {
+                    Some(v) => Ok(json!(string(v, &format!("texture slot '{key}'"), span)?)),
+                    None => Ok(Json::Null),
+                }
+            };
+            json!({
+                "base_color": slot("base_color")?,
+                "metallic_roughness": slot("metallic_roughness")?,
+                "normal": slot("normal")?,
+                "occlusion": slot("occlusion")?,
+                "emissive": slot("emissive")?,
+            })
+        }
+        None => json!({}),
+    };
+    Ok(json!({
+        "base_color": color_or("color", [0.8, 0.8, 0.8, 1.0])?,
+        "metallic": num_or("metallic", 0.0)?,
+        "roughness": num_or("roughness", 0.85)?,
+        "emissive": color_or("emissive", [0.0, 0.0, 0.0, 1.0])?,
+        "emissive_intensity": num_or("emissive_intensity", 1.0)?,
+        "alpha_mode": alpha_mode,
+        "alpha_cutoff": num_or("alpha_cutoff", 0.5)?,
+        "double_sided": bool_or("double_sided", false)?,
+        "cast_shadow": bool_or("cast_shadow", true)?,
+        "receive_shadow": bool_or("receive_shadow", true)?,
+        "premultiplied": bool_or("premultiplied", false)?,
+        "clearcoat": num_or("clearcoat", 0.0)?,
+        "clearcoat_roughness": num_or("clearcoat_roughness", 0.0)?,
+        "sheen": num_or("sheen", 0.0)?,
+        "sheen_color": color_or("sheen_color", [1.0, 1.0, 1.0, 1.0])?,
+        "anisotropy": num_or("anisotropy", 0.0)?,
+        "anisotropy_rotation": num_or("anisotropy_rotation", 0.0)?,
+        "transmission": num_or("transmission", 0.0)?,
+        "ior": num_or("ior", 1.5)?,
+        "thickness": num_or("thickness", 0.0)?,
+        "attenuation_color": color_or("attenuation_color", [1.0, 1.0, 1.0, 1.0])?,
+        "subsurface": num_or("subsurface", 0.0)?,
+        "subsurface_color": color_or("subsurface_color", [1.0, 1.0, 1.0, 1.0])?,
+        "iridescence": num_or("iridescence", 0.0)?,
+        "normal_scale": num_or("normal_scale", 1.0)?,
+        "ao_strength": num_or("ao_strength", 1.0)?,
+        "textures": textures,
+    }))
+}
+
+fn number_list_json(map: &BTreeMap<String, Value>, key: &str, span: Span) -> ScriptResult<Json> {
+    match field(map, key) {
+        None => Ok(json!([])),
+        Some(Value::List(items)) => {
+            let mut out = Vec::new();
+            for item in items {
+                out.push(json!(num(item, &format!("field '{key}' entry"), span)?));
+            }
+            Ok(Json::Array(out))
+        }
+        Some(other) => Err(ScriptError::new(
+            ErrorKind::Type,
+            format!(
+                "field '{key}' must be a list of numbers, got {}",
+                other.type_name()
+            ),
+            Some(span),
+        )),
+    }
+}
+
 /// NodeKind JSON from a script record (Wave 9 `add_node`).
 fn node_kind_json(map: &BTreeMap<String, Value>, span: Span) -> ScriptResult<Json> {
     let kind = opt_str(map, "kind", "group", span)?
         .to_ascii_lowercase()
         .replace('-', "_");
     let color = opt_color(map, "color", [0.8, 0.8, 0.8, 1.0], span)?;
-    let material = json!({
-        "base_color": color,
-        "metallic": opt_num(map, "metallic", 0.0, span)?,
-        "roughness": opt_num(map, "roughness", 0.85, span)?,
-        "alpha_mode": capitalized(&opt_str(map, "alpha_mode", "opaque", span)?.to_lowercase()),
-        "double_sided": opt_bool(map, "double_sided", false, span)?,
-        "cast_shadow": opt_bool(map, "cast_shadow", true, span)?,
-        "receive_shadow": opt_bool(map, "receive_shadow", true, span)?,
-        "premultiplied": opt_bool(map, "premultiplied", false, span)?,
-        "emissive": opt_color(map, "emissive", [0.0, 0.0, 0.0, 1.0], span)?,
-    });
+    let material = material_json(map, span)?;
     let geometry = capitalized(&opt_str(map, "geometry", "cube", span)?.to_lowercase());
     Ok(match kind.as_str() {
         "group" => json!("Group"),
-        "mesh" => json!({"Mesh": {"geometry": geometry, "material": material}}),
+        "mesh" => json!({"Mesh": {
+            "geometry": geometry,
+            "material": material,
+            "skin": field(map, "skin").map(|v| string(v, "field 'skin'", span)).transpose()?,
+            "morph_weights": number_list_json(map, "morph_weights", span)?,
+        }}),
+        "custom_mesh" => {
+            // Inline indexed geometry; `mesh_data: {...}` record
+            // (variable-bound for reuse) or flat fields.
+            let data = match field(map, "mesh_data") {
+                Some(value) => record(value, "field 'mesh_data'", span)?.clone(),
+                None => map.clone(),
+            };
+            let vec3_list = |key: &str| -> ScriptResult<Json> {
+                match field(&data, key) {
+                    None => Ok(json!([])),
+                    Some(Value::List(items)) => {
+                        let mut out = Vec::new();
+                        for item in items {
+                            out.push(vec3_json(item, &format!("field '{key}' entry"), span)?);
+                        }
+                        Ok(Json::Array(out))
+                    }
+                    Some(other) => Err(ScriptError::new(
+                        ErrorKind::Type,
+                        format!(
+                            "field '{key}' must be a list of vec3, got {}",
+                            other.type_name()
+                        ),
+                        Some(span),
+                    )),
+                }
+            };
+            let pair_list = |key: &str| -> ScriptResult<Json> {
+                match field(&data, key) {
+                    None => Ok(json!([])),
+                    Some(Value::List(items)) => {
+                        let mut out = Vec::new();
+                        for item in items {
+                            match item {
+                                Value::List(pair) if pair.len() == 2 => out.push(json!([
+                                    num(&pair[0], "uv entry", span)?,
+                                    num(&pair[1], "uv entry", span)?,
+                                ])),
+                                other => {
+                                    return Err(ScriptError::new(
+                                        ErrorKind::Type,
+                                        format!(
+                                            "field '{key}' entries must be [u, v], got {}",
+                                            other.type_name()
+                                        ),
+                                        Some(span),
+                                    ))
+                                }
+                            }
+                        }
+                        Ok(Json::Array(out))
+                    }
+                    Some(other) => Err(ScriptError::new(
+                        ErrorKind::Type,
+                        format!(
+                            "field '{key}' must be a list of [u, v], got {}",
+                            other.type_name()
+                        ),
+                        Some(span),
+                    )),
+                }
+            };
+            let color_list = match field(&data, "colors") {
+                None => json!([]),
+                Some(Value::List(items)) => {
+                    let mut out = Vec::new();
+                    for item in items {
+                        out.push(color_json(item, "field 'colors' entry", span)?);
+                    }
+                    Json::Array(out)
+                }
+                Some(other) => {
+                    return Err(ScriptError::new(
+                        ErrorKind::Type,
+                        format!(
+                            "field 'colors' must be a list of colors, got {}",
+                            other.type_name()
+                        ),
+                        Some(span),
+                    ))
+                }
+            };
+            let indices = match field(&data, "indices") {
+                None => json!([]),
+                Some(Value::List(items)) => {
+                    let mut out = Vec::new();
+                    for item in items {
+                        out.push(json!(frame_num(
+                            num(item, "field 'indices' entry", span)?,
+                            "index",
+                            span
+                        )?));
+                    }
+                    Json::Array(out)
+                }
+                Some(other) => {
+                    return Err(ScriptError::new(
+                        ErrorKind::Type,
+                        format!(
+                            "field 'indices' must be a list of numbers, got {}",
+                            other.type_name()
+                        ),
+                        Some(span),
+                    ))
+                }
+            };
+            json!({"CustomMesh": {
+                "positions": vec3_list("positions")?,
+                "normals": vec3_list("normals")?,
+                "uvs": pair_list("uvs")?,
+                "colors": color_list,
+                "indices": indices,
+                "material": material,
+                "skin": field(map, "skin").map(|v| string(v, "field 'skin'", span)).transpose()?,
+                "morph_weights": number_list_json(map, "morph_weights", span)?,
+            }})
+        }
         "instanced_mesh" => {
             let mut instances = Vec::new();
             if let Some(Value::List(items)) = field(map, "instances") {
@@ -1715,6 +1947,8 @@ fn node_kind_json(map: &BTreeMap<String, Value>, span: Span) -> ScriptResult<Jso
         }
         "camera" => json!({"Camera": {
             "fov_degrees": opt_num(map, "fov", 45.0, span)?,
+            "near": opt_num(map, "near", 0.1, span)?,
+            "far": opt_num(map, "far", 100.0, span)?,
             "active": opt_bool(map, "active", false, span)?,
             "look_at": match field(map, "look_at") {
                 Some(v) => vec3_json(v, "field 'look_at'", span)?,
@@ -1730,7 +1964,10 @@ fn node_kind_json(map: &BTreeMap<String, Value>, span: Span) -> ScriptResult<Jso
             "intensity": opt_num(map, "intensity", 1.0, span)?,
             "range": opt_num(map, "range", 0.0, span)?,
             "direction": opt_vec3(map, "direction", [0.0, -1.0, 0.0], span)?,
+            "inner_cone_degrees": opt_num(map, "inner_cone", 20.0, span)?,
+            "outer_cone_degrees": opt_num(map, "outer_cone", 35.0, span)?,
             "cast_shadow": opt_bool(map, "cast_shadow", false, span)?,
+            "area_size": opt_vec3(map, "area_size", [0.0, 0.0, 0.0], span)?,
         }}),
         "character" => json!({"Character": {
             "asset": req_str(map, "asset", "add_node", span)?,
@@ -1839,6 +2076,10 @@ fn scene_builtin(
             "height": opt_frame(&map, "height", 360, span)?,
             "fps": opt_frame(&map, "fps", 30, span)?,
             "duration_frames": opt_frame(&map, "duration_frames", 60, span)?,
+            "background": match field(&map, "background") {
+                Some(v) => color_json(v, "field 'background'", span)?,
+                None => Json::Null,
+            },
         }),
         "add_scene" => json!({
             "type": "addScene",
@@ -2087,6 +2328,8 @@ fn scene_builtin(
                     "position": opt_vec3(&map, "position", [0.0, 1.4, 4.2], span)?,
                     "look_at": opt_vec3(&map, "look_at", [0.0, 0.1, 0.0], span)?,
                     "fov_degrees": opt_num(&map, "fov", 45.0, span)?,
+                    "near": opt_num(&map, "near", 0.1, span)?,
+                    "far": opt_num(&map, "far", 100.0, span)?,
                     "projection": capitalized(&opt_str(&map, "projection", "perspective", span)?.to_lowercase()),
                     "ortho_half_height": opt_num(&map, "ortho_half_height", 3.0, span)?,
                 },
@@ -2614,13 +2857,24 @@ fn lights_json(map: &BTreeMap<String, Value>, span: Span) -> ScriptResult<Json> 
     });
     if field(map, "direction").is_some() || opt_bool(map, "directional", false, span)? {
         lights["directional"] = json!({
+            "id": opt_str(map, "directional_id", "", span)?,
             "direction": opt_vec3(map, "direction", [0.5, 1.0, 0.3], span)?,
             "color": opt_color(map, "directional_color", [1.0, 1.0, 1.0, 1.0], span)?,
             "intensity": opt_num(map, "directional_intensity", 1.0, span)?,
             "cast_shadow": opt_bool(map, "cast_shadow", false, span)?,
+            "shadow_bias": opt_num(map, "shadow_bias", 0.0005, span)?,
+            "shadow_extent": opt_num(map, "shadow_extent", 8.0, span)?,
             "color_temperature_kelvin": field(map, "temperature_kelvin")
                 .map(|v| num(v, "field 'temperature_kelvin'", span))
                 .transpose()?,
+        });
+    }
+    if let Some(value) = field(map, "hemisphere") {
+        let hemi = record(value, "field 'hemisphere'", span)?;
+        lights["hemisphere"] = json!({
+            "sky_color": opt_color(hemi, "sky_color", [0.8, 0.8, 0.8, 1.0], span)?,
+            "ground_color": opt_color(hemi, "ground_color", [0.8, 0.8, 0.8, 1.0], span)?,
+            "intensity": opt_num(hemi, "intensity", 0.25, span)?,
         });
     }
     if let Some(units) = field(map, "units") {
@@ -2643,6 +2897,7 @@ fn lights_json(map: &BTreeMap<String, Value>, span: Span) -> ScriptResult<Json> 
                 "color": opt_color(area, "color", [1.0, 1.0, 1.0, 1.0], span)?,
                 "intensity": opt_num(area, "intensity", 3.0, span)?,
                 "range": opt_num(area, "range", 0.0, span)?,
+                "cast_shadow": opt_bool(area, "cast_shadow", false, span)?,
                 "color_temperature_kelvin": field(area, "temperature_kelvin")
                     .map(|v| num(v, "field 'temperature_kelvin'", span))
                     .transpose()?,
@@ -2660,6 +2915,7 @@ fn lights_json(map: &BTreeMap<String, Value>, span: Span) -> ScriptResult<Json> 
                 "color": opt_color(point, "color", [1.0, 1.0, 1.0, 1.0], span)?,
                 "intensity": opt_num(point, "intensity", 1.0, span)?,
                 "range": opt_num(point, "range", 0.0, span)?,
+                "cast_shadow": opt_bool(point, "cast_shadow", false, span)?,
             }));
         }
         lights["point"] = Json::Array(out);
@@ -2677,6 +2933,7 @@ fn lights_json(map: &BTreeMap<String, Value>, span: Span) -> ScriptResult<Json> 
                 "range": opt_num(spot, "range", 0.0, span)?,
                 "inner_cone_degrees": opt_num(spot, "inner_cone", 20.0, span)?,
                 "outer_cone_degrees": opt_num(spot, "outer_cone", 35.0, span)?,
+                "cast_shadow": opt_bool(spot, "cast_shadow", false, span)?,
             }));
         }
         lights["spot"] = Json::Array(out);
@@ -2685,7 +2942,32 @@ fn lights_json(map: &BTreeMap<String, Value>, span: Span) -> ScriptResult<Json> 
 }
 
 fn look_json(map: &BTreeMap<String, Value>, span: Span) -> ScriptResult<Json> {
+    let fog = match field(map, "fog") {
+        Some(value) => {
+            let fog = record(value, "field 'fog'", span)?;
+            let mode = opt_str(fog, "mode", "linear", span)?.to_lowercase();
+            json!({
+                "mode": match mode.as_str() {
+                    "linear" => "Linear",
+                    "exponential" | "exp2" => "Exponential",
+                    other => {
+                        return Err(ScriptError::new(
+                            ErrorKind::Type,
+                            format!("fog mode '{other}' must be linear|exponential"),
+                            Some(span),
+                        ))
+                    }
+                },
+                "color": opt_color(fog, "color", [0.8, 0.8, 0.8, 1.0], span)?,
+                "near": opt_num(fog, "near", 8.0, span)?,
+                "far": opt_num(fog, "far", 40.0, span)?,
+                "density": opt_num(fog, "density", 0.03, span)?,
+            })
+        }
+        None => Json::Null,
+    };
     Ok(json!({
+        "fog": fog,
         "pbr_enabled": opt_bool(map, "pbr", false, span)?,
         "tone_mapping": capitalized(&opt_str(map, "tone_mapping", "none", span)?.to_lowercase()),
         "exposure": opt_num(map, "exposure", 1.0, span)?,

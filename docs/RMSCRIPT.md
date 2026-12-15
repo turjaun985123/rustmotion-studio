@@ -136,7 +136,7 @@ single-scene projects and project-global edits.
 
 | Builtin | Record fields (defaults in code) |
 | --- | --- |
-| `set_project` | `name, width, height, fps, duration_frames` |
+| `set_project` | `name, width, height, fps, duration_frames, background` (color) |
 | `add_scene` / `remove_scene` / `rename_scene` / `set_scene_duration` | `id, duration_frames` / `index` / `index, name` |
 | `set_transition` | `after, kind` (`fade dissolve slide wipe zoom none`), `duration_frames, direction` |
 | `add_object` | `id, kind` (`cube plane sphere`), `position, rotation, scale, color, scene` |
@@ -146,9 +146,9 @@ single-scene projects and project-global edits.
 | `add_dialogue` / `edit_dialogue` / `move_dialogue` | `character, text, language, emotion, start_frame, duration_frames` |
 | `add_subtitle_cue` / `set_subtitle_style` | `text, language, start_frame, end_frame` / `font_size_px, bold` |
 | `add_text_layer` / `add_rect_layer` / `add_image_layer` / `add_audio` | `id, text/asset/file, start_frame, duration_frames, font_size_px, bold` |
-| `set_camera` | `position, look_at, fov, scene` |
-| `set_lights` | `directional, direction, directional_color/intensity, cast_shadow, temperature_kelvin, units` (`legacy physical`), `ambient_color/intensity, point: [{...}], spot: [{...}], area: [{id, position, direction, width, height, color, intensity, range, temperature_kelvin}]` |
-| `set_look` | `pbr, tone_mapping, exposure, saturation, contrast, profile, scene` |
+| `set_camera` | `position, look_at, fov, near, far, projection, ortho_half_height, scene` |
+| `set_lights` | `directional, direction, directional_color/intensity, cast_shadow, temperature_kelvin, units` (`legacy physical`), `ambient_color/intensity, hemisphere: {sky_color, ground_color, intensity}, point: [{...}], spot: [{...}], area: [{id, position, direction, width, height, color, intensity, range, temperature_kelvin}]` |
+| `set_look` | `pbr, tone_mapping, exposure, saturation, contrast, profile, fog: {mode, color, near, far, density}, scene` |
 | `set_material_preset` / `set_material_instance` | `id, preset, scene` / `id, instance, scene` (Wave 11) |
 | `set_material_library` | `textures, materials, instances` — project-global (Wave 11) |
 | `apply_lighting_preset` | `preset` (`three-point-studio golden-hour overcast night-neon product-softbox`), `scene` (Wave 11) |
@@ -157,7 +157,7 @@ single-scene projects and project-global edits.
 | `keyframes` | `target, property` (`position rotation scale`), `keys: [[time, vec3, easing?], ...], loop_mode, scene` |
 | `add_marker` / `add_region` | `name, frame/start_frame, end_frame, color` |
 | `apply_edit` | the record is a raw typed Edit JSON (escape hatch; still host-validated) |
-| `add_node` | `name, kind, parent, position, rotation, scale, pivot, tags, layers, flags, metadata, components, scene` plus kind fields (`geometry, color, asset, clip, prefab, target_scene, light, intensity, active, look_at, shot, text, ...`) |
+| `add_node` | `name, kind, parent, position, rotation, scale, pivot, tags, layers, flags, metadata, components, scene` plus kind fields (`geometry, color, material: {...full PBR record...}, mesh_data: {positions, normals, uvs, colors, indices} for kind custom_mesh, skin, morph_weights, asset, clip, prefab, target_scene, light, intensity, active, look_at, shot, text, ...`) |
 | `move_node` / `tag_node` / `set_node_flags` / `reparent_node` / `delete_node` | `uid` (or unique name), transform/tag/flag/parent fields, optional `scene`; delete accepts `cascade` |
 | `group_nodes` | `uids, name, scene` — group existing nodes under a new group |
 | `instantiate_prefab` | `prefab, name, parent, position, overrides, scene` |

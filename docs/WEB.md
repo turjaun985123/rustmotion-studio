@@ -155,14 +155,128 @@ Any static host / object storage / CDN. Requirements:
 
 ## Three.js migration
 
-`rustmotion web three-convert scene.json --output project.ron`
-(or `runtime.convertThreeScene(scene)` in the browser, see
-`web/examples/three-migration.html`) converts a documented
-subset: Scene/Group/Object3D traversal, Mesh with
-Box/Sphere/Plane geometry, material color, position/rotation/
-scale, PerspectiveCamera, Directional/Ambient lights.
-Unsupported nodes are reported in `skipped`, never faked; the
-generated RON is validated by parsing it back.
+One shared converter (`rm-core::three`) serves the native CLI,
+the web CLI, and the browser runtime, so all three produce the
+same dual output: a RON project **and** a readable `.rms`
+RMScript that rebuilds the same scene through scene builtins
+(reused materials/geometries become variables, each node keeps
+a comment naming its source node, animation becomes tracks).
+
+```sh
+# Scene JSON (hand-written subset or Object3D.toJSON())
+rustmotion renderer three-convert scene.json \
+  --output my-project/ --rms my-project/scene.rms \
+  --report report.json --verify
+
+# JS/TS source (documented subset below)
+rustmotion renderer three-convert scene.js \
+  --output my-project/ --rms my-project/scene.rms --verify
+
+# Web surface: --output is a .ron file (or project directory)
+rustmotion web three-convert scene.json --output project.ron \
+  --rms scene.rms --report report.json --verify
+```
+
+`--output` back-compat: `renderer three-convert` takes a
+project directory (writes `project.ron` inside) or a `.ron`
+file; `web three-convert` takes a `.ron` file (or a directory).
+`--rms` is an alias of `--rmscript` on the renderer command.
+In the browser: `runtime.convertThreeScene(scene)` /
+`runtime.convertThreeSource(source)` return
+`{ron, rmscript, report}` (see
+`web/examples/three-migration.html`).
+
+`--verify` is the cross-check proof: the generated RMScript
+runs through a session on a blank project and the resulting
+project hash (UIDs stripped, parents by name) plus scene
+stats must match the RON leg exactly; a mismatch fails with
+the first differing RON lines named. CI runs it on the
+fixtures in `examples/three/` (product, animated,
+instanced+points+fog, skinned/morph, JS source) and uploads
+preview stills, RMS, and reports as artifacts.
+
+### Report semantics
+
+Every source element lands in exactly one bucket — nothing is
+silently dropped or faked:
+
+- **converted** — mapped to the model (approximation notes are
+  attached here, e.g. torus tube ratio, Points as instanced
+  spheres, Phong shininess → roughness).
+- **skipped** — recognized but not carried (second
+  directional light/camera, bump/env/light maps, flatShading,
+  LOD levels, unknown node types — children are kept).
+- **manual** — needs a human port (ShaderMaterial /
+  RawShaderMaterial / onBeforeCompile, TextGeometry glyph
+  extrusion, Line strokes, morph-weight tracks, procedural
+  animation loops, data-URI textures). Manual meshes become
+  placeholder groups tagged `three_manual` in metadata.
+
+### Scene-JSON subset
+
+Hand-written subset and `Object3D.toJSON()` output (uuid
+registries for geometries/materials/textures/images, matrix
+decomposition, quaternion nodes) are both accepted.
+
+- **Geometries**: Box, Sphere (partial → tessellated), Plane,
+  Cylinder (tapered/open → tessellated), Cone, Torus,
+  Capsule, Circle, Ring, Tube (polyline path), Lathe, Extrude
+  / Shape (ear-clipped polygon), TorusKnot, Tetra/Octa/Icosa/
+  Dodecahedron, BufferGeometry raw attributes
+  (position/normal/uv/color + index). TextGeometry → Text
+  node + manual entry.
+- **Materials**: MeshStandard/Physical full PBR (roughness,
+  metalness, emissive + intensity, opacity/transparent,
+  clearcoat, sheen, anisotropy, transmission/ior/thickness/
+  attenuation, iridescence, normal scale, AO intensity);
+  Phong/Basic/Toon/Normal/Points/Line/Sprite approximated and
+  noted. Maps by reference: map, normalMap, aoMap,
+  emissiveMap, roughnessMap/metalnessMap (shared packed slot —
+  repack note when both are given). Textures register in the
+  project texture registry; URL/absolute/`..` references keep
+  the basename and are flagged manual-copy; repeat/offset/
+  rotation become UV transforms.
+- **Lights**: Directional (shadow camera extent/bias), Point,
+  Spot (penumbra → inner cone), Hemisphere, Ambient,
+  RectArea (native area light).
+- **Scene**: fog (linear + FogExp2), background color
+  (texture background = manual), environment = manual,
+  shadow flags, hierarchy/names/userData → metadata, layers,
+  renderOrder, visible.
+- **Nodes**: Mesh, InstancedMesh (instance transforms),
+  Points (instanced-sphere approximation), Sprite, Line
+  (Curve node, stroke manual), SkinnedMesh (character node
+  when an `asset` reference is present, else bind-pose mesh
+  with skin/morph references + manual), LOD (group + skipped
+  note), Perspective + Orthographic cameras.
+- **Animation**: AnimationClip position/scale/quaternion/
+  rotation tracks → RustMotion tracks (quaternion keys
+  decomposed to Euler, noted); morph-weight and other
+  properties = manual; unknown targets = skipped.
+
+### JS/TS source subset
+
+`new THREE.Scene/Group/Mesh/InstancedMesh/Points/Line/Sprite`,
+geometry and material constructors with positional/object
+arguments, `PerspectiveCamera`/`OrthographicCamera`, all
+light constructors, `Fog`/`FogExp2`, `Color`,
+`TextureLoader().load(path)`, `position.set/rotation.set/
+scale.set` (+ `.x =` components, `rotateX/Y/Z`,
+`translateX/Y/Z`), `name/castShadow/receiveShadow/visible`
+assignments, `scene.add`/`group.add`, `camera.lookAt`,
+`scene.background/fog`, dummy-Object3D `setMatrixAt`
+instances, arithmetic + `Math.*` expressions, and simple
+counted `for (let i = 0; i < N; i++)` loops. A loop that
+creates named meshes (`name = \`pillar-${i}\``) with
+position expressions is **preserved as an RMScript `for`
+loop** instead of being unrolled; richer loops unroll
+exactly. Imports and renderer/host setup are skipped;
+functions, arrow functions, `if`/`while`, for-of, event
+handlers, and procedural animation (`requestAnimationFrame`,
+`setAnimationLoop`) are manual — author that motion as
+animation tracks. TypeScript type annotations on
+declarations are tolerated. See
+`examples/three/source-scene.js`.
 
 ## Native vs web — exact differences
 

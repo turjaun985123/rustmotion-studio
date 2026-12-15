@@ -9,6 +9,7 @@ use clap::Subcommand;
 use rm_core::render_graph::{
     feature_matrix, graph_for_project, AdapterPreference, BackendTier, PostEffect, RendererContract,
 };
+use rm_core::three::ConvertedScene;
 use rm_core::ToneMapping;
 use rm_render::parity::{
     convert_three_scene, fox_parity_project, product_scene_three_json, render_fox_parity,
@@ -94,16 +95,27 @@ pub enum RendererCommand {
         #[arg(long)]
         fox_asset: Option<PathBuf>,
     },
-    /// Convert a Three.js scene JSON (documented subset) into a
-    /// RustMotion project directory + RMScript.
+    /// Convert a Three.js scene JSON or JS/TS source
+    /// (documented subset) into a RustMotion project (RON)
+    /// plus equivalent RMScript, with a converted/skipped/
+    /// manual report.
     ThreeConvert {
         input: PathBuf,
-        /// Output project directory (created).
+        /// Output project directory (created; project.ron
+        /// inside) or a `.ron` file path.
         #[arg(long)]
         output: PathBuf,
         /// Also write the equivalent RMScript here.
-        #[arg(long)]
+        #[arg(long, alias = "rms")]
         rmscript: Option<PathBuf>,
+        /// Also write the conversion report JSON here.
+        #[arg(long)]
+        report: Option<PathBuf>,
+        /// Cross-check: run the RMScript through a session on a
+        /// blank project and require the resulting project hash
+        /// + scene stats to match the RON leg.
+        #[arg(long)]
+        verify: bool,
     },
     /// Device-loss recovery drill: render, simulate loss
     /// (typed error), restart, render again, hashes must match.
@@ -116,6 +128,236 @@ pub enum RendererCommand {
 
 fn render_error(error: rm_render::RenderError) -> CliError {
     CliError::render(error.to_string())
+}
+
+/// Convert a Three.js input file: `.json` scene description or
+/// `.js`/`.ts`/`.mjs` source (documented subset).
+pub(crate) fn convert_three_input(input: &std::path::Path) -> Result<ConvertedScene, CliError> {
+    let text = std::fs::read_to_string(input)
+        .map_err(|e| CliError::io(format!("cannot read {}: {e}", input.display())))?;
+    let extension = input
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match extension.as_str() {
+        "js" | "ts" | "mjs" | "tsx" | "jsx" => rm_core::three_source::convert_three_source(&text)
+            .map_err(|e| CliError::validation(e.to_string())),
+        _ => {
+            let value: serde_json::Value = serde_json::from_str(&text)
+                .map_err(|e| CliError::validation(format!("invalid JSON: {e}")))?;
+            convert_three_scene(&value).map_err(|e| CliError::validation(e.to_string()))
+        }
+    }
+}
+
+/// Write RON (+ optional RMS/report). `output` is a project
+/// directory, or a `.ron` file path. Returns the project
+/// directory (for verify scratch space).
+pub(crate) fn write_converted(
+    converted: &ConvertedScene,
+    output: &std::path::Path,
+    rmscript: Option<&std::path::Path>,
+    report: Option<&std::path::Path>,
+) -> Result<PathBuf, CliError> {
+    let ron = converted
+        .project
+        .to_ron()
+        .map_err(|e| CliError::validation(e.to_string()))?;
+    // RON parse-back validation (the written form must load).
+    rm_core::Project::from_ron(&ron)
+        .map_err(|e| CliError::validation(format!("converted RON does not parse back: {e}")))?;
+    let project_dir = if output.extension().and_then(|e| e.to_str()) == Some("ron") {
+        if let Some(parent) = output.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent).map_err(|e| {
+                    CliError::io(format!("cannot create {}: {e}", parent.display()))
+                })?;
+            }
+        }
+        std::fs::write(output, ron)
+            .map_err(|e| CliError::io(format!("cannot write {}: {e}", output.display())))?;
+        output
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(|| PathBuf::from("."))
+    } else {
+        std::fs::create_dir_all(output)
+            .map_err(|e| CliError::io(format!("cannot create {}: {e}", output.display())))?;
+        std::fs::write(output.join("project.ron"), ron).map_err(|e| CliError::io(e.to_string()))?;
+        output.to_path_buf()
+    };
+    if let Some(path) = rmscript {
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent).map_err(|e| {
+                    CliError::io(format!("cannot create {}: {e}", parent.display()))
+                })?;
+            }
+        }
+        std::fs::write(path, &converted.rmscript)
+            .map_err(|e| CliError::io(format!("cannot write {}: {e}", path.display())))?;
+    }
+    if let Some(path) = report {
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent).map_err(|e| {
+                    CliError::io(format!("cannot create {}: {e}", parent.display()))
+                })?;
+            }
+        }
+        let text = serde_json::to_string_pretty(&converted.report.to_json())
+            .map_err(|e| CliError::io(e.to_string()))?;
+        std::fs::write(path, text)
+            .map_err(|e| CliError::io(format!("cannot write {}: {e}", path.display())))?;
+    }
+    Ok(project_dir)
+}
+
+/// Canonical project hash for RON-vs-RMS comparison: UIDs
+/// stripped (session assigns its own), parents by name, nodes
+/// in canonical order, serialized RON hashed.
+fn canonical_project_ron(project: &rm_core::Project) -> Result<String, CliError> {
+    let mut normalized = project.clone();
+    let uid_to_name: std::collections::BTreeMap<String, String> = normalized
+        .nodes
+        .iter()
+        .filter(|n| !n.uid.is_empty())
+        .map(|n| (n.uid.clone(), n.name.clone()))
+        .collect();
+    for node in &mut normalized.nodes {
+        if let Some(parent) = &node.parent {
+            if let Some(name) = uid_to_name.get(parent) {
+                node.parent = Some(name.clone());
+            }
+        }
+        node.uid = String::new();
+    }
+    if let Some(dir) = &mut normalized.lights.directional {
+        dir.uid = String::new();
+    }
+    for light in &mut normalized.lights.point {
+        light.uid = String::new();
+    }
+    for light in &mut normalized.lights.spot {
+        light.uid = String::new();
+    }
+    for light in &mut normalized.lights.area {
+        light.uid = String::new();
+    }
+    for track in &mut normalized.tracks {
+        track.uid = String::new();
+    }
+    let ron = normalized
+        .to_ron()
+        .map_err(|e| CliError::validation(e.to_string()))?;
+    Ok(canonicalize_negative_zero(&ron))
+}
+
+/// `-0.0` and `0.0` are the same value; the converter can
+/// produce signed zero (e.g. negated rotation components)
+/// while the RMS leg parses plain `0`. Canonicalize the
+/// serialized form so the hash compares values, not signs
+/// of zero. Only numeric-token contexts are rewritten.
+fn canonicalize_negative_zero(ron: &str) -> String {
+    ron.replace(": -0.0,", ": 0.0,")
+        .replace("(-0.0,", "(0.0,")
+        .replace(", -0.0,", ", 0.0,")
+        .replace(", -0.0)", ", 0.0)")
+        .replace("[-0.0,", "[0.0,")
+        .replace(", -0.0]", ", 0.0]")
+}
+
+fn canonical_project_hash(project: &rm_core::Project) -> Result<String, CliError> {
+    Ok(rm_core::sha256_hex(
+        canonical_project_ron(project)?.as_bytes(),
+    ))
+}
+
+fn scene_stats_json(project: &rm_core::Project) -> serde_json::Value {
+    let stats = project.scene_stats(0);
+    serde_json::json!({
+        "nodes": project.nodes.len(),
+        "tracks": project.tracks.len(),
+        "textures": project.textures.len(),
+        "expanded_nodes": stats.expanded_nodes,
+        "renderable": stats.renderable_nodes,
+        "triangles": stats.triangles_estimate,
+        "draw_calls_estimate": stats.draw_calls_estimate,
+        "by_kind": stats.by_kind,
+    })
+}
+
+/// Cross-check proof: run the generated RMScript through a
+/// session on a blank project; the resulting project hash and
+/// scene stats must match the RON leg exactly.
+pub(crate) fn verify_rms_leg(
+    converted: &ConvertedScene,
+    project_dir: &std::path::Path,
+) -> Result<serde_json::Value, CliError> {
+    let scratch = project_dir.join(".three-verify");
+    let blank_dir = scratch.join("blank");
+    std::fs::create_dir_all(&blank_dir)
+        .map_err(|e| CliError::io(format!("cannot create {}: {e}", blank_dir.display())))?;
+    let blank = "(format_version: 4, name: \"blank\", width: 640, height: 360, fps: 30, duration_frames: 90)";
+    std::fs::write(blank_dir.join("project.ron"), blank)
+        .map_err(|e| CliError::io(e.to_string()))?;
+    let root =
+        std::env::current_dir().map_err(|e| CliError::io(format!("cannot resolve cwd: {e}")))?;
+    let mut config = rm_session::SessionConfig::new(root);
+    config.audit_log = Some(scratch.join("audit.jsonl"));
+    let mut manager =
+        rm_session::SessionManager::new(config).map_err(|e| CliError::validation(e.to_string()))?;
+    manager
+        .dispatch(
+            "project_open",
+            &serde_json::json!({"path": blank_dir.display().to_string()}),
+        )
+        .map_err(|e| CliError::validation(e.to_string()))?;
+    let outcome = manager
+        .dispatch(
+            "script_run",
+            &serde_json::json!({"source": converted.rmscript, "dry_run": false}),
+        )
+        .map_err(|e| CliError::validation(format!("RMS leg failed in session: {e}")))?;
+    manager
+        .dispatch("project_save", &serde_json::json!({}))
+        .map_err(|e| CliError::io(e.to_string()))?;
+    let (rms_project, _) = load_project(&blank_dir)?;
+    let ron_hash = canonical_project_hash(&converted.project)?;
+    let rms_hash = canonical_project_hash(&rms_project)?;
+    let ron_stats = scene_stats_json(&converted.project);
+    let rms_stats = scene_stats_json(&rms_project);
+    let hash_match = ron_hash == rms_hash;
+    let stats_match = ron_stats == rms_stats;
+    let mut diff = Vec::new();
+    if !hash_match {
+        // Name the first differing RON lines for diagnosis.
+        let ron_text = canonical_project_ron(&converted.project).unwrap_or_default();
+        let rms_text = canonical_project_ron(&rms_project).unwrap_or_default();
+        let ron_lines: Vec<&str> = ron_text.lines().collect();
+        let rms_lines: Vec<&str> = rms_text.lines().collect();
+        for i in 0..ron_lines.len().max(rms_lines.len()) {
+            let a = ron_lines.get(i).copied().unwrap_or("<missing>");
+            let b = rms_lines.get(i).copied().unwrap_or("<missing>");
+            if a != b {
+                diff.push(format!("line {}: RON {a:?} vs RMS {b:?}", i + 1));
+                if diff.len() >= 16 {
+                    break;
+                }
+            }
+        }
+    }
+    Ok(serde_json::json!({
+        "ron_hash": ron_hash,
+        "rms_hash": rms_hash,
+        "hash_match": hash_match,
+        "ron_stats": ron_stats,
+        "rms_stats": rms_stats,
+        "stats_match": stats_match,
+        "edits_applied": outcome["edits_applied"],
+        "diff": diff,
+    }))
 }
 
 pub fn cmd_renderer(command: RendererCommand) -> Result<(), CliError> {
@@ -304,32 +546,35 @@ pub fn cmd_renderer(command: RendererCommand) -> Result<(), CliError> {
             input,
             output,
             rmscript,
+            report,
+            verify,
         } => {
-            let text = std::fs::read_to_string(&input)
-                .map_err(|e| CliError::io(format!("cannot read {}: {e}", input.display())))?;
-            let value: serde_json::Value = serde_json::from_str(&text)
-                .map_err(|e| CliError::validation(format!("invalid JSON: {e}")))?;
-            let converted =
-                convert_three_scene(&value).map_err(|e| CliError::validation(e.to_string()))?;
-            std::fs::create_dir_all(&output)
-                .map_err(|e| CliError::io(format!("cannot create {}: {e}", output.display())))?;
-            let ron = converted
-                .project
-                .to_ron()
-                .map_err(|e| CliError::validation(e.to_string()))?;
-            std::fs::write(output.join("project.ron"), ron)
-                .map_err(|e| CliError::io(e.to_string()))?;
-            if let Some(path) = &rmscript {
-                std::fs::write(path, &converted.rmscript)
-                    .map_err(|e| CliError::io(e.to_string()))?;
-            }
-            log_event(serde_json::json!({
+            let converted = convert_three_input(&input)?;
+            let project_dir =
+                write_converted(&converted, &output, rmscript.as_deref(), report.as_deref())?;
+            let mut event = serde_json::json!({
                 "event": "renderer.three_convert",
                 "project": converted.project.name,
                 "nodes": converted.project.nodes.len(),
                 "output": output.display().to_string(),
+                "rmscript": rmscript.as_ref().map(|p| p.display().to_string()),
+                "report": converted.report.to_json(),
                 "warnings": converted.warnings,
-            }));
+            });
+            if verify {
+                let verification = verify_rms_leg(&converted, &project_dir)?;
+                let matched =
+                    verification["hash_match"] == true && verification["stats_match"] == true;
+                event["verify"] = verification;
+                log_event(event);
+                if !matched {
+                    return Err(CliError::verify(
+                        "RMS leg does not match RON leg (see verify diff in event)",
+                    ));
+                }
+                return Ok(());
+            }
+            log_event(event);
             Ok(())
         }
         RendererCommand::DeviceLossDrill {
@@ -375,5 +620,58 @@ pub fn cmd_renderer(command: RendererCommand) -> Result<(), CliError> {
                 ))
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn negative_zero_canonicalizes() {
+        assert_eq!(
+            canonicalize_negative_zero("(y: -0.0, p: (-0.0, 1.0), q: [0.0, -0.0])"),
+            "(y: 0.0, p: (0.0, 1.0), q: [0.0, 0.0])"
+        );
+    }
+
+    /// Every shipped Three.js fixture must dual-convert:
+    /// RON leg and RMS-through-session leg hash/stat match.
+    /// Runs in unit tests so a mismatch names its fixture
+    /// and diff early instead of at the Wave 10 proof step.
+    #[test]
+    fn three_fixtures_dual_output_verify() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        // Collect every fixture failure so one CI round
+        // names all mismatches, not just the first.
+        let mut failures: Vec<String> = Vec::new();
+        for fixture in [
+            "product-scene.json",
+            "animated-scene.json",
+            "instanced-points-fog.json",
+            "skinned-morph.json",
+            "source-scene.js",
+        ] {
+            let converted = match convert_three_input(&root.join("examples/three").join(fixture)) {
+                Ok(converted) => converted,
+                Err(e) => {
+                    failures.push(format!("{fixture} convert: {e:?}"));
+                    continue;
+                }
+            };
+            let scratch = std::env::current_dir()
+                .expect("cwd")
+                .join("target/three-verify-test")
+                .join(format!("{}-{}", std::process::id(), fixture));
+            std::fs::create_dir_all(&scratch).expect("scratch");
+            let verification = verify_rms_leg(&converted, &scratch);
+            let _ = std::fs::remove_dir_all(&scratch);
+            match verification {
+                Ok(v) if v["hash_match"] == true && v["stats_match"] == true => {}
+                Ok(v) => failures.push(format!("{fixture} mismatch: {v}")),
+                Err(e) => failures.push(format!("{fixture} verify: {e:?}")),
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 }

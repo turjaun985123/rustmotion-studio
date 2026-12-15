@@ -789,6 +789,30 @@ pub enum NodeKind {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         instances: Vec<InstanceData>,
     },
+    /// Arbitrary indexed triangle mesh carried inline
+    /// (Three.js BufferGeometry / Tube / Lathe / Extrude
+    /// conversion, procedural authoring). Normals/uvs/colors
+    /// are either empty (renderer computes flat normals /
+    /// white) or per-vertex. Skin/morph are references, as on
+    /// `Mesh`.
+    CustomMesh {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        positions: Vec<Vec3>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        normals: Vec<Vec3>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        uvs: Vec<[f32; 2]>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        colors: Vec<Color>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        indices: Vec<u32>,
+        #[serde(default)]
+        material: Material,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        skin: Option<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        morph_weights: Vec<f32>,
+    },
     Camera {
         #[serde(default = "default_fov")]
         fov_degrees: f32,
@@ -950,6 +974,7 @@ impl NodeKind {
             NodeKind::Group => "group",
             NodeKind::Mesh { .. } => "mesh",
             NodeKind::InstancedMesh { .. } => "instanced_mesh",
+            NodeKind::CustomMesh { .. } => "custom_mesh",
             NodeKind::Camera { .. } => "camera",
             NodeKind::Light { .. } => "light",
             NodeKind::Rig { .. } => "rig",
@@ -985,6 +1010,16 @@ impl NodeKind {
                 geometry: PrimitiveKind::Cube,
                 material: Material::default(),
                 instances: Vec::new(),
+            },
+            "custom_mesh" => NodeKind::CustomMesh {
+                positions: Vec::new(),
+                normals: Vec::new(),
+                uvs: Vec::new(),
+                colors: Vec::new(),
+                indices: Vec::new(),
+                material: Material::default(),
+                skin: None,
+                morph_weights: Vec::new(),
             },
             "camera" => NodeKind::Camera {
                 fov_degrees: default_fov(),
@@ -1076,6 +1111,7 @@ impl NodeKind {
             self,
             NodeKind::Mesh { .. }
                 | NodeKind::InstancedMesh { .. }
+                | NodeKind::CustomMesh { .. }
                 | NodeKind::Character { .. }
                 | NodeKind::Terrain { .. }
         )
@@ -1261,6 +1297,16 @@ impl SceneNode {
                     bounds = Some(match bounds {
                         None => box_bounds,
                         Some(acc) => acc.union(box_bounds),
+                    });
+                }
+                bounds.unwrap_or(unit)
+            }
+            NodeKind::CustomMesh { positions, .. } => {
+                let mut bounds: Option<Aabb> = None;
+                for point in positions {
+                    bounds = Some(match bounds {
+                        None => Aabb::new(*point, *point),
+                        Some(acc) => acc.union(Aabb::new(*point, *point)),
                     });
                 }
                 bounds.unwrap_or(unit)
@@ -1463,6 +1509,76 @@ fn validate_node_payload(node: &SceneNode, prefabs: &[PrefabDef]) -> WorldResult
                         format!("{what} instance transform/color invalid"),
                     ));
                 }
+            }
+        }
+        NodeKind::CustomMesh {
+            positions,
+            normals,
+            uvs,
+            colors,
+            indices,
+            material,
+            morph_weights,
+            ..
+        } => {
+            check_material(material, &what)?;
+            if positions.is_empty() || positions.len() > 1_000_000 {
+                return Err(werr(
+                    "world_invalid_value",
+                    format!(
+                        "{what} custom mesh needs 1..=1000000 positions, has {}",
+                        positions.len()
+                    ),
+                ));
+            }
+            if indices.is_empty() || indices.len() % 3 != 0 || indices.len() > 3_000_000 {
+                return Err(werr(
+                    "world_invalid_value",
+                    format!(
+                        "{what} custom mesh indices must be a non-empty multiple of 3 (<= 3000000), has {}",
+                        indices.len()
+                    ),
+                ));
+            }
+            if indices.iter().any(|&i| i as usize >= positions.len()) {
+                return Err(werr(
+                    "world_invalid_value",
+                    format!("{what} custom mesh index out of range"),
+                ));
+            }
+            for (name, len) in [
+                ("normals", normals.len()),
+                ("uvs", uvs.len()),
+                ("colors", colors.len()),
+            ] {
+                if len != 0 && len != positions.len() {
+                    return Err(werr(
+                        "world_invalid_value",
+                        format!(
+                            "{what} custom mesh {name} must be empty or per-vertex ({}), has {len}",
+                            positions.len()
+                        ),
+                    ));
+                }
+            }
+            if positions.iter().any(|p| !p.is_finite())
+                || normals.iter().any(|n| !n.is_finite())
+                || uvs.iter().flatten().any(|v| !v.is_finite())
+                || colors.iter().any(|c| !c.is_valid())
+            {
+                return Err(werr(
+                    "world_invalid_value",
+                    format!("{what} custom mesh attributes must be finite/valid"),
+                ));
+            }
+            if morph_weights
+                .iter()
+                .any(|w| !w.is_finite() || *w < 0.0 || *w > 1.0)
+            {
+                return Err(werr(
+                    "world_invalid_value",
+                    format!("{what} morph weights must be finite and in [0, 1]"),
+                ));
             }
         }
         NodeKind::Camera {
@@ -2605,11 +2721,7 @@ fn triangle_estimate(node: &EvaluatedNode) -> usize {
         ..
     } = &node.kind
     {
-        let per_instance = match geometry {
-            PrimitiveKind::Cube => 12,
-            PrimitiveKind::Plane => 2,
-            PrimitiveKind::Sphere => 24 * 16 * 2,
-        };
+        let per_instance = crate::geometry::primitive_triangle_count(*geometry);
         return per_instance * instances.len();
     }
     let geometry = match &node.kind {
@@ -2620,10 +2732,11 @@ fn triangle_estimate(node: &EvaluatedNode) -> usize {
             _ => None,
         }),
     };
+    if let NodeKind::CustomMesh { indices, .. } = &node.kind {
+        return indices.len() / 3;
+    }
     match geometry {
-        Some(PrimitiveKind::Cube) => 12,
-        Some(PrimitiveKind::Plane) => 2,
-        Some(PrimitiveKind::Sphere) => 24 * 16 * 2,
+        Some(kind) => crate::geometry::primitive_triangle_count(kind),
         None => 0,
     }
 }

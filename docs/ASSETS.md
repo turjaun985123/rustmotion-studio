@@ -148,8 +148,9 @@ silently embedded.
 5. Export back: `rustmotion asset export proj/ --output
    scene.glb`, or use `scripts/blender_bridge.py` inside
    Blender with a bridge manifest (`RUSTMOTION_MANIFEST`).
-   The bridge script is not executed in CI (no Blender on
-   the runner); the manifest contract is tested in Rust.
+   CI executes the bridge headlessly with pinned Blender
+   4.2.23 (D42 job: manifest round-trip + GLB export), and
+   the manifest contract is also tested in Rust.
 
 Other DCC tools (Maya, Houdini, Cinema 4D, Substance):
 export glTF/GLB or USDA text and use the same commands;

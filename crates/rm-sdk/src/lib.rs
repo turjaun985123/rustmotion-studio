@@ -1188,6 +1188,7 @@ mod tests {
                 height: state.height,
                 fps: state.fps,
                 duration_frames: state.duration_frames,
+                background: None,
             })
             .expect("rename edit");
         let saved = client.save().expect("save");

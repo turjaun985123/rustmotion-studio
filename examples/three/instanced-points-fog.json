@@ -1,0 +1,44 @@
+{
+  "camera": {
+    "type": "OrthographicCamera", "name": "ortho-cam",
+    "left": -5, "right": 5, "top": 3, "bottom": -3, "near": 0.1, "far": 50,
+    "position": [0, 3, 10], "lookAt": [0, 0.6, 0]
+  },
+  "scene": {
+    "type": "Scene", "name": "instanced-import", "background": 2003199,
+    "fog": {"type": "Fog", "color": 2003199, "near": 6, "far": 18},
+    "children": [
+      {"type": "HemisphereLight", "name": "sky", "color": 12582911, "groundColor": 3355443, "intensity": 0.7},
+      {"type": "SpotLight", "name": "spot", "color": 16777215, "intensity": 2.2,
+       "position": [0, 6, 3], "angle": 0.6, "penumbra": 0.4, "castShadow": true},
+      {"type": "RectAreaLight", "name": "softbox", "color": 16777215, "intensity": 1.4,
+       "width": 4, "height": 2, "position": [-4, 3, 4], "lookAt": [0, 0.5, 0]},
+      {"type": "Mesh", "name": "ground",
+       "geometry": {"type": "PlaneGeometry", "width": 14, "height": 14},
+       "material": {"type": "MeshStandardMaterial", "color": 2894892, "roughness": 1},
+       "rotation": [-1.5707963267948966, 0, 0], "receiveShadow": true},
+      {"type": "InstancedMesh", "name": "pillars",
+       "geometry": {"type": "CylinderGeometry", "radiusTop": 0.16, "radiusBottom": 0.2, "height": 1.6},
+       "material": {"type": "MeshStandardMaterial", "color": 11119017, "roughness": 0.6},
+       "castShadow": true,
+       "instances": [
+         {"position": [-2.4, 0.8, 0]},
+         {"position": [-1.2, 0.8, 0]},
+         {"position": [0, 0.8, 0]},
+         {"position": [1.2, 0.8, 0]},
+         {"position": [2.4, 0.8, 0]}
+       ]},
+      {"type": "Points", "name": "sparks",
+       "geometry": {"type": "BufferGeometry",
+                    "attributes": {"position": {"array": [-2, 2, 0, -1, 2.6, 0, 0, 2.2, 0, 1, 2.8, 0, 2, 2.1, 0], "itemSize": 3}}},
+       "material": {"type": "PointsMaterial", "color": 16766720, "size": 0.09}},
+      {"type": "Sprite", "name": "glow",
+       "material": {"type": "SpriteMaterial", "map": "textures/glow.png", "color": 16777215},
+       "position": [0, 3.4, -1], "scale": [1.6, 1.6, 1]},
+      {"type": "Line", "name": "guide",
+       "geometry": {"type": "BufferGeometry",
+                    "attributes": {"position": {"array": [-2.4, 1.9, 0, 0, 2.3, 0, 2.4, 1.9, 0], "itemSize": 3}}},
+       "material": {"type": "LineBasicMaterial", "color": 16777215}}
+    ]
+  }
+}

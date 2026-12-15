@@ -1,0 +1,44 @@
+{
+  "camera": {
+    "type": "PerspectiveCamera", "name": "cam", "fov": 45, "near": 0.1, "far": 100,
+    "position": [0, 2.2, 7], "lookAt": [0, 0.8, 0]
+  },
+  "scene": {
+    "type": "Scene", "name": "animated-import", "background": 1118481,
+    "children": [
+      {"type": "AmbientLight", "name": "amb", "color": 16777215, "intensity": 0.35},
+      {"type": "DirectionalLight", "name": "sun", "color": 16777215, "intensity": 1.6,
+       "position": [3, 5, 2], "castShadow": true},
+      {"type": "Mesh", "name": "ground",
+       "geometry": {"type": "PlaneGeometry", "width": 10, "height": 10},
+       "material": {"type": "MeshStandardMaterial", "color": 4473924, "roughness": 0.95},
+       "rotation": [-1.5707963267948966, 0, 0], "receiveShadow": true},
+      {"type": "Mesh", "name": "hero",
+       "geometry": {"type": "BoxGeometry", "width": 1, "height": 1, "depth": 1},
+       "material": {"type": "MeshStandardMaterial", "color": 15158332, "roughness": 0.35, "metalness": 0.1},
+       "position": [-1.5, 0.5, 0], "castShadow": true},
+      {"type": "Mesh", "name": "orb",
+       "geometry": {"type": "SphereGeometry", "radius": 0.45},
+       "material": {"type": "MeshPhysicalMaterial", "color": 3447003, "roughness": 0.15,
+                    "clearcoat": 0.8, "clearcoatRoughness": 0.2},
+       "position": [1.5, 0.45, 0], "castShadow": true}
+    ],
+    "animations": [
+      {"name": "hero-move", "duration": 2.0, "tracks": [
+        {"name": "hero.position", "type": "vector",
+         "times": [0, 1, 2], "values": [-1.5, 0.5, 0, 0, 1.2, 0, 1.5, 0.5, 0],
+         "interpolation": 2301},
+        {"name": "hero.quaternion", "type": "quaternion",
+         "times": [0, 2], "values": [0, 0, 0, 1, 0, 0.7071068, 0, 0.7071068],
+         "interpolation": 2301},
+        {"name": "orb.scale", "type": "vector",
+         "times": [0, 1, 2], "values": [1, 1, 1, 1.4, 1.4, 1.4, 1, 1, 1],
+         "interpolation": 2301},
+        {"name": "hero.morphTargetInfluences", "type": "number",
+         "times": [0, 2], "values": [0, 1]},
+        {"name": "ghost.position", "type": "vector",
+         "times": [0, 1], "values": [0, 0, 0, 1, 0, 0]}
+      ]}
+    ]
+  }
+}

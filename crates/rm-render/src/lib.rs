@@ -95,7 +95,7 @@ use rm_core::{
 };
 use serde::Serialize;
 
-use geometry::{primitive, Vertex};
+use geometry::{custom_mesh, primitive, Vertex};
 use math::{normalize, Mat4};
 
 const TARGET_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
@@ -2466,16 +2466,29 @@ impl Renderer {
                                 .insert(entry.name.clone(), index);
                             lod[index].geometry
                         };
-                        Some((chosen, material.clone(), Vec3::ONE))
+                        Some((primitive(chosen), material.clone(), Vec3::ONE))
                     }
+                    NodeKind::CustomMesh {
+                        positions,
+                        normals,
+                        uvs,
+                        colors,
+                        indices,
+                        material,
+                        ..
+                    } => Some((
+                        custom_mesh(positions, normals, uvs, colors, indices),
+                        material.clone(),
+                        Vec3::ONE,
+                    )),
                     NodeKind::Terrain { size, material } => Some((
-                        PrimitiveKind::Plane,
+                        primitive(PrimitiveKind::Plane),
                         material.clone(),
                         Vec3::new(size.x, 1.0, size.z),
                     )),
-                    _ => renderable.map(|(g, m)| (g, m, Vec3::ONE)),
+                    _ => renderable.map(|(g, m)| (primitive(g), m, Vec3::ONE)),
                 };
-                if let Some((geometry, material, extra_scale)) = primitive_draw {
+                if let Some((mesh, material, extra_scale)) = primitive_draw {
                     let material = project.apply_animation_material(
                         &entry.name,
                         resolved_material(
@@ -2486,7 +2499,6 @@ impl Renderer {
                         )?,
                         frame,
                     );
-                    let mesh = primitive(geometry);
                     let base = material.base_color;
                     let model = if extra_scale == Vec3::ONE {
                         model_matrix
@@ -2843,6 +2855,7 @@ impl Renderer {
             || project.nodes.iter().any(|n| match &n.kind {
                 NodeKind::Mesh { material, .. }
                 | NodeKind::InstancedMesh { material, .. }
+                | NodeKind::CustomMesh { material, .. }
                 | NodeKind::Terrain { material, .. } => material.advanced_features(),
                 _ => false,
             });

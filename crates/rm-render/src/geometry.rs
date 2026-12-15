@@ -47,6 +47,94 @@ pub fn primitive(kind: PrimitiveKind) -> Mesh {
         PrimitiveKind::Cube => cube(),
         PrimitiveKind::Plane => plane(),
         PrimitiveKind::Sphere => sphere(24, 16),
+        // Converter-era primitives tessellate in rm-core so the
+        // native renderer, web draw list, and interchange
+        // export share identical triangles.
+        other => {
+            let data = rm_core::geometry::primitive_mesh_data(other)
+                .expect("non-legacy primitive tessellation");
+            Mesh {
+                vertices: data
+                    .positions
+                    .iter()
+                    .zip(&data.normals)
+                    .zip(&data.uvs)
+                    .map(|((position, normal), uv)| {
+                        Vertex::with_uv(position.to_array(), normal.to_array(), *uv)
+                    })
+                    .collect(),
+                indices: data.indices,
+            }
+        }
+    }
+}
+
+/// Build a render mesh from inline custom-mesh attributes.
+/// Missing normals are computed flat per face (vertices are
+/// duplicated); missing uvs/colors default to (0,0)/white.
+pub fn custom_mesh(
+    positions: &[rm_core::Vec3],
+    normals: &[rm_core::Vec3],
+    uvs: &[[f32; 2]],
+    colors: &[rm_core::Color],
+    indices: &[u32],
+) -> Mesh {
+    let color_of = |i: usize| -> [f32; 4] {
+        colors
+            .get(i)
+            .map(|c| [c.r, c.g, c.b, c.a])
+            .unwrap_or([1.0, 1.0, 1.0, 1.0])
+    };
+    if normals.len() == positions.len() {
+        return Mesh {
+            vertices: positions
+                .iter()
+                .enumerate()
+                .map(|(i, position)| Vertex {
+                    position: position.to_array(),
+                    normal: normals[i].to_array(),
+                    uv: uvs.get(i).copied().unwrap_or([0.0, 0.0]),
+                    color: color_of(i),
+                })
+                .collect(),
+            indices: indices.to_vec(),
+        };
+    }
+    let mut vertices = Vec::with_capacity(indices.len());
+    let mut out_indices = Vec::with_capacity(indices.len());
+    for tri in indices.chunks_exact(3) {
+        let (a, b, c) = (
+            positions[tri[0] as usize],
+            positions[tri[1] as usize],
+            positions[tri[2] as usize],
+        );
+        let u = b - a;
+        let v = c - a;
+        let normal = rm_core::Vec3::new(
+            u.y * v.z - u.z * v.y,
+            u.z * v.x - u.x * v.z,
+            u.x * v.y - u.y * v.x,
+        );
+        let len = normal.length();
+        let normal = if len > 0.0 {
+            normal.scale(1.0 / len)
+        } else {
+            rm_core::Vec3::new(0.0, 1.0, 0.0)
+        };
+        for &index in tri {
+            let i = index as usize;
+            out_indices.push(vertices.len() as u32);
+            vertices.push(Vertex {
+                position: positions[i].to_array(),
+                normal: normal.to_array(),
+                uv: uvs.get(i).copied().unwrap_or([0.0, 0.0]),
+                color: color_of(i),
+            });
+        }
+    }
+    Mesh {
+        vertices,
+        indices: out_indices,
     }
 }
 

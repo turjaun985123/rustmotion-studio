@@ -178,6 +178,9 @@ mod tests {
         cmd_web(WebCommand::ThreeConvert {
             scene,
             output: ron.clone(),
+            rms: None,
+            report: None,
+            verify: false,
         })
         .expect("F13 web three-convert");
         let ron_text = std::fs::read_to_string(&ron).expect("converted RON");
