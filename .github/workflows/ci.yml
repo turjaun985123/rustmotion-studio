@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Vega 7 test pack script (help/dry-run only)
         run: |
@@ -2737,7 +2737,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install Tauri Linux prerequisites + lavapipe + ffmpeg
         run: |
@@ -2828,7 +2828,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install pinned Rust toolchain with wasm32 target
         uses: dtolnay/rust-toolchain@master
@@ -2946,7 +2946,7 @@ jobs:
       BLENDER_VERSION: 4.2.23
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Cache pinned Blender tarball
         uses: actions/cache@v4
@@ -3117,7 +3117,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Validate package-manager manifests
         run: python3 scripts/validate-packaging.py
