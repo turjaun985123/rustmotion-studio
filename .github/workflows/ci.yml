@@ -2930,3 +2930,183 @@ jobs:
             output/web-bundle/manifest.json
           retention-days: 14
           if-no-files-found: error
+
+  # D42 interop/DCC: real Blender execution on the runner.
+  # Pinned official Blender LTS tarball (cached), headless
+  # fixture scene -> shipped scripts/blender_bridge.py export
+  # -> RustMotion asset inspect/import-scene/validate/convert
+  # -> bridge import back into Blender. Mesh/triangle counts
+  # must agree exactly on both sides; proof artifact carries
+  # logs/stats only (no .blend/.glb/frames committed or kept).
+  blender-dcc:
+    name: Blender DCC round-trip (D42)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      BLENDER_VERSION: 4.2.23
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache pinned Blender tarball
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/blender
+          key: blender-${{ env.BLENDER_VERSION }}-linux-x64-tarxz
+
+      - name: Install Blender headless (pinned official tarball)
+        run: |
+          set -euo pipefail
+          mkdir -p output/blender-dcc/proof ~/.cache/blender
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgl1 libegl1 libx11-6 libxi6 libxxf86vm1 libxfixes3 \
+            libxrender1 libsm6 libxkbcommon0 libxext6
+          TARBALL="$HOME/.cache/blender/blender-${BLENDER_VERSION}-linux-x64.tar.xz"
+          if [ ! -f "$TARBALL" ]; then
+            curl -fL --retry 3 -o "$TARBALL" \
+              "https://download.blender.org/release/Blender4.2/blender-${BLENDER_VERSION}-linux-x64.tar.xz"
+          fi
+          ls -la "$TARBALL"
+          sha256sum "$TARBALL" | tee output/blender-dcc/proof/blender-tarball.sha256
+          sudo mkdir -p /opt/blender
+          sudo tar -xJf "$TARBALL" -C /opt/blender --strip-components=1
+          /opt/blender/blender --version | tee output/blender-dcc/proof/blender-version.txt
+          grep -q "Blender ${BLENDER_VERSION}" output/blender-dcc/proof/blender-version.txt
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build release CLI
+        run: cargo build --release --locked -p rm-cli
+
+      - name: Blender fixture scene + bridge export to GLB
+        run: |
+          set -euo pipefail
+          mkdir -p output/blender-dcc/proof
+          /opt/blender/blender --background --factory-startup \
+            --python scripts/blender_roundtrip_fixture.py -- \
+            "$PWD/output/blender-dcc/fixture.blend" \
+            "$PWD/output/blender-dcc/proof/fixture-stats.json" \
+            2>&1 | tee output/blender-dcc/proof/blender-fixture.log
+          grep -q "RM_FIXTURE" output/blender-dcc/proof/blender-fixture.log
+          cat output/blender-dcc/proof/fixture-stats.json
+          RUSTMOTION_ACTION=export \
+          RUSTMOTION_OUTPUT="$PWD/output/blender-dcc/fixture.glb" \
+            /opt/blender/blender --background --factory-startup \
+              output/blender-dcc/fixture.blend \
+              --python scripts/blender_bridge.py \
+              2>&1 | tee output/blender-dcc/proof/blender-bridge-export.log
+          grep -q "rustmotion bridge: exported" \
+            output/blender-dcc/proof/blender-bridge-export.log
+          ls -la output/blender-dcc/fixture.glb
+
+      - name: RustMotion import, validate, convert (stats asserted)
+        run: |
+          set -euo pipefail
+          ./target/release/rustmotion asset inspect \
+            output/blender-dcc/fixture.glb \
+            | tee output/blender-dcc/proof/asset-inspect.json
+          ./target/release/rustmotion asset import-scene \
+            output/blender-dcc/fixture.glb \
+            --output output/blender-dcc/project \
+            --name blender-dcc-fixture --license CC0-1.0 \
+            | tee output/blender-dcc/proof/asset-import-scene.json
+          ./target/release/rustmotion validate output/blender-dcc/project \
+            | tee output/blender-dcc/proof/project-validate.log
+          ./target/release/rustmotion asset convert \
+            output/blender-dcc/fixture.glb \
+            --output output/blender-dcc/roundtrip.glb \
+            | tee output/blender-dcc/proof/asset-convert-glb.json
+          ./target/release/rustmotion asset convert \
+            output/blender-dcc/fixture.glb \
+            --output output/blender-dcc/roundtrip.obj \
+            | tee output/blender-dcc/proof/asset-convert-obj.json
+          python3 - <<'PY'
+          import json, pathlib
+          proof = pathlib.Path("output/blender-dcc/proof")
+          def last_json(name):
+              lines = [l for l in (proof / name).read_text().splitlines() if l.strip()]
+              return json.loads(lines[-1])
+          fixture = json.loads((proof / "fixture-stats.json").read_text())
+          inspect = last_json("asset-inspect.json")["report"]
+          imported = last_json("asset-import-scene.json")
+          convert = last_json("asset-convert-glb.json")
+          convert_obj = last_json("asset-convert-obj.json")
+          stats = imported["stats"]
+          print("fixture:", fixture)
+          print("rustmotion stats:", stats)
+          assert inspect["format"] == "glb", inspect
+          assert inspect["support"] == "full", inspect
+          # Blender side and RustMotion side must agree exactly
+          # on the geometry both claim to carry.
+          assert stats["meshes"] == fixture["mesh_objects"] == 3, stats
+          assert stats["triangles"] == fixture["triangles"], (stats, fixture)
+          assert stats["materials"] == fixture["materials"] == 3, stats
+          assert stats["cameras"] >= 1, stats
+          assert stats["lights"] >= 1, stats
+          assert stats["skins"] >= 1, stats
+          assert stats["morph_targets"] >= 1, stats
+          assert len(stats["animations"]) >= 1, stats
+          assert stats["nodes"] >= 6, stats
+          assert stats["vertices"] > 0, stats
+          assert convert["verification"]["verified"] is True, convert
+          assert convert["verification"]["differences"] == [], convert
+          assert convert_obj["verification"]["verified"] is True, convert_obj
+          summary = {
+              "blender_version": fixture["blender_version"],
+              "fixture_mesh_objects": fixture["mesh_objects"],
+              "fixture_triangles": fixture["triangles"],
+              "rustmotion": stats,
+              "convert_glb_verified": convert["verification"]["verified"],
+              "convert_obj_verified": convert_obj["verification"]["verified"],
+              "convert_obj_dropped": convert_obj["verification"]["unsupported_dropped"],
+          }
+          (proof / "roundtrip-summary.json").write_text(
+              json.dumps(summary, indent=2, sort_keys=True))
+          print("Blender -> RustMotion stats agreement OK")
+          PY
+
+      - name: Bridge import back into Blender (counts asserted)
+        run: |
+          set -euo pipefail
+          EXPECT_MESHES=$(python3 -c "import json; print(json.load(open('output/blender-dcc/proof/fixture-stats.json'))['mesh_objects'])")
+          EXPECT_TRIANGLES=$(python3 -c "import json; print(json.load(open('output/blender-dcc/proof/fixture-stats.json'))['triangles'])")
+          echo "expecting meshes=$EXPECT_MESHES triangles=$EXPECT_TRIANGLES back in Blender"
+          RUSTMOTION_ACTION=import \
+          RUSTMOTION_CLEAR_SCENE=1 \
+          RUSTMOTION_GLB="$PWD/output/blender-dcc/roundtrip.glb" \
+          RM_EXPECT_MESHES="$EXPECT_MESHES" \
+          RM_EXPECT_TRIANGLES="$EXPECT_TRIANGLES" \
+            /opt/blender/blender --background --factory-startup \
+              --python scripts/blender_bridge.py \
+              --python scripts/blender_verify_import.py -- \
+              "$PWD/output/blender-dcc/proof/verify-import-stats.json" \
+              2>&1 | tee output/blender-dcc/proof/blender-bridge-import.log
+          grep -q "rustmotion bridge: imported" \
+            output/blender-dcc/proof/blender-bridge-import.log
+          grep -q "RM_VERIFY OK" \
+            output/blender-dcc/proof/blender-bridge-import.log
+          cat output/blender-dcc/proof/verify-import-stats.json
+          cat output/blender-dcc/proof/roundtrip-summary.json
+          {
+            echo "## Blender DCC round-trip (D42)"
+            echo
+            echo '```json'
+            cat output/blender-dcc/proof/roundtrip-summary.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Blender DCC proof (logs and stats only)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blender-dcc-proof
+          path: output/blender-dcc/proof
+          retention-days: 14
+          if-no-files-found: error
