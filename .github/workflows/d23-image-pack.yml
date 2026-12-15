@@ -1,0 +1,62 @@
+name: D23 image verdict pack
+
+# Produces the 88 D23 golden-image verdict candidates
+# (C8 table-only + E/F/G/H 20 each) as a CI artifact.
+# Frames are never committed (repo law); the artifact is
+# downloaded and assembled into the user's verdict pack.
+# This workflow counts nothing: verdicts are the user's.
+
+on:
+  push:
+    branches: [prep/image-pack]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  d23-image-pack:
+    name: Render 88 D23 verdict images (llvmpipe)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Mesa lavapipe, ffmpeg, Pillow, fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            mesa-vulkan-drivers libvulkan1 ffmpeg \
+            python3-pil fonts-dejavu-core
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build release CLI
+        run: cargo build --release --locked -p rm-cli
+
+      - name: Produce 88 D23 verdict images
+        run: |
+          python3 scripts/d23_image_pack.py \
+            ./target/release/rustmotion output/d23-image-pack
+          ls output/d23-image-pack/RM-*.png | wc -l
+          test "$(ls output/d23-image-pack/RM-*.png | wc -l)" -eq 88
+
+      - name: Upload D23 verdict images + manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: d23-image-pack
+          path: |
+            output/d23-image-pack/RM-*.png
+            output/d23-image-pack/manifest.json
+          if-no-files-found: error
+          retention-days: 30
