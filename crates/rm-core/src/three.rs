@@ -1070,7 +1070,7 @@ fn geometry_of(geometry: &Value, path: &str) -> Result<GeometryResult, ThreeErro
 // ---------------------------------------------------------------------
 
 enum MaterialOut {
-    Converted(Material),
+    Converted(Box<Material>),
     /// Shader/custom material: placeholder group + manual entry.
     Manual(String),
 }
@@ -1296,7 +1296,7 @@ impl Converter {
             other => other,
         };
         let Some(material) = self.resolve(raw, &self.materials).cloned() else {
-            return Ok(MaterialOut::Converted(Material::default()));
+            return Ok(MaterialOut::Converted(Box::default()));
         };
         let kind = material
             .get("type")
@@ -1339,7 +1339,7 @@ impl Converter {
                     other,
                     "unknown material type; default material used".to_string(),
                 );
-                return Ok(MaterialOut::Converted(Material::default()));
+                return Ok(MaterialOut::Converted(Box::default()));
             }
         }
         let m = |key: &str| num(material.get(key));
@@ -1550,7 +1550,7 @@ impl Converter {
             );
             metallic = 0.0;
         }
-        Ok(MaterialOut::Converted(Material {
+        Ok(MaterialOut::Converted(Box::new(Material {
             base_color: base,
             metallic,
             roughness,
@@ -1583,7 +1583,7 @@ impl Converter {
             ao_strength: m("aoMapIntensity").unwrap_or(1.0),
             textures,
             ..Material::default()
-        }))
+        })))
     }
 }
 
@@ -1752,7 +1752,7 @@ impl Converter {
             return self.convert_children(node, path, Some(name));
         }
         let material = match self.material_of(node, path)? {
-            MaterialOut::Converted(material) => material,
+            MaterialOut::Converted(material) => *material,
             MaterialOut::Manual(detail) => {
                 return self.placeholder(node, path, parent, kind_label, detail);
             }
@@ -1911,7 +1911,7 @@ impl Converter {
                     .unwrap_or("BoxGeometry")
                     .to_string();
                 let material = match self.material_of(node, path)? {
-                    MaterialOut::Converted(material) => material,
+                    MaterialOut::Converted(material) => *material,
                     MaterialOut::Manual(detail) => {
                         return self.placeholder(node, path, parent, &kind, detail);
                     }
@@ -2053,7 +2053,7 @@ impl Converter {
                     return self.convert_children(node, path, parent);
                 }
                 let material = match self.material_of(node, path)? {
-                    MaterialOut::Converted(material) => material,
+                    MaterialOut::Converted(material) => *material,
                     MaterialOut::Manual(detail) => {
                         return self.placeholder(node, path, parent, &kind, detail);
                     }

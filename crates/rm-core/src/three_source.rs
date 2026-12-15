@@ -305,11 +305,7 @@ impl Parser {
             })
         }
         let mut left = self.parse_unary()?;
-        loop {
-            let op = match self.peek() {
-                Some(Tok::Punct(p)) => p.clone(),
-                _ => break,
-            };
+        while let Some(Tok::Punct(op)) = self.peek().cloned() {
             let Some(p) = prec(&op) else { break };
             if p < min_prec {
                 break;
@@ -1287,17 +1283,15 @@ impl Interpreter {
                     }
                     "setMatrixAt" => {
                         // inst.setMatrixAt(i, dummy.matrix)
-                        if let Some(dummy_expr) = args.get(1) {
-                            if let Expr::Member(dummy, _) = dummy_expr {
-                                if let Ok(Val::Ref(dummy_id)) = self.eval(dummy) {
-                                    let transform = json!({
-                                        "position": self.objects[dummy_id].json.get("position").cloned().unwrap_or(json!([0,0,0])),
-                                        "rotation": self.objects[dummy_id].json.get("rotation").cloned().unwrap_or(json!([0,0,0])),
-                                        "scale": self.objects[dummy_id].json.get("scale").cloned().unwrap_or(json!([1,1,1])),
-                                    });
-                                    self.objects[id].instances.push(transform);
-                                    return Ok(Val::Null);
-                                }
+                        if let Some(Expr::Member(dummy, _)) = args.get(1) {
+                            if let Ok(Val::Ref(dummy_id)) = self.eval(dummy) {
+                                let transform = json!({
+                                    "position": self.objects[dummy_id].json.get("position").cloned().unwrap_or(json!([0,0,0])),
+                                    "rotation": self.objects[dummy_id].json.get("rotation").cloned().unwrap_or(json!([0,0,0])),
+                                    "scale": self.objects[dummy_id].json.get("scale").cloned().unwrap_or(json!([1,1,1])),
+                                });
+                                self.objects[id].instances.push(transform);
+                                return Ok(Val::Null);
                             }
                         }
                         self.manual(
