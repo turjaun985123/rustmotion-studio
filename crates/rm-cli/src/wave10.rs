@@ -248,9 +248,24 @@ fn canonical_project_ron(project: &rm_core::Project) -> Result<String, CliError>
     for track in &mut normalized.tracks {
         track.uid = String::new();
     }
-    normalized
+    let ron = normalized
         .to_ron()
-        .map_err(|e| CliError::validation(e.to_string()))
+        .map_err(|e| CliError::validation(e.to_string()))?;
+    Ok(canonicalize_negative_zero(&ron))
+}
+
+/// `-0.0` and `0.0` are the same value; the converter can
+/// produce signed zero (e.g. negated rotation components)
+/// while the RMS leg parses plain `0`. Canonicalize the
+/// serialized form so the hash compares values, not signs
+/// of zero. Only numeric-token contexts are rewritten.
+fn canonicalize_negative_zero(ron: &str) -> String {
+    ron.replace(": -0.0,", ": 0.0,")
+        .replace("(-0.0,", "(0.0,")
+        .replace(", -0.0,", ", 0.0,")
+        .replace(", -0.0)", ", 0.0)")
+        .replace("[-0.0,", "[0.0,")
+        .replace(", -0.0]", ", 0.0]")
 }
 
 fn canonical_project_hash(project: &rm_core::Project) -> Result<String, CliError> {
@@ -604,6 +619,54 @@ pub fn cmd_renderer(command: RendererCommand) -> Result<(), CliError> {
                     "frame hash changed across device-loss recovery",
                 ))
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn negative_zero_canonicalizes() {
+        assert_eq!(
+            canonicalize_negative_zero("(y: -0.0, p: (-0.0, 1.0), q: [0.0, -0.0])"),
+            "(y: 0.0, p: (0.0, 1.0), q: [0.0, 0.0])"
+        );
+    }
+
+    /// Every shipped Three.js fixture must dual-convert:
+    /// RON leg and RMS-through-session leg hash/stat match.
+    /// Runs in unit tests so a mismatch names its fixture
+    /// and diff early instead of at the Wave 10 proof step.
+    #[test]
+    fn three_fixtures_dual_output_verify() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for fixture in [
+            "product-scene.json",
+            "animated-scene.json",
+            "instanced-points-fog.json",
+            "skinned-morph.json",
+            "source-scene.js",
+        ] {
+            let converted = convert_three_input(&root.join("examples/three").join(fixture))
+                .unwrap_or_else(|e| panic!("{fixture} convert: {e:?}"));
+            let scratch = std::env::current_dir()
+                .expect("cwd")
+                .join("target/three-verify-test")
+                .join(format!("{}-{}", std::process::id(), fixture));
+            std::fs::create_dir_all(&scratch).expect("scratch");
+            let verification = verify_rms_leg(&converted, &scratch)
+                .unwrap_or_else(|e| panic!("{fixture} verify: {e:?}"));
+            let _ = std::fs::remove_dir_all(&scratch);
+            assert_eq!(
+                verification["hash_match"], true,
+                "{fixture} hash mismatch: {verification}"
+            );
+            assert_eq!(
+                verification["stats_match"], true,
+                "{fixture} stats mismatch: {verification}"
+            );
         }
     }
 }
