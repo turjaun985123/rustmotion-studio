@@ -545,7 +545,7 @@ mod tests {
         let converted = convert_three_scene(&scene).expect("convert");
         assert_eq!(
             converted.project.camera.projection,
-            CameraProjection::Orthographic
+            rm_core::CameraProjection::Orthographic
         );
         assert_eq!(converted.project.camera.ortho_half_height, 2.5);
     }
