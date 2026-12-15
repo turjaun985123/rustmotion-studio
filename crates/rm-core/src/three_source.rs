@@ -769,7 +769,7 @@ impl Interpreter {
                         }
                         // transform component read: obj.position handled
                         // by caller patterns; direct reads unsupported.
-                        Err(format!("member read .{member} unsupported in subset"))
+                        return Err(format!("member read .{member} unsupported in subset"));
                     }
                     Val::Object(map) => map
                         .get(member)
@@ -790,7 +790,7 @@ impl Interpreter {
                 for arg in args {
                     values.push(self.eval(arg)?);
                 }
-                self.construct(&kind, values)
+                self.construct(&kind, values)?
             }
             Expr::Call(callee, args) => self.call(callee, args)?,
         })

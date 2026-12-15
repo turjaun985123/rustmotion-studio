@@ -3363,8 +3363,8 @@ mod tests {
             } => {
                 assert_eq!(*geometry, PrimitiveKind::Cylinder);
                 assert_eq!(material.clearcoat, 0.5);
-                assert_eq!(material.opacity, 0.9);
-                assert!(material.base_color_texture.is_some());
+                assert_eq!(material.base_color.a, 0.9);
+                assert!(material.textures.base_color.is_some());
             }
             other => panic!("expected mesh, got {other:?}"),
         }
