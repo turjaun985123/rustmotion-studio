@@ -78,7 +78,7 @@ jobs:
           ls -la dist/
 
       - name: Upload CLI tarball
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: cli-tarball
           path: dist/*.tar.gz
@@ -164,7 +164,7 @@ jobs:
           test -n "$(ls dist/*.deb 2>/dev/null)"
 
       - name: Upload editor bundles
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: editor-bundles
           path: dist/
