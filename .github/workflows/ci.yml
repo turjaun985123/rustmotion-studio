@@ -2941,7 +2941,7 @@ jobs:
   blender-dcc:
     name: Blender DCC round-trip (D42)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       BLENDER_VERSION: 4.2.23
     steps:
@@ -3099,6 +3099,23 @@ jobs:
             echo
             echo '```json'
             cat output/blender-dcc/proof/roundtrip-summary.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Blender D42 per-workstream subjects (36 G/H cells)
+        run: |
+          set -euo pipefail
+          python3 scripts/blender_d42_wave.py \
+            --blender /opt/blender/blender \
+            --cli ./target/release/rustmotion \
+            --out output/blender-d42 \
+            --proof output/blender-dcc/proof/d42
+          cat output/blender-dcc/proof/d42/d42-summary.json
+          {
+            echo "## Blender D42 per-workstream subjects"
+            echo
+            echo '```json'
+            cat output/blender-dcc/proof/d42/d42-summary.json
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
