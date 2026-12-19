@@ -207,7 +207,7 @@ jobs:
       # can cover the SBOM too; it is itself verified by the
       # attested assets it lists, not attested separately.
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: assets/*
 
